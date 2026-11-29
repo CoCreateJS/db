@@ -67,4 +67,4 @@ On the 2-vCPU / 7.7-GiB host, 400K is a much more comfortable observed local-dis
 
 ## Artifacts
 
-Use the [organized worker-affinity matrix](results/worker-affinity/README.md) for selected runs. The linked raw folders remain under `results/worker-affinity-*` so their manifests, reports, checkpoints, and original paths remain intact. See the [full result catalog](results/README.md) for the other benchmark families and historical scenarios.
+Use the [organized worker-affinity matrix](results/worker-affinity/README.md) for selected runs. The linked folders remain under `results/worker-affinity-*`; result JSON, run context, and reports are retained. Large phase snapshots remain for failed, stopped, or incomplete runs and are omitted from passed runs. See the [full result catalog](results/README.md) for the other benchmark families and historical scenarios.

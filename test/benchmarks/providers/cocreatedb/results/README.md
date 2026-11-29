@@ -1,6 +1,6 @@
 # CoCreateDB benchmark result catalog
 
-This catalog points to selected results and describes the retained workload families. Raw historical runs, including repeated, failed, and stopped attempts, remain available in their original folders. The organized worker-affinity view and analysis are in the [worker-affinity matrix](worker-affinity/README.md) and [benchmark findings](../benchmark-findings.md). No historical result is removed merely because a newer run exists.
+This catalog points to selected results and describes the retained workload families. `result.json`, `run-context.json`, and Markdown reports remain for historical runs. Large `phase-snapshots.json` time series are retained for failed, stopped, and incomplete runs, and removed from passed runs when the report and final result are present. The organized worker-affinity view and analysis are in the [worker-affinity matrix](worker-affinity/README.md) and [benchmark findings](../benchmark-findings.md).
 
 | Workload | Total records | Index-ready lifecycle | Throughput (records/s) | Host CPU average | Report |
 | --- | ---: | ---: | ---: | ---: | --- |
