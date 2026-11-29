@@ -1,0 +1,130 @@
+{
+  "status": "passed",
+  "mode": "blocked-persistence",
+  "records": 10000,
+  "samples": 1000,
+  "dbRevision": "20897c1a826b33216d4acfd28a68c8689423b073",
+  "node": "v24.18.0",
+  "sourceFingerprint": "4c8ed1db8b2599cd06afae97349071a5bd8ad2e4c2b0eadbd3f462df33157bea",
+  "phases": [
+    {
+      "name": "bulkCreate",
+      "count": 10000,
+      "acknowledgementMs": 440.93815299999994,
+      "readyMs": 2239.7817,
+      "acknowledgementOpsPerSecond": 22678.917512497497,
+      "indexedOpsPerSecond": 4464.720825248282,
+      "storageBacklog": 15284,
+      "memory": {
+        "rss": 276701184,
+        "heapTotal": 222351360,
+        "heapUsed": 145121696,
+        "external": 2728318,
+        "arrayBuffers": 386831
+      }
+    },
+    {
+      "name": "singleCreate",
+      "count": 1000,
+      "acknowledgementMs": 145.02258500000016,
+      "readyMs": 325.24659999999994,
+      "acknowledgementOpsPerSecond": 6895.477694043303,
+      "indexedOpsPerSecond": 3074.5901725029566,
+      "storageBacklog": 16788,
+      "memory": {
+        "rss": 309985280,
+        "heapTotal": 247980032,
+        "heapUsed": 122036280,
+        "external": 2720254,
+        "arrayBuffers": 305167
+      }
+    },
+    {
+      "name": "singleRead",
+      "count": 1000,
+      "acknowledgementMs": 41.3992760000001,
+      "readyMs": 41.45902699999988,
+      "acknowledgementOpsPerSecond": 24155.0117929598,
+      "indexedOpsPerSecond": 24120.199444140428,
+      "storageBacklog": 16788,
+      "memory": {
+        "rss": 310640640,
+        "heapTotal": 247980032,
+        "heapUsed": 141722640,
+        "external": 2720254,
+        "arrayBuffers": 305167
+      }
+    },
+    {
+      "name": "singleUpdate",
+      "count": 1000,
+      "acknowledgementMs": 124.6802990000001,
+      "readyMs": 169.97748100000035,
+      "acknowledgementOpsPerSecond": 8020.51332905449,
+      "indexedOpsPerSecond": 5883.132248559431,
+      "storageBacklog": 16817,
+      "memory": {
+        "rss": 317394944,
+        "heapTotal": 255057920,
+        "heapUsed": 132534488,
+        "external": 2712654,
+        "arrayBuffers": 371167
+      }
+    },
+    {
+      "name": "singleDelete",
+      "count": 1000,
+      "acknowledgementMs": 36.29919400000017,
+      "readyMs": 212.6324340000001,
+      "acknowledgementOpsPerSecond": 27548.821056467405,
+      "indexedOpsPerSecond": 4702.951385111829,
+      "storageBacklog": 16817,
+      "memory": {
+        "rss": 320565248,
+        "heapTotal": 257945600,
+        "heapUsed": 157323064,
+        "external": 2712654,
+        "arrayBuffers": 370703
+      }
+    },
+    {
+      "name": "bulkDelete",
+      "count": 10000,
+      "acknowledgementMs": 126.62388199999987,
+      "readyMs": 1368.8966859999996,
+      "acknowledgementOpsPerSecond": 78974.04377477552,
+      "indexedOpsPerSecond": 7305.153195469131,
+      "storageBacklog": 16834,
+      "memory": {
+        "rss": 356626432,
+        "heapTotal": 293986304,
+        "heapUsed": 223529248,
+        "external": 3040142,
+        "arrayBuffers": 698655
+      }
+    }
+  ],
+  "peakHeap": 223529520,
+  "peakRss": 356626432,
+  "naturalGC": {
+    "count": 38,
+    "durationMs": 405.59829899971373,
+    "major": 2
+  },
+  "beforeForcedGC": {
+    "rss": 356626432,
+    "heapTotal": 293986304,
+    "heapUsed": 223529520,
+    "external": 3040142,
+    "arrayBuffers": 698655
+  },
+  "afterForcedGC": {
+    "rss": 350556160,
+    "heapTotal": 265314304,
+    "heapUsed": 73749080,
+    "external": 3040142,
+    "arrayBuffers": 174095
+  },
+  "storageBacklog": 16834,
+  "notes": "Memory after forced GC is retained memory at an intentionally blocked adapter. Natural GC excludes that final forced collection. CRUD/index times exclude adapter drain."
+}

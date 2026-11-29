@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import cluster from 'node:cluster'
 import { EventEmitter } from 'node:events'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import fs, { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { syncBuiltinESMExports } from 'node:module'
 import { readFileSync } from 'node:fs'
 import { availableParallelism, cpus, freemem, totalmem, tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -15,7 +16,7 @@ import { databaseRuntimes } from '../src/runtime.js'
 import { createBenchmarkRecord } from '../test/fixtures/lifecycle.mjs'
 import { createSystemBlueprint, createSystemRecord, SYSTEM_FIXTURE_VERSION, hashSystemGroups } from '../test/fixtures/system-workload.mjs'
 
-function createDiskTracker() {
+function createPersistenceTracker() {
     const tracker = { started: 0, completed: 0, failed: 0, inFlight: 0, bytesWritten: 0, byKindAction: {} }
     return {
         snapshot() { return { ...tracker, byKindAction: { ...tracker.byKindAction }, outstanding: tracker.started - tracker.completed - tracker.failed } },
@@ -87,7 +88,7 @@ function server() {
     return server
 }
 
-let readDiskSnapshot = () => null
+let readPersistenceSnapshot = () => null
 function createCpuSampler(intervalMs = 1000) {
     let startedAt, previousAt, previousCpu, timer
     const samples = []
@@ -100,7 +101,7 @@ function createCpuSampler(intervalMs = 1000) {
         samples.push({ elapsedMs: now - startedAt, intervalMs: elapsedMs, userMicros: cpu.user,
             systemMicros: cpu.system, utilizationPercent: (cpu.user + cpu.system) / (elapsedMs * 1000) * 100,
             rssBytes: process.memoryUsage().rss, heapUsedBytes: process.memoryUsage().heapUsed,
-            externalBytes: process.memoryUsage().external, disk: readDiskSnapshot() })
+            externalBytes: process.memoryUsage().external, persistence: readPersistenceSnapshot() })
         previousAt = now
         previousCpu = process.cpuUsage()
     }
@@ -137,27 +138,30 @@ const cpuSampler = createCpuSampler(1000)
 if (cluster.isWorker) {
     const host = server()
     let leafReads = 0, held, release
-    const diskTracker = createDiskTracker()
-    readDiskSnapshot = () => diskTracker.snapshot()
+    // Block actual provider I/O for the harvesting probe, never queue insertion.
+    const write = fs.writeFile
+    fs.writeFile = async (path, ...args) => {
+        if (held && String(path).includes(`/leaves/${Buffer.from(held).toString('hex')}.json.`))
+            await new Promise(resolve => { release = resolve })
+        return await write(path, ...args)
+    }
+    syncBuiltinESMExports()
+    const persistenceTracker = createPersistenceTracker()
+    readPersistenceSnapshot = () => persistenceTracker.snapshot()
     const adapter = await Disk.init({ directory: process.env.DB_DIRECTORY })
-    const disk = { execute: request => diskTracker.execute(adapter, request) }
-    const execute = disk.execute.bind(disk)
-    disk.execute = async request => {
+    const persistence = { queue: adapter.queue, execute: request => persistenceTracker.execute(adapter, request) }
+    const execute = persistence.execute.bind(persistence)
+    persistence.execute = async request => {
         const value = await execute(request)
         if (request.operation === 'read' && request.path?.includes('/leaves/') && value !== undefined) leafReads++
         return value
     }
-    const persistence = { async execute(request) {
-        if (request.operation === 'read') return undefined
-        if (request.kind === 'leaf' && request.uuid === held) await new Promise(resolve => { release = resolve })
-        return request
-    } }
-    const db = await DB.init(host, { prompt: false, disk, persistence, size: 64 })
+    const db = await DB.init(host, { prompt: false, persistence, size: 64 })
     const runtime = databaseRuntimes.get(db)
     host.on('test.measure.start', message => { cpuSampler.start(); return { uuid: message.uuid, result: true } })
     host.on('test.measure.stop', message => ({ uuid: message.uuid, result: cpuSampler.stop() }))
     host.on('test.inspect', message => ({ uuid: message.uuid, result: {
-        ...runtime.trees.status(), leafReads, pid: process.pid, memory: process.memoryUsage(), disk: diskTracker.snapshot(),
+        ...runtime.trees.status(), leafReads, pid: process.pid, memory: process.memoryUsage(), persistence: persistenceTracker.snapshot(),
         organizations: [...runtime.trees.organizations.keys()]
     } }))
     host.on('test.rank', message => {
@@ -184,8 +188,8 @@ if (cluster.isWorker) {
     const ownsDirectory = !process.env.DB_DIRECTORY
     const directory = process.env.DB_DIRECTORY ?? await mkdtemp(join(tmpdir(), 'cocreate-worker-db-'))
     const host = server()
-    const primaryDiskTracker = createDiskTracker()
-    readDiskSnapshot = () => primaryDiskTracker.snapshot()
+    const primaryPersistenceTracker = createPersistenceTracker()
+    readPersistenceSnapshot = () => primaryPersistenceTracker.snapshot()
     let hostCpuPrevious = readHostCpu()
     let hostCpuStartedAt = performance.now()
     let hostCpuPreviousAt = hostCpuStartedAt
@@ -201,7 +205,7 @@ if (cluster.isWorker) {
             hostIowaitPercent: totalTicks > 0 ? 100 * (cpu.iowait - hostCpuPrevious.iowait) / totalTicks : null,
             hostMemory: readHostMemory(),
             primary: { rssBytes: process.memoryUsage().rss, heapUsedBytes: process.memoryUsage().heapUsed,
-                externalBytes: process.memoryUsage().external }, disk: primaryDiskTracker.snapshot() })
+                externalBytes: process.memoryUsage().external }, persistence: primaryPersistenceTracker.snapshot() })
         hostCpuPrevious = cpu
         hostCpuPreviousAt = now
     }
@@ -231,8 +235,8 @@ if (cluster.isWorker) {
     try {
         await ready
         const adapter = await Disk.init({ directory })
-        const disk = { execute: request => primaryDiskTracker.execute(adapter, request) }
-        db = await DB.init(host, { prompt: false, disk, size: 64 })
+        const persistence = { queue: adapter.queue, execute: request => primaryPersistenceTracker.execute(adapter, request) }
+        db = await DB.init(host, { prompt: false, persistence, size: 64 })
         runtime = databaseRuntimes.get(db)
         const initializationMs = performance.now() - initStart
         const organizationIds = Array.from({ length: organizationCount }, (_, index) => organizationCount === 1
@@ -314,14 +318,14 @@ if (cluster.isWorker) {
                 const workersNow = await Promise.all([...host.workers.keys()].map(async workerId => ({
                     workerId, ...(await request(workerId, 'test.inspect'))
                 })))
-                const diskRows = [primaryDiskTracker.snapshot(), ...workersNow.map(row => row.disk)]
-                const disk = { started: 0, completed: 0, failed: 0, inFlight: 0, bytesWritten: 0, byKindAction: {} }
+                const diskRows = [primaryPersistenceTracker.snapshot(), ...workersNow.map(row => row.persistence)]
+                const persistence = { started: 0, completed: 0, failed: 0, inFlight: 0, bytesWritten: 0, byKindAction: {} }
                 for (const row of diskRows) if (row) {
-                    for (const key of ['started', 'completed', 'failed', 'inFlight', 'bytesWritten']) disk[key] += row[key] ?? 0
-                    for (const [key, value] of Object.entries(row.byKindAction ?? {})) disk.byKindAction[key] = (disk.byKindAction[key] ?? 0) + value
+                    for (const key of ['started', 'completed', 'failed', 'inFlight', 'bytesWritten']) persistence[key] += row[key] ?? 0
+                    for (const [key, value] of Object.entries(row.byKindAction ?? {})) persistence.byKindAction[key] = (persistence.byKindAction[key] ?? 0) + value
                 }
                 const sample = { elapsedMs: performance.now() - start, phase: progressPhase, operations: structuredClone(progressCounts),
-                    pendingIndexCount: status.pendingIndexCount, pendingDiskCount: status.pendingDiskCount, disk,
+                    pendingIndexCount: status.pendingIndexCount, pendingPersistenceCount: status.pendingPersistenceCount, persistence,
                     hostMemory: readHostMemory(), primaryMemory: process.memoryUsage(),
                     workerMemory: workersNow.map(row => ({ workerId: row.workerId, memory: row.memory })) }
                 systemProgressSamples.push(sample)
@@ -363,10 +367,10 @@ if (cluster.isWorker) {
             const deadline = Date.now() + timeout
             let nextReport = Date.now() + 15000
             let pending = await runtime.status()
-            while (pending.pendingIndexCount || storage && pending.pendingDiskCount) {
+            while (pending.pendingIndexCount || storage && pending.pendingPersistenceCount) {
                 if (Date.now() > deadline) throw new Error(`Worker queues did not finish within ${timeout}ms`)
                 if (Date.now() >= nextReport) {
-                    console.log(JSON.stringify({ phase: 'queue-drain', pendingIndexCount: pending.pendingIndexCount, pendingDiskCount: pending.pendingDiskCount,
+                    console.log(JSON.stringify({ phase: 'queue-drain', pendingIndexCount: pending.pendingIndexCount, pendingPersistenceCount: pending.pendingPersistenceCount,
                         elapsedMs: timeout - (deadline - Date.now()) }))
                     nextReport = Date.now() + 15000
                 }
@@ -376,7 +380,7 @@ if (cluster.isWorker) {
         }
         await idle({ storage: false })
         const createAndIndexMs = performance.now() - start
-        const pendingDiskAtIndexReady = (await runtime.status()).pendingDiskCount
+        const pendingPersistenceAtIndexReady = (await runtime.status()).pendingPersistenceCount
         let createAndStorageMs = null
         let primaryCpu = null
         let workerCpu = null
@@ -426,7 +430,7 @@ if (cluster.isWorker) {
                 return { group, record }
             }
             const aggregateDisk = snapshot => {
-                const rows = [snapshot.primaryDisk, ...snapshot.workerDisk.map(row => row.disk)].filter(Boolean)
+                const rows = [snapshot.primaryDisk, ...snapshot.workerDisk.map(row => row.persistence)].filter(Boolean)
                 const total = { started: 0, completed: 0, failed: 0, inFlight: 0, outstanding: 0, bytesWritten: 0, byKindAction: {} }
                 for (const row of rows) {
                     for (const key of ['started', 'completed', 'failed', 'inFlight', 'outstanding', 'bytesWritten']) total[key] += row[key] ?? 0
@@ -439,8 +443,8 @@ if (cluster.isWorker) {
                 const workerDisk = await Promise.all([...host.workers.keys()].map(async workerId => ({
                     workerId, ...(await request(workerId, 'test.inspect'))
                 })))
-                const snapshot = { pendingIndexCount: status.pendingIndexCount, pendingDiskCount: status.pendingDiskCount,
-                    primaryDisk: primaryDiskTracker.snapshot(), workerDisk }
+                const snapshot = { pendingIndexCount: status.pendingIndexCount, pendingPersistenceCount: status.pendingPersistenceCount,
+                    primaryDisk: primaryPersistenceTracker.snapshot(), workerDisk }
                 snapshot.diskTotals = aggregateDisk(snapshot)
                 return snapshot
             }
@@ -499,12 +503,12 @@ if (cluster.isWorker) {
                 return { name, requestedOperations: countToRun, acknowledgedOperations: acknowledged,
                     acknowledgementWallMs, operationsPerSecond: acknowledgementWallMs ? acknowledged * 1000 / acknowledgementWallMs : 0,
                     latency: stats, indexDrainMs,
-                    queuesBefore: { pendingIndexCount: before.pendingIndexCount, pendingDiskCount: before.pendingDiskCount },
-                    queuesAfterAcknowledgement: { pendingIndexCount: afterAcknowledgement.pendingIndexCount, pendingDiskCount: afterAcknowledgement.pendingDiskCount },
-                    queuesAfterIndexDrain: { pendingIndexCount: afterIndexDrain.pendingIndexCount, pendingDiskCount: afterIndexDrain.pendingDiskCount },
+                    queuesBefore: { pendingIndexCount: before.pendingIndexCount, pendingPersistenceCount: before.pendingPersistenceCount },
+                    queuesAfterAcknowledgement: { pendingIndexCount: afterAcknowledgement.pendingIndexCount, pendingPersistenceCount: afterAcknowledgement.pendingPersistenceCount },
+                    queuesAfterIndexDrain: { pendingIndexCount: afterIndexDrain.pendingIndexCount, pendingPersistenceCount: afterIndexDrain.pendingPersistenceCount },
                     diskDuringAcknowledgement: diskDelta(before, afterAcknowledgement, acknowledgementWallMs),
                     diskDuringIndexDrain: indexDrainMs ? diskDelta(afterAcknowledgement, afterIndexDrain, indexDrainMs) : null,
-                    workerDiskSnapshotAtEnd: afterIndexDrain.workerDisk.map(row => ({ workerId: row.workerId, disk: row.disk })) }
+                    workerPersistenceSnapshotAtEnd: afterIndexDrain.workerDisk.map(row => ({ workerId: row.workerId, persistence: row.persistence })) }
             }
             const readPhase = await runPointPhase('read', 'read', crudOperations)
             const indexedReadPhase = await runPointPhase('indexed-read', 'query', crudOperations, 'query')
@@ -577,9 +581,9 @@ if (cluster.isWorker) {
                     operationsPerSecond: acknowledgementWallMs ? sequence * 1000 / acknowledgementWallMs : 0,
                     acknowledgedByType: countsByType,
                     latencyByType: Object.fromEntries(Object.entries(byType).map(([key, values]) => [key, latencyStats(values)])),
-                    indexDrainMs, queuesBefore: { pendingIndexCount: before.pendingIndexCount, pendingDiskCount: before.pendingDiskCount },
-                    queuesAfterAcknowledgement: { pendingIndexCount: afterAcknowledgement.pendingIndexCount, pendingDiskCount: afterAcknowledgement.pendingDiskCount },
-                    queuesAfterIndexDrain: { pendingIndexCount: afterIndexDrain.pendingIndexCount, pendingDiskCount: afterIndexDrain.pendingDiskCount },
+                    indexDrainMs, queuesBefore: { pendingIndexCount: before.pendingIndexCount, pendingPersistenceCount: before.pendingPersistenceCount },
+                    queuesAfterAcknowledgement: { pendingIndexCount: afterAcknowledgement.pendingIndexCount, pendingPersistenceCount: afterAcknowledgement.pendingPersistenceCount },
+                    queuesAfterIndexDrain: { pendingIndexCount: afterIndexDrain.pendingIndexCount, pendingPersistenceCount: afterIndexDrain.pendingPersistenceCount },
                     diskDuringAcknowledgement: diskDelta(before, afterAcknowledgement, acknowledgementWallMs),
                     diskDuringIndexDrain: indexDrainMs ? diskDelta(afterAcknowledgement, afterIndexDrain, indexDrainMs) : null }
             }
@@ -610,18 +614,18 @@ if (cluster.isWorker) {
                     recordsPerSecond: createAckWallMs ? createRecordsAcknowledged * 1000 / createAckWallMs : 0,
                     requestsPerSecond: createAckWallMs ? createRequestsAcknowledged * 1000 / createAckWallMs : 0,
                     requestLatency: latencyStats(createAckLatencies), indexDrainMs: createAndIndexMs - createAckWallMs,
-                    createAndIndexMs, diskQueueItemsAtIndexReady: pendingDiskAtIndexReady },
+                    createAndIndexMs, persistenceQueueItemsAtIndexReady: pendingPersistenceAtIndexReady },
                 crud: { uuidRead: readPhase, indexedRead: indexedReadPhase, update: updatePhase, delete: deletePhase, mixed },
                 overall: { elapsedMs: runElapsedMs, acknowledgedRequests: totalAcknowledgedRequests,
                     acknowledgedRecordOperations: totalRecordsAcknowledged,
                     operationsPerSecond: runElapsedMs ? totalAcknowledgedRequests * 1000 / runElapsedMs : 0,
                     recordOperationsPerSecond: runElapsedMs ? totalRecordsAcknowledged * 1000 / runElapsedMs : 0 },
-                queueAtEnd: { pendingIndexCount: finalStatus.pendingIndexCount, pendingDiskCount: finalStatus.pendingDiskCount },
+                queueAtEnd: { pendingIndexCount: finalStatus.pendingIndexCount, pendingPersistenceCount: finalStatus.pendingPersistenceCount },
                 persistence: { status: 'stubbed', measured: false,
                     description: 'The worker fixture uses a test persistence stub; external persistence calls and durable acknowledgement are outside this run.' },
-                diskAtEnd: { primary: primaryDiskTracker.snapshot(), workers: (await Promise.all([...host.workers.keys()].map(async workerId => ({
+                diskAtEnd: { primary: primaryPersistenceTracker.snapshot(), workers: (await Promise.all([...host.workers.keys()].map(async workerId => ({
                     workerId, ...(await request(workerId, 'test.inspect'))
-                })))).map(row => ({ workerId: row.workerId, disk: row.disk })) },
+                })))).map(row => ({ workerId: row.workerId, persistence: row.persistence })) },
                 hostResources: { logicalCpus: availableParallelism(), cpuModel: cpus()[0]?.model,
                     totalMemoryBytes: totalmem(), averageBusyCpuPercent: cpuTickTotals.total ? 100 * cpuTickTotals.busy / cpuTickTotals.total : null,
                     averageIowaitPercent: cpuTickTotals.total ? 100 * cpuTickTotals.iowait / cpuTickTotals.total : null,
@@ -633,12 +637,12 @@ if (cluster.isWorker) {
                     workers: workerCpu.map(row => ({ workerId: row.workerId, samples: row.samples,
                         averageUtilizationPercent: row.averageUtilizationPercent, peakUtilizationPercent: row.peakUtilizationPercent,
                         eventLoopDelay: row.eventLoopDelay })) },
-                createAndIndexMs, diskQueueItemsAtIndexReady: pendingDiskAtIndexReady,
+                createAndIndexMs, persistenceQueueItemsAtIndexReady: pendingPersistenceAtIndexReady,
                 progressIntervalMs: 5000, progressSamples: systemProgressSamples,
                 stoppedBeforeDiskDrain: true
             }
             diagnostics.push('create acknowledgement/indexing', 'UUID and indexed read/update/delete acknowledgement', 'mixed CRUD throughput',
-                'per-process disk I/O and queues', 'host CPU and memory samples')
+                'per-process persistence I/O and queues', 'host CPU and memory samples')
         } else if (process.env.DB_LOAD_ONLY === '1') {
             diagnostics.push('all organization index queues drained', 'zero primary-local Trees', 'worker ownership captured')
         } else {
@@ -705,13 +709,19 @@ if (cluster.isWorker) {
         await new Promise(resolve => setTimeout(resolve, 30))
         const blocked = await request(owner, 'test.inspect')
         assert.equal(blocked.trees.find(tree => tree.uuid === parents[0]).pendingIndexCount, 0)
-        assert.ok(blocked.trees.find(tree => tree.uuid === parents[0]).pendingDiskCount > 0)
+        assert.ok(blocked.trees.find(tree => tree.uuid === parents[0]).pendingPersistenceCount > 0)
         const protectedResult = await request(owner, 'db.tree', { tree: { operation: 'prune', organization_id: scope.organization_id, uuid: parents[0] } })
         assert.equal(protectedResult.count, 0)
-        host.emit('telemetry', { data: { serverId: host.id, workerId: 0, timestamp: 1, memory: { max: 75 } } })
+        const pressureSample = (usedPercent, timestamp) => {
+            const available = db.availableMemory * (1 - usedPercent / 100)
+            const max = (runtime.memory.totalMemory - available) / runtime.memory.totalMemory * 100
+            host.emit('telemetry', { data: { serverId: host.id, workerId: 0, timestamp,
+                memory: { total: runtime.memory.totalMemory, available, max } } })
+        }
+        pressureSample(75, 1)
         await new Promise(resolve => setTimeout(resolve, 30))
         assert.ok((await runtime.status()).trees.some(tree => tree.uuid === parents[0]), 'node pressure cannot remove pending Tree')
-        host.emit('telemetry', { data: { serverId: host.id, workerId: 0, timestamp: 2, memory: { max: 50 } } })
+        pressureSample(50, 2)
         await request(owner, 'test.release')
         await idle()
         assert.ok((await runtime.status()).trees.some(tree => tree.uuid === parents[0]), '50% signal stops removal after pending work completes')
@@ -723,24 +733,24 @@ if (cluster.isWorker) {
             ...(systemMode ? { fixtureVersion: SYSTEM_FIXTURE_VERSION, systemMetrics, fixtureGenerationMs } : {}),
             fixtureHash, records: count, workers,
             organizations: organizationCount, arrays: groupCount, arraysPerOrganization, recordsPerGroup: count / groupCount,
-            node: process.version, initializationMs, routingSeedMs: fixtureReady - start, acknowledgementMs, createAndIndexMs, createAndStorageMs, pendingDiskAtIndexReady,
+            node: process.version, initializationMs, routingSeedMs: fixtureReady - start, acknowledgementMs, createAndIndexMs, createAndStorageMs, pendingPersistenceAtIndexReady,
             primaryTreeCount: runtime.trees.organizations.size, ownerAssignments: [...owners], allWorkerTreeCounts,
             dataOwners: parents.map((uuid, group) => ({ uuid, organization_id: groups[group].organization_id, workerId: owners.get(uuid) })),
-            workerTreeCounts: dataWorkerCounts, pendingIndexCount: (await runtime.status()).pendingIndexCount, pendingDiskCount: (await runtime.status()).pendingDiskCount,
+            workerTreeCounts: dataWorkerCounts, pendingIndexCount: (await runtime.status()).pendingIndexCount, pendingPersistenceCount: (await runtime.status()).pendingPersistenceCount,
             primaryMemory, workerMemory: inspections.map(worker => ({ pid: worker.pid, ...worker.memory })),
             cpuSampling: { intervalMs: 1000, primary: primaryCpu, workers: workerCpu }, diagnostics }
         if (process.env.DB_RESULT) await writeFile(process.env.DB_RESULT, JSON.stringify(result, null, 2) + '\n')
         const summary = { status: result.status, records: result.records, workers: result.workers,
             organizations: result.organizations, arrays: result.arrays, recordsPerGroup: result.recordsPerGroup,
             acknowledgementMs: result.acknowledgementMs, createAndIndexMs: result.createAndIndexMs,
-            pendingIndexCount: result.pendingIndexCount, pendingDiskCount: result.pendingDiskCount,
+            pendingIndexCount: result.pendingIndexCount, pendingPersistenceCount: result.pendingPersistenceCount,
             workerTreeCounts: result.workerTreeCounts, allWorkerTreeCounts: result.allWorkerTreeCounts,
             cpuSampling: { primaryAveragePercent: result.cpuSampling.primary.averageUtilizationPercent,
                 workers: result.cpuSampling.workers.map(worker => ({ workerId: worker.workerId,
                     averageUtilizationPercent: worker.averageUtilizationPercent,
                     peakUtilizationPercent: worker.peakUtilizationPercent })) } }
         if (!systemMode) Object.assign(summary, { primaryTreeCount: result.primaryTreeCount, dataOwners: result.dataOwners,
-            createAndStorageMs: result.createAndStorageMs, pendingDiskAtIndexReady: result.pendingDiskAtIndexReady })
+            createAndStorageMs: result.createAndStorageMs, pendingPersistenceAtIndexReady: result.pendingPersistenceAtIndexReady })
         console.log(JSON.stringify(summary))
         if (systemMode) {
             systemResultSaved = true

@@ -1,0 +1,11 @@
+{
+  "status": "passed",
+  "completed": [
+    "supplied-disabled",
+    "generated-disabled",
+    "supplied-noop",
+    "generated-noop",
+    "supplied-local",
+    "generated-local"
+  ]
+}

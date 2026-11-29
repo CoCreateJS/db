@@ -1,6 +1,6 @@
-# Current CoCreateDB benchmark results
+# CoCreateDB benchmark result catalog
 
-One newest passing result is retained for each distinct workload. When the same organization count and records per organization were run more than once, the newest run replaces the earlier result. Workloads with the same total records but different organization/record distributions remain separate.
+This catalog points to selected results and describes the retained workload families. Raw historical runs, including repeated, failed, and stopped attempts, remain available in their original folders. The organized worker-affinity view and analysis are in the [worker-affinity matrix](worker-affinity/README.md) and [benchmark findings](../benchmark-findings.md). No historical result is removed merely because a newer run exists.
 
 | Workload | Total records | Index-ready lifecycle | Throughput (records/s) | Host CPU average | Report |
 | --- | ---: | ---: | ---: | ---: | --- |

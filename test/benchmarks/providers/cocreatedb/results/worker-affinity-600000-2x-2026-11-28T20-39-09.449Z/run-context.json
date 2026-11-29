@@ -1,0 +1,14 @@
+{
+  "sourceFingerprint": "5c9253d08c272ef26634f05be0295c65a1ecf028cd0846a69ac650375e1ec058",
+  "idMode": "supplied",
+  "persistenceMode": "local",
+  "workerHeapMb": 4096,
+  "uvThreadpoolSize": 4,
+  "checkpointIntervalMs": 5000,
+  "capturedAt": "2026-11-28T20:39:09.466Z",
+  "branch": "dev",
+  "baseCommit": "20897c1a826b33216d4acfd28a68c8689423b073",
+  "dirty": true,
+  "command": "node test/benchmarks/diagnostics/worker-affinity.mjs --workers=2 --total-records=600000 --crud-operations=0",
+  "orchestration": "parent is a load generator only and does not initialize DB; each child initializes its own local DB and owns one organization"
+}

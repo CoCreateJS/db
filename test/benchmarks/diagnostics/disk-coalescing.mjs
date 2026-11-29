@@ -43,8 +43,8 @@ function deviceDelta(after, before, elapsedMs) {
 }
 
 async function child() {
-    const directory = await fs.mkdtemp(join(tmpdir(), 'cocreate-disk-coalescing-'))
-    const concurrency = Number(process.env.BENCH_DISK_CONCURRENCY ?? 16)
+    const directory = await fs.mkdtemp(join(tmpdir(), 'cocreate-persistence-coalescing-'))
+    const concurrency = Number(process.env.BENCH_PERSISTENCE_CONCURRENCY ?? 16)
     const adapter = await Disk.init({ directory, concurrency })
     const submitted = {}, physical = {}, native = {}
     const kind = path => path.includes('/leaves/') ? 'leaf' : path.includes('/branches/') ? 'branch' : 'config'
@@ -63,7 +63,7 @@ async function child() {
         }
     }
     syncBuiltinESMExports()
-    const disk = { queue: adapter.queue, async execute(request) {
+    const persistence = { queue: adapter.queue, async execute(request) {
         const metric = submitted[`${request.kind}.${request.operation}`] ??= row()
         metric.calls++
         if (request.operation === 'write') metric.bytes += Buffer.byteLength(request.data)
@@ -73,7 +73,7 @@ async function child() {
         else metric.completed++
         return result
     } }
-    const db = await createRuntime({}, { disk, size: 64 })
+    const db = await createRuntime({}, { persistence, size: 64 })
     const scope = lifecycleRoot(records), phases = []
     const send = async request => {
         const result = await db.send({ ...scope, ...request })
@@ -88,7 +88,7 @@ async function child() {
         const acknowledgementMs = performance.now() - started
         await waitForIndex(db, { timeoutMs: 120000 })
         const indexedMs = performance.now() - started
-        const requestsPendingAtIndexReady = db.pendingDiskCount
+        const requestsPendingAtIndexReady = db.pendingPersistenceCount
         await waitForIdle(db, { timeoutMs: 120000 })
         const storedMs = performance.now() - started
         phases.push({ name, records: count, acknowledgementMs, indexedMs, storedMs, requestsPendingAtIndexReady,
@@ -140,16 +140,16 @@ async function child() {
     }
 }
 
-if (process.env.BENCH_DISK_CHILD === '1') await child()
+if (process.env.BENCH_PERSISTENCE_CHILD === '1') await child()
 else {
-    const directory = resolve(process.env.BENCH_OUTPUT_DIR ?? join(dirname(script), '../providers/cocreatedb/results', `disk-coalescing-${new Date().toISOString().replaceAll(':', '-')}`))
+    const directory = resolve(process.env.BENCH_OUTPUT_DIR ?? join(dirname(script), '../providers/cocreatedb/results', `persistence-coalescing-${new Date().toISOString().replaceAll(':', '-')}`))
     await fs.mkdir(directory, { recursive: true })
     const execute = promisify(execFile), cases = [[16, 4], [32, 4], [16, 8], [32, 8], [16, 4], [8, 4], [8, 4]]
     const results = []
     for (const [index, [concurrency, pool]] of cases.entries()) {
         console.log(`case=${index + 1} concurrency=${concurrency} threadpool=${pool}`)
         const { stdout } = await execute(process.execPath, [script], { timeout: 180000, maxBuffer: 4 * 1024 * 1024,
-            env: { ...process.env, BENCH_DISK_CHILD: '1', BENCH_DISK_CONCURRENCY: String(concurrency), UV_THREADPOOL_SIZE: String(pool) } })
+            env: { ...process.env, BENCH_PERSISTENCE_CHILD: '1', BENCH_PERSISTENCE_CONCURRENCY: String(concurrency), UV_THREADPOOL_SIZE: String(pool) } })
         const result = JSON.parse(stdout)
         assert.equal(result.physicalCountersVerified, true)
         results.push(result)

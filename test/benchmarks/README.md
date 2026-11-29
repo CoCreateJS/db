@@ -91,7 +91,7 @@ The default requested memory budget is 25% of detected system RAM, capped at sta
 
 ## Selected CoCreateDB baseline
 
-The current baseline catalog is [`providers/cocreatedb/results/README.md`](providers/cocreatedb/results/README.md). It retains the latest 10K, 100K, 200K, and concurrent two-organization measurements, with their raw results. The primary 100K baseline is [`standard-2026-11-26T18-39-36.192Z/`](providers/cocreatedb/results/standard-2026-11-26T18-39-36.192Z/). Superseded CoCreateDB results and diagnostic logs were removed; other provider results remain separate. Regenerate reports from their retained manifests and raw files. These are single-run baselines; match workload settings and repeat measurements for comparisons.
+The CoCreateDB result catalog is [`providers/cocreatedb/results/README.md`](providers/cocreatedb/results/README.md). It links to the organized [worker-affinity matrix](providers/cocreatedb/results/worker-affinity/README.md) and [findings report](providers/cocreatedb/benchmark-findings.md), alongside standard provider results and other diagnostics. Historical CoCreateDB runs, including superseded, failed, and stopped attempts, are preserved in their original folders. The 100K standard report is [`standard-2026-11-26T21-11-41.069Z/`](providers/cocreatedb/results/standard-2026-11-26T21-11-41.069Z/). These are mostly single-run observations; compare matched settings and repeat trials before drawing performance conclusions.
 
 The runner also accepts an explicit 200K size (`node test/benchmarks/standard.mjs 200000`). To run the concurrent organization diagnostic, set `BENCH_ORGANIZATIONS` (default 2) and pass the records per organization: `BENCH_ORGANIZATIONS=4 node test/benchmarks/diagnostics/parallel-organizations.mjs 100000`.
 
@@ -160,7 +160,15 @@ node test/benchmarks/diagnostics/worker-affinity.mjs --workers=8 --total-records
 node test/benchmarks/diagnostics/worker-affinity.mjs --workers=2 --total-records=1000000
 ```
 
-By default the real local disk adapter is attached. Index readiness waits only for the index queue; pending disk queue items and adapter operation counts are sampled separately at index-ready and at the end of the CRUD workload. In local mode, worker processes also count filesystem calls and bytes under their disk directories after queue coalescing, separate from the adapter's submitted requests. These file-level counters are not block-device or EBS I/O. `BENCH_DISK=noop` is available for an adapter-call-only diagnostic, while `BENCH_DISK=disabled` runs without the local index tier and should not be used to measure disk behavior. Results report bulk-create acknowledgement, index drain, per-worker affinity and memory, host CPU, pre-coalescing adapter activity, post-coalescing filesystem activity, and CRUD create/UUID read/indexed read/update/delete throughput. CRUD samples default to 10,000 per operation per organization and can be set with `--crud-operations=N` or `BENCH_CRUD_OPERATIONS`.
+By default the real local disk adapter is attached. Index readiness waits only for the index queue; pending persistence queue items and adapter operation counts are sampled separately at index-ready. In local mode, worker processes also count filesystem calls and bytes under their persistence directories after queue coalescing, separate from the adapter's submitted requests. These file-level counters are not block-device or EBS I/O. Results report bulk-create acknowledgement, index drain, per-worker affinity and memory, host CPU, pre-coalescing adapter activity, post-coalescing filesystem activity, and CRUD create/UUID read/indexed read/update/delete throughput. CRUD samples default to 10,000 per operation per organization and can be set with `--crud-operations=N` or `BENCH_CRUD_OPERATIONS`. Set `--crud-operations=0` to end the workload at initial index-ready, without running extra CRUD samples; the persistence backlog is recorded at that point and is not drained. During a run, `phase-snapshots.json` is refreshed every five seconds and on SIGINT, preserving acknowledged record count, index queue depth, persistence queue depth, I/O counters, and worker memory so a stopped run still has partial results.
+
+With persistence enabled, LFU harvesting starts at `memory.harvestAt` (75% by default) and continues until pressure falls to `retainAt` (50%). Each worker records the fixed host available-memory byte count captured when its DB instance starts. The telemetry `memory.max` sample is expressed against that baseline, so these percentages describe consumed memory relative to startup headroom rather than total physical RAM. Admission rejection starts separately at `memory.rejectAt` (85%) and remains active until utilization falls to or below `memory.resumeAt` (80%): `DB_CAPACITY_EXCEEDED`, with `retryable: true` and the observed/rejection-threshold percentages. The worker-affinity fixture accepts `--memory-reject-at=N` and `--memory-resume-at=N` for benchmark-only admission threshold overrides; the selected values and startup baselines are saved in each report.
+
+Worker-affinity ingestion remains continuous. Periodic checkpoints observe acknowledgements, index and persistence queue depths, memory, CPU, harvesting, and persistence progress; they do not pause the producer. Only a retryable DB capacity response backs off that worker's current request. The requester retries every 3,000 ms, with no jitter or exponential increase. The fixture's per-process V8 heap cap is recorded separately from the DB memory baseline. A production startup policy must calculate a node-wide heap budget once and divide that budget among DB worker processes; applying a 75% heap setting independently to each process would multiply the intended node budget.
+
+Set `BENCH_PERSISTENCE_ROOT` to direct the worker-affinity fixture's local Disk adapter to an explicit directory. The DB already prefixes persistence paths with the URL-encoded organization ID, so a root such as `/mnt/efs/db/CoCreateDB` stores each organization's files under its own directory. Explicit roots are retained after the run; only fixture-created temporary directories are removed.
+
+On a capacity signal, the fixture waits 3,000 ms and retries the same batch operation ID until acknowledged or interrupted. A bounded per-worker ledger makes the mutation idempotent across timeouts and retries. If a request times out, the fixture asks the worker for the operation's status before retrying; unresolved outcomes are reported as unknown and make the run incomplete. Request, heartbeat, no-progress, index-drain and optional observation limits can be configured independently with the `BENCH_*_TIMEOUT_MS` variables or their command-line options. A run stopped by an observation limit records incomplete recovery state; index readiness remains the default endpoint and persistence drain is optional.
 
 ## Adapter-owned storage queues
 
@@ -178,6 +186,62 @@ are measured at DB→Disk before coalescing. Replaced/cancelled counts come from
 explicit adapter responses. Filesystem tables separate started/completed write
 calls, completed payload bytes and published renames after coalescing; they do
 not measure EBS IOPS or fsync durability. Outstanding writes are never labelled
-as eliminated. In-memory index readiness/catch-up remains a separate metric;
-branch mutation counts in memory are not instrumented. The workload-end snapshot
-is before shutdown drain. Original reports/JSON retain their original field names.
+as eliminated. In-memory index readiness/catch-up remains a separate metric.
+The engine has no harvest/reload benchmarking hooks. The fixture measures request
+acknowledgement time and samples resource/storage state externally; it does not
+enumerate and serialize a Tree's leaves or branches during harvesting, or retain
+per-item harvest/reload correlation maps. Historical reports containing those
+metrics include diagnostic overhead that current runs no longer incur.
+The workload-end snapshot is before shutdown drain. Original reports/JSON retain
+their original field names.
+
+## Creation UUID source and persistence controls
+
+The worker-affinity fixture supplies deterministic `uuid` and `_id` values by
+default. Consequently a fresh 600,000-record real-Disk run can perform 600,000
+`leaf.access` calls (300,000 per worker with two workers): externally supplied
+UUIDs require an awaited existence check when memory/index/queue state cannot
+establish identity. For missing files, those filesystem access calls reject with
+ENOENT, which Disk translates into `has: false`; these are expected misses.
+
+Use `--id-mode=generated` (or `BENCH_ID_MODE=generated`) to exercise DB-assigned
+UUIDs. The worker clears the fixture UUID to `null` immediately before `DB.send`,
+keeping the transport payload and input shape comparable. DB assigns the UUID;
+`_id` remains supplied in both modes. The source fixture hashes are computed
+before this transformation. Worker counters and correctness assertions verify
+which UUID source DB actually received; follow-up CRUD uses the returned IDs.
+
+```sh
+node test/benchmarks/diagnostics/create-identity.mjs --total-records=600000 --workers=2 --crud-operations=100
+```
+
+This runs six fresh-process cases sequentially: supplied/generated UUIDs with
+`BENCH_PERSISTENCE=disabled`, `noop`, and `local`. The two no-I/O modes are run
+before local-Disk cases. Each case has 600K base records total, two organizations,
+batches of 1,000 and 100 samples per CRUD operation per worker. Default Disk
+concurrency and the worker heap limit remain unchanged. No-op retains the
+persistence-backed index tier, serialization and handoff accounting while
+removing file I/O and its backlog; disabled omits that tier. These controls are
+not interchangeable and do not provide an exact additive cost decomposition.
+Set `BENCH_OUTPUT_DIR` to choose the matrix directory.
+
+Per-case JSON reports leaf existence request counts, total/max request latency,
+actual filesystem calls, host busy/I/O-wait samples, worker CPU, memory/GC and
+pending persistence at index-ready and workload end. Existence latencies overlap
+within batches and include CPU/event-loop scheduling; their sum is not elapsed
+wall time or disk service time. A passed run validates memory/index CRUD and
+ends without requiring the persistence queue to drain.
+
+Routine one-second resource samples and five-second checkpoints now use queue
+group totals instead of enumerating every pending leaf/branch. Detailed
+per-kind queue counts are measured only at explicit phase boundaries.
+`queueBreakdownMeasured: false` marks lightweight snapshots. Historical runs
+that scanned the full queue each second have additional profiling overhead;
+compare the matched cases from this matrix rather than attributing differences
+from historical reports entirely to DB changes.
+
+Periodic and explicit phase checkpoints share one serialized writer. This avoids
+the previous temporary-file rename race at phase transitions. Set
+`BENCH_CHECKPOINT_MS` to change the diagnostic interval (default 5,000 ms); the
+short-interval regression exercises overlapping checkpoint requests. Interrupted
+or failed reporting pilots are retained separately and excluded from comparisons.

@@ -15,7 +15,7 @@
     "distributed-database"
   ],
   "scripts": {
-    "test": "node --test test/*.test.js",
+    "test": "node --test test/*.test.js test/bucket/*.test.js",
     "start": "webpack --config webpack.config.js --watch",
     "build": "NODE_ENV=production webpack --config webpack.config.js",
     "benchmark": "node test/benchmarks/lifecycle.mjs",

@@ -1,0 +1,33 @@
+{
+  "benchmark": "cocreatedb-adaptive-default-create-diagnostic",
+  "benchmarkVersion": 1,
+  "fixture": "residency diagnostic fixture v1",
+  "fixtureVersion": 1,
+  "startedAt": "2026-11-29T14:23:11.221Z",
+  "sourceRevision": "20897c1a826b33216d4acfd28a68c8689423b073",
+  "sourceWorkingTreeDirty": true,
+  "node": "v24.18.0",
+  "platform": "linux-x64",
+  "cpuCount": 2,
+  "databaseMode": "adaptive",
+  "datasetSize": 10000,
+  "batchSize": 250,
+  "requests": 40,
+  "status": "failed",
+  "createAcknowledgementMs": 3780.556447,
+  "fixturePreparationMs": 64.96658099999871,
+  "requestAcknowledgementMs": 3712.749742000001,
+  "pendingIndexBeforeDrain": 250,
+  "peakRssBeforeDrainMiB": 279.12109375,
+  "indexDrainMs": 81.58847100000003,
+  "pendingIndexAfterDrain": 0,
+  "diskDrainMs": 0.025940999999875203,
+  "fullElapsedMs": 3862.808952,
+  "peakRssMiB": 284.87109375,
+  "failure": {
+    "name": "TypeError",
+    "message": "Cannot read properties of undefined (reading 'size')",
+    "stack": "TypeError: Cannot read properties of undefined (reading 'size')\n    at file:///home/ubuntu/Dev/CoCreateJS/modules/db/test/benchmarks/diagnostics/adaptive-create.mjs:89:41"
+  },
+  "completedAt": "2026-11-29T14:23:15.100Z"
+}

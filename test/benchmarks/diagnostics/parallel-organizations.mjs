@@ -21,9 +21,9 @@ const directory = await mkdtemp(join(tmpdir(), 'cocreatedb-parallel-organization
 const result = {
     status: 'running', startedAt: new Date().toISOString(), recordsPerOrganization: size,
     organizationCount, totalRecords: size * organizationCount, batchSize: 1000,
-    processModel: `one primary DB process, ${organizationCount} concurrent ingestion loops, ${organizationCount} organization Trees, one disk adapter with separate organization directories`,
+    processModel: `one primary DB process, ${organizationCount} concurrent ingestion loops, ${organizationCount} organization Trees, one persistence adapter with separate organization directories`,
     node: process.version, totalMemoryBytes: totalmem(),
-    configuration: { mode: 'adaptive', memoryPolicy: 'node-wide thresholds', telemetry: 'node used-memory percentage every 100ms' },
+    configuration: { mode: 'adaptive', memoryPolicy: 'percent of available memory captured at DB startup', telemetry: 'host memory max converted against startup available memory' },
     organizations: []
 }
 let db, telemetry, progress
@@ -32,13 +32,14 @@ const checked = response => {
     return response
 }
 try {
-    const disk = await Disk.init({ directory })
+    const persistence = await Disk.init({ directory })
     const server = new EventEmitter()
     server.id = 'parallel-organizations-benchmark'
     server.isPrimary = true
     server.isWorker = true
-    db = await createRuntime(server, { disk, size: 64 })
+    db = await createRuntime(server, { persistence, size: 64 })
     result.configuration.memory = db.config.memory
+    result.configuration.availableMemoryAtDatabaseStartBytes = db.memory.availableMemory
     const sample = () => server.emit('telemetry', { data: {
         serverId: server.id, workerId: 0, timestamp: new Date().toISOString(),
         memory: nodeMemory()
@@ -135,7 +136,7 @@ try {
     if (db) await db.close().catch(error => { result.closeError = error.message })
     result.completedAt = new Date().toISOString()
     await writeFile(join(output, 'result.json'), JSON.stringify(result, null, 2) + '\n')
-    await writeFile(join(output, 'report.md'), `# Parallel organization benchmark\n\nStatus: ${result.status}. One process, ${organizationCount} concurrent organization Trees, ${size.toLocaleString()} records each.\n\n| Organization | Acknowledged at (s) | Remaining index drain (s) | Create + index (s) |\n| --- | ---: | ---: | ---: |\n${result.organizations.map(row => `| ${row.organization_id} | ${(row.allAcknowledgedAtMs / 1000).toFixed(2)} | ${(row.remainingIndexDrainMs / 1000).toFixed(2)} | ${(row.createAndIndexMs / 1000).toFixed(2)} |`).join('\n')}\n\nCombined create/index wall time: ${(result.createAndIndexMs / 1000).toFixed(2)} s. Throughput: ${result.recordsPerSecond?.toFixed(0)} records/s. Peak process RSS: ${(result.memory?.peakRssBytes / 1048576).toFixed(1)} MiB.\n\nPer-organization timings overlap and must not be summed. Telemetry, disk writes and indexing share the process. This diagnostic does not include the standard sustained workloads. Correctness checks: ${JSON.stringify(result.correctness ?? result.failure)}.\n`)
+    await writeFile(join(output, 'report.md'), `# Parallel organization benchmark\n\nStatus: ${result.status}. One process, ${organizationCount} concurrent organization Trees, ${size.toLocaleString()} records each.\n\n| Organization | Acknowledged at (s) | Remaining index drain (s) | Create + index (s) |\n| --- | ---: | ---: | ---: |\n${result.organizations.map(row => `| ${row.organization_id} | ${(row.allAcknowledgedAtMs / 1000).toFixed(2)} | ${(row.remainingIndexDrainMs / 1000).toFixed(2)} | ${(row.createAndIndexMs / 1000).toFixed(2)} |`).join('\n')}\n\nCombined create/index wall time: ${(result.createAndIndexMs / 1000).toFixed(2)} s. Throughput: ${result.recordsPerSecond?.toFixed(0)} records/s. Peak process RSS: ${(result.memory?.peakRssBytes / 1048576).toFixed(1)} MiB.\n\nPer-organization timings overlap and must not be summed. Telemetry, persistence writes and indexing share the process. This diagnostic does not include the standard sustained workloads. Correctness checks: ${JSON.stringify(result.correctness ?? result.failure)}.\n`)
     await rm(directory, { recursive: true, force: true })
 }
 console.log(JSON.stringify({ status: result.status, createAndIndexMs: result.createAndIndexMs, recordsPerSecond: result.recordsPerSecond, output, failure: result.failure }))

@@ -97,14 +97,14 @@ try {
     const warmUuid = db.leafTier.warm.keys().next().value
     assert.ok(warmUuid, 'weighted eviction should move at least one leaf to the warm tier')
     const warmRank = Number.parseInt(warmUuid, 16)
-    assert.equal(db.leafTier.warm.has(hotUuid), false, 'frequently read leaf should remain resident without a disk copy')
+    assert.equal(db.leafTier.warm.has(hotUuid), false, 'frequently read leaf should remain resident without a persistence copy')
     const hydrateStart = performance.now()
     const hydrated = await send('read', { object: { uuid: warmUuid } })
     result.hydrationMs = elapsed(hydrateStart)
     assert.equal(hydrated.success, true, JSON.stringify(hydrated.error))
     assert.equal(hydrated.object[0]?.uuid, warmUuid)
     assert.equal(hydrated.object[0]?.rank, warmRank)
-    assert.equal(db.leafTier.warm.has(warmUuid), true, 'hydration should retain the warm disk copy')
+    assert.equal(db.leafTier.warm.has(warmUuid), true, 'hydration should retain the warm persistence copy')
     result.afterHydration = {
         residentLeaves: db.leafTier.size,
         warmLeaves: db.leafTier.warm.size,

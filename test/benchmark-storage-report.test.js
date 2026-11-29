@@ -16,7 +16,7 @@ test('pending writes are reported as outstanding, never as eliminated by coalesc
     assert.equal(rows.leaf.fileReplacementsCompleted, 99)
     assert.equal('requestReductionPercent' in rows.leaf, false)
     const markdown = storageTables(rows)
-    assert.match(markdown, /Requests submitted to Disk, before coalescing/)
+    assert.match(markdown, /Requests submitted to Persistence, before coalescing/)
     assert.match(markdown, /Filesystem writes after coalescing/)
     assert.match(markdown, /In-memory branch mutation counts are not measured/)
 })

@@ -53,9 +53,9 @@ async function runOne(size, runIndex, outputFile, uuidMode) {
     const say = value => process.stdout.write(`BENCH_PROGRESS provider=cocreate-ack run=${runIndex} ${value}\n`)
 
     try {
-        const disk = await Disk.init({ directory })
+        const persistence = await Disk.init({ directory })
         db = await createRuntime(undefined, {
-            prompt: false, disk, size: 64
+            prompt: false, persistence, size: 64
         })
         const send = request => db.send(request)
 

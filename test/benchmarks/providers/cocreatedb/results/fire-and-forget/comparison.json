@@ -1,0 +1,54 @@
+{
+  "blocked": [
+    {
+      "mode": "blocked-disk",
+      "before": {
+        "retainedHeapMiB": 70.66534423828125,
+        "naturalGcMs": 375.7893539997749,
+        "peakRssMiB": 341.8359375,
+        "peakHeapMiB": 210.0289077758789
+      },
+      "after": {
+        "retainedHeapMiB": 21.064559936523438,
+        "naturalGcMs": 275.8918320001103,
+        "peakRssMiB": 308.51953125,
+        "peakHeapMiB": 174.1003189086914
+      }
+    },
+    {
+      "mode": "blocked-persistence",
+      "before": {
+        "retainedHeapMiB": 70.33260345458984,
+        "naturalGcMs": 416.4800400000531,
+        "peakRssMiB": 340.10546875,
+        "peakHeapMiB": 213.1743621826172
+      },
+      "after": {
+        "retainedHeapMiB": 20.698387145996094,
+        "naturalGcMs": 287.0220559993759,
+        "peakRssMiB": 306.74609375,
+        "peakHeapMiB": 172.13135528564453
+      }
+    },
+    {
+      "mode": "memory",
+      "before": {
+        "retainedHeapMiB": 11.162696838378906,
+        "naturalGcMs": 261.00667699961923,
+        "peakRssMiB": 278.7890625,
+        "peakHeapMiB": 144.15733337402344
+      },
+      "after": {
+        "retainedHeapMiB": 11.167793273925781,
+        "naturalGcMs": 232.90291600022465,
+        "peakRssMiB": 264.32421875,
+        "peakHeapMiB": 134.30470275878906
+      }
+    }
+  ],
+  "large": {
+    "retainedHeapBeforeMiB": 575.1086807250977,
+    "retainedHeapAfterMiB": 96.45537567138672,
+    "equalStorageBacklog": true
+  }
+}

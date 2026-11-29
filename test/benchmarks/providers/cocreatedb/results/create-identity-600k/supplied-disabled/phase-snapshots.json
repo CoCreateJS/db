@@ -1,0 +1,2435 @@
+{
+  "status": "running",
+  "phase": "index-ready",
+  "snapshots": [
+    {
+      "label": "bulk-create-start",
+      "phase": "bulk-create",
+      "capturedAt": "2026-11-28T20:10:06.240Z",
+      "elapsedMs": 4.0362480000000005,
+      "acknowledgedRecords": 0,
+      "pendingIndexCount": 0,
+      "pendingPersistenceCount": 0,
+      "persistenceRequests": {
+        "queueBreakdownMeasured": false,
+        "leafExistenceChecks": 0,
+        "leafExistenceWaitMs": 0,
+        "maxLeafExistenceWaitMs": 0,
+        "submittedRequests": 0,
+        "fulfilledRequests": 0,
+        "failedRequests": 0,
+        "outstandingRequests": 0,
+        "submittedWriteBytes": 0,
+        "submittedRequestsByKind": {},
+        "submittedWriteBytesByKind": {},
+        "outstandingRequestsByKind": {},
+        "supersededRequestsByKind": {},
+        "cancelledRequestsByKind": {},
+        "failures": {}
+      },
+      "filesystem": {},
+      "workers": [
+        {
+          "workerId": 1,
+          "organizationId": "000000000000000000000001",
+          "pid": 34014,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 0,
+          "memory": {
+            "rss": 60043264,
+            "heapTotal": 11513856,
+            "heapUsed": 7190288,
+            "external": 2233155,
+            "arrayBuffers": 168443
+          },
+          "peakRssBytes": 60043264,
+          "dbMemory": {
+            "nodeUsedPercent": 0,
+            "peakNodeUsedPercent": 0,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "leafExistenceChecks": 0,
+            "leafExistenceWaitMs": 0,
+            "maxLeafExistenceWaitMs": 0,
+            "submittedRequests": 0,
+            "fulfilledRequests": 0,
+            "failedRequests": 0,
+            "outstandingRequests": 0,
+            "submittedWriteBytes": 0,
+            "submittedRequestsByKind": {},
+            "submittedWriteBytesByKind": {},
+            "outstandingRequestsByKind": null,
+            "supersededRequestsByKind": {},
+            "cancelledRequestsByKind": {},
+            "failures": {},
+            "queueBreakdownMeasured": false,
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {}
+        },
+        {
+          "workerId": 2,
+          "organizationId": "000000000000000000000002",
+          "pid": 34015,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 0,
+          "memory": {
+            "rss": 59768832,
+            "heapTotal": 11776000,
+            "heapUsed": 7204464,
+            "external": 2233155,
+            "arrayBuffers": 168443
+          },
+          "peakRssBytes": 59768832,
+          "dbMemory": {
+            "nodeUsedPercent": 0,
+            "peakNodeUsedPercent": 0,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "leafExistenceChecks": 0,
+            "leafExistenceWaitMs": 0,
+            "maxLeafExistenceWaitMs": 0,
+            "submittedRequests": 0,
+            "fulfilledRequests": 0,
+            "failedRequests": 0,
+            "outstandingRequests": 0,
+            "submittedWriteBytes": 0,
+            "submittedRequestsByKind": {},
+            "submittedWriteBytesByKind": {},
+            "outstandingRequestsByKind": null,
+            "supersededRequestsByKind": {},
+            "cancelledRequestsByKind": {},
+            "failures": {},
+            "queueBreakdownMeasured": false,
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {}
+        }
+      ]
+    },
+    {
+      "label": "periodic",
+      "phase": "bulk-create",
+      "capturedAt": "2026-11-28T20:10:11.436Z",
+      "elapsedMs": 5199.927782000001,
+      "acknowledgedRecords": 34000,
+      "pendingIndexCount": 0,
+      "pendingPersistenceCount": 0,
+      "persistenceRequests": {
+        "queueBreakdownMeasured": false,
+        "leafExistenceChecks": 0,
+        "leafExistenceWaitMs": 0,
+        "maxLeafExistenceWaitMs": 0,
+        "submittedRequests": 0,
+        "fulfilledRequests": 0,
+        "failedRequests": 0,
+        "outstandingRequests": 0,
+        "submittedWriteBytes": 0,
+        "submittedRequestsByKind": {},
+        "submittedWriteBytesByKind": {},
+        "outstandingRequestsByKind": {},
+        "supersededRequestsByKind": {},
+        "cancelledRequestsByKind": {},
+        "failures": {}
+      },
+      "filesystem": {},
+      "hostCpu": {
+        "elapsedMs": 5024.785849,
+        "busyPercent": 100,
+        "iowaitPercent": 0
+      },
+      "hostMemory": {
+        "elapsedMs": 5024.820540000001,
+        "total": 8218959872,
+        "available": 6008721408,
+        "max": 26.891948597166724
+      },
+      "workers": [
+        {
+          "workerId": 1,
+          "organizationId": "000000000000000000000001",
+          "pid": 34014,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 0,
+          "memory": {
+            "rss": 284639232,
+            "heapTotal": 224976896,
+            "heapUsed": 95951424,
+            "external": 4521205,
+            "arrayBuffers": 2283520
+          },
+          "peakRssBytes": 284639232,
+          "dbMemory": {
+            "nodeUsedPercent": 26.54887764367467,
+            "peakNodeUsedPercent": 26.54887764367467,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "leafExistenceChecks": 0,
+            "leafExistenceWaitMs": 0,
+            "maxLeafExistenceWaitMs": 0,
+            "submittedRequests": 0,
+            "fulfilledRequests": 0,
+            "failedRequests": 0,
+            "outstandingRequests": 0,
+            "submittedWriteBytes": 0,
+            "submittedRequestsByKind": {},
+            "submittedWriteBytesByKind": {},
+            "outstandingRequestsByKind": null,
+            "supersededRequestsByKind": {},
+            "cancelledRequestsByKind": {},
+            "failures": {},
+            "queueBreakdownMeasured": false,
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {}
+        },
+        {
+          "workerId": 2,
+          "organizationId": "000000000000000000000002",
+          "pid": 34015,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 0,
+          "memory": {
+            "rss": 268328960,
+            "heapTotal": 212987904,
+            "heapUsed": 120968392,
+            "external": 5453181,
+            "arrayBuffers": 3215396
+          },
+          "peakRssBytes": 268328960,
+          "dbMemory": {
+            "nodeUsedPercent": 26.527198988130063,
+            "peakNodeUsedPercent": 26.527198988130063,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "leafExistenceChecks": 0,
+            "leafExistenceWaitMs": 0,
+            "maxLeafExistenceWaitMs": 0,
+            "submittedRequests": 0,
+            "fulfilledRequests": 0,
+            "failedRequests": 0,
+            "outstandingRequests": 0,
+            "submittedWriteBytes": 0,
+            "submittedRequestsByKind": {},
+            "submittedWriteBytesByKind": {},
+            "outstandingRequestsByKind": null,
+            "supersededRequestsByKind": {},
+            "cancelledRequestsByKind": {},
+            "failures": {},
+            "queueBreakdownMeasured": false,
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {}
+        }
+      ]
+    },
+    {
+      "label": "periodic",
+      "phase": "bulk-create",
+      "capturedAt": "2026-11-28T20:10:16.467Z",
+      "elapsedMs": 10231.14437,
+      "acknowledgedRecords": 70000,
+      "pendingIndexCount": 0,
+      "pendingPersistenceCount": 0,
+      "persistenceRequests": {
+        "queueBreakdownMeasured": false,
+        "leafExistenceChecks": 0,
+        "leafExistenceWaitMs": 0,
+        "maxLeafExistenceWaitMs": 0,
+        "submittedRequests": 0,
+        "fulfilledRequests": 0,
+        "failedRequests": 0,
+        "outstandingRequests": 0,
+        "submittedWriteBytes": 0,
+        "submittedRequestsByKind": {},
+        "submittedWriteBytesByKind": {},
+        "outstandingRequestsByKind": {},
+        "supersededRequestsByKind": {},
+        "cancelledRequestsByKind": {},
+        "failures": {}
+      },
+      "filesystem": {},
+      "hostCpu": {
+        "elapsedMs": 10054.687036,
+        "busyPercent": 100,
+        "iowaitPercent": 0
+      },
+      "hostMemory": {
+        "elapsedMs": 10054.700895999998,
+        "total": 8218959872,
+        "available": 5774729216,
+        "max": 29.738929184055273
+      },
+      "workers": [
+        {
+          "workerId": 1,
+          "organizationId": "000000000000000000000001",
+          "pid": 34014,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 0,
+          "memory": {
+            "rss": 374104064,
+            "heapTotal": 312107008,
+            "heapUsed": 218550480,
+            "external": 4598948,
+            "arrayBuffers": 2359961
+          },
+          "peakRssBytes": 374104064,
+          "dbMemory": {
+            "nodeUsedPercent": 29.885546665922448,
+            "peakNodeUsedPercent": 29.885546665922448,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "leafExistenceChecks": 0,
+            "leafExistenceWaitMs": 0,
+            "maxLeafExistenceWaitMs": 0,
+            "submittedRequests": 0,
+            "fulfilledRequests": 0,
+            "failedRequests": 0,
+            "outstandingRequests": 0,
+            "submittedWriteBytes": 0,
+            "submittedRequestsByKind": {},
+            "submittedWriteBytesByKind": {},
+            "outstandingRequestsByKind": null,
+            "supersededRequestsByKind": {},
+            "cancelledRequestsByKind": {},
+            "failures": {},
+            "queueBreakdownMeasured": false,
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {}
+        },
+        {
+          "workerId": 2,
+          "organizationId": "000000000000000000000002",
+          "pid": 34015,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 0,
+          "memory": {
+            "rss": 374247424,
+            "heapTotal": 311136256,
+            "heapUsed": 182707696,
+            "external": 4590070,
+            "arrayBuffers": 2352285
+          },
+          "peakRssBytes": 374247424,
+          "dbMemory": {
+            "nodeUsedPercent": 29.473004342708148,
+            "peakNodeUsedPercent": 29.473004342708148,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "leafExistenceChecks": 0,
+            "leafExistenceWaitMs": 0,
+            "maxLeafExistenceWaitMs": 0,
+            "submittedRequests": 0,
+            "fulfilledRequests": 0,
+            "failedRequests": 0,
+            "outstandingRequests": 0,
+            "submittedWriteBytes": 0,
+            "submittedRequestsByKind": {},
+            "submittedWriteBytesByKind": {},
+            "outstandingRequestsByKind": null,
+            "supersededRequestsByKind": {},
+            "cancelledRequestsByKind": {},
+            "failures": {},
+            "queueBreakdownMeasured": false,
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {}
+        }
+      ]
+    },
+    {
+      "label": "periodic",
+      "phase": "bulk-create",
+      "capturedAt": "2026-11-28T20:10:21.378Z",
+      "elapsedMs": 15141.586304999999,
+      "acknowledgedRecords": 108000,
+      "pendingIndexCount": 0,
+      "pendingPersistenceCount": 0,
+      "persistenceRequests": {
+        "queueBreakdownMeasured": false,
+        "leafExistenceChecks": 0,
+        "leafExistenceWaitMs": 0,
+        "maxLeafExistenceWaitMs": 0,
+        "submittedRequests": 0,
+        "fulfilledRequests": 0,
+        "failedRequests": 0,
+        "outstandingRequests": 0,
+        "submittedWriteBytes": 0,
+        "submittedRequestsByKind": {},
+        "submittedWriteBytesByKind": {},
+        "outstandingRequestsByKind": {},
+        "supersededRequestsByKind": {},
+        "cancelledRequestsByKind": {},
+        "failures": {}
+      },
+      "filesystem": {},
+      "hostCpu": {
+        "elapsedMs": 15073.516792999999,
+        "busyPercent": 99.50248756218906,
+        "iowaitPercent": 0
+      },
+      "hostMemory": {
+        "elapsedMs": 15073.519703,
+        "total": 8218959872,
+        "available": 5539876864,
+        "max": 32.596375328792945
+      },
+      "workers": [
+        {
+          "workerId": 1,
+          "organizationId": "000000000000000000000001",
+          "pid": 34014,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 0,
+          "memory": {
+            "rss": 471482368,
+            "heapTotal": 408145920,
+            "heapUsed": 292274184,
+            "external": 4794468,
+            "arrayBuffers": 2556683
+          },
+          "peakRssBytes": 471621632,
+          "dbMemory": {
+            "nodeUsedPercent": 32.49520826958479,
+            "peakNodeUsedPercent": 32.49520826958479,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "leafExistenceChecks": 0,
+            "leafExistenceWaitMs": 0,
+            "maxLeafExistenceWaitMs": 0,
+            "submittedRequests": 0,
+            "fulfilledRequests": 0,
+            "failedRequests": 0,
+            "outstandingRequests": 0,
+            "submittedWriteBytes": 0,
+            "submittedRequestsByKind": {},
+            "submittedWriteBytesByKind": {},
+            "outstandingRequestsByKind": null,
+            "supersededRequestsByKind": {},
+            "cancelledRequestsByKind": {},
+            "failures": {},
+            "queueBreakdownMeasured": false,
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {}
+        },
+        {
+          "workerId": 2,
+          "organizationId": "000000000000000000000002",
+          "pid": 34015,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 0,
+          "memory": {
+            "rss": 466259968,
+            "heapTotal": 401408000,
+            "heapUsed": 309296136,
+            "external": 5655404,
+            "arrayBuffers": 3416417
+          },
+          "peakRssBytes": 466259968,
+          "dbMemory": {
+            "nodeUsedPercent": 32.593484841386996,
+            "peakNodeUsedPercent": 32.593484841386996,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "leafExistenceChecks": 0,
+            "leafExistenceWaitMs": 0,
+            "maxLeafExistenceWaitMs": 0,
+            "submittedRequests": 0,
+            "fulfilledRequests": 0,
+            "failedRequests": 0,
+            "outstandingRequests": 0,
+            "submittedWriteBytes": 0,
+            "submittedRequestsByKind": {},
+            "submittedWriteBytesByKind": {},
+            "outstandingRequestsByKind": null,
+            "supersededRequestsByKind": {},
+            "cancelledRequestsByKind": {},
+            "failures": {},
+            "queueBreakdownMeasured": false,
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {}
+        }
+      ]
+    },
+    {
+      "label": "periodic",
+      "phase": "bulk-create",
+      "capturedAt": "2026-11-28T20:10:26.430Z",
+      "elapsedMs": 20194.065779,
+      "acknowledgedRecords": 146000,
+      "pendingIndexCount": 0,
+      "pendingPersistenceCount": 0,
+      "persistenceRequests": {
+        "queueBreakdownMeasured": false,
+        "leafExistenceChecks": 0,
+        "leafExistenceWaitMs": 0,
+        "maxLeafExistenceWaitMs": 0,
+        "submittedRequests": 0,
+        "fulfilledRequests": 0,
+        "failedRequests": 0,
+        "outstandingRequests": 0,
+        "submittedWriteBytes": 0,
+        "submittedRequestsByKind": {},
+        "submittedWriteBytesByKind": {},
+        "outstandingRequestsByKind": {},
+        "supersededRequestsByKind": {},
+        "cancelledRequestsByKind": {},
+        "failures": {}
+      },
+      "filesystem": {},
+      "hostCpu": {
+        "elapsedMs": 20110.998084,
+        "busyPercent": 100,
+        "iowaitPercent": 0
+      },
+      "hostMemory": {
+        "elapsedMs": 20111.001234,
+        "total": 8218959872,
+        "available": 5330059264,
+        "max": 35.1492239041315
+      },
+      "workers": [
+        {
+          "workerId": 1,
+          "organizationId": "000000000000000000000001",
+          "pid": 34014,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 0,
+          "memory": {
+            "rss": 580939776,
+            "heapTotal": 512843776,
+            "heapUsed": 384442296,
+            "external": 4983334,
+            "arrayBuffers": 2745549
+          },
+          "peakRssBytes": 580939776,
+          "dbMemory": {
+            "nodeUsedPercent": 35.152114391537445,
+            "peakNodeUsedPercent": 35.152114391537445,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "leafExistenceChecks": 0,
+            "leafExistenceWaitMs": 0,
+            "maxLeafExistenceWaitMs": 0,
+            "submittedRequests": 0,
+            "fulfilledRequests": 0,
+            "failedRequests": 0,
+            "outstandingRequests": 0,
+            "submittedWriteBytes": 0,
+            "submittedRequestsByKind": {},
+            "submittedWriteBytesByKind": {},
+            "outstandingRequestsByKind": null,
+            "supersededRequestsByKind": {},
+            "cancelledRequestsByKind": {},
+            "failures": {},
+            "queueBreakdownMeasured": false,
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {}
+        },
+        {
+          "workerId": 2,
+          "organizationId": "000000000000000000000002",
+          "pid": 34015,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 0,
+          "memory": {
+            "rss": 572588032,
+            "heapTotal": 505057280,
+            "heapUsed": 392673680,
+            "external": 5056950,
+            "arrayBuffers": 2819165
+          },
+          "peakRssBytes": 572588032,
+          "dbMemory": {
+            "nodeUsedPercent": 34.86306565094275,
+            "peakNodeUsedPercent": 34.86306565094275,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "leafExistenceChecks": 0,
+            "leafExistenceWaitMs": 0,
+            "maxLeafExistenceWaitMs": 0,
+            "submittedRequests": 0,
+            "fulfilledRequests": 0,
+            "failedRequests": 0,
+            "outstandingRequests": 0,
+            "submittedWriteBytes": 0,
+            "submittedRequestsByKind": {},
+            "submittedWriteBytesByKind": {},
+            "outstandingRequestsByKind": null,
+            "supersededRequestsByKind": {},
+            "cancelledRequestsByKind": {},
+            "failures": {},
+            "queueBreakdownMeasured": false,
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {}
+        }
+      ]
+    },
+    {
+      "label": "periodic",
+      "phase": "bulk-create",
+      "capturedAt": "2026-11-28T20:10:31.783Z",
+      "elapsedMs": 25547.083875,
+      "acknowledgedRecords": 178000,
+      "pendingIndexCount": 0,
+      "pendingPersistenceCount": 0,
+      "persistenceRequests": {
+        "queueBreakdownMeasured": false,
+        "leafExistenceChecks": 0,
+        "leafExistenceWaitMs": 0,
+        "maxLeafExistenceWaitMs": 0,
+        "submittedRequests": 0,
+        "fulfilledRequests": 0,
+        "failedRequests": 0,
+        "outstandingRequests": 0,
+        "submittedWriteBytes": 0,
+        "submittedRequestsByKind": {},
+        "submittedWriteBytesByKind": {},
+        "outstandingRequestsByKind": {},
+        "supersededRequestsByKind": {},
+        "cancelledRequestsByKind": {},
+        "failures": {}
+      },
+      "filesystem": {},
+      "hostCpu": {
+        "elapsedMs": 25125.014318999998,
+        "busyPercent": 100,
+        "iowaitPercent": 0
+      },
+      "hostMemory": {
+        "elapsedMs": 25125.017119,
+        "total": 8218959872,
+        "available": 5120495616,
+        "max": 37.69898264810509
+      },
+      "workers": [
+        {
+          "workerId": 1,
+          "organizationId": "000000000000000000000001",
+          "pid": 34014,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 0,
+          "memory": {
+            "rss": 659636224,
+            "heapTotal": 588144640,
+            "heapUsed": 497118984,
+            "external": 6048363,
+            "arrayBuffers": 3809375
+          },
+          "peakRssBytes": 659636224,
+          "dbMemory": {
+            "nodeUsedPercent": 37.69898264810509,
+            "peakNodeUsedPercent": 37.69898264810509,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "leafExistenceChecks": 0,
+            "leafExistenceWaitMs": 0,
+            "maxLeafExistenceWaitMs": 0,
+            "submittedRequests": 0,
+            "fulfilledRequests": 0,
+            "failedRequests": 0,
+            "outstandingRequests": 0,
+            "submittedWriteBytes": 0,
+            "submittedRequestsByKind": {},
+            "submittedWriteBytesByKind": {},
+            "outstandingRequestsByKind": null,
+            "supersededRequestsByKind": {},
+            "cancelledRequestsByKind": {},
+            "failures": {},
+            "queueBreakdownMeasured": false,
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {}
+        },
+        {
+          "workerId": 2,
+          "organizationId": "000000000000000000000002",
+          "pid": 34015,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 0,
+          "memory": {
+            "rss": 645062656,
+            "heapTotal": 582438912,
+            "heapUsed": 467826064,
+            "external": 4006225,
+            "arrayBuffers": 1767337
+          },
+          "peakRssBytes": 651304960,
+          "dbMemory": {
+            "nodeUsedPercent": 37.72260490725024,
+            "peakNodeUsedPercent": 37.72260490725024,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "leafExistenceChecks": 0,
+            "leafExistenceWaitMs": 0,
+            "maxLeafExistenceWaitMs": 0,
+            "submittedRequests": 0,
+            "fulfilledRequests": 0,
+            "failedRequests": 0,
+            "outstandingRequests": 0,
+            "submittedWriteBytes": 0,
+            "submittedRequestsByKind": {},
+            "submittedWriteBytesByKind": {},
+            "outstandingRequestsByKind": null,
+            "supersededRequestsByKind": {},
+            "cancelledRequestsByKind": {},
+            "failures": {},
+            "queueBreakdownMeasured": false,
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {}
+        }
+      ]
+    },
+    {
+      "label": "periodic",
+      "phase": "bulk-create",
+      "capturedAt": "2026-11-28T20:10:36.646Z",
+      "elapsedMs": 30409.997796,
+      "acknowledgedRecords": 207000,
+      "pendingIndexCount": 0,
+      "pendingPersistenceCount": 0,
+      "persistenceRequests": {
+        "queueBreakdownMeasured": false,
+        "leafExistenceChecks": 0,
+        "leafExistenceWaitMs": 0,
+        "maxLeafExistenceWaitMs": 0,
+        "submittedRequests": 0,
+        "fulfilledRequests": 0,
+        "failedRequests": 0,
+        "outstandingRequests": 0,
+        "submittedWriteBytes": 0,
+        "submittedRequestsByKind": {},
+        "submittedWriteBytesByKind": {},
+        "outstandingRequestsByKind": {},
+        "supersededRequestsByKind": {},
+        "cancelledRequestsByKind": {},
+        "failures": {}
+      },
+      "filesystem": {},
+      "hostCpu": {
+        "elapsedMs": 30131.606837,
+        "busyPercent": 100,
+        "iowaitPercent": 0
+      },
+      "hostMemory": {
+        "elapsedMs": 30131.609766999998,
+        "total": 8218959872,
+        "available": 4973666304,
+        "max": 39.48545337294963
+      },
+      "workers": [
+        {
+          "workerId": 1,
+          "organizationId": "000000000000000000000001",
+          "pid": 34014,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 0,
+          "memory": {
+            "rss": 716525568,
+            "heapTotal": 644108288,
+            "heapUsed": 565116288,
+            "external": 4608669,
+            "arrayBuffers": 2369679
+          },
+          "peakRssBytes": 716525568,
+          "dbMemory": {
+            "nodeUsedPercent": 39.606255812122306,
+            "peakNodeUsedPercent": 39.606255812122306,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "leafExistenceChecks": 0,
+            "leafExistenceWaitMs": 0,
+            "maxLeafExistenceWaitMs": 0,
+            "submittedRequests": 0,
+            "fulfilledRequests": 0,
+            "failedRequests": 0,
+            "outstandingRequests": 0,
+            "submittedWriteBytes": 0,
+            "submittedRequestsByKind": {},
+            "submittedWriteBytesByKind": {},
+            "outstandingRequestsByKind": null,
+            "supersededRequestsByKind": {},
+            "cancelledRequestsByKind": {},
+            "failures": {},
+            "queueBreakdownMeasured": false,
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {}
+        },
+        {
+          "workerId": 2,
+          "organizationId": "000000000000000000000002",
+          "pid": 34015,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 0,
+          "memory": {
+            "rss": 709025792,
+            "heapTotal": 638050304,
+            "heapUsed": 506695264,
+            "external": 4655635,
+            "arrayBuffers": 2417850
+          },
+          "peakRssBytes": 709025792,
+          "dbMemory": {
+            "nodeUsedPercent": 39.18509186267992,
+            "peakNodeUsedPercent": 39.18509186267992,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "leafExistenceChecks": 0,
+            "leafExistenceWaitMs": 0,
+            "maxLeafExistenceWaitMs": 0,
+            "submittedRequests": 0,
+            "fulfilledRequests": 0,
+            "failedRequests": 0,
+            "outstandingRequests": 0,
+            "submittedWriteBytes": 0,
+            "submittedRequestsByKind": {},
+            "submittedWriteBytesByKind": {},
+            "outstandingRequestsByKind": null,
+            "supersededRequestsByKind": {},
+            "cancelledRequestsByKind": {},
+            "failures": {},
+            "queueBreakdownMeasured": false,
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {}
+        }
+      ]
+    },
+    {
+      "label": "periodic",
+      "phase": "bulk-create",
+      "capturedAt": "2026-11-28T20:10:41.420Z",
+      "elapsedMs": 35183.521905,
+      "acknowledgedRecords": 240000,
+      "pendingIndexCount": 0,
+      "pendingPersistenceCount": 0,
+      "persistenceRequests": {
+        "queueBreakdownMeasured": false,
+        "leafExistenceChecks": 0,
+        "leafExistenceWaitMs": 0,
+        "maxLeafExistenceWaitMs": 0,
+        "submittedRequests": 0,
+        "fulfilledRequests": 0,
+        "failedRequests": 0,
+        "outstandingRequests": 0,
+        "submittedWriteBytes": 0,
+        "submittedRequestsByKind": {},
+        "submittedWriteBytesByKind": {},
+        "outstandingRequestsByKind": {},
+        "supersededRequestsByKind": {},
+        "cancelledRequestsByKind": {},
+        "failures": {}
+      },
+      "filesystem": {},
+      "hostCpu": {
+        "elapsedMs": 35158.817430999996,
+        "busyPercent": 100,
+        "iowaitPercent": 0
+      },
+      "hostMemory": {
+        "elapsedMs": 35158.820751,
+        "total": 8218959872,
+        "available": 4745875456,
+        "max": 42.25698227134501
+      },
+      "workers": [
+        {
+          "workerId": 1,
+          "organizationId": "000000000000000000000001",
+          "pid": 34014,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 0,
+          "memory": {
+            "rss": 806178816,
+            "heapTotal": 732700672,
+            "heapUsed": 616608056,
+            "external": 4663597,
+            "arrayBuffers": 2425811
+          },
+          "peakRssBytes": 806178816,
+          "dbMemory": {
+            "nodeUsedPercent": 42.19010237309016,
+            "peakNodeUsedPercent": 42.19010237309016,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "leafExistenceChecks": 0,
+            "leafExistenceWaitMs": 0,
+            "maxLeafExistenceWaitMs": 0,
+            "submittedRequests": 0,
+            "fulfilledRequests": 0,
+            "failedRequests": 0,
+            "outstandingRequests": 0,
+            "submittedWriteBytes": 0,
+            "submittedRequestsByKind": {},
+            "submittedWriteBytesByKind": {},
+            "outstandingRequestsByKind": null,
+            "supersededRequestsByKind": {},
+            "cancelledRequestsByKind": {},
+            "failures": {},
+            "queueBreakdownMeasured": false,
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {}
+        },
+        {
+          "workerId": 2,
+          "organizationId": "000000000000000000000002",
+          "pid": 34015,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 0,
+          "memory": {
+            "rss": 791339008,
+            "heapTotal": 719040512,
+            "heapUsed": 603388736,
+            "external": 4860115,
+            "arrayBuffers": 2622330
+          },
+          "peakRssBytes": 791339008,
+          "dbMemory": {
+            "nodeUsedPercent": 42.09471628869391,
+            "peakNodeUsedPercent": 42.09471628869391,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "leafExistenceChecks": 0,
+            "leafExistenceWaitMs": 0,
+            "maxLeafExistenceWaitMs": 0,
+            "submittedRequests": 0,
+            "fulfilledRequests": 0,
+            "failedRequests": 0,
+            "outstandingRequests": 0,
+            "submittedWriteBytes": 0,
+            "submittedRequestsByKind": {},
+            "submittedWriteBytesByKind": {},
+            "outstandingRequestsByKind": null,
+            "supersededRequestsByKind": {},
+            "cancelledRequestsByKind": {},
+            "failures": {},
+            "queueBreakdownMeasured": false,
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {}
+        }
+      ]
+    },
+    {
+      "label": "periodic",
+      "phase": "bulk-create",
+      "capturedAt": "2026-11-28T20:10:46.609Z",
+      "elapsedMs": 40372.831412,
+      "acknowledgedRecords": 276000,
+      "pendingIndexCount": 0,
+      "pendingPersistenceCount": 0,
+      "persistenceRequests": {
+        "queueBreakdownMeasured": false,
+        "leafExistenceChecks": 0,
+        "leafExistenceWaitMs": 0,
+        "maxLeafExistenceWaitMs": 0,
+        "submittedRequests": 0,
+        "fulfilledRequests": 0,
+        "failedRequests": 0,
+        "outstandingRequests": 0,
+        "submittedWriteBytes": 0,
+        "submittedRequestsByKind": {},
+        "submittedWriteBytesByKind": {},
+        "outstandingRequestsByKind": {},
+        "supersededRequestsByKind": {},
+        "cancelledRequestsByKind": {},
+        "failures": {}
+      },
+      "filesystem": {},
+      "hostCpu": {
+        "elapsedMs": 40164.422415,
+        "busyPercent": 100,
+        "iowaitPercent": 0
+      },
+      "hostMemory": {
+        "elapsedMs": 40164.425555,
+        "total": 8218959872,
+        "available": 4525559808,
+        "max": 44.937560488432574
+      },
+      "workers": [
+        {
+          "workerId": 1,
+          "organizationId": "000000000000000000000001",
+          "pid": 34014,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 0,
+          "memory": {
+            "rss": 911822848,
+            "heapTotal": 836952064,
+            "heapUsed": 719799992,
+            "external": 4134467,
+            "arrayBuffers": 1896681
+          },
+          "peakRssBytes": 911822848,
+          "dbMemory": {
+            "nodeUsedPercent": 44.64995699154084,
+            "peakNodeUsedPercent": 44.64995699154084,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "leafExistenceChecks": 0,
+            "leafExistenceWaitMs": 0,
+            "maxLeafExistenceWaitMs": 0,
+            "submittedRequests": 0,
+            "fulfilledRequests": 0,
+            "failedRequests": 0,
+            "outstandingRequests": 0,
+            "submittedWriteBytes": 0,
+            "submittedRequestsByKind": {},
+            "submittedWriteBytesByKind": {},
+            "outstandingRequestsByKind": null,
+            "supersededRequestsByKind": {},
+            "cancelledRequestsByKind": {},
+            "failures": {},
+            "queueBreakdownMeasured": false,
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {}
+        },
+        {
+          "workerId": 2,
+          "organizationId": "000000000000000000000002",
+          "pid": 34015,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 0,
+          "memory": {
+            "rss": 897507328,
+            "heapTotal": 823029760,
+            "heapUsed": 707632424,
+            "external": 5058627,
+            "arrayBuffers": 2820842
+          },
+          "peakRssBytes": 897507328,
+          "dbMemory": {
+            "nodeUsedPercent": 44.641285529323,
+            "peakNodeUsedPercent": 44.641285529323,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "leafExistenceChecks": 0,
+            "leafExistenceWaitMs": 0,
+            "maxLeafExistenceWaitMs": 0,
+            "submittedRequests": 0,
+            "fulfilledRequests": 0,
+            "failedRequests": 0,
+            "outstandingRequests": 0,
+            "submittedWriteBytes": 0,
+            "submittedRequestsByKind": {},
+            "submittedWriteBytesByKind": {},
+            "outstandingRequestsByKind": null,
+            "supersededRequestsByKind": {},
+            "cancelledRequestsByKind": {},
+            "failures": {},
+            "queueBreakdownMeasured": false,
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {}
+        }
+      ]
+    },
+    {
+      "label": "periodic",
+      "phase": "bulk-create",
+      "capturedAt": "2026-11-28T20:10:51.665Z",
+      "elapsedMs": 45429.154909,
+      "acknowledgedRecords": 311000,
+      "pendingIndexCount": 0,
+      "pendingPersistenceCount": 0,
+      "persistenceRequests": {
+        "queueBreakdownMeasured": false,
+        "leafExistenceChecks": 0,
+        "leafExistenceWaitMs": 0,
+        "maxLeafExistenceWaitMs": 0,
+        "submittedRequests": 0,
+        "fulfilledRequests": 0,
+        "failedRequests": 0,
+        "outstandingRequests": 0,
+        "submittedWriteBytes": 0,
+        "submittedRequestsByKind": {},
+        "submittedWriteBytesByKind": {},
+        "outstandingRequestsByKind": {},
+        "supersededRequestsByKind": {},
+        "cancelledRequestsByKind": {},
+        "failures": {}
+      },
+      "filesystem": {},
+      "hostCpu": {
+        "elapsedMs": 45186.067681,
+        "busyPercent": 99.50738916256158,
+        "iowaitPercent": 0
+      },
+      "hostMemory": {
+        "elapsedMs": 45186.070001,
+        "total": 8218959872,
+        "available": 4363587584,
+        "max": 46.90827486741135
+      },
+      "workers": [
+        {
+          "workerId": 1,
+          "organizationId": "000000000000000000000001",
+          "pid": 34014,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 0,
+          "memory": {
+            "rss": 995971072,
+            "heapTotal": 920117248,
+            "heapUsed": 788376784,
+            "external": 5048799,
+            "arrayBuffers": 2811013
+          },
+          "peakRssBytes": 995971072,
+          "dbMemory": {
+            "nodeUsedPercent": 46.554289832162354,
+            "peakNodeUsedPercent": 46.554289832162354,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "leafExistenceChecks": 0,
+            "leafExistenceWaitMs": 0,
+            "maxLeafExistenceWaitMs": 0,
+            "submittedRequests": 0,
+            "fulfilledRequests": 0,
+            "failedRequests": 0,
+            "outstandingRequests": 0,
+            "submittedWriteBytes": 0,
+            "submittedRequestsByKind": {},
+            "submittedWriteBytesByKind": {},
+            "outstandingRequestsByKind": null,
+            "supersededRequestsByKind": {},
+            "cancelledRequestsByKind": {},
+            "failures": {},
+            "queueBreakdownMeasured": false,
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {}
+        },
+        {
+          "workerId": 2,
+          "organizationId": "000000000000000000000002",
+          "pid": 34015,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 0,
+          "memory": {
+            "rss": 989388800,
+            "heapTotal": 912330752,
+            "heapUsed": 796078768,
+            "external": 4526391,
+            "arrayBuffers": 2288606
+          },
+          "peakRssBytes": 989388800,
+          "dbMemory": {
+            "nodeUsedPercent": 46.88814112754924,
+            "peakNodeUsedPercent": 46.88814112754924,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "leafExistenceChecks": 0,
+            "leafExistenceWaitMs": 0,
+            "maxLeafExistenceWaitMs": 0,
+            "submittedRequests": 0,
+            "fulfilledRequests": 0,
+            "failedRequests": 0,
+            "outstandingRequests": 0,
+            "submittedWriteBytes": 0,
+            "submittedRequestsByKind": {},
+            "submittedWriteBytesByKind": {},
+            "outstandingRequestsByKind": null,
+            "supersededRequestsByKind": {},
+            "cancelledRequestsByKind": {},
+            "failures": {},
+            "queueBreakdownMeasured": false,
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {}
+        }
+      ]
+    },
+    {
+      "label": "periodic",
+      "phase": "bulk-create",
+      "capturedAt": "2026-11-28T20:10:56.674Z",
+      "elapsedMs": 50437.616811,
+      "acknowledgedRecords": 344000,
+      "pendingIndexCount": 0,
+      "pendingPersistenceCount": 0,
+      "persistenceRequests": {
+        "queueBreakdownMeasured": false,
+        "leafExistenceChecks": 0,
+        "leafExistenceWaitMs": 0,
+        "maxLeafExistenceWaitMs": 0,
+        "submittedRequests": 0,
+        "fulfilledRequests": 0,
+        "failedRequests": 0,
+        "outstandingRequests": 0,
+        "submittedWriteBytes": 0,
+        "submittedRequestsByKind": {},
+        "submittedWriteBytesByKind": {},
+        "outstandingRequestsByKind": {},
+        "supersededRequestsByKind": {},
+        "cancelledRequestsByKind": {},
+        "failures": {}
+      },
+      "filesystem": {},
+      "hostCpu": {
+        "elapsedMs": 50199.012389999996,
+        "busyPercent": 100,
+        "iowaitPercent": 0
+      },
+      "hostMemory": {
+        "elapsedMs": 50199.015849999996,
+        "total": 8218959872,
+        "available": 4101632000,
+        "max": 50.095485756375766
+      },
+      "workers": [
+        {
+          "workerId": 1,
+          "organizationId": "000000000000000000000001",
+          "pid": 34014,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 0,
+          "memory": {
+            "rss": 1091915776,
+            "heapTotal": 1008893952,
+            "heapUsed": 877798256,
+            "external": 5245407,
+            "arrayBuffers": 3007621
+          },
+          "peakRssBytes": 1091915776,
+          "dbMemory": {
+            "nodeUsedPercent": 49.16140980034706,
+            "peakNodeUsedPercent": 49.16140980034706,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "leafExistenceChecks": 0,
+            "leafExistenceWaitMs": 0,
+            "maxLeafExistenceWaitMs": 0,
+            "submittedRequests": 0,
+            "fulfilledRequests": 0,
+            "failedRequests": 0,
+            "outstandingRequests": 0,
+            "submittedWriteBytes": 0,
+            "submittedRequestsByKind": {},
+            "submittedWriteBytesByKind": {},
+            "outstandingRequestsByKind": null,
+            "supersededRequestsByKind": {},
+            "cancelledRequestsByKind": {},
+            "failures": {},
+            "queueBreakdownMeasured": false,
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {}
+        },
+        {
+          "workerId": 2,
+          "organizationId": "000000000000000000000002",
+          "pid": 34015,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 0,
+          "memory": {
+            "rss": 1077469184,
+            "heapTotal": 994971648,
+            "heapUsed": 864651912,
+            "external": 5441873,
+            "arrayBuffers": 3204088
+          },
+          "peakRssBytes": 1077469184,
+          "dbMemory": {
+            "nodeUsedPercent": 49.16140980034706,
+            "peakNodeUsedPercent": 49.16140980034706,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "leafExistenceChecks": 0,
+            "leafExistenceWaitMs": 0,
+            "maxLeafExistenceWaitMs": 0,
+            "submittedRequests": 0,
+            "fulfilledRequests": 0,
+            "failedRequests": 0,
+            "outstandingRequests": 0,
+            "submittedWriteBytes": 0,
+            "submittedRequestsByKind": {},
+            "submittedWriteBytesByKind": {},
+            "outstandingRequestsByKind": null,
+            "supersededRequestsByKind": {},
+            "cancelledRequestsByKind": {},
+            "failures": {},
+            "queueBreakdownMeasured": false,
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {}
+        }
+      ]
+    },
+    {
+      "label": "periodic",
+      "phase": "bulk-create",
+      "capturedAt": "2026-11-28T20:11:01.475Z",
+      "elapsedMs": 55239.087558,
+      "acknowledgedRecords": 377000,
+      "pendingIndexCount": 0,
+      "pendingPersistenceCount": 0,
+      "persistenceRequests": {
+        "queueBreakdownMeasured": false,
+        "leafExistenceChecks": 0,
+        "leafExistenceWaitMs": 0,
+        "maxLeafExistenceWaitMs": 0,
+        "submittedRequests": 0,
+        "fulfilledRequests": 0,
+        "failedRequests": 0,
+        "outstandingRequests": 0,
+        "submittedWriteBytes": 0,
+        "submittedRequestsByKind": {},
+        "submittedWriteBytesByKind": {},
+        "outstandingRequestsByKind": {},
+        "supersededRequestsByKind": {},
+        "cancelledRequestsByKind": {},
+        "failures": {}
+      },
+      "filesystem": {},
+      "hostCpu": {
+        "elapsedMs": 55211.182957,
+        "busyPercent": 100,
+        "iowaitPercent": 0
+      },
+      "hostMemory": {
+        "elapsedMs": 55211.186127,
+        "total": 8218959872,
+        "available": 3966062592,
+        "max": 51.74495734537636
+      },
+      "workers": [
+        {
+          "workerId": 1,
+          "organizationId": "000000000000000000000001",
+          "pid": 34014,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 0,
+          "memory": {
+            "rss": 1169379328,
+            "heapTotal": 1083670528,
+            "heapUsed": 990413264,
+            "external": 6307944,
+            "arrayBuffers": 4070057
+          },
+          "peakRssBytes": 1169379328,
+          "dbMemory": {
+            "nodeUsedPercent": 51.607609357604126,
+            "peakNodeUsedPercent": 51.607609357604126,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "leafExistenceChecks": 0,
+            "leafExistenceWaitMs": 0,
+            "maxLeafExistenceWaitMs": 0,
+            "submittedRequests": 0,
+            "fulfilledRequests": 0,
+            "failedRequests": 0,
+            "outstandingRequests": 0,
+            "submittedWriteBytes": 0,
+            "submittedRequestsByKind": {},
+            "submittedWriteBytesByKind": {},
+            "outstandingRequestsByKind": null,
+            "supersededRequestsByKind": {},
+            "cancelledRequestsByKind": {},
+            "failures": {},
+            "queueBreakdownMeasured": false,
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {}
+        },
+        {
+          "workerId": 2,
+          "organizationId": "000000000000000000000002",
+          "pid": 34015,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 0,
+          "memory": {
+            "rss": 1161748480,
+            "heapTotal": 1076486144,
+            "heapUsed": 961202536,
+            "external": 5646529,
+            "arrayBuffers": 3408744
+          },
+          "peakRssBytes": 1161748480,
+          "dbMemory": {
+            "nodeUsedPercent": 51.610649352979344,
+            "peakNodeUsedPercent": 51.610649352979344,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "leafExistenceChecks": 0,
+            "leafExistenceWaitMs": 0,
+            "maxLeafExistenceWaitMs": 0,
+            "submittedRequests": 0,
+            "fulfilledRequests": 0,
+            "failedRequests": 0,
+            "outstandingRequests": 0,
+            "submittedWriteBytes": 0,
+            "submittedRequestsByKind": {},
+            "submittedWriteBytesByKind": {},
+            "outstandingRequestsByKind": null,
+            "supersededRequestsByKind": {},
+            "cancelledRequestsByKind": {},
+            "failures": {},
+            "queueBreakdownMeasured": false,
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {}
+        }
+      ]
+    },
+    {
+      "label": "periodic",
+      "phase": "bulk-create",
+      "capturedAt": "2026-11-28T20:11:06.431Z",
+      "elapsedMs": 60194.391109,
+      "acknowledgedRecords": 409000,
+      "pendingIndexCount": 0,
+      "pendingPersistenceCount": 0,
+      "persistenceRequests": {
+        "queueBreakdownMeasured": false,
+        "leafExistenceChecks": 0,
+        "leafExistenceWaitMs": 0,
+        "maxLeafExistenceWaitMs": 0,
+        "submittedRequests": 0,
+        "fulfilledRequests": 0,
+        "failedRequests": 0,
+        "outstandingRequests": 0,
+        "submittedWriteBytes": 0,
+        "submittedRequestsByKind": {},
+        "submittedWriteBytesByKind": {},
+        "outstandingRequestsByKind": {},
+        "supersededRequestsByKind": {},
+        "cancelledRequestsByKind": {},
+        "failures": {}
+      },
+      "filesystem": {},
+      "hostCpu": {
+        "elapsedMs": 59227.949306,
+        "busyPercent": 100,
+        "iowaitPercent": 0
+      },
+      "hostMemory": {
+        "elapsedMs": 59227.952686,
+        "total": 8218959872,
+        "available": 3864989696,
+        "max": 52.974710228637555
+      },
+      "workers": [
+        {
+          "workerId": 1,
+          "organizationId": "000000000000000000000001",
+          "pid": 34014,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 0,
+          "memory": {
+            "rss": 1251823616,
+            "heapTotal": 1164738560,
+            "heapUsed": 1049105720,
+            "external": 5647965,
+            "arrayBuffers": 3410179
+          },
+          "peakRssBytes": 1251823616,
+          "dbMemory": {
+            "nodeUsedPercent": 52.974710228637555,
+            "peakNodeUsedPercent": 52.974710228637555,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "leafExistenceChecks": 0,
+            "leafExistenceWaitMs": 0,
+            "maxLeafExistenceWaitMs": 0,
+            "submittedRequests": 0,
+            "fulfilledRequests": 0,
+            "failedRequests": 0,
+            "outstandingRequests": 0,
+            "submittedWriteBytes": 0,
+            "submittedRequestsByKind": {},
+            "submittedWriteBytesByKind": {},
+            "outstandingRequestsByKind": null,
+            "supersededRequestsByKind": {},
+            "cancelledRequestsByKind": {},
+            "failures": {},
+            "queueBreakdownMeasured": false,
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {}
+        },
+        {
+          "workerId": 2,
+          "organizationId": "000000000000000000000002",
+          "pid": 34015,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 0,
+          "memory": {
+            "rss": 1245241344,
+            "heapTotal": 1158864896,
+            "heapUsed": 1028812024,
+            "external": 5835185,
+            "arrayBuffers": 3597400
+          },
+          "peakRssBytes": 1245241344,
+          "dbMemory": {
+            "nodeUsedPercent": 52.974710228637555,
+            "peakNodeUsedPercent": 52.974710228637555,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "leafExistenceChecks": 0,
+            "leafExistenceWaitMs": 0,
+            "maxLeafExistenceWaitMs": 0,
+            "submittedRequests": 0,
+            "fulfilledRequests": 0,
+            "failedRequests": 0,
+            "outstandingRequests": 0,
+            "submittedWriteBytes": 0,
+            "submittedRequestsByKind": {},
+            "submittedWriteBytesByKind": {},
+            "outstandingRequestsByKind": null,
+            "supersededRequestsByKind": {},
+            "cancelledRequestsByKind": {},
+            "failures": {},
+            "queueBreakdownMeasured": false,
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {}
+        }
+      ]
+    },
+    {
+      "label": "periodic",
+      "phase": "bulk-create",
+      "capturedAt": "2026-11-28T20:11:11.401Z",
+      "elapsedMs": 65165.026131,
+      "acknowledgedRecords": 442000,
+      "pendingIndexCount": 0,
+      "pendingPersistenceCount": 0,
+      "persistenceRequests": {
+        "queueBreakdownMeasured": false,
+        "leafExistenceChecks": 0,
+        "leafExistenceWaitMs": 0,
+        "maxLeafExistenceWaitMs": 0,
+        "submittedRequests": 0,
+        "fulfilledRequests": 0,
+        "failedRequests": 0,
+        "outstandingRequests": 0,
+        "submittedWriteBytes": 0,
+        "submittedRequestsByKind": {},
+        "submittedWriteBytesByKind": {},
+        "outstandingRequestsByKind": {},
+        "supersededRequestsByKind": {},
+        "cancelledRequestsByKind": {},
+        "failures": {}
+      },
+      "filesystem": {},
+      "hostCpu": {
+        "elapsedMs": 64241.233256,
+        "busyPercent": 99.5,
+        "iowaitPercent": 0
+      },
+      "hostMemory": {
+        "elapsedMs": 64241.236926,
+        "total": 8218959872,
+        "available": 3671470080,
+        "max": 55.3292614007302
+      },
+      "workers": [
+        {
+          "workerId": 1,
+          "organizationId": "000000000000000000000001",
+          "pid": 34014,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 0,
+          "memory": {
+            "rss": 1336758272,
+            "heapTotal": 1247825920,
+            "heapUsed": 1154641584,
+            "external": 6702535,
+            "arrayBuffers": 4463545
+          },
+          "peakRssBytes": 1336758272,
+          "dbMemory": {
+            "nodeUsedPercent": 55.629523239020386,
+            "peakNodeUsedPercent": 55.629523239020386,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "leafExistenceChecks": 0,
+            "leafExistenceWaitMs": 0,
+            "maxLeafExistenceWaitMs": 0,
+            "submittedRequests": 0,
+            "fulfilledRequests": 0,
+            "failedRequests": 0,
+            "outstandingRequests": 0,
+            "submittedWriteBytes": 0,
+            "submittedRequestsByKind": {},
+            "submittedWriteBytesByKind": {},
+            "outstandingRequestsByKind": null,
+            "supersededRequestsByKind": {},
+            "cancelledRequestsByKind": {},
+            "failures": {},
+            "queueBreakdownMeasured": false,
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {}
+        },
+        {
+          "workerId": 2,
+          "organizationId": "000000000000000000000002",
+          "pid": 34015,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 0,
+          "memory": {
+            "rss": 1329520640,
+            "heapTotal": 1240641536,
+            "heapUsed": 1125456248,
+            "external": 6040976,
+            "arrayBuffers": 3802088
+          },
+          "peakRssBytes": 1329520640,
+          "dbMemory": {
+            "nodeUsedPercent": 55.7291952185358,
+            "peakNodeUsedPercent": 55.7291952185358,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "leafExistenceChecks": 0,
+            "leafExistenceWaitMs": 0,
+            "maxLeafExistenceWaitMs": 0,
+            "submittedRequests": 0,
+            "fulfilledRequests": 0,
+            "failedRequests": 0,
+            "outstandingRequests": 0,
+            "submittedWriteBytes": 0,
+            "submittedRequestsByKind": {},
+            "submittedWriteBytesByKind": {},
+            "outstandingRequestsByKind": null,
+            "supersededRequestsByKind": {},
+            "cancelledRequestsByKind": {},
+            "failures": {},
+            "queueBreakdownMeasured": false,
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {}
+        }
+      ]
+    },
+    {
+      "label": "periodic",
+      "phase": "bulk-create",
+      "capturedAt": "2026-11-28T20:11:16.778Z",
+      "elapsedMs": 70541.43703500001,
+      "acknowledgedRecords": 479000,
+      "pendingIndexCount": 0,
+      "pendingPersistenceCount": 0,
+      "persistenceRequests": {
+        "queueBreakdownMeasured": false,
+        "leafExistenceChecks": 0,
+        "leafExistenceWaitMs": 0,
+        "maxLeafExistenceWaitMs": 0,
+        "submittedRequests": 0,
+        "fulfilledRequests": 0,
+        "failedRequests": 0,
+        "outstandingRequests": 0,
+        "submittedWriteBytes": 0,
+        "submittedRequestsByKind": {},
+        "submittedWriteBytesByKind": {},
+        "outstandingRequestsByKind": {},
+        "supersededRequestsByKind": {},
+        "cancelledRequestsByKind": {},
+        "failures": {}
+      },
+      "filesystem": {},
+      "hostCpu": {
+        "elapsedMs": 70272.20116400001,
+        "busyPercent": 99.49748743718592,
+        "iowaitPercent": 0
+      },
+      "hostMemory": {
+        "elapsedMs": 70272.20528400001,
+        "total": 8218959872,
+        "available": 3438043136,
+        "max": 58.16936462103218
+      },
+      "workers": [
+        {
+          "workerId": 1,
+          "organizationId": "000000000000000000000001",
+          "pid": 34014,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 0,
+          "memory": {
+            "rss": 1428115456,
+            "heapTotal": 1336864768,
+            "heapUsed": 1242988096,
+            "external": 6105166,
+            "arrayBuffers": 3867279
+          },
+          "peakRssBytes": 1428115456,
+          "dbMemory": {
+            "nodeUsedPercent": 57.96792755043153,
+            "peakNodeUsedPercent": 57.96792755043153,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "leafExistenceChecks": 0,
+            "leafExistenceWaitMs": 0,
+            "maxLeafExistenceWaitMs": 0,
+            "submittedRequests": 0,
+            "fulfilledRequests": 0,
+            "failedRequests": 0,
+            "outstandingRequests": 0,
+            "submittedWriteBytes": 0,
+            "submittedRequestsByKind": {},
+            "submittedWriteBytesByKind": {},
+            "outstandingRequestsByKind": null,
+            "supersededRequestsByKind": {},
+            "cancelledRequestsByKind": {},
+            "failures": {},
+            "queueBreakdownMeasured": false,
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {}
+        },
+        {
+          "workerId": 2,
+          "organizationId": "000000000000000000000002",
+          "pid": 34015,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 0,
+          "memory": {
+            "rss": 1420877824,
+            "heapTotal": 1329942528,
+            "heapUsed": 1214126952,
+            "external": 5445447,
+            "arrayBuffers": 3207662
+          },
+          "peakRssBytes": 1420877824,
+          "dbMemory": {
+            "nodeUsedPercent": 57.86825557091612,
+            "peakNodeUsedPercent": 57.86825557091612,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "leafExistenceChecks": 0,
+            "leafExistenceWaitMs": 0,
+            "maxLeafExistenceWaitMs": 0,
+            "submittedRequests": 0,
+            "fulfilledRequests": 0,
+            "failedRequests": 0,
+            "outstandingRequests": 0,
+            "submittedWriteBytes": 0,
+            "submittedRequestsByKind": {},
+            "submittedWriteBytesByKind": {},
+            "outstandingRequestsByKind": null,
+            "supersededRequestsByKind": {},
+            "cancelledRequestsByKind": {},
+            "failures": {},
+            "queueBreakdownMeasured": false,
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {}
+        }
+      ]
+    },
+    {
+      "label": "periodic",
+      "phase": "bulk-create",
+      "capturedAt": "2026-11-28T20:11:21.561Z",
+      "elapsedMs": 75324.70883500001,
+      "acknowledgedRecords": 511000,
+      "pendingIndexCount": 0,
+      "pendingPersistenceCount": 0,
+      "persistenceRequests": {
+        "queueBreakdownMeasured": false,
+        "leafExistenceChecks": 0,
+        "leafExistenceWaitMs": 0,
+        "maxLeafExistenceWaitMs": 0,
+        "submittedRequests": 0,
+        "fulfilledRequests": 0,
+        "failedRequests": 0,
+        "outstandingRequests": 0,
+        "submittedWriteBytes": 0,
+        "submittedRequestsByKind": {},
+        "submittedWriteBytesByKind": {},
+        "outstandingRequestsByKind": {},
+        "supersededRequestsByKind": {},
+        "cancelledRequestsByKind": {},
+        "failures": {}
+      },
+      "filesystem": {},
+      "hostCpu": {
+        "elapsedMs": 75275.00005900001,
+        "busyPercent": 100,
+        "iowaitPercent": 0
+      },
+      "hostMemory": {
+        "elapsedMs": 75275.00378900001,
+        "total": 8218959872,
+        "available": 3258642432,
+        "max": 60.35213113643001
+      },
+      "workers": [
+        {
+          "workerId": 1,
+          "organizationId": "000000000000000000000001",
+          "pid": 34014,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 0,
+          "memory": {
+            "rss": 1512787968,
+            "heapTotal": 1417932800,
+            "heapUsed": 1302849568,
+            "external": 6236365,
+            "arrayBuffers": 3998579
+          },
+          "peakRssBytes": 1512787968,
+          "dbMemory": {
+            "nodeUsedPercent": 59.84883747586692,
+            "peakNodeUsedPercent": 59.84883747586692,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "leafExistenceChecks": 0,
+            "leafExistenceWaitMs": 0,
+            "maxLeafExistenceWaitMs": 0,
+            "submittedRequests": 0,
+            "fulfilledRequests": 0,
+            "failedRequests": 0,
+            "outstandingRequests": 0,
+            "submittedWriteBytes": 0,
+            "submittedRequestsByKind": {},
+            "submittedWriteBytesByKind": {},
+            "outstandingRequestsByKind": null,
+            "supersededRequestsByKind": {},
+            "cancelledRequestsByKind": {},
+            "failures": {},
+            "queueBreakdownMeasured": false,
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {}
+        },
+        {
+          "workerId": 2,
+          "organizationId": "000000000000000000000002",
+          "pid": 34015,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 0,
+          "memory": {
+            "rss": 1506205696,
+            "heapTotal": 1413107712,
+            "heapUsed": 1282651096,
+            "external": 6425107,
+            "arrayBuffers": 4187322
+          },
+          "peakRssBytes": 1506205696,
+          "dbMemory": {
+            "nodeUsedPercent": 59.74791959660757,
+            "peakNodeUsedPercent": 59.74791959660757,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "leafExistenceChecks": 0,
+            "leafExistenceWaitMs": 0,
+            "maxLeafExistenceWaitMs": 0,
+            "submittedRequests": 0,
+            "fulfilledRequests": 0,
+            "failedRequests": 0,
+            "outstandingRequests": 0,
+            "submittedWriteBytes": 0,
+            "submittedRequestsByKind": {},
+            "submittedWriteBytesByKind": {},
+            "outstandingRequestsByKind": null,
+            "supersededRequestsByKind": {},
+            "cancelledRequestsByKind": {},
+            "failures": {},
+            "queueBreakdownMeasured": false,
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {}
+        }
+      ]
+    },
+    {
+      "label": "periodic",
+      "phase": "bulk-create",
+      "capturedAt": "2026-11-28T20:11:26.526Z",
+      "elapsedMs": 80289.902763,
+      "acknowledgedRecords": 543000,
+      "pendingIndexCount": 0,
+      "pendingPersistenceCount": 0,
+      "persistenceRequests": {
+        "queueBreakdownMeasured": false,
+        "leafExistenceChecks": 0,
+        "leafExistenceWaitMs": 0,
+        "maxLeafExistenceWaitMs": 0,
+        "submittedRequests": 0,
+        "fulfilledRequests": 0,
+        "failedRequests": 0,
+        "outstandingRequests": 0,
+        "submittedWriteBytes": 0,
+        "submittedRequestsByKind": {},
+        "submittedWriteBytesByKind": {},
+        "outstandingRequestsByKind": {},
+        "supersededRequestsByKind": {},
+        "cancelledRequestsByKind": {},
+        "failures": {}
+      },
+      "filesystem": {},
+      "hostCpu": {
+        "elapsedMs": 79293.663958,
+        "busyPercent": 100,
+        "iowaitPercent": 0
+      },
+      "hostMemory": {
+        "elapsedMs": 79293.66771800001,
+        "total": 8218959872,
+        "available": 3050176512,
+        "max": 62.88853383514853
+      },
+      "workers": [
+        {
+          "workerId": 1,
+          "organizationId": "000000000000000000000001",
+          "pid": 34014,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 0,
+          "memory": {
+            "rss": 1626050560,
+            "heapTotal": 1530204160,
+            "heapUsed": 1399731448,
+            "external": 6425055,
+            "arrayBuffers": 4187269
+          },
+          "peakRssBytes": 1626050560,
+          "dbMemory": {
+            "nodeUsedPercent": 63.087877794179356,
+            "peakNodeUsedPercent": 63.087877794179356,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "leafExistenceChecks": 0,
+            "leafExistenceWaitMs": 0,
+            "maxLeafExistenceWaitMs": 0,
+            "submittedRequests": 0,
+            "fulfilledRequests": 0,
+            "failedRequests": 0,
+            "outstandingRequests": 0,
+            "submittedWriteBytes": 0,
+            "submittedRequestsByKind": {},
+            "submittedWriteBytesByKind": {},
+            "outstandingRequestsByKind": null,
+            "supersededRequestsByKind": {},
+            "cancelledRequestsByKind": {},
+            "failures": {},
+            "queueBreakdownMeasured": false,
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {}
+        },
+        {
+          "workerId": 2,
+          "organizationId": "000000000000000000000002",
+          "pid": 34015,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 0,
+          "memory": {
+            "rss": 1613733888,
+            "heapTotal": 1516990464,
+            "heapUsed": 1424393520,
+            "external": 7356284,
+            "arrayBuffers": 5118398
+          },
+          "peakRssBytes": 1613733888,
+          "dbMemory": {
+            "nodeUsedPercent": 62.98820581466394,
+            "peakNodeUsedPercent": 62.98820581466394,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "leafExistenceChecks": 0,
+            "leafExistenceWaitMs": 0,
+            "maxLeafExistenceWaitMs": 0,
+            "submittedRequests": 0,
+            "fulfilledRequests": 0,
+            "failedRequests": 0,
+            "outstandingRequests": 0,
+            "submittedWriteBytes": 0,
+            "submittedRequestsByKind": {},
+            "submittedWriteBytesByKind": {},
+            "outstandingRequestsByKind": null,
+            "supersededRequestsByKind": {},
+            "cancelledRequestsByKind": {},
+            "failures": {},
+            "queueBreakdownMeasured": false,
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {}
+        }
+      ]
+    },
+    {
+      "label": "periodic",
+      "phase": "bulk-create",
+      "capturedAt": "2026-11-28T20:11:31.520Z",
+      "elapsedMs": 85284.269643,
+      "acknowledgedRecords": 576000,
+      "pendingIndexCount": 0,
+      "pendingPersistenceCount": 0,
+      "persistenceRequests": {
+        "queueBreakdownMeasured": false,
+        "leafExistenceChecks": 0,
+        "leafExistenceWaitMs": 0,
+        "maxLeafExistenceWaitMs": 0,
+        "submittedRequests": 0,
+        "fulfilledRequests": 0,
+        "failedRequests": 0,
+        "outstandingRequests": 0,
+        "submittedWriteBytes": 0,
+        "submittedRequestsByKind": {},
+        "submittedWriteBytesByKind": {},
+        "outstandingRequestsByKind": {},
+        "supersededRequestsByKind": {},
+        "cancelledRequestsByKind": {},
+        "failures": {}
+      },
+      "filesystem": {},
+      "hostCpu": {
+        "elapsedMs": 84307.22538300001,
+        "busyPercent": 99.49748743718592,
+        "iowaitPercent": 0
+      },
+      "hostMemory": {
+        "elapsedMs": 84307.228294,
+        "total": 8218959872,
+        "available": 2854031360,
+        "max": 65.27502987667586
+      },
+      "workers": [
+        {
+          "workerId": 1,
+          "organizationId": "000000000000000000000001",
+          "pid": 34014,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 0,
+          "memory": {
+            "rss": 1710067712,
+            "heapTotal": 1611980800,
+            "heapUsed": 1496505880,
+            "external": 6630718,
+            "arrayBuffers": 4391829
+          },
+          "peakRssBytes": 1710067712,
+          "dbMemory": {
+            "nodeUsedPercent": 65.57643794273046,
+            "peakNodeUsedPercent": 65.57643794273046,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "leafExistenceChecks": 0,
+            "leafExistenceWaitMs": 0,
+            "maxLeafExistenceWaitMs": 0,
+            "submittedRequests": 0,
+            "fulfilledRequests": 0,
+            "failedRequests": 0,
+            "outstandingRequests": 0,
+            "submittedWriteBytes": 0,
+            "submittedRequestsByKind": {},
+            "submittedWriteBytesByKind": {},
+            "outstandingRequestsByKind": null,
+            "supersededRequestsByKind": {},
+            "cancelledRequestsByKind": {},
+            "failures": {},
+            "queueBreakdownMeasured": false,
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {}
+        },
+        {
+          "workerId": 2,
+          "organizationId": "000000000000000000000002",
+          "pid": 34015,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 0,
+          "memory": {
+            "rss": 1696309248,
+            "heapTotal": 1598058496,
+            "heapUsed": 1483173592,
+            "external": 6826369,
+            "arrayBuffers": 4588584
+          },
+          "peakRssBytes": 1696309248,
+          "dbMemory": {
+            "nodeUsedPercent": 65.27502987667586,
+            "peakNodeUsedPercent": 65.27502987667586,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "leafExistenceChecks": 0,
+            "leafExistenceWaitMs": 0,
+            "maxLeafExistenceWaitMs": 0,
+            "submittedRequests": 0,
+            "fulfilledRequests": 0,
+            "failedRequests": 0,
+            "outstandingRequests": 0,
+            "submittedWriteBytes": 0,
+            "submittedRequestsByKind": {},
+            "submittedWriteBytesByKind": {},
+            "outstandingRequestsByKind": null,
+            "supersededRequestsByKind": {},
+            "cancelledRequestsByKind": {},
+            "failures": {},
+            "queueBreakdownMeasured": false,
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {}
+        }
+      ]
+    },
+    {
+      "label": "crud-acknowledged",
+      "phase": "crud-acknowledged-index-pending",
+      "capturedAt": "2026-11-28T20:11:35.431Z",
+      "elapsedMs": 89194.78113300001,
+      "acknowledgedRecords": 600000,
+      "pendingIndexCount": 0,
+      "pendingPersistenceCount": 0,
+      "persistenceRequests": {
+        "queueBreakdownMeasured": false,
+        "leafExistenceChecks": 0,
+        "leafExistenceWaitMs": 0,
+        "maxLeafExistenceWaitMs": 0,
+        "submittedRequests": 0,
+        "fulfilledRequests": 0,
+        "failedRequests": 0,
+        "outstandingRequests": 0,
+        "submittedWriteBytes": 0,
+        "submittedRequestsByKind": {},
+        "submittedWriteBytesByKind": {},
+        "outstandingRequestsByKind": {},
+        "supersededRequestsByKind": {},
+        "cancelledRequestsByKind": {},
+        "failures": {}
+      },
+      "filesystem": {},
+      "hostCpu": {
+        "elapsedMs": 88309.76405400001,
+        "busyPercent": 100,
+        "iowaitPercent": 0
+      },
+      "hostMemory": {
+        "elapsedMs": 88309.76929400001,
+        "total": 8218959872,
+        "available": 2719084544,
+        "max": 66.91692639523329
+      },
+      "workers": [
+        {
+          "workerId": 1,
+          "organizationId": "000000000000000000000001",
+          "pid": 34014,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 0,
+          "memory": {
+            "rss": 1764200448,
+            "heapTotal": 1664602112,
+            "heapUsed": 1570978040,
+            "external": 6829681,
+            "arrayBuffers": 4588449
+          },
+          "peakRssBytes": 1764200448,
+          "dbMemory": {
+            "nodeUsedPercent": 67.01739575058483,
+            "peakNodeUsedPercent": 67.01739575058483,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "leafExistenceChecks": 0,
+            "leafExistenceWaitMs": 0,
+            "maxLeafExistenceWaitMs": 0,
+            "submittedRequests": 0,
+            "fulfilledRequests": 0,
+            "failedRequests": 0,
+            "outstandingRequests": 0,
+            "submittedWriteBytes": 0,
+            "submittedRequestsByKind": {},
+            "submittedWriteBytesByKind": {},
+            "outstandingRequestsByKind": null,
+            "supersededRequestsByKind": {},
+            "cancelledRequestsByKind": {},
+            "failures": {},
+            "queueBreakdownMeasured": false,
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {}
+        },
+        {
+          "workerId": 2,
+          "organizationId": "000000000000000000000002",
+          "pid": 34015,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 0,
+          "memory": {
+            "rss": 1766432768,
+            "heapTotal": 1666437120,
+            "heapUsed": 1572707520,
+            "external": 7025238,
+            "arrayBuffers": 4785110
+          },
+          "peakRssBytes": 1766432768,
+          "dbMemory": {
+            "nodeUsedPercent": 67.06449076090585,
+            "peakNodeUsedPercent": 67.06449076090585,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "leafExistenceChecks": 0,
+            "leafExistenceWaitMs": 0,
+            "maxLeafExistenceWaitMs": 0,
+            "submittedRequests": 0,
+            "fulfilledRequests": 0,
+            "failedRequests": 0,
+            "outstandingRequests": 0,
+            "submittedWriteBytes": 0,
+            "submittedRequestsByKind": {},
+            "submittedWriteBytesByKind": {},
+            "outstandingRequestsByKind": null,
+            "supersededRequestsByKind": {},
+            "cancelledRequestsByKind": {},
+            "failures": {},
+            "queueBreakdownMeasured": false,
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {}
+        }
+      ]
+    },
+    {
+      "label": "index-ready",
+      "phase": "index-ready",
+      "capturedAt": "2026-11-28T20:11:35.436Z",
+      "elapsedMs": 89200.04808800001,
+      "acknowledgedRecords": 600000,
+      "pendingIndexCount": 0,
+      "pendingPersistenceCount": 0,
+      "persistenceRequests": {
+        "queueBreakdownMeasured": false,
+        "leafExistenceChecks": 0,
+        "leafExistenceWaitMs": 0,
+        "maxLeafExistenceWaitMs": 0,
+        "submittedRequests": 0,
+        "fulfilledRequests": 0,
+        "failedRequests": 0,
+        "outstandingRequests": 0,
+        "submittedWriteBytes": 0,
+        "submittedRequestsByKind": {},
+        "submittedWriteBytesByKind": {},
+        "outstandingRequestsByKind": {},
+        "supersededRequestsByKind": {},
+        "cancelledRequestsByKind": {},
+        "failures": {}
+      },
+      "filesystem": {},
+      "hostCpu": {
+        "elapsedMs": 88309.76405400001,
+        "busyPercent": 100,
+        "iowaitPercent": 0
+      },
+      "hostMemory": {
+        "elapsedMs": 88309.76929400001,
+        "total": 8218959872,
+        "available": 2719084544,
+        "max": 66.91692639523329
+      },
+      "workers": [
+        {
+          "workerId": 1,
+          "organizationId": "000000000000000000000001",
+          "pid": 34014,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 0,
+          "memory": {
+            "rss": 1764200448,
+            "heapTotal": 1664602112,
+            "heapUsed": 1571000176,
+            "external": 6832059,
+            "arrayBuffers": 4588552
+          },
+          "peakRssBytes": 1764200448,
+          "dbMemory": {
+            "nodeUsedPercent": 67.01739575058483,
+            "peakNodeUsedPercent": 67.01739575058483,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "leafExistenceChecks": 0,
+            "leafExistenceWaitMs": 0,
+            "maxLeafExistenceWaitMs": 0,
+            "submittedRequests": 0,
+            "fulfilledRequests": 0,
+            "failedRequests": 0,
+            "outstandingRequests": 0,
+            "submittedWriteBytes": 0,
+            "submittedRequestsByKind": {},
+            "submittedWriteBytesByKind": {},
+            "outstandingRequestsByKind": null,
+            "supersededRequestsByKind": {},
+            "cancelledRequestsByKind": {},
+            "failures": {},
+            "queueBreakdownMeasured": false,
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {}
+        },
+        {
+          "workerId": 2,
+          "organizationId": "000000000000000000000002",
+          "pid": 34015,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 0,
+          "memory": {
+            "rss": 1766432768,
+            "heapTotal": 1666437120,
+            "heapUsed": 1572729656,
+            "external": 7027616,
+            "arrayBuffers": 4785213
+          },
+          "peakRssBytes": 1766432768,
+          "dbMemory": {
+            "nodeUsedPercent": 67.06449076090585,
+            "peakNodeUsedPercent": 67.06449076090585,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "leafExistenceChecks": 0,
+            "leafExistenceWaitMs": 0,
+            "maxLeafExistenceWaitMs": 0,
+            "submittedRequests": 0,
+            "fulfilledRequests": 0,
+            "failedRequests": 0,
+            "outstandingRequests": 0,
+            "submittedWriteBytes": 0,
+            "submittedRequestsByKind": {},
+            "submittedWriteBytesByKind": {},
+            "outstandingRequestsByKind": null,
+            "supersededRequestsByKind": {},
+            "cancelledRequestsByKind": {},
+            "failures": {},
+            "queueBreakdownMeasured": false,
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {}
+        }
+      ]
+    }
+  ]
+}

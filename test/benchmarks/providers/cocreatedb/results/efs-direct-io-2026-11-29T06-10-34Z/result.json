@@ -1,0 +1,159 @@
+{
+  "test": "Direct EFS writeFile plus rename I/O; two independent organization-style directory trees",
+  "efsMount": "/mnt/efs/db",
+  "efsRoot": "/mnt/efs/db",
+  "payloadBytes": 1024,
+  "durationMs": 60000,
+  "filesystemApiCallDefinition": "Two counted API calls per successful file: writeFile(temp) and rename(temp,target). This is not AWS CloudWatch IOPS.",
+  "limitations": [
+    "No fsync was added; this matches the current DB disk adapter behavior.",
+    "Node filesystem API operations are not identical to NFS RPCs or EFS CloudWatch IOPS.",
+    "Each case ran two child processes to represent two worker instances; UV_THREADPOOL_SIZE was set before each child started."
+  ],
+  "cases": [
+    {
+      "label": "pool4-concurrency4",
+      "pool": 4,
+      "concurrency": 4,
+      "startedAt": "2026-11-29T06:11:51.236Z",
+      "endedAt": "2026-11-29T06:12:51.353Z",
+      "durationMs": 60000,
+      "payloadBytes": 1024,
+      "workers": [
+        {
+          "workerId": 1,
+          "concurrency": 4,
+          "completed": 11029,
+          "bytes": 11293696,
+          "elapsedMs": 60000,
+          "p50WriteRenameMs": 21.18269500000042,
+          "p95WriteRenameMs": 27.627403000000413,
+          "maxWriteRenameMs": 118.44816300000093
+        },
+        {
+          "workerId": 2,
+          "concurrency": 4,
+          "completed": 11016,
+          "bytes": 11280384,
+          "elapsedMs": 60000,
+          "p50WriteRenameMs": 21.208855999997468,
+          "p95WriteRenameMs": 27.723015999999916,
+          "maxWriteRenameMs": 120.06949700000405
+        }
+      ],
+      "totalCompletedFiles": 22045,
+      "totalBytes": 22574080,
+      "logicalFileWritesPerSecond": 367.4166666666667,
+      "filesystemApiCallsPerSecond": 734.8333333333334,
+      "payloadMiBPerSecond": 0.3588053385416667
+    },
+    {
+      "label": "pool4-concurrency16-current",
+      "pool": 4,
+      "concurrency": 16,
+      "startedAt": "2026-11-29T06:14:42.210Z",
+      "endedAt": "2026-11-29T06:15:42.367Z",
+      "durationMs": 60000,
+      "payloadBytes": 1024,
+      "workers": [
+        {
+          "workerId": 1,
+          "concurrency": 16,
+          "completed": 10674,
+          "bytes": 10930176,
+          "elapsedMs": 60000,
+          "p50WriteRenameMs": 88.55570399999851,
+          "p95WriteRenameMs": 103.97324900000058,
+          "maxWriteRenameMs": 278.40346599999975
+        },
+        {
+          "workerId": 2,
+          "concurrency": 16,
+          "completed": 10729,
+          "bytes": 10986496,
+          "elapsedMs": 60000,
+          "p50WriteRenameMs": 88.03096700000242,
+          "p95WriteRenameMs": 103.96426900000006,
+          "maxWriteRenameMs": 268.26218700000027
+        }
+      ],
+      "totalCompletedFiles": 21403,
+      "totalBytes": 21916672,
+      "logicalFileWritesPerSecond": 356.71666666666664,
+      "filesystemApiCallsPerSecond": 713.4333333333333,
+      "payloadMiBPerSecond": 0.34835611979166664
+    },
+    {
+      "label": "pool16-concurrency16",
+      "pool": 16,
+      "concurrency": 16,
+      "startedAt": "2026-11-29T06:17:30.366Z",
+      "endedAt": "2026-11-29T06:18:30.555Z",
+      "durationMs": 60000,
+      "payloadBytes": 1024,
+      "workers": [
+        {
+          "workerId": 1,
+          "concurrency": 16,
+          "completed": 11485,
+          "bytes": 11760640,
+          "elapsedMs": 60000,
+          "p50WriteRenameMs": 83.14791200000036,
+          "p95WriteRenameMs": 97.64290500000061,
+          "maxWriteRenameMs": 170.08447899999737
+        },
+        {
+          "workerId": 2,
+          "concurrency": 16,
+          "completed": 11516,
+          "bytes": 11792384,
+          "elapsedMs": 60000,
+          "p50WriteRenameMs": 83.03098000000318,
+          "p95WriteRenameMs": 97.71389100000033,
+          "maxWriteRenameMs": 127.56087000000116
+        }
+      ],
+      "totalCompletedFiles": 23001,
+      "totalBytes": 23553024,
+      "logicalFileWritesPerSecond": 383.35,
+      "filesystemApiCallsPerSecond": 766.7,
+      "payloadMiBPerSecond": 0.374365234375
+    },
+    {
+      "label": "pool16-concurrency64",
+      "pool": 16,
+      "concurrency": 64,
+      "startedAt": "2026-11-29T06:20:25.246Z",
+      "endedAt": "2026-11-29T06:21:25.584Z",
+      "durationMs": 60000,
+      "payloadBytes": 1024,
+      "workers": [
+        {
+          "workerId": 1,
+          "concurrency": 64,
+          "completed": 11097,
+          "bytes": 11363328,
+          "elapsedMs": 60000,
+          "p50WriteRenameMs": 344.4992140000004,
+          "p95WriteRenameMs": 397.17507399999886,
+          "maxWriteRenameMs": 440.359861
+        },
+        {
+          "workerId": 2,
+          "concurrency": 64,
+          "completed": 11114,
+          "bytes": 11380736,
+          "elapsedMs": 60000,
+          "p50WriteRenameMs": 343.558047,
+          "p95WriteRenameMs": 396.4245350000001,
+          "maxWriteRenameMs": 463.6133020000052
+        }
+      ],
+      "totalCompletedFiles": 22211,
+      "totalBytes": 22744064,
+      "logicalFileWritesPerSecond": 370.18333333333334,
+      "filesystemApiCallsPerSecond": 740.3666666666667,
+      "payloadMiBPerSecond": 0.36150716145833334
+    }
+  ]
+}

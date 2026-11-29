@@ -1,0 +1,30 @@
+{
+  "sourceFingerprint": "41440b18d40f50766e7add1972f36a787e5ea89e48ff6bb7ddd6b9631d29ae0f",
+  "idMode": "supplied",
+  "persistenceMode": "local",
+  "workerHeapMb": 2048,
+  "uvThreadpoolSize": 4,
+  "checkpointIntervalMs": 5000,
+  "persistenceRoot": "/home/ubuntu/.cocreate/db/benchmarks/worker-affinity-1000000-2x-20261129T150000Z",
+  "capturedAt": "2026-11-29T14:54:54.429Z",
+  "branch": "dev",
+  "baseCommit": "20897c1a826b33216d4acfd28a68c8689423b073",
+  "dirty": true,
+  "command": "node test/benchmarks/diagnostics/worker-affinity.mjs --workers=2 --total-records=1000000 --crud-operations=10000",
+  "timeouts": {
+    "requestTimeoutMs": 0,
+    "retryIntervalMs": 3000,
+    "observationTimeoutMs": 0,
+    "noProgressTimeoutMs": 0,
+    "heartbeatTimeoutMs": 0,
+    "indexTimeoutMs": 0
+  },
+  "capacityRetryPolicy": {
+    "fixedDelayMs": 3000,
+    "maximumDelayMs": 3000,
+    "multiplier": 1,
+    "jitter": "none",
+    "resumeBelowPercent": 75
+  },
+  "orchestration": "parent is a load generator only and does not initialize DB; each child initializes its own local DB and owns one organization"
+}

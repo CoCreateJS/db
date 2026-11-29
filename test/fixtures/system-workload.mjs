@@ -50,8 +50,8 @@ export function createSystemBlueprint({ organizations, workers, arrays, records,
             delete: { requests: crudOperations, target: 'UUID deletes from a disjoint fixture sample' },
             mixed: { durationMs: mixedDurationMs, concurrency: mixedConcurrency,
                 ratio: { create: 1, read: 1, update: 1, delete: 1 }, measure: 'acknowledged requests/s by type and overall' },
-            disk: { measure: 'adapter operations by kind/action, bytes, completions, failures, in-flight, queue depth and per-second rates',
-                completionBoundary: 'snapshot at index-ready and after each CRUD phase; never wait for disk drain' }
+            persistence: { measure: 'adapter operations by kind/action, bytes, completions, failures, in-flight, queue depth and per-second rates',
+                completionBoundary: 'snapshot at index-ready and after each CRUD phase; never wait for persistence drain' }
         }
     }
 }

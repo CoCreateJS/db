@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { freemem, platform, totalmem } from 'node:os'
 
-/** Match Telemetry's node-level used-memory percentage, including reclaimable memory. */
+/** Read host memory fields; DB applies its fixed startup available-memory baseline. */
 export function nodeMemory() {
     const total = totalmem()
     let available = freemem()

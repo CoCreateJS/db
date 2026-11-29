@@ -40,7 +40,7 @@ async function childRun() {
     const directory = await mkdtemp('/tmp/cocreatedb-index-lifecycle-')
     const adapter = await Disk.init({ directory })
     const io = { started: 0, completed: 0, failed: 0, inFlight: 0, bytesWritten: 0, operationCounts: {} }
-    const disk = { async execute(request) {
+    const persistence = { async execute(request) {
         const measured = typeof request.operation === 'string'
         if (measured) {
             io.started++
@@ -62,7 +62,7 @@ async function childRun() {
 
     const { createRuntime } = await import('../../../src/runtime.js')
     const { EventEmitter } = await import('node:events')
-    const db = await createRuntime(Object.assign(new EventEmitter(), { id: 'index-lifecycle-benchmark', isPrimary: true }), { disk, size: 64, roots })
+    const db = await createRuntime(Object.assign(new EventEmitter(), { id: 'index-lifecycle-benchmark', isPrimary: true }), { persistence, size: 64, roots })
     const records = treeNames.map((_, treeIndex) => Array.from({ length: recordsPerTree }, (_, offset) => {
         const record = createBenchmarkRecord(treeIndex * recordsPerTree + offset, totalRecords, organizationId)
         hashRecord(record)
@@ -107,7 +107,7 @@ async function childRun() {
             startedOpsPerSecond: elapsedMs > 0 ? (io.started - previousSample.started) * 1000 / elapsedMs : 0,
             operationCounts: { ...io.operationCounts }, operationsByKindActionPerSecond,
             bytesWritten: io.bytesWritten, bytesWrittenPerSecond: elapsedMs > 0 ? (io.bytesWritten - previousBytesWritten) * 1000 / elapsedMs : 0,
-            pendingIndexItems: db.pendingIndexCount, pendingDiskItems: db.pendingDiskCount }
+            pendingIndexItems: db.pendingIndexCount, pendingPersistenceItems: db.pendingPersistenceCount }
         diskSamples.push(sample)
         process.send({ type: 'progress', sample })
         previousSample = { at: now, completed: io.completed, started: io.started }
@@ -151,7 +151,7 @@ async function childRun() {
         const cpuTotal = cpuEnd.total - cpuStart.total
         const cpuBusy = cpuEnd.busy - cpuStart.busy
         const cpuIoWait = cpuEnd.iowait - cpuStart.iowait
-        const queue = { pendingIndexItems: db.pendingIndexCount, pendingDiskItems: db.pendingDiskCount }
+        const queue = { pendingIndexItems: db.pendingIndexCount, pendingPersistenceItems: db.pendingPersistenceCount }
         const result = {
             status: stopRequested ? 'paused' : 'index-ready', startedAt, capturedAt: new Date().toISOString(),
             ...(indexReadyAt === null ? {} : { indexReadyAt: new Date().toISOString() }), organizationCount: 1,
@@ -194,8 +194,8 @@ async function childRun() {
             cpu: { averageHostBusyPercent: cpuTotal ? 100 * cpuBusy / cpuTotal : null,
                 averageHostIowaitPercent: cpuTotal ? 100 * cpuIoWait / cpuTotal : null,
                 accountingTicks: { total: cpuTotal, busy: cpuBusy, iowait: cpuIoWait } },
-            disk: { measurement: 'all disk adapter operations during the measured lifecycle; disk drain is not awaited',
-                queuedItemsAtEnd: queue.pendingDiskItems, startedOperations: io.started, completedOperations: io.completed,
+            persistence: { measurement: 'all persistence adapter operations during the measured lifecycle; persistence drain is not awaited',
+                queuedItemsAtEnd: queue.pendingPersistenceItems, startedOperations: io.started, completedOperations: io.completed,
                 failedOperations: io.failed, inFlightOperationsAtEnd: io.inFlight,
                 outstandingOperationsAtEnd: io.started - io.completed - io.failed,
                 bytesSubmittedToWrites: io.bytesWritten,
@@ -216,7 +216,7 @@ async function childRun() {
         await new Promise(resolve => process.once('message', resolve))
     } finally {
         clearInterval(sampler)
-        // Do not call db.close(): it waits for the disk queue, which is outside this report's lifecycle.
+        // Do not call db.close(): it waits for the persistence queue, which is outside this report's lifecycle.
         process.exit(error ? 1 : 0)
     }
 }
@@ -257,8 +257,8 @@ else {
     if (result.status === 'paused') {
         await writeFile(join(output, 'partial-result.json'), JSON.stringify(result, null, 2) + '\n')
         await writeFile(join(output, 'partial-report.md'), `# Paused index lifecycle\n\n` +
-            `Captured after ${(result.lifecycle.wallMs / 1000).toFixed(1)} seconds. Acknowledged ${result.lifecycle.acknowledgedRecords.toLocaleString()} of ${totalRecords.toLocaleString()} planned records in ${result.crud.create.requestsAcknowledged} acknowledged create calls; ${result.lifecycle.indexQueueItemsAtEnd} index queue items and ${result.disk.queuedItemsAtEnd} disk queue items remained. ` +
-            `Create acknowledgements averaged ${result.crud.create.recordsPerSecond?.toFixed(0) ?? 'n/a'} records/s up to pause. See progress.ndjson for per-second create acknowledgement and disk adapter operation rates. ` +
+            `Captured after ${(result.lifecycle.wallMs / 1000).toFixed(1)} seconds. Acknowledged ${result.lifecycle.acknowledgedRecords.toLocaleString()} of ${totalRecords.toLocaleString()} planned records in ${result.crud.create.requestsAcknowledged} acknowledged create calls; ${result.lifecycle.indexQueueItemsAtEnd} index queue items and ${result.persistence.queuedItemsAtEnd} persistence queue items remained. ` +
+            `Create acknowledgements averaged ${result.crud.create.recordsPerSecond?.toFixed(0) ?? 'n/a'} records/s up to pause. See progress.ndjson for per-second create acknowledgement and persistence adapter operation rates. ` +
             `Read/update/delete phases were not part of this create/index workload. This is not an index-ready result.\n`)
         console.log(`Paused. Partial artifacts: ${output}`)
         if (exitCode !== 0) process.exitCode = exitCode ?? 1
@@ -279,13 +279,13 @@ else {
         `- CPU: ${result.host.cpuModel}; ${result.host.physicalCores} cores × ${result.host.threadsPerCore} threads (${result.host.logicalCpus} logical CPUs), ${result.host.architecture}${result.host.virtualization ? ` on ${result.host.virtualization}` : ''}.\n` +
         `- Average host busy CPU during the measured lifecycle: ${result.cpu.averageHostBusyPercent?.toFixed(2) ?? 'n/a'}%; host iowait: ${result.cpu.averageHostIowaitPercent?.toFixed(2) ?? 'n/a'}%.\n\n` +
         `## Disk queue and file operations at index readiness\n\n` +
-        `- Disk queue items outstanding: ${result.disk.queuedItemsAtEnd}; adapter operations started/completed/failed: ${result.disk.startedOperations}/${result.disk.completedOperations}/${result.disk.failedOperations}.\n` +
-        `- Adapter operations still in flight: ${result.disk.inFlightOperationsAtEnd}; estimated outstanding operations: ${result.disk.outstandingOperationsAtEnd}; bytes submitted to writes: ${result.disk.bytesSubmittedToWrites.toLocaleString()}.\n` +
-        `- Average adapter operation rates during lifecycle: ${result.disk.averageStartedOpsPerSecond.toFixed(1)} started/s, ${result.disk.averageCompletedOpsPerSecond.toFixed(1)} completed/s. These include all disk adapter operations; persistence notification calls are separate.\n` +
-        `- Queue item count and adapter operation count are different units: pendingDiskItems counts queued Tree storage records, while adapter operations count calls into the disk adapter.\n` +
-        `- Operations by kind/action: ${JSON.stringify(result.disk.operationsByKindAndAction)}. Per-second queue and I/O samples are in result.json.\n\n` +
+        `- Disk queue items outstanding: ${result.persistence.queuedItemsAtEnd}; adapter operations started/completed/failed: ${result.persistence.startedOperations}/${result.persistence.completedOperations}/${result.persistence.failedOperations}.\n` +
+        `- Adapter operations still in flight: ${result.persistence.inFlightOperationsAtEnd}; estimated outstanding operations: ${result.persistence.outstandingOperationsAtEnd}; bytes submitted to writes: ${result.persistence.bytesSubmittedToWrites.toLocaleString()}.\n` +
+        `- Average adapter operation rates during lifecycle: ${result.persistence.averageStartedOpsPerSecond.toFixed(1)} started/s, ${result.persistence.averageCompletedOpsPerSecond.toFixed(1)} completed/s. These include all persistence adapter operations; persistence notification calls are separate.\n` +
+        `- Queue item count and adapter operation count are different units: pendingPersistenceItems counts queued Tree storage records, while adapter operations count calls into the persistence adapter.\n` +
+        `- Operations by kind/action: ${JSON.stringify(result.persistence.operationsByKindAndAction)}. Per-second queue and I/O samples are in result.json.\n\n` +
         `Peak process RSS: ${(result.process.peakRssBytes / 1048576).toFixed(1)} MiB. Host memory: ${(result.host.totalMemoryBytes / 1073741824).toFixed(1)} GiB. Fixture SHA-256: ${result.fixtureHash}.\n\n` +
-        `This is one local single-process run. Index throughput counts acknowledged records when the index queue reaches zero; it does not claim completed disk persistence.\n`
+        `This is one local single-process run. Index throughput counts acknowledged records when the index queue reaches zero; it does not claim completed persistence persistence.\n`
     await writeFile(join(output, 'report.md'), report)
     console.log(report)
     console.log(`Artifacts: ${output}`)

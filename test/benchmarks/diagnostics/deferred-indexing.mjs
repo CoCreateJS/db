@@ -64,13 +64,13 @@ const result = {
 }
 
 const diskMetrics = new Map()
-const disk = db.disk
-db.disk = async envelope => {
-    const request = envelope?.disk ?? {}
+const persistence = db.persistence
+db.persistence = async envelope => {
+    const request = envelope?.persistence ?? {}
     const key = `${envelope?.method ?? 'unknown'}:${request.kind ?? 'unknown'}`
     const metric = diskMetrics.get(key) ?? { count: 0, totalMs: 0, bytes: 0, latencies: [] }
     const started = performance.now()
-    try { return await disk(envelope) }
+    try { return await persistence(envelope) }
     finally {
         const elapsed = performance.now() - started
         metric.count++
@@ -80,7 +80,7 @@ db.disk = async envelope => {
         diskMetrics.set(key, metric)
     }
 }
-const diskSnapshot = () => Object.fromEntries([...diskMetrics].map(([key, metric]) => [key, { ...metric }]))
+const persistenceSnapshot = () => Object.fromEntries([...diskMetrics].map(([key, metric]) => [key, { ...metric }]))
 const diskDifference = before => Object.fromEntries([...diskMetrics].flatMap(([key, metric]) => {
     const previous = before[key] ?? { count: 0, totalMs: 0, bytes: 0 }
     const latencies = metric.latencies.slice(previous.count).sort((a, b) => a - b)
@@ -97,7 +97,7 @@ async function createPhase() {
     const times = []
     const hash = createHash('sha256')
     const progress = createProgressReporter('cocreatedb-deferred-create', size)
-    const diskBefore = diskSnapshot()
+    const diskBefore = persistenceSnapshot()
     for (let offset = 0; offset < size; offset += chunkSize) {
         const end = Math.min(size, offset + chunkSize)
         const records = Array.from({ length: end - offset }, (_, i) => {
@@ -134,7 +134,7 @@ async function createPhase() {
 async function updatePhase() {
     const progress = createProgressReporter('cocreatedb-deferred-update', updateCount)
     const times = []
-    const diskBefore = diskSnapshot()
+    const diskBefore = persistenceSnapshot()
     for (let rank = 0; rank < updateCount; rank++) {
         const start = performance.now()
         const response = await send('update', { object: { uuid: createdUuids[rank], rank: size + rank } })
@@ -163,7 +163,7 @@ async function updatePhase() {
 
 async function readPhase() {
     const directTimes = []
-    const directDiskBefore = diskSnapshot()
+    const directDiskBefore = persistenceSnapshot()
     const directStart = performance.now()
     for (let rank = 0; rank < directReadCount; rank++) {
         const uuid = createdUuids[rank]
@@ -180,7 +180,7 @@ async function readPhase() {
     result.directUuidReadDiskOperations = diskDifference(directDiskBefore)
 
     const indexedTimes = []
-    const indexedDiskBefore = diskSnapshot()
+    const indexedDiskBefore = persistenceSnapshot()
     const indexedStart = performance.now()
     for (let sample = 0; sample < indexedReadCount; sample++) {
         const rank = Math.floor(sample * size / indexedReadCount)
@@ -201,7 +201,7 @@ async function readPhase() {
 async function deletePhase() {
     const times = []
     const progress = createProgressReporter('cocreatedb-deferred-delete', deleteCount)
-    const diskBefore = diskSnapshot()
+    const diskBefore = persistenceSnapshot()
     for (let rank = 0; rank < deleteCount; rank++) {
         const start = performance.now()
         const response = await send('delete', { object: { uuid: createdUuids[rank] } })

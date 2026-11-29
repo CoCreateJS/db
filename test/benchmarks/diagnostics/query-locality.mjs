@@ -44,8 +44,8 @@ assert.ok(Number.isSafeInteger(gcEvery) && gcEvery >= 0, '--gc-every must be zer
 assert.ok(Number.isSafeInteger(leafSize) && leafSize >= 2, '--leaf-size must be at least 2')
 assert.ok(memory > 0 && memory <= 100, '--memory must be between 0 and 100')
 assert.ok(Number.isFinite(rssLimitMiB) && rssLimitMiB > 0, 'BENCH_RSS_LIMIT_MIB must be positive')
-assert.ok(['adaptive', 'disk-first', 'disk-cache'].includes(databaseMode), '--database-mode must be adaptive, disk-first, or disk-cache')
-assert.ok(['memory', 'disk'].includes(acknowledgement), '--acknowledgement must be memory or disk')
+assert.ok(['adaptive', 'disk-first', 'disk-cache'].includes(databaseMode), '--database-mode must be adaptive, persistence-first, or persistence-cache')
+assert.ok(['memory', 'persistence'].includes(acknowledgement), '--acknowledgement must be memory or persistence')
 
 const fieldNames = Array.from({ length: fieldCount - 2 }, (_, i) =>
     ['rank', 'reference', 'score', 'sequence'][i] ?? 'field' + String(i).padStart(2, '0'))
@@ -191,7 +191,7 @@ async function idleWindow(durationMs, label) {
     }
     const afterGc = snapshot()
     const segment = { label, durationMs, samples, beforeGc, afterGc,
-        disk: await statfs(directory), indexResidency: indexResidency(),
+        persistence: await statfs(directory), indexResidency: indexResidency(),
         retainedIndexSamples: offloadedEntrySamples
             ? [...offloadedEntrySamples].filter(([, entry]) => entry.deref() !== undefined).map(([key]) => key)
             : undefined }
@@ -204,8 +204,8 @@ async function idleWindow(durationMs, label) {
 
 async function checkpoint() {
     await waitForIndex(db)
-    const disk = await statfs(directory)
-    const state = { ...snapshot(), diskFreeMiB: disk.bavail * disk.bsize / 2 ** 20 }
+    const persistence = await statfs(directory)
+    const state = { ...snapshot(), diskFreeMiB: persistence.bavail * persistence.bsize / 2 ** 20 }
     result.checkpoints.push(state)
     console.log('PROGRESS', JSON.stringify(state))
     await save()

@@ -23,7 +23,7 @@ export function storageTables(accounting) {
     const integer = value => value.toLocaleString('en-US')
     const mib = value => (value / 1048576).toFixed(2)
     const entries = Object.entries(accounting)
-    return `### Requests submitted to Disk, before coalescing
+    return `### Requests submitted to Persistence, before coalescing
 
 | Resource | Write requests submitted | Replaced while pending | Cancelled while pending | Write requests outstanding | Submitted payload (MiB) |
 | --- | ---: | ---: | ---: | ---: | ---: |

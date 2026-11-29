@@ -44,7 +44,7 @@ const result = {
     status: 'running', startedAt: runId, organizationCount: 1, primaryTreeCount,
     recordsPerPrimaryTree: recordsPerTree, totalRecords, coldTreeCount,
     phaseCheckpointRecords: checkpoint, batchSize: 1000,
-    processModel: 'one organization, one Node DB process, independent top-level primary Trees, one shared disk adapter',
+    processModel: 'one organization, one Node DB process, independent top-level primary Trees, one shared persistence adapter',
     rootConfiguration: roots,
     schedule: [
         { name: 'cold-tree preload', records: coldTreeCount * recordsPerTree, trees: rootNames.slice(0, coldTreeCount) },
@@ -52,7 +52,7 @@ const result = {
         { name: 'final third', records: totalRecords - checkpoint, trees: rootNames.slice(coldTreeCount) }
     ],
     node: process.version, totalMemoryBytes: totalmem(),
-    configuration: { mode: 'adaptive', memoryPolicy: 'node-wide thresholds', telemetry: 'node used-memory percentage every 100ms' },
+    configuration: { mode: 'adaptive', memoryPolicy: 'percent of available memory captured at DB startup', telemetry: 'host memory max converted against startup available memory' },
     worktree: {
         baseCommit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
         dirty: worktreeStatus.some(Boolean),
@@ -73,12 +73,13 @@ const checked = response => {
 }
 
 try {
-    const disk = await Disk.init({ directory })
+    const persistence = await Disk.init({ directory })
     const server = new EventEmitter()
     server.id = 'primary-harvesting-benchmark'
     server.isPrimary = true
-    db = await createRuntime(server, { disk, size: 64, roots })
+    db = await createRuntime(server, { persistence, size: 64, roots })
     result.configuration.memory = db.config.memory
+    result.configuration.availableMemoryAtDatabaseStartBytes = db.memory.availableMemory
     organization = await db.organizations.get(organizationId)
 
     const sample = () => {
@@ -114,7 +115,7 @@ try {
     progress = setInterval(() => console.log(
         `BENCH_PROGRESS phase=${phaseName} elapsedMs=${Math.round(performance.now() - start)} ` +
         `acknowledged=${acknowledgedRecords}/${totalRecords} trees=${residentPrimaryTreeCount()}/${primaryTreeCount} ` +
-        `pendingIndex=${db.pendingIndexCount} pendingDisk=${db.pendingDiskCount} harvesting=${db.memory.harvesting} harvested=${db.memory.treesHarvested} ` +
+        `pendingIndex=${db.pendingIndexCount} pendingPersistence=${db.pendingPersistenceCount} harvesting=${db.memory.harvesting} harvested=${db.memory.treesHarvested} ` +
         `rssMiB=${Math.round(process.memoryUsage().rss / 1048576)}`
     ), 10000)
 
@@ -166,7 +167,7 @@ try {
     phaseName = 'cold-tree index drain'
     await waitForIdle(db, { timeoutMs: 1200000 })
     result.coldTreeDrainPending = db.pendingIndexCount
-    result.coldTreeDrainDiskPending = db.pendingDiskCount
+    result.coldTreeDrainDiskPending = db.pendingPersistenceCount
     result.coldTreesIdleSinceRecords = acknowledgedRecords
 
     await runPhase('two-thirds checkpoint', activeTrees.map(index => [index, 0, checkpointAdds.get(index)]))
@@ -174,7 +175,7 @@ try {
     phaseName = 'two-thirds checkpoint index drain'
     await waitForIdle(db, { timeoutMs: 1200000 })
     result.checkpointPending = db.pendingIndexCount
-    result.checkpointDiskPending = db.pendingDiskCount
+    result.checkpointDiskPending = db.pendingPersistenceCount
     result.checkpointTreesResident = residentPrimaryTreeCount()
     result.checkpointTreesHarvested = db.memory.treesHarvested
 
@@ -184,12 +185,12 @@ try {
     await waitForIndex(db, { timeoutMs: 1200000, progressMs: 10000 })
     result.createAndIndexMs = performance.now() - start
     result.recordsPerSecond = totalRecords / result.createAndIndexMs * 1000
-    result.pendingDiskAtIndexReady = db.pendingDiskCount
-    phaseName = 'final disk drain'
+    result.pendingPersistenceAtIndexReady = db.pendingPersistenceCount
+    phaseName = 'final persistence drain'
     await waitForIdle(db, { timeoutMs: 1200000 })
     result.createAndStorageMs = performance.now() - start
     result.pendingBeforeReadChecks = db.pendingIndexCount
-    result.pendingDiskBeforeReadChecks = db.pendingDiskCount
+    result.pendingPersistenceBeforeReadChecks = db.pendingPersistenceCount
     result.residentPrimaryTreesAtIngestEnd = residentPrimaryTreeCount()
     result.primaryTreesHarvestedAtIngestEnd = db.memory.treesHarvested
     result.peakResidentPrimaryTrees = peakResidentPrimaryTrees
@@ -214,7 +215,7 @@ try {
     assert.equal(result.primaryTreeCountObserved, primaryTreeCount)
     assert.equal(result.primaryTrees.reduce((sum, tree) => sum + tree.recordsWritten, 0), totalRecords)
     result.pendingAfterReadChecks = db.pendingIndexCount
-    result.pendingDiskAfterReadChecks = db.pendingDiskCount
+    result.pendingPersistenceAfterReadChecks = db.pendingPersistenceCount
     result.telemetry = { ...db.memory }
     result.correctness = {
         exactConfiguredRecordCount: acknowledgedRecords === totalRecords,
@@ -242,7 +243,7 @@ try {
         `At the two-thirds checkpoint (${checkpoint.toLocaleString()} records), writes remain on that active subset. No harvest call is made by the benchmark.\n\n` +
         `Create + index wall time: ${result.createAndIndexMs ? (result.createAndIndexMs / 1000).toFixed(2) : 'n/a'} s. ` +
         `Storage complete: ${result.createAndStorageMs ? (result.createAndStorageMs / 1000).toFixed(2) : 'n/a'} s, ` +
-        `pending disk work at index readiness: ${result.pendingDiskAtIndexReady ?? 'n/a'}. ` +
+        `pending persistence work at index readiness: ${result.pendingPersistenceAtIndexReady ?? 'n/a'}. ` +
         `Throughput: ${result.recordsPerSecond?.toFixed(0) ?? 'n/a'} records/s. ` +
         `Peak process RSS: ${result.memory?.peakRssBytes ? (result.memory.peakRssBytes / 1048576).toFixed(1) : 'n/a'} MiB.\n\n` +
         `Natural harvesting triggered: ${result.telemetry?.harvestCycles > 0 ? 'yes' : 'no'}. ` +
@@ -259,7 +260,7 @@ try {
 console.log(JSON.stringify({
     status: result.status, totalRecords, primaryTreeCount,
     createAndIndexMs: result.createAndIndexMs, createAndStorageMs: result.createAndStorageMs,
-    pendingDiskAtIndexReady: result.pendingDiskAtIndexReady, recordsPerSecond: result.recordsPerSecond,
+    pendingPersistenceAtIndexReady: result.pendingPersistenceAtIndexReady, recordsPerSecond: result.recordsPerSecond,
     harvestingCycles: result.telemetry?.harvestCycles, treesHarvested: result.primaryTreesHarvestedAtIngestEnd,
     output, failure: result.failure
 }))

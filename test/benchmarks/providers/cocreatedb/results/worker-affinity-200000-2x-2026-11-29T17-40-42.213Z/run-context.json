@@ -1,0 +1,31 @@
+{
+  "sourceFingerprint": "6d08d4a9c0c4287559aecff184b473af8d383042d3c064a3552fab2dedaf59d1",
+  "idMode": "supplied",
+  "persistenceMode": "local",
+  "workerHeapMb": null,
+  "workerNodeOptions": null,
+  "uvThreadpoolSize": 4,
+  "checkpointIntervalMs": 5000,
+  "persistenceRoot": "system temporary directory",
+  "capturedAt": "2026-11-29T17:40:42.243Z",
+  "branch": "dev",
+  "baseCommit": "20897c1a826b33216d4acfd28a68c8689423b073",
+  "dirty": true,
+  "command": "node test/benchmarks/diagnostics/worker-affinity.mjs --workers=2 --total-records=200000 --crud-operations=0",
+  "timeouts": {
+    "requestTimeoutMs": 0,
+    "retryIntervalMs": 3000,
+    "observationTimeoutMs": 0,
+    "noProgressTimeoutMs": 0,
+    "heartbeatTimeoutMs": 0,
+    "indexTimeoutMs": 0
+  },
+  "capacityRetryPolicy": {
+    "fixedDelayMs": 3000,
+    "maximumDelayMs": 3000,
+    "multiplier": 1,
+    "jitter": "none",
+    "resumeBelowPercent": 75
+  },
+  "orchestration": "parent is a load generator only and does not initialize DB; each child initializes its own local DB and owns one organization"
+}

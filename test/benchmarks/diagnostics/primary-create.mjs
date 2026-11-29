@@ -13,14 +13,14 @@ const { createRuntime } = await load('src/runtime.js')
 const directory = await mkdtemp(join(tmpdir(), 'cocreate-primary-profile-'))
 const adapter = await Disk.init({ directory })
 const io = {}
-const disk = { queue: adapter.queue, async execute(request) {
+const persistence = { queue: adapter.queue, async execute(request) {
     const kind = request.path?.includes('leaves/') ? 'leaf' : request.path?.includes('branches/') ? 'branch' : 'config'
     const key = `${kind}.${request.operation}`
     const start = performance.now()
     try { return await adapter.execute(request) }
     finally { const row = io[key] ??= { calls: 0, elapsedMs: 0 }; row.calls++; row.elapsedMs += performance.now() - start }
 } }
-const db = await createRuntime({}, { disk, size: 64 })
+const db = await createRuntime({}, { persistence, size: 64 })
 const envelope = lifecycleRoot(10000)
 const cpu = process.cpuUsage()
 const start = performance.now()
@@ -42,13 +42,13 @@ try {
     } while (!found.object.length)
     assert.equal(found.object[0].rank, 9999)
     const searchableMs = performance.now() - start
-    const pendingDiskAtSearchable = db.pendingDiskCount ?? null
+    const pendingPersistenceAtSearchable = db.pendingPersistenceCount ?? null
     await waitForIdle(db, { timeoutMs: 120000 })
     const storageCompleteMs = performance.now() - start
     const all = await db.send({ ...envelope, method: 'object.read', filter: { query: { rank: { $gte: 0 } }, limit: 0 } })
     assert.equal(all.object.length, 10000)
     const result = { source, node: process.version, records: 10000, fixtureHash: benchmarkFixtureHash(10000), acknowledgementMs, acknowledgedAtMs,
-        searchableMs, pendingDiskAtSearchable, storageCompleteMs, peakRssBytes: process.resourceUsage().maxRSS * 1024,
+        searchableMs, pendingPersistenceAtSearchable, storageCompleteMs, peakRssBytes: process.resourceUsage().maxRSS * 1024,
         cpu: process.cpuUsage(cpu), io }
     console.log(JSON.stringify(result, null, 2))
     if (process.argv[3]) await writeFile(process.argv[3], JSON.stringify(result, null, 2) + '\n')

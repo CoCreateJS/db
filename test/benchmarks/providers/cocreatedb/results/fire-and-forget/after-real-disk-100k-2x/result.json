@@ -1,0 +1,2261 @@
+{
+  "status": "passed",
+  "startedAt": "2026-11-28T16:08:06.063Z",
+  "totalRecords": 100000,
+  "workerCount": 2,
+  "organizationCount": 2,
+  "batchSize": 1000,
+  "crudOperationsPerOrganization": 1000,
+  "processModel": "one DB instance and one organization per worker process; benchmark driver has no DB; organization affinity is pinned for the run",
+  "disk": "local @cocreate/disk adapter enabled",
+  "node": "v24.18.0",
+  "host": {
+    "architecture": "x64",
+    "logicalCpus": 2,
+    "availableParallelism": 2,
+    "totalMemoryBytes": 8218959872
+  },
+  "assignments": [
+    {
+      "workerId": 1,
+      "organizationId": "000000000000000000000001",
+      "records": 50000
+    },
+    {
+      "workerId": 2,
+      "organizationId": "000000000000000000000002",
+      "records": 50000
+    }
+  ],
+  "workers": [],
+  "operations": {
+    "sampleCrud": {
+      "create": {
+        "requests": 2000,
+        "records": 2000,
+        "acknowledgementWallMs": 11908.579624999998,
+        "requestsPerSecond": 167.94614160376833,
+        "recordsPerSecond": 167.94614160376833,
+        "requestConcurrency": 2,
+        "perWorkerConcurrency": 1,
+        "acknowledgement": {
+          "count": 2000,
+          "totalMs": 23159.60950899992,
+          "averageMs": 11.57980475449996,
+          "minMs": 3.9575260000019625,
+          "maxMs": 143.52827199999956,
+          "p50Ms": 9.410005000001547,
+          "p95Ms": 16.24564300000202,
+          "p99Ms": 102.36835699999938
+        },
+        "indexDrainPerformed": true,
+        "indexDrainMs": 100.53578700000071,
+        "pendingIndexBefore": 0,
+        "pendingIndexAfterAcknowledgement": 0,
+        "pendingDiskAfterAcknowledgement": 134808,
+        "pendingIndexAfterDrain": 0,
+        "pendingDiskAfterDrain": 134797,
+        "workers": [
+          {
+            "workerId": 1,
+            "organizationId": "000000000000000000000001",
+            "requests": 1000,
+            "records": 1000,
+            "acknowledgementWallMs": 11905.000917000001,
+            "requestLatency": {
+              "count": 1000,
+              "totalMs": 11899.982058999933,
+              "averageMs": 11.899982058999933,
+              "minMs": 5.116081000000122,
+              "maxMs": 143.52827199999956,
+              "p50Ms": 9.618248999999196,
+              "p95Ms": 17.013261000000057,
+              "p99Ms": 102.36835699999938
+            },
+            "memoryBefore": {
+              "rss": 604917760,
+              "heapTotal": 535048192,
+              "heapUsed": 429847792,
+              "external": 5159657,
+              "arrayBuffers": 2915061
+            },
+            "memoryAfterAcknowledgement": {
+              "rss": 979075072,
+              "heapTotal": 902508544,
+              "heapUsed": 807215472,
+              "external": 4275895,
+              "arrayBuffers": 2034003
+            },
+            "memoryAfterIndexDrain": {
+              "rss": 984059904,
+              "heapTotal": 907231232,
+              "heapUsed": 816253176,
+              "external": 4282633,
+              "arrayBuffers": 2038417
+            },
+            "pendingDiskBefore": 74444,
+            "pendingDiskAfterAcknowledgement": 67836,
+            "pendingDiskAfterIndexDrain": 67827
+          },
+          {
+            "workerId": 2,
+            "organizationId": "000000000000000000000002",
+            "requests": 1000,
+            "records": 1000,
+            "acknowledgementWallMs": 11264.710928000004,
+            "requestLatency": {
+              "count": 1000,
+              "totalMs": 11259.627449999989,
+              "averageMs": 11.25962744999999,
+              "minMs": 3.9575260000019625,
+              "maxMs": 139.34781099999964,
+              "p50Ms": 9.261461000001873,
+              "p95Ms": 13.814420999999129,
+              "p99Ms": 101.159169999999
+            },
+            "memoryBefore": {
+              "rss": 571899904,
+              "heapTotal": 505872384,
+              "heapUsed": 379119192,
+              "external": 4640372,
+              "arrayBuffers": 2402687
+            },
+            "memoryAfterAcknowledgement": {
+              "rss": 972599296,
+              "heapTotal": 895176704,
+              "heapUsed": 810883792,
+              "external": 7028553,
+              "arrayBuffers": 4787991
+            },
+            "memoryAfterIndexDrain": {
+              "rss": 985927680,
+              "heapTotal": 908001280,
+              "heapUsed": 773745088,
+              "external": 4082632,
+              "arrayBuffers": 1844947
+            },
+            "pendingDiskBefore": 75306,
+            "pendingDiskAfterAcknowledgement": 66972,
+            "pendingDiskAfterIndexDrain": 66970
+          }
+        ]
+      },
+      "readByUuid": {
+        "requests": 2000,
+        "records": 2000,
+        "acknowledgementWallMs": 2270.7675400000007,
+        "requestsPerSecond": 880.7594633839091,
+        "recordsPerSecond": 880.7594633839091,
+        "requestConcurrency": 2,
+        "perWorkerConcurrency": 1,
+        "acknowledgement": {
+          "count": 2000,
+          "totalMs": 4490.106153999957,
+          "averageMs": 2.245053076999979,
+          "minMs": 0.27393599999777507,
+          "maxMs": 113.28209399999469,
+          "p50Ms": 1.9002719999989495,
+          "p95Ms": 3.807632999996713,
+          "p99Ms": 5.43667799999821
+        },
+        "indexDrainPerformed": false,
+        "indexDrainMs": 0,
+        "pendingIndexBefore": 0,
+        "pendingIndexAfterAcknowledgement": 0,
+        "pendingDiskAfterAcknowledgement": 125491,
+        "pendingIndexAfterDrain": 0,
+        "pendingDiskAfterDrain": 125491,
+        "workers": [
+          {
+            "workerId": 1,
+            "organizationId": "000000000000000000000001",
+            "requests": 1000,
+            "records": 1000,
+            "acknowledgementWallMs": 2269.255747999996,
+            "requestLatency": {
+              "count": 1000,
+              "totalMs": 2265.6162209999748,
+              "averageMs": 2.265616220999975,
+              "minMs": 0.27393599999777507,
+              "maxMs": 97.46991100000014,
+              "p50Ms": 1.9081510000032722,
+              "p95Ms": 3.807632999996713,
+              "p99Ms": 5.690463999999338
+            },
+            "memoryBefore": {
+              "rss": 988827648,
+              "heapTotal": 911953920,
+              "heapUsed": 825282616,
+              "external": 4358476,
+              "arrayBuffers": 2111901
+            },
+            "memoryAfterAcknowledgement": {
+              "rss": 1020510208,
+              "heapTotal": 931041280,
+              "heapUsed": 847127824,
+              "external": 7837998,
+              "arrayBuffers": 5545087
+            },
+            "pendingDiskBefore": 67815,
+            "pendingDiskAfterAcknowledgement": 63232,
+            "pendingDiskAfterIndexDrain": 63232
+          },
+          {
+            "workerId": 2,
+            "organizationId": "000000000000000000000002",
+            "requests": 1000,
+            "records": 1000,
+            "acknowledgementWallMs": 2228.1539540000012,
+            "requestLatency": {
+              "count": 1000,
+              "totalMs": 2224.4899329999826,
+              "averageMs": 2.2244899329999828,
+              "minMs": 0.2777360000036424,
+              "maxMs": 113.28209399999469,
+              "p50Ms": 1.8886809999967227,
+              "p95Ms": 3.801493000006303,
+              "p99Ms": 5.0688999999983935
+            },
+            "memoryBefore": {
+              "rss": 995364864,
+              "heapTotal": 917430272,
+              "heapUsed": 791502744,
+              "external": 4094622,
+              "arrayBuffers": 1852271
+            },
+            "memoryAfterAcknowledgement": {
+              "rss": 997212160,
+              "heapTotal": 911147008,
+              "heapUsed": 781854016,
+              "external": 4553886,
+              "arrayBuffers": 2312401
+            },
+            "pendingDiskBefore": 66955,
+            "pendingDiskAfterAcknowledgement": 62259,
+            "pendingDiskAfterIndexDrain": 62259
+          }
+        ]
+      },
+      "indexedRead": {
+        "requests": 2000,
+        "records": 2000,
+        "acknowledgementWallMs": 3866.6359190000003,
+        "requestsPerSecond": 517.2454924375826,
+        "recordsPerSecond": 517.2454924375826,
+        "requestConcurrency": 2,
+        "perWorkerConcurrency": 1,
+        "acknowledgement": {
+          "count": 2000,
+          "totalMs": 7354.85341899997,
+          "averageMs": 3.677426709499985,
+          "minMs": 0.9301809999960824,
+          "maxMs": 128.80400300000474,
+          "p50Ms": 2.9513049999950454,
+          "p95Ms": 5.462668999993184,
+          "p99Ms": 10.552778999997827
+        },
+        "indexDrainPerformed": false,
+        "indexDrainMs": 0,
+        "pendingIndexBefore": 0,
+        "pendingIndexAfterAcknowledgement": 0,
+        "pendingDiskAfterAcknowledgement": 115499,
+        "pendingIndexAfterDrain": 0,
+        "pendingDiskAfterDrain": 115499,
+        "workers": [
+          {
+            "workerId": 1,
+            "organizationId": "000000000000000000000001",
+            "requests": 1000,
+            "records": 1000,
+            "acknowledgementWallMs": 3865.189888000001,
+            "requestLatency": {
+              "count": 1000,
+              "totalMs": 3860.3126179999745,
+              "averageMs": 3.8603126179999743,
+              "minMs": 1.0634030000001076,
+              "maxMs": 128.80400300000474,
+              "p50Ms": 2.998984999998356,
+              "p95Ms": 5.808086999997613,
+              "p99Ms": 10.552778999997827
+            },
+            "memoryBefore": {
+              "rss": 1016705024,
+              "heapTotal": 926359552,
+              "heapUsed": 790216928,
+              "external": 7844738,
+              "arrayBuffers": 2312725
+            },
+            "memoryAfterAcknowledgement": {
+              "rss": 1070469120,
+              "heapTotal": 978526208,
+              "heapUsed": 858727136,
+              "external": 4134186,
+              "arrayBuffers": 1894886
+            },
+            "pendingDiskBefore": 63220,
+            "pendingDiskAfterAcknowledgement": 58629,
+            "pendingDiskAfterIndexDrain": 58629
+          },
+          {
+            "workerId": 2,
+            "organizationId": "000000000000000000000002",
+            "requests": 1000,
+            "records": 1000,
+            "acknowledgementWallMs": 3499.5593730000037,
+            "requestLatency": {
+              "count": 1000,
+              "totalMs": 3494.5408009999956,
+              "averageMs": 3.4945408009999954,
+              "minMs": 0.9301809999960824,
+              "maxMs": 90.24584300000424,
+              "p50Ms": 2.8793729999961215,
+              "p95Ms": 5.060919999996258,
+              "p99Ms": 9.923995999997715
+            },
+            "memoryBefore": {
+              "rss": 1001930752,
+              "heapTotal": 915787776,
+              "heapUsed": 790403824,
+              "external": 4624498,
+              "arrayBuffers": 2380685
+            },
+            "memoryAfterAcknowledgement": {
+              "rss": 1054056448,
+              "heapTotal": 966832128,
+              "heapUsed": 868296200,
+              "external": 5849525,
+              "arrayBuffers": 3606299
+            },
+            "pendingDiskBefore": 62258,
+            "pendingDiskAfterAcknowledgement": 56870,
+            "pendingDiskAfterIndexDrain": 56870
+          }
+        ]
+      },
+      "update": {
+        "requests": 2000,
+        "records": 2000,
+        "acknowledgementWallMs": 3396.7090549999994,
+        "requestsPerSecond": 588.8052134038311,
+        "recordsPerSecond": 588.8052134038311,
+        "requestConcurrency": 2,
+        "perWorkerConcurrency": 1,
+        "acknowledgement": {
+          "count": 2000,
+          "totalMs": 6703.347901000059,
+          "averageMs": 3.3516739505000297,
+          "minMs": 0.5214609999966342,
+          "maxMs": 89.13096900000528,
+          "p50Ms": 2.8890229999960866,
+          "p95Ms": 4.942207000000053,
+          "p99Ms": 8.387471999994887
+        },
+        "indexDrainPerformed": true,
+        "indexDrainMs": 82.2438089999996,
+        "pendingIndexBefore": 0,
+        "pendingIndexAfterAcknowledgement": 0,
+        "pendingDiskAfterAcknowledgement": 106705,
+        "pendingIndexAfterDrain": 0,
+        "pendingDiskAfterDrain": 106688,
+        "workers": [
+          {
+            "workerId": 1,
+            "organizationId": "000000000000000000000001",
+            "requests": 1000,
+            "records": 1000,
+            "acknowledgementWallMs": 3319.2151890000023,
+            "requestLatency": {
+              "count": 1000,
+              "totalMs": 3314.8001309999745,
+              "averageMs": 3.3148001309999744,
+              "minMs": 0.7522559999997611,
+              "maxMs": 89.13096900000528,
+              "p50Ms": 2.856181999995897,
+              "p95Ms": 5.012268999998923,
+              "p99Ms": 8.098755999999412
+            },
+            "memoryBefore": {
+              "rss": 1079644160,
+              "heapTotal": 987693056,
+              "heapUsed": 875116872,
+              "external": 4141573,
+              "arrayBuffers": 1897634
+            },
+            "memoryAfterAcknowledgement": {
+              "rss": 1103912960,
+              "heapTotal": 1011818496,
+              "heapUsed": 884028808,
+              "external": 4029286,
+              "arrayBuffers": 1791601
+            },
+            "memoryAfterIndexDrain": {
+              "rss": 1108369408,
+              "heapTotal": 1016328192,
+              "heapUsed": 891956864,
+              "external": 4033373,
+              "arrayBuffers": 1793311
+            },
+            "pendingDiskBefore": 58625,
+            "pendingDiskAfterAcknowledgement": 54429,
+            "pendingDiskAfterIndexDrain": 54428
+          },
+          {
+            "workerId": 2,
+            "organizationId": "000000000000000000000002",
+            "requests": 1000,
+            "records": 1000,
+            "acknowledgementWallMs": 3393.0417050000033,
+            "requestLatency": {
+              "count": 1000,
+              "totalMs": 3388.5477700000847,
+              "averageMs": 3.3885477700000846,
+              "minMs": 0.5214609999966342,
+              "maxMs": 82.19457799999509,
+              "p50Ms": 2.9262540000054287,
+              "p95Ms": 4.855885999997554,
+              "p99Ms": 8.387471999994887
+            },
+            "memoryBefore": {
+              "rss": 1058643968,
+              "heapTotal": 971382784,
+              "heapUsed": 879541560,
+              "external": 6447305,
+              "arrayBuffers": 4201751
+            },
+            "memoryAfterAcknowledgement": {
+              "rss": 1085718528,
+              "heapTotal": 997421056,
+              "heapUsed": 893962528,
+              "external": 5351794,
+              "arrayBuffers": 3098065
+            },
+            "memoryAfterIndexDrain": {
+              "rss": 1090174976,
+              "heapTotal": 1001897984,
+              "heapUsed": 901961728,
+              "external": 5429741,
+              "arrayBuffers": 3173631
+            },
+            "pendingDiskBefore": 56652,
+            "pendingDiskAfterAcknowledgement": 52276,
+            "pendingDiskAfterIndexDrain": 52260
+          }
+        ]
+      },
+      "delete": {
+        "requests": 2000,
+        "records": 2000,
+        "acknowledgementWallMs": 10708.955590999998,
+        "requestsPerSecond": 186.75957547912856,
+        "recordsPerSecond": 186.75957547912856,
+        "requestConcurrency": 2,
+        "perWorkerConcurrency": 1,
+        "acknowledgement": {
+          "count": 2000,
+          "totalMs": 21184.752511000115,
+          "averageMs": 10.592376255500058,
+          "minMs": 1.7323280000055092,
+          "maxMs": 256.4916299999968,
+          "p50Ms": 7.999794000003021,
+          "p95Ms": 19.479013999996823,
+          "p99Ms": 79.2022730000026
+        },
+        "indexDrainPerformed": true,
+        "indexDrainMs": 71.07540600000357,
+        "pendingIndexBefore": 0,
+        "pendingIndexAfterAcknowledgement": 0,
+        "pendingDiskAfterAcknowledgement": 98071,
+        "pendingIndexAfterDrain": 0,
+        "pendingDiskAfterDrain": 98046,
+        "workers": [
+          {
+            "workerId": 1,
+            "organizationId": "000000000000000000000001",
+            "requests": 1000,
+            "records": 1000,
+            "acknowledgementWallMs": 10486.830307000004,
+            "requestLatency": {
+              "count": 1000,
+              "totalMs": 10483.225363000041,
+              "averageMs": 10.483225363000042,
+              "minMs": 1.7323280000055092,
+              "maxMs": 155.2738279999976,
+              "p50Ms": 7.909052000002703,
+              "p95Ms": 18.496782999995048,
+              "p99Ms": 85.08538099999714
+            },
+            "memoryBefore": {
+              "rss": 1117847552,
+              "heapTotal": 1025347584,
+              "heapUsed": 910219088,
+              "external": 4225922,
+              "arrayBuffers": 1901268
+            },
+            "memoryAfterAcknowledgement": {
+              "rss": 1143750656,
+              "heapTotal": 941281280,
+              "heapUsed": 667704616,
+              "external": 3388452,
+              "arrayBuffers": 1067867
+            },
+            "memoryAfterIndexDrain": {
+              "rss": 1146896384,
+              "heapTotal": 944410624,
+              "heapUsed": 674204384,
+              "external": 3400897,
+              "arrayBuffers": 1077897
+            },
+            "pendingDiskBefore": 54359,
+            "pendingDiskAfterAcknowledgement": 49837,
+            "pendingDiskAfterIndexDrain": 49821
+          },
+          {
+            "workerId": 2,
+            "organizationId": "000000000000000000000002",
+            "requests": 1000,
+            "records": 1000,
+            "acknowledgementWallMs": 10705.310690999999,
+            "requestLatency": {
+              "count": 1000,
+              "totalMs": 10701.527148000074,
+              "averageMs": 10.701527148000073,
+              "minMs": 1.8316999999951804,
+              "maxMs": 256.4916299999968,
+              "p50Ms": 8.018933999999717,
+              "p95Ms": 20.37034400000266,
+              "p99Ms": 67.8652660000007
+            },
+            "memoryBefore": {
+              "rss": 1099390976,
+              "heapTotal": 1010851840,
+              "heapUsed": 919513864,
+              "external": 5604826,
+              "arrayBuffers": 3264116
+            },
+            "memoryAfterAcknowledgement": {
+              "rss": 1448968192,
+              "heapTotal": 1355747328,
+              "heapUsed": 1243372600,
+              "external": 4254545,
+              "arrayBuffers": 1936145
+            },
+            "memoryAfterIndexDrain": {
+              "rss": 1452113920,
+              "heapTotal": 1358843904,
+              "heapUsed": 1249586224,
+              "external": 4258046,
+              "arrayBuffers": 1937231
+            },
+            "pendingDiskBefore": 52224,
+            "pendingDiskAfterAcknowledgement": 48234,
+            "pendingDiskAfterIndexDrain": 48225
+          }
+        ]
+      }
+    },
+    "overall": {
+      "requests": 10100,
+      "recordOperations": 110000,
+      "acknowledgementWallMs": 56654.536809,
+      "indexDrainMs": 439.78625600000305,
+      "endToEndMs": 57199.935393,
+      "requestsPerSecond": 178.27345467584053,
+      "recordOperationsPerSecond": 1941.5920806279662
+    }
+  },
+  "memory": {
+    "aggregatePeakObservedRssBytes": 2614607872,
+    "workers": {
+      "1": {
+        "currentRssBytes": 1143873536,
+        "peakRssBytes": 1156333568,
+        "heapUsedBytes": 650758504
+      },
+      "2": {
+        "currentRssBytes": 1461420032,
+        "peakRssBytes": 1461420032,
+        "heapUsedBytes": 1269663880
+      }
+    },
+    "workerPeakRssSumBytes": 2611462144,
+    "driver": {
+      "rss": 176959488,
+      "heapTotal": 16494592,
+      "heapUsed": 12973328,
+      "external": 2579344,
+      "arrayBuffers": 229500
+    }
+  },
+  "initializationMs": 198,
+  "bulkCreate": {
+    "requests": 100,
+    "records": 100000,
+    "acknowledgementWallMs": 24502.889079,
+    "fixtureGenerationMs": 2658.549711999999,
+    "acknowledgementWallMsExcludingFixtureGeneration": 21844.339367,
+    "requestsPerSecond": 4.081151397191941,
+    "recordsPerSecond": 4081.1513971919408,
+    "requestLatency": {
+      "count": 100,
+      "totalMs": 45262.292667,
+      "averageMs": 452.62292667,
+      "minMs": 316.00926400000026,
+      "maxMs": 978.0459530000007,
+      "p50Ms": 421.2534539999979,
+      "p95Ms": 662.9697010000018,
+      "p99Ms": 938.673278000002
+    },
+    "workers": [
+      {
+        "workerId": 1,
+        "organizationId": "000000000000000000000001",
+        "pid": 3853,
+        "records": 50000,
+        "fixtureGenerationMs": 1262.285863000009,
+        "memoryAtStart": {
+          "rss": 61857792,
+          "heapTotal": 11251712,
+          "heapUsed": 7152280,
+          "external": 2233218,
+          "arrayBuffers": 168803
+        },
+        "fixtureHash": "fffdcf783e470468972ba8ab2d92d5a969e156baa575e53d40eaa212d7e47ede",
+        "createAcknowledgementWallMs": 23814.368352,
+        "snapshotAfterAcknowledgement": {
+          "workerId": 1,
+          "organizationId": "000000000000000000000001",
+          "pid": 3853,
+          "pendingIndexCount": 0,
+          "pendingDiskCount": 75526,
+          "memory": {
+            "rss": 582684672,
+            "heapTotal": 512696320,
+            "heapUsed": 420616360,
+            "external": 3965204,
+            "arrayBuffers": 1727519
+          },
+          "peakRssBytes": 586735616,
+          "gc": {
+            "count": 65,
+            "durationMs": 1661.195674000075,
+            "major": 4
+          },
+          "cpuUsage": {
+            "user": 19376489,
+            "system": 2510991
+          },
+          "dbMemory": {
+            "nodeUsedPercent": 44.18638261481465,
+            "peakNodeUsedPercent": 44.18638261481465,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "diskRequests": {
+            "submittedRequests": 139021,
+            "fulfilledRequests": 139016,
+            "failedRequests": 5,
+            "outstandingRequests": 75526,
+            "submittedWriteBytes": 129707533,
+            "submittedRequestsByKind": {
+              "roots.read": 1,
+              "roots.write": 4,
+              "config.read": 4,
+              "leaf.write": 50003,
+              "branch.write": 38956,
+              "config.write": 53,
+              "leaf.has": 50000
+            },
+            "submittedWriteBytesByKind": {
+              "roots.write": 1309,
+              "leaf.write": 25167639,
+              "branch.write": 104410908,
+              "config.write": 127677
+            },
+            "outstandingRequestsByKind": {
+              "leaf.write": 49069,
+              "branch.write": 26456,
+              "config.write": 1
+            },
+            "supersededRequestsByKind": {
+              "roots.write": 2,
+              "branch.write": 12492,
+              "config.write": 49
+            },
+            "cancelledRequestsByKind": {},
+            "failures": {
+              "roots.read:ENOENT": 1,
+              "config.read:ENOENT": 4
+            },
+            "fulfillmentMeaning": "Immediate adapter handoff for mutations; read result for reads. Never filesystem completion."
+          },
+          "filesystem": {
+            "config.readFile": {
+              "startedCalls": 4,
+              "payloadBytesStarted": 0,
+              "payloadBytesCompleted": 0,
+              "completedCalls": 0,
+              "failedCalls": 4
+            },
+            "config.mkdir": {
+              "startedCalls": 6,
+              "payloadBytesStarted": 0,
+              "payloadBytesCompleted": 0,
+              "completedCalls": 6,
+              "failedCalls": 0
+            },
+            "config.writeFile": {
+              "startedCalls": 5,
+              "payloadBytesStarted": 2169,
+              "payloadBytesCompleted": 2169,
+              "completedCalls": 5,
+              "failedCalls": 0
+            },
+            "leaf.writeFile": {
+              "startedCalls": 948,
+              "payloadBytesStarted": 474207,
+              "payloadBytesCompleted": 473284,
+              "completedCalls": 946,
+              "failedCalls": 0
+            },
+            "branch.writeFile": {
+              "startedCalls": 8,
+              "payloadBytesStarted": 2153,
+              "payloadBytesCompleted": 2153,
+              "completedCalls": 8,
+              "failedCalls": 0
+            },
+            "leaf.access": {
+              "startedCalls": 50000,
+              "payloadBytesStarted": 0,
+              "payloadBytesCompleted": 0,
+              "completedCalls": 0,
+              "failedCalls": 50000
+            },
+            "config.rename": {
+              "startedCalls": 5,
+              "payloadBytesStarted": 0,
+              "payloadBytesCompleted": 0,
+              "completedCalls": 5,
+              "failedCalls": 0
+            },
+            "leaf.rename": {
+              "startedCalls": 946,
+              "payloadBytesStarted": 0,
+              "payloadBytesCompleted": 0,
+              "completedCalls": 934,
+              "failedCalls": 0
+            },
+            "branch.rename": {
+              "startedCalls": 8,
+              "payloadBytesStarted": 0,
+              "payloadBytesCompleted": 0,
+              "completedCalls": 8,
+              "failedCalls": 0
+            }
+          }
+        },
+        "pendingAfterAcknowledgement": 0,
+        "batchRequestLatency": {
+          "count": 50,
+          "totalMs": 22548.05609200001,
+          "averageMs": 450.9611218400002,
+          "minMs": 316.00926400000026,
+          "maxMs": 978.0459530000007,
+          "p50Ms": 420.9062460000023,
+          "p95Ms": 662.9697010000018,
+          "p99Ms": 978.0459530000007
+        }
+      },
+      {
+        "workerId": 2,
+        "organizationId": "000000000000000000000002",
+        "pid": 3854,
+        "records": 50000,
+        "fixtureGenerationMs": 1396.26384899999,
+        "memoryAtStart": {
+          "rss": 62054400,
+          "heapTotal": 11513856,
+          "heapUsed": 7176824,
+          "external": 2233218,
+          "arrayBuffers": 168803
+        },
+        "fixtureHash": "19eac834173d3e472ec9eb6e7b72fe21b16cc4512ce1dbc75a3bb357c32ccb84",
+        "createAcknowledgementWallMs": 24115.937331,
+        "snapshotAfterAcknowledgement": {
+          "workerId": 2,
+          "organizationId": "000000000000000000000002",
+          "pid": 3854,
+          "pendingIndexCount": 0,
+          "pendingDiskCount": 75585,
+          "memory": {
+            "rss": 572710912,
+            "heapTotal": 505872384,
+            "heapUsed": 405234312,
+            "external": 4091972,
+            "arrayBuffers": 1854287
+          },
+          "peakRssBytes": 577298432,
+          "gc": {
+            "count": 66,
+            "durationMs": 1637.29274200066,
+            "major": 4
+          },
+          "cpuUsage": {
+            "user": 19859732,
+            "system": 2509716
+          },
+          "dbMemory": {
+            "nodeUsedPercent": 44.381191498777525,
+            "peakNodeUsedPercent": 44.381191498777525,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "diskRequests": {
+            "submittedRequests": 139021,
+            "fulfilledRequests": 139016,
+            "failedRequests": 5,
+            "outstandingRequests": 75585,
+            "submittedWriteBytes": 129707533,
+            "submittedRequestsByKind": {
+              "roots.read": 1,
+              "roots.write": 4,
+              "config.read": 4,
+              "leaf.write": 50003,
+              "branch.write": 38956,
+              "config.write": 53,
+              "leaf.has": 50000
+            },
+            "submittedWriteBytesByKind": {
+              "roots.write": 1309,
+              "leaf.write": 25167639,
+              "branch.write": 104410908,
+              "config.write": 127677
+            },
+            "outstandingRequestsByKind": {
+              "leaf.write": 49128,
+              "branch.write": 26456,
+              "config.write": 1
+            },
+            "supersededRequestsByKind": {
+              "roots.write": 2,
+              "branch.write": 12492,
+              "config.write": 49
+            },
+            "cancelledRequestsByKind": {},
+            "failures": {
+              "roots.read:ENOENT": 1,
+              "config.read:ENOENT": 4
+            },
+            "fulfillmentMeaning": "Immediate adapter handoff for mutations; read result for reads. Never filesystem completion."
+          },
+          "filesystem": {
+            "config.readFile": {
+              "startedCalls": 4,
+              "payloadBytesStarted": 0,
+              "payloadBytesCompleted": 0,
+              "completedCalls": 0,
+              "failedCalls": 4
+            },
+            "config.mkdir": {
+              "startedCalls": 6,
+              "payloadBytesStarted": 0,
+              "payloadBytesCompleted": 0,
+              "completedCalls": 6,
+              "failedCalls": 0
+            },
+            "config.writeFile": {
+              "startedCalls": 5,
+              "payloadBytesStarted": 2169,
+              "payloadBytesCompleted": 2169,
+              "completedCalls": 5,
+              "failedCalls": 0
+            },
+            "leaf.writeFile": {
+              "startedCalls": 883,
+              "payloadBytesStarted": 441691,
+              "payloadBytesCompleted": 438534,
+              "completedCalls": 877,
+              "failedCalls": 0
+            },
+            "branch.writeFile": {
+              "startedCalls": 8,
+              "payloadBytesStarted": 2153,
+              "payloadBytesCompleted": 2153,
+              "completedCalls": 8,
+              "failedCalls": 0
+            },
+            "leaf.access": {
+              "startedCalls": 50000,
+              "payloadBytesStarted": 0,
+              "payloadBytesCompleted": 0,
+              "completedCalls": 0,
+              "failedCalls": 50000
+            },
+            "config.rename": {
+              "startedCalls": 5,
+              "payloadBytesStarted": 0,
+              "payloadBytesCompleted": 0,
+              "completedCalls": 5,
+              "failedCalls": 0
+            },
+            "leaf.rename": {
+              "startedCalls": 877,
+              "payloadBytesStarted": 0,
+              "payloadBytesCompleted": 0,
+              "completedCalls": 875,
+              "failedCalls": 0
+            },
+            "branch.rename": {
+              "startedCalls": 8,
+              "payloadBytesStarted": 0,
+              "payloadBytesCompleted": 0,
+              "completedCalls": 8,
+              "failedCalls": 0
+            }
+          }
+        },
+        "pendingAfterAcknowledgement": 0,
+        "batchRequestLatency": {
+          "count": 50,
+          "totalMs": 22714.236575000017,
+          "averageMs": 454.28473150000036,
+          "minMs": 343.1792800000003,
+          "maxMs": 938.673278000002,
+          "p50Ms": 423.2215809999998,
+          "p95Ms": 688.8417449999997,
+          "p99Ms": 938.673278000002
+        }
+      }
+    ]
+  },
+  "pendingIndexAfterAcknowledgement": 0,
+  "pendingDiskAfterAcknowledgement": 150108,
+  "indexDrainMs": 185.93125399999917,
+  "createAndIndexMs": 24794.432661,
+  "pendingIndexAtIndexReady": 0,
+  "pendingDiskAtIndexReady": 150099,
+  "indexDrainByWorker": [
+    {
+      "workerId": 1,
+      "organizationId": "000000000000000000000001",
+      "pendingBeforeDrain": 0,
+      "pendingIndexAfterDrain": 0,
+      "pendingDiskAtIndexReady": 74522,
+      "drainMs": 98.61683500000072,
+      "processMemory": {
+        "rss": 600170496,
+        "heapTotal": 530219008,
+        "heapUsed": 419343888,
+        "external": 5107363,
+        "arrayBuffers": 2865099
+      },
+      "peakRssBytes": 600170496,
+      "dbMemory": {
+        "nodeUsedPercent": 44.62244752519459,
+        "peakNodeUsedPercent": 44.62244752519459,
+        "harvesting": false,
+        "harvestCycles": 0,
+        "treesHarvested": 0
+      }
+    },
+    {
+      "workerId": 2,
+      "organizationId": "000000000000000000000002",
+      "pendingBeforeDrain": 0,
+      "pendingIndexAfterDrain": 0,
+      "pendingDiskAtIndexReady": 75577,
+      "drainMs": 93.97297400000025,
+      "processMemory": {
+        "rss": 582410240,
+        "heapTotal": 515563520,
+        "heapUsed": 424274968,
+        "external": 4106240,
+        "arrayBuffers": 1863941
+      },
+      "peakRssBytes": 582410240,
+      "dbMemory": {
+        "nodeUsedPercent": 44.381191498777525,
+        "peakNodeUsedPercent": 44.381191498777525,
+        "harvesting": false,
+        "harvestCycles": 0,
+        "treesHarvested": 0
+      }
+    }
+  ],
+  "diskRequestsAtIndexReady": {
+    "submittedRequests": 278042,
+    "fulfilledRequests": 278032,
+    "failedRequests": 10,
+    "outstandingRequests": 150099,
+    "submittedWriteBytes": 259415066,
+    "submittedRequestsByKind": {
+      "roots.read": 2,
+      "roots.write": 8,
+      "config.read": 8,
+      "leaf.write": 100006,
+      "branch.write": 77912,
+      "config.write": 106,
+      "leaf.has": 100000
+    },
+    "submittedWriteBytesByKind": {
+      "roots.write": 2618,
+      "leaf.write": 50335278,
+      "branch.write": 208821816,
+      "config.write": 255354
+    },
+    "outstandingRequestsByKind": {
+      "leaf.write": 97684,
+      "branch.write": 52414,
+      "config.write": 1
+    },
+    "supersededRequestsByKind": {
+      "roots.write": 4,
+      "branch.write": 24984,
+      "config.write": 98
+    },
+    "cancelledRequestsByKind": {},
+    "failures": {
+      "roots.read:ENOENT": 2,
+      "config.read:ENOENT": 8
+    }
+  },
+  "filesystemAtIndexReady": {
+    "config.readFile": {
+      "startedCalls": 8,
+      "payloadBytesStarted": 0,
+      "payloadBytesCompleted": 0,
+      "completedCalls": 0,
+      "failedCalls": 8
+    },
+    "config.mkdir": {
+      "startedCalls": 13,
+      "payloadBytesStarted": 0,
+      "payloadBytesCompleted": 0,
+      "completedCalls": 13,
+      "failedCalls": 0
+    },
+    "config.writeFile": {
+      "startedCalls": 11,
+      "payloadBytesStarted": 6864,
+      "payloadBytesCompleted": 6864,
+      "completedCalls": 11,
+      "failedCalls": 0
+    },
+    "leaf.writeFile": {
+      "startedCalls": 2345,
+      "payloadBytesStarted": 1174211,
+      "payloadBytesCompleted": 1168669,
+      "completedCalls": 2334,
+      "failedCalls": 0
+    },
+    "branch.writeFile": {
+      "startedCalls": 514,
+      "payloadBytesStarted": 901339,
+      "payloadBytesCompleted": 901339,
+      "completedCalls": 514,
+      "failedCalls": 0
+    },
+    "leaf.access": {
+      "startedCalls": 100000,
+      "payloadBytesStarted": 0,
+      "payloadBytesCompleted": 0,
+      "completedCalls": 0,
+      "failedCalls": 100000
+    },
+    "config.rename": {
+      "startedCalls": 11,
+      "payloadBytesStarted": 0,
+      "payloadBytesCompleted": 0,
+      "completedCalls": 11,
+      "failedCalls": 0
+    },
+    "leaf.rename": {
+      "startedCalls": 2334,
+      "payloadBytesStarted": 0,
+      "payloadBytesCompleted": 0,
+      "completedCalls": 2322,
+      "failedCalls": 0
+    },
+    "branch.rename": {
+      "startedCalls": 514,
+      "payloadBytesStarted": 0,
+      "payloadBytesCompleted": 0,
+      "completedCalls": 514,
+      "failedCalls": 0
+    }
+  },
+  "diskWriteAccountingAtIndexReady": {
+    "leaf": {
+      "submittedWriteRequests": 100006,
+      "submittedWriteBytes": 50335278,
+      "supersededWriteRequests": 0,
+      "cancelledWriteRequests": 0,
+      "outstandingWriteRequests": 97684,
+      "filesystemWritesStarted": 2345,
+      "filesystemWritesCompleted": 2334,
+      "filesystemWritePayloadBytesCompleted": 1168669,
+      "fileReplacementsCompleted": 2322
+    },
+    "branch": {
+      "submittedWriteRequests": 77912,
+      "submittedWriteBytes": 208821816,
+      "supersededWriteRequests": 24984,
+      "cancelledWriteRequests": 0,
+      "outstandingWriteRequests": 52414,
+      "filesystemWritesStarted": 514,
+      "filesystemWritesCompleted": 514,
+      "filesystemWritePayloadBytesCompleted": 901339,
+      "fileReplacementsCompleted": 514
+    },
+    "config": {
+      "submittedWriteRequests": 114,
+      "submittedWriteBytes": 257972,
+      "supersededWriteRequests": 102,
+      "cancelledWriteRequests": 0,
+      "outstandingWriteRequests": 1,
+      "filesystemWritesStarted": 11,
+      "filesystemWritesCompleted": 11,
+      "filesystemWritePayloadBytesCompleted": 6864,
+      "fileReplacementsCompleted": 11
+    }
+  },
+  "finalWorkers": [
+    {
+      "workerId": 1,
+      "organizationId": "000000000000000000000001",
+      "pid": 3853,
+      "pendingIndexCount": 0,
+      "pendingDiskCount": 49788,
+      "memory": {
+        "rss": 1153187840,
+        "heapTotal": 950661120,
+        "heapUsed": 688546272,
+        "external": 3431178,
+        "arrayBuffers": 1103262
+      },
+      "peakRssBytes": 1153187840,
+      "gc": {
+        "count": 123,
+        "durationMs": 3132.950606000377,
+        "major": 5
+      },
+      "cpuUsage": {
+        "user": 43570490,
+        "system": 9554000
+      },
+      "dbMemory": {
+        "nodeUsedPercent": 62.118717301361215,
+        "peakNodeUsedPercent": 62.118717301361215,
+        "harvesting": false,
+        "harvestCycles": 0,
+        "treesHarvested": 0
+      },
+      "diskRequests": {
+        "submittedRequests": 251557,
+        "fulfilledRequests": 251552,
+        "failedRequests": 5,
+        "outstandingRequests": 49788,
+        "submittedWriteBytes": 876395738,
+        "submittedRequestsByKind": {
+          "roots.read": 1,
+          "roots.write": 4,
+          "config.read": 4,
+          "leaf.write": 52003,
+          "branch.write": 145071,
+          "config.write": 2054,
+          "leaf.has": 51000,
+          "branch.delete": 419,
+          "leaf.delete": 1000,
+          "leaf.read": 1
+        },
+        "submittedWriteBytesByKind": {
+          "roots.write": 1309,
+          "leaf.write": 26182723,
+          "branch.write": 845021503,
+          "config.write": 5190203
+        },
+        "outstandingRequestsByKind": {
+          "leaf.write": 31225,
+          "leaf.delete": 1000,
+          "branch.write": 17143,
+          "branch.delete": 419,
+          "config.write": 1
+        },
+        "supersededRequestsByKind": {
+          "roots.write": 2,
+          "branch.write": 118461,
+          "config.write": 2049,
+          "leaf.write": 2000
+        },
+        "cancelledRequestsByKind": {},
+        "failures": {
+          "roots.read:ENOENT": 1,
+          "config.read:ENOENT": 4
+        },
+        "fulfillmentMeaning": "Immediate adapter handoff for mutations; read result for reads. Never filesystem completion."
+      },
+      "filesystem": {
+        "config.readFile": {
+          "startedCalls": 4,
+          "payloadBytesStarted": 0,
+          "payloadBytesCompleted": 0,
+          "completedCalls": 0,
+          "failedCalls": 4
+        },
+        "config.mkdir": {
+          "startedCalls": 7,
+          "payloadBytesStarted": 0,
+          "payloadBytesCompleted": 0,
+          "completedCalls": 7,
+          "failedCalls": 0
+        },
+        "config.writeFile": {
+          "startedCalls": 6,
+          "payloadBytesStarted": 4695,
+          "payloadBytesCompleted": 4695,
+          "completedCalls": 6,
+          "failedCalls": 0
+        },
+        "leaf.writeFile": {
+          "startedCalls": 18793,
+          "payloadBytesStarted": 9451326,
+          "payloadBytesCompleted": 9445286,
+          "completedCalls": 18781,
+          "failedCalls": 0
+        },
+        "branch.writeFile": {
+          "startedCalls": 9467,
+          "payloadBytesStarted": 16750826,
+          "payloadBytesCompleted": 16750826,
+          "completedCalls": 9467,
+          "failedCalls": 0
+        },
+        "leaf.access": {
+          "startedCalls": 51000,
+          "payloadBytesStarted": 0,
+          "payloadBytesCompleted": 0,
+          "completedCalls": 0,
+          "failedCalls": 51000
+        },
+        "config.rename": {
+          "startedCalls": 6,
+          "payloadBytesStarted": 0,
+          "payloadBytesCompleted": 0,
+          "completedCalls": 6,
+          "failedCalls": 0
+        },
+        "leaf.rename": {
+          "startedCalls": 18781,
+          "payloadBytesStarted": 0,
+          "payloadBytesCompleted": 0,
+          "completedCalls": 18778,
+          "failedCalls": 0
+        },
+        "branch.rename": {
+          "startedCalls": 9467,
+          "payloadBytesStarted": 0,
+          "payloadBytesCompleted": 0,
+          "completedCalls": 9467,
+          "failedCalls": 0
+        }
+      }
+    },
+    {
+      "workerId": 2,
+      "organizationId": "000000000000000000000002",
+      "pid": 3854,
+      "pendingIndexCount": 0,
+      "pendingDiskCount": 48204,
+      "memory": {
+        "rss": 1458274304,
+        "heapTotal": 1365037056,
+        "heapUsed": 1263412424,
+        "external": 4274391,
+        "arrayBuffers": 1948660
+      },
+      "peakRssBytes": 1458274304,
+      "gc": {
+        "count": 123,
+        "durationMs": 3266.352166001452,
+        "major": 4
+      },
+      "cpuUsage": {
+        "user": 43107937,
+        "system": 10229189
+      },
+      "dbMemory": {
+        "nodeUsedPercent": 62.14822020729779,
+        "peakNodeUsedPercent": 62.14822020729779,
+        "harvesting": false,
+        "harvestCycles": 0,
+        "treesHarvested": 0
+      },
+      "diskRequests": {
+        "submittedRequests": 251557,
+        "fulfilledRequests": 251552,
+        "failedRequests": 5,
+        "outstandingRequests": 48204,
+        "submittedWriteBytes": 876395738,
+        "submittedRequestsByKind": {
+          "roots.read": 1,
+          "roots.write": 4,
+          "config.read": 4,
+          "leaf.write": 52003,
+          "branch.write": 145071,
+          "config.write": 2054,
+          "leaf.has": 51000,
+          "branch.delete": 419,
+          "leaf.delete": 1000,
+          "leaf.read": 1
+        },
+        "submittedWriteBytesByKind": {
+          "roots.write": 1309,
+          "leaf.write": 26182723,
+          "branch.write": 845021503,
+          "config.write": 5190203
+        },
+        "outstandingRequestsByKind": {
+          "leaf.write": 30143,
+          "leaf.delete": 1000,
+          "branch.write": 16641,
+          "branch.delete": 419,
+          "config.write": 1
+        },
+        "supersededRequestsByKind": {
+          "roots.write": 2,
+          "branch.write": 118461,
+          "config.write": 2049,
+          "leaf.write": 2000
+        },
+        "cancelledRequestsByKind": {},
+        "failures": {
+          "roots.read:ENOENT": 1,
+          "config.read:ENOENT": 4
+        },
+        "fulfillmentMeaning": "Immediate adapter handoff for mutations; read result for reads. Never filesystem completion."
+      },
+      "filesystem": {
+        "config.readFile": {
+          "startedCalls": 4,
+          "payloadBytesStarted": 0,
+          "payloadBytesCompleted": 0,
+          "completedCalls": 0,
+          "failedCalls": 4
+        },
+        "config.mkdir": {
+          "startedCalls": 7,
+          "payloadBytesStarted": 0,
+          "payloadBytesCompleted": 0,
+          "completedCalls": 7,
+          "failedCalls": 0
+        },
+        "config.writeFile": {
+          "startedCalls": 6,
+          "payloadBytesStarted": 4699,
+          "payloadBytesCompleted": 4699,
+          "completedCalls": 6,
+          "failedCalls": 0
+        },
+        "leaf.writeFile": {
+          "startedCalls": 19864,
+          "payloadBytesStarted": 9990647,
+          "payloadBytesCompleted": 9989656,
+          "completedCalls": 19862,
+          "failedCalls": 0
+        },
+        "branch.writeFile": {
+          "startedCalls": 9969,
+          "payloadBytesStarted": 17668621,
+          "payloadBytesCompleted": 17668621,
+          "completedCalls": 9969,
+          "failedCalls": 0
+        },
+        "leaf.access": {
+          "startedCalls": 51000,
+          "payloadBytesStarted": 0,
+          "payloadBytesCompleted": 0,
+          "completedCalls": 0,
+          "failedCalls": 51000
+        },
+        "config.rename": {
+          "startedCalls": 6,
+          "payloadBytesStarted": 0,
+          "payloadBytesCompleted": 0,
+          "completedCalls": 6,
+          "failedCalls": 0
+        },
+        "leaf.rename": {
+          "startedCalls": 19862,
+          "payloadBytesStarted": 0,
+          "payloadBytesCompleted": 0,
+          "completedCalls": 19860,
+          "failedCalls": 0
+        },
+        "branch.rename": {
+          "startedCalls": 9969,
+          "payloadBytesStarted": 0,
+          "payloadBytesCompleted": 0,
+          "completedCalls": 9969,
+          "failedCalls": 0
+        }
+      }
+    }
+  ],
+  "gc": {
+    "count": 246,
+    "durationMs": 6399.302772001829,
+    "major": 9
+  },
+  "storageTiming": "Mutation fulfillment means immediate handoff. Queue entries include pending/in-flight/failed state; filesystem counters alone measure completed file I/O.",
+  "diskRequestsAtEnd": {
+    "submittedRequests": 503114,
+    "fulfilledRequests": 503104,
+    "failedRequests": 10,
+    "outstandingRequests": 97992,
+    "submittedWriteBytes": 1752791476,
+    "submittedRequestsByKind": {
+      "roots.read": 2,
+      "roots.write": 8,
+      "config.read": 8,
+      "leaf.write": 104006,
+      "branch.write": 290142,
+      "config.write": 4108,
+      "leaf.has": 102000,
+      "branch.delete": 838,
+      "leaf.delete": 2000,
+      "leaf.read": 2
+    },
+    "submittedWriteBytesByKind": {
+      "roots.write": 2618,
+      "leaf.write": 52365446,
+      "branch.write": 1690043006,
+      "config.write": 10380406
+    },
+    "outstandingRequestsByKind": {
+      "leaf.write": 61368,
+      "leaf.delete": 2000,
+      "branch.write": 33784,
+      "branch.delete": 838,
+      "config.write": 2
+    },
+    "supersededRequestsByKind": {
+      "roots.write": 4,
+      "branch.write": 236922,
+      "config.write": 4098,
+      "leaf.write": 4000
+    },
+    "cancelledRequestsByKind": {},
+    "failures": {
+      "roots.read:ENOENT": 2,
+      "config.read:ENOENT": 8
+    }
+  },
+  "filesystemAtEnd": {
+    "config.readFile": {
+      "startedCalls": 8,
+      "payloadBytesStarted": 0,
+      "payloadBytesCompleted": 0,
+      "completedCalls": 0,
+      "failedCalls": 8
+    },
+    "config.mkdir": {
+      "startedCalls": 14,
+      "payloadBytesStarted": 0,
+      "payloadBytesCompleted": 0,
+      "completedCalls": 14,
+      "failedCalls": 0
+    },
+    "config.writeFile": {
+      "startedCalls": 12,
+      "payloadBytesStarted": 9394,
+      "payloadBytesCompleted": 9394,
+      "completedCalls": 12,
+      "failedCalls": 0
+    },
+    "leaf.writeFile": {
+      "startedCalls": 38657,
+      "payloadBytesStarted": 19441973,
+      "payloadBytesCompleted": 19434942,
+      "completedCalls": 38643,
+      "failedCalls": 0
+    },
+    "branch.writeFile": {
+      "startedCalls": 19436,
+      "payloadBytesStarted": 34419447,
+      "payloadBytesCompleted": 34419447,
+      "completedCalls": 19436,
+      "failedCalls": 0
+    },
+    "leaf.access": {
+      "startedCalls": 102000,
+      "payloadBytesStarted": 0,
+      "payloadBytesCompleted": 0,
+      "completedCalls": 0,
+      "failedCalls": 102000
+    },
+    "config.rename": {
+      "startedCalls": 12,
+      "payloadBytesStarted": 0,
+      "payloadBytesCompleted": 0,
+      "completedCalls": 12,
+      "failedCalls": 0
+    },
+    "leaf.rename": {
+      "startedCalls": 38643,
+      "payloadBytesStarted": 0,
+      "payloadBytesCompleted": 0,
+      "completedCalls": 38638,
+      "failedCalls": 0
+    },
+    "branch.rename": {
+      "startedCalls": 19436,
+      "payloadBytesStarted": 0,
+      "payloadBytesCompleted": 0,
+      "completedCalls": 19436,
+      "failedCalls": 0
+    }
+  },
+  "diskWriteAccountingAtEnd": {
+    "leaf": {
+      "submittedWriteRequests": 104006,
+      "submittedWriteBytes": 52365446,
+      "supersededWriteRequests": 4000,
+      "cancelledWriteRequests": 0,
+      "outstandingWriteRequests": 61368,
+      "filesystemWritesStarted": 38657,
+      "filesystemWritesCompleted": 38643,
+      "filesystemWritePayloadBytesCompleted": 19434942,
+      "fileReplacementsCompleted": 38638
+    },
+    "branch": {
+      "submittedWriteRequests": 290142,
+      "submittedWriteBytes": 1690043006,
+      "supersededWriteRequests": 236922,
+      "cancelledWriteRequests": 0,
+      "outstandingWriteRequests": 33784,
+      "filesystemWritesStarted": 19436,
+      "filesystemWritesCompleted": 19436,
+      "filesystemWritePayloadBytesCompleted": 34419447,
+      "fileReplacementsCompleted": 19436
+    },
+    "config": {
+      "submittedWriteRequests": 4116,
+      "submittedWriteBytes": 10383024,
+      "supersededWriteRequests": 4102,
+      "cancelledWriteRequests": 0,
+      "outstandingWriteRequests": 2,
+      "filesystemWritesStarted": 12,
+      "filesystemWritesCompleted": 12,
+      "filesystemWritePayloadBytesCompleted": 9394,
+      "fileReplacementsCompleted": 12
+    }
+  },
+  "hostCpu": {
+    "sampleCount": 59,
+    "averageBusyPercentAcrossLogicalCpus": 99.71982196935116,
+    "peakBusyPercentAcrossLogicalCpus": 100,
+    "averageIowaitPercent": 0.008432414200185513,
+    "samples": [
+      {
+        "elapsedMs": 1001.381053,
+        "busyPercent": 98.49246231155779,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 2000.4481840000003,
+        "busyPercent": 100,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 3001.135479,
+        "busyPercent": 99.49748743718592,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 4001.0070969999997,
+        "busyPercent": 99.5,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 5004.151475,
+        "busyPercent": 99.5,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 6005.370482,
+        "busyPercent": 99.5,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 7005.711499,
+        "busyPercent": 100,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 8008.149143,
+        "busyPercent": 100,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 9006.61769,
+        "busyPercent": 100,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 10007.382806,
+        "busyPercent": 99.49748743718592,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 11008.617162999999,
+        "busyPercent": 100,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 12008.491440999998,
+        "busyPercent": 100,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 13008.92342,
+        "busyPercent": 99.5,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 14009.267577999999,
+        "busyPercent": 100,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 15010.458143999998,
+        "busyPercent": 100,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 16011.535848,
+        "busyPercent": 99.0049751243781,
+        "iowaitPercent": 0.4975124378109453
+      },
+      {
+        "elapsedMs": 17012.211013,
+        "busyPercent": 100,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 18013.337087,
+        "busyPercent": 100,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 19014.310989999998,
+        "busyPercent": 99.50248756218906,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 20014.622829,
+        "busyPercent": 100,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 21015.300015999997,
+        "busyPercent": 100,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 22015.616335,
+        "busyPercent": 100,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 23015.822551999998,
+        "busyPercent": 99.5,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 24015.810913999998,
+        "busyPercent": 100,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 25016.300037,
+        "busyPercent": 99.5,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 26018.290892,
+        "busyPercent": 99.49748743718592,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 27019.276866,
+        "busyPercent": 99.5,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 28020.275569999998,
+        "busyPercent": 98.49246231155779,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 29021.296503999998,
+        "busyPercent": 100,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 30022.300368,
+        "busyPercent": 99.50248756218906,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 31022.505865,
+        "busyPercent": 99.49748743718592,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 32022.596619,
+        "busyPercent": 100,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 33023.983031,
+        "busyPercent": 100,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 34023.484763,
+        "busyPercent": 100,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 35023.6125,
+        "busyPercent": 98.98477157360406,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 36025.313532,
+        "busyPercent": 99.50248756218906,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 37025.838629000005,
+        "busyPercent": 100,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 38025.67485,
+        "busyPercent": 100,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 39025.637354000006,
+        "busyPercent": 100,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 40026.427367000004,
+        "busyPercent": 99.5,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 41028.812393,
+        "busyPercent": 99.50248756218906,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 42028.665325,
+        "busyPercent": 100,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 43028.673200000005,
+        "busyPercent": 99.50248756218906,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 44028.566053,
+        "busyPercent": 100,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 45029.073149,
+        "busyPercent": 100,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 46028.808528,
+        "busyPercent": 99.5,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 47029.038449,
+        "busyPercent": 100,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 48028.41461,
+        "busyPercent": 100,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 49027.558466,
+        "busyPercent": 99.49748743718592,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 50030.196029000006,
+        "busyPercent": 100,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 51028.540828000005,
+        "busyPercent": 100,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 52028.477153,
+        "busyPercent": 99.49748743718592,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 53028.571421,
+        "busyPercent": 100,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 54028.668479,
+        "busyPercent": 100,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 55028.782307,
+        "busyPercent": 98.99497487437186,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 56029.348145,
+        "busyPercent": 100,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 57029.703349,
+        "busyPercent": 99.50248756218906,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 58031.31427,
+        "busyPercent": 100,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 58583.736278000004,
+        "busyPercent": 100,
+        "iowaitPercent": 0
+      }
+    ]
+  },
+  "hostMemory": {
+    "sampleCount": 59,
+    "totalBytes": 8218959872,
+    "averageUsedPercent": 48.507760114007176,
+    "peakUsedPercent": 62.61024966834149,
+    "samples": [
+      {
+        "elapsedMs": 1001.4167839999999,
+        "total": 8218959872,
+        "available": 5604843520,
+        "max": 31.805926695245944
+      },
+      {
+        "elapsedMs": 2000.4566640000003,
+        "total": 8218959872,
+        "available": 5549948928,
+        "max": 32.47382862997874
+      },
+      {
+        "elapsedMs": 3001.1540800000002,
+        "total": 8218959872,
+        "available": 5503250432,
+        "max": 33.04200874920637
+      },
+      {
+        "elapsedMs": 4001.016597,
+        "total": 8218959872,
+        "available": 5341761536,
+        "max": 35.00684248139373
+      },
+      {
+        "elapsedMs": 5004.159595,
+        "total": 8218959872,
+        "available": 5305237504,
+        "max": 35.45123000206321
+      },
+      {
+        "elapsedMs": 6005.379482,
+        "total": 8218959872,
+        "available": 5267951616,
+        "max": 35.90488701682762
+      },
+      {
+        "elapsedMs": 7005.7201000000005,
+        "total": 8218959872,
+        "available": 5238251520,
+        "max": 36.26624777856075
+      },
+      {
+        "elapsedMs": 8008.158043,
+        "total": 8218959872,
+        "available": 5188378624,
+        "max": 36.8730507898506
+      },
+      {
+        "elapsedMs": 9006.62861,
+        "total": 8218959872,
+        "available": 5132599296,
+        "max": 37.55171729837106
+      },
+      {
+        "elapsedMs": 10007.418167,
+        "total": 8218959872,
+        "available": 5092732928,
+        "max": 38.036770986682825
+      },
+      {
+        "elapsedMs": 11008.622043,
+        "total": 8218959872,
+        "available": 5036867584,
+        "max": 38.7164840509882
+      },
+      {
+        "elapsedMs": 12008.494921,
+        "total": 8218959872,
+        "available": 4992393216,
+        "max": 39.25760322777738
+      },
+      {
+        "elapsedMs": 13008.92684,
+        "total": 8218959872,
+        "available": 4939440128,
+        "max": 39.90188290336503
+      },
+      {
+        "elapsedMs": 14009.271518,
+        "total": 8218959872,
+        "available": 4888502272,
+        "max": 40.52164327199188
+      },
+      {
+        "elapsedMs": 15010.461614,
+        "total": 8218959872,
+        "available": 4853813248,
+        "max": 40.9437042692499
+      },
+      {
+        "elapsedMs": 16011.540528,
+        "total": 8218959872,
+        "available": 4840968192,
+        "max": 41.09998993313007
+      },
+      {
+        "elapsedMs": 17012.214613,
+        "total": 8218959872,
+        "available": 4818010112,
+        "max": 41.37932065572202
+      },
+      {
+        "elapsedMs": 18013.340756999998,
+        "total": 8218959872,
+        "available": 4789882880,
+        "max": 41.72154439738819
+      },
+      {
+        "elapsedMs": 19014.31436,
+        "total": 8218959872,
+        "available": 4742324224,
+        "max": 42.300190074464936
+      },
+      {
+        "elapsedMs": 20014.626169,
+        "total": 8218959872,
+        "available": 4702171136,
+        "max": 42.78873228205974
+      },
+      {
+        "elapsedMs": 21015.303885999998,
+        "total": 8218959872,
+        "available": 4670709760,
+        "max": 43.171522519388695
+      },
+      {
+        "elapsedMs": 22015.619765,
+        "total": 8218959872,
+        "available": 4638613504,
+        "max": 43.562037335130086
+      },
+      {
+        "elapsedMs": 23015.827492,
+        "total": 8218959872,
+        "available": 4594130944,
+        "max": 44.103256183898786
+      },
+      {
+        "elapsedMs": 24015.814134,
+        "total": 8218959872,
+        "available": 4567498752,
+        "max": 44.4272897893034
+      },
+      {
+        "elapsedMs": 25016.303316999998,
+        "total": 8218959872,
+        "available": 4532776960,
+        "max": 44.84974947447949
+      },
+      {
+        "elapsedMs": 26018.294372,
+        "total": 8218959872,
+        "available": 4500148224,
+        "max": 45.246742968889386
+      },
+      {
+        "elapsedMs": 27019.280626,
+        "total": 8218959872,
+        "available": 4444917760,
+        "max": 45.91873145478231
+      },
+      {
+        "elapsedMs": 28020.2823,
+        "total": 8218959872,
+        "available": 4377657344,
+        "max": 46.73708824259362
+      },
+      {
+        "elapsedMs": 29021.300164,
+        "total": 8218959872,
+        "available": 4304941056,
+        "max": 47.6218265687622
+      },
+      {
+        "elapsedMs": 30022.304398,
+        "total": 8218959872,
+        "available": 4228898816,
+        "max": 48.54703171861404
+      },
+      {
+        "elapsedMs": 31022.510244999998,
+        "total": 8218959872,
+        "available": 4165541888,
+        "max": 49.31789480818626
+      },
+      {
+        "elapsedMs": 32022.600349,
+        "total": 8218959872,
+        "available": 4096311296,
+        "max": 50.160222707071036
+      },
+      {
+        "elapsedMs": 33023.987241,
+        "total": 8218959872,
+        "available": 4020420608,
+        "max": 51.08358392530184
+      },
+      {
+        "elapsedMs": 34023.488183,
+        "total": 8218959872,
+        "available": 3936260096,
+        "max": 52.107564006853444
+      },
+      {
+        "elapsedMs": 35023.61652,
+        "total": 8218959872,
+        "available": 3869061120,
+        "max": 52.92517325481839
+      },
+      {
+        "elapsedMs": 36025.317482000006,
+        "total": 8218959872,
+        "available": 3791339520,
+        "max": 53.870811160470886
+      },
+      {
+        "elapsedMs": 37025.842489,
+        "total": 8218959872,
+        "available": 3723784192,
+        "max": 54.69275613954476
+      },
+      {
+        "elapsedMs": 38025.678340000006,
+        "total": 8218959872,
+        "available": 3701497856,
+        "max": 54.96391375981644
+      },
+      {
+        "elapsedMs": 39025.641024000004,
+        "total": 8218959872,
+        "available": 3696553984,
+        "max": 55.02406579945399
+      },
+      {
+        "elapsedMs": 40026.430327,
+        "total": 8218959872,
+        "available": 3681054720,
+        "max": 55.21264518469716
+      },
+      {
+        "elapsedMs": 41028.815724,
+        "total": 8218959872,
+        "available": 3683344384,
+        "max": 55.184786866422606
+      },
+      {
+        "elapsedMs": 42028.667865,
+        "total": 8218959872,
+        "available": 3650404352,
+        "max": 55.58556789605409
+      },
+      {
+        "elapsedMs": 43028.677071000006,
+        "total": 8218959872,
+        "available": 3609124864,
+        "max": 56.087815000832265
+      },
+      {
+        "elapsedMs": 44028.569043,
+        "total": 8218959872,
+        "available": 3547672576,
+        "max": 56.835504355167146
+      },
+      {
+        "elapsedMs": 45029.074879,
+        "total": 8218959872,
+        "available": 3550531584,
+        "max": 56.800718834316264
+      },
+      {
+        "elapsedMs": 46028.811139000005,
+        "total": 8218959872,
+        "available": 3540631552,
+        "max": 56.92117242156064
+      },
+      {
+        "elapsedMs": 47029.041229,
+        "total": 8218959872,
+        "available": 3514617856,
+        "max": 57.237680792511846
+      },
+      {
+        "elapsedMs": 48028.41672,
+        "total": 8218959872,
+        "available": 3458379776,
+        "max": 57.92192893188517
+      },
+      {
+        "elapsedMs": 49027.561236,
+        "total": 8218959872,
+        "available": 3427647488,
+        "max": 58.29584836303724
+      },
+      {
+        "elapsedMs": 50030.199079000005,
+        "total": 8218959872,
+        "available": 3399999488,
+        "max": 58.632241293901764
+      },
+      {
+        "elapsedMs": 51028.543359,
+        "total": 8218959872,
+        "available": 3362668544,
+        "max": 59.086446504553514
+      },
+      {
+        "elapsedMs": 52028.479563,
+        "total": 8218959872,
+        "available": 3321561088,
+        "max": 59.586600497761864
+      },
+      {
+        "elapsedMs": 53028.573561000005,
+        "total": 8218959872,
+        "available": 3288408064,
+        "max": 59.98997299886075
+      },
+      {
+        "elapsedMs": 54028.671299,
+        "total": 8218959872,
+        "available": 3242176512,
+        "max": 60.55247181525599
+      },
+      {
+        "elapsedMs": 55028.786077000004,
+        "total": 8218959872,
+        "available": 3213066240,
+        "max": 60.90665619446401
+      },
+      {
+        "elapsedMs": 56029.352175,
+        "total": 8218959872,
+        "available": 3191672832,
+        "max": 61.16694956896852
+      },
+      {
+        "elapsedMs": 57029.707359,
+        "total": 8218959872,
+        "available": 3138502656,
+        "max": 61.81387055201333
+      },
+      {
+        "elapsedMs": 58031.31725,
+        "total": 8218959872,
+        "available": 3110559744,
+        "max": 62.153851674140405
+      },
+      {
+        "elapsedMs": 58583.740318000004,
+        "total": 8218959872,
+        "available": 3073048576,
+        "max": 62.61024966834149
+      }
+    ]
+  },
+  "telemetry": [
+    {
+      "workerId": 1,
+      "organizationId": "000000000000000000000001",
+      "dbMemory": {
+        "nodeUsedPercent": 62.118717301361215,
+        "peakNodeUsedPercent": 62.118717301361215,
+        "harvesting": false,
+        "harvestCycles": 0,
+        "treesHarvested": 0
+      }
+    },
+    {
+      "workerId": 2,
+      "organizationId": "000000000000000000000002",
+      "dbMemory": {
+        "nodeUsedPercent": 62.14822020729779,
+        "peakNodeUsedPercent": 62.14822020729779,
+        "harvesting": false,
+        "harvestCycles": 0,
+        "treesHarvested": 0
+      }
+    }
+  ],
+  "correctness": {
+    "oneOrganizationPerWorker": true,
+    "allWorkersUsed": true,
+    "distinctWorkerProcesses": true,
+    "allRecordsAcknowledged": true,
+    "indexReadyOnAllWorkers": true,
+    "crudSamplesPassed": true
+  },
+  "completedAt": "2026-11-28T16:09:07.563Z",
+  "runContext": {
+    "capturedAt": "2026-11-28T16:08:06.076Z",
+    "branch": "dev",
+    "baseCommit": "20897c1a826b33216d4acfd28a68c8689423b073",
+    "dirty": true,
+    "command": "node test/benchmarks/diagnostics/worker-affinity.mjs --workers=2 --total-records=100000",
+    "orchestration": "parent is a load generator only and does not initialize DB; each child initializes its own local DB and owns one organization"
+  }
+}

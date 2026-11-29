@@ -29,7 +29,7 @@ const metadata = { benchmark: 'CoCreateDB system capacity', startedAt: new Date(
     sourceRevision: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(),
     workingTreeDirty: Boolean(execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }).trim()),
     host: { logicalCpus: availableParallelism(), cpuModel: cpus()[0]?.model, totalMemoryBytes: totalmem() },
-    settings, note: 'The runner stops after index readiness and CRUD phases; it does not wait for disk persistence to drain.' }
+    settings, note: 'The runner stops after index readiness and CRUD phases; it does not wait for persistence persistence to drain.' }
 await writeFile(join(outputDirectory, 'run.json'), JSON.stringify(metadata, null, 2) + '\n')
 const logPath = join(outputDirectory, 'progress.log')
 const log = createWriteStream(logPath, { flags: 'a' })
@@ -71,7 +71,7 @@ if (exitCode === 0) {
         `- Overall acknowledged throughput: ${metrics.overall.operationsPerSecond.toFixed(1)} requests/s`,
         `- Host average busy CPU: ${metrics.hostResources.averageBusyCpuPercent?.toFixed(1) ?? 'n/a'}% across logical CPUs`,
         `- Host average memory used: ${metrics.hostResources.averageHostMemoryUsedPercent?.toFixed(1) ?? 'n/a'}%`,
-        `- Pending at endpoint: ${metrics.queueAtEnd.pendingIndexCount} index entries, ${metrics.queueAtEnd.pendingDiskCount} disk queue entries`,
+        `- Pending at endpoint: ${metrics.queueAtEnd.pendingIndexCount} index entries, ${metrics.queueAtEnd.pendingPersistenceCount} persistence queue entries`,
         '- Disk drain: intentionally not awaited; see raw JSON for per-phase adapter operation counts, bytes and rates.', '',
         '- Persistence: test stub only; external calls and durable acknowledgement are not measured. Internal queue lock wait is not exposed by the current runtime.',
         'This result uses the versioned system fixture and is not directly comparable to the standard v3 provider benchmark.', ''

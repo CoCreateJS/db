@@ -59,8 +59,8 @@ const recordEnvironment = () => {
         mode: 'adaptive',
         acknowledgement: 'memory',
         memoryPolicy: 'node-wide thresholds',
-        persistence: 'external persistence not configured; local Warm disk writes enabled',
-        durability: 'local writes are queued after memory acknowledgement; disk drain excluded from request timings',
+        persistence: 'external persistence not configured; local Warm persistence writes enabled',
+        durability: 'local writes are queued after memory acknowledgement; persistence drain excluded from request timings',
         diskUsageBytes: null,
         diskIO: null
     }
@@ -167,7 +167,7 @@ async function runOne(size, runIndex, outputFile, { samples, warmups, sustainMs,
         benchmarkVersion: 1, fixture: 'shared lifecycle fixture v3', fixtureVersion: '3.0.0',
         runIndex, datasetSize: size, sampleCount: samples, warmupCount: warmups,
         sustainedDurationMs: sustainMs, concurrencyLevels: concurrency,
-        environment, configuration: { roots: 'default', indexSize: 64, chunkSize: 1000, indexing: 'queued and batched', mode: 'adaptive', acknowledgement: 'memory', memory: memoryPolicy, telemetry: 'node used-memory percentage sampled every 100 ms by the benchmark harness' },
+        environment, configuration: { roots: 'default', indexSize: 64, chunkSize: 1000, indexing: 'queued and batched', mode: 'adaptive', acknowledgement: 'memory', memory: memoryPolicy, telemetry: 'host memory max converted against the DB startup available-memory baseline' },
         startedAt: new Date().toISOString()
     }
     const cpuStart = process.cpuUsage()
@@ -177,13 +177,13 @@ async function runOne(size, runIndex, outputFile, { samples, warmups, sustainMs,
     try {
         const initStart = performance.now()
         databaseDirectory = await mkdtemp(join(tmpdir(), `cocreatedb-standard-${runIndex}-`))
-        const disk = await Disk.init({ directory: databaseDirectory })
+        const persistence = await Disk.init({ directory: databaseDirectory })
         const server = new EventEmitter()
         server.id = `benchmark-${runIndex}`
         server.isPrimary = true
         server.isWorker = true
-        db = await DB.init(server, { prompt: false, disk, config: { memory: memoryPolicy }, size: 64 })
-        assert.deepEqual(Object.keys(db).sort(), ['config', 'organizations', 'send'])
+        db = await DB.init(server, { prompt: false, persistence, config: { memory: memoryPolicy }, size: 64 })
+        assert.deepEqual(Object.keys(db).sort(), ['availableMemory', 'config', 'organizations', 'persistence', 'send'])
         runtime = databaseRuntimes.get(db) // Observation and process cleanup only; requests use the public API.
         result.configuration.entryPoint = 'DB.init -> db.send -> tree.execute'
         const emitTelemetry = () => server.emit('telemetry', { data: {
@@ -195,8 +195,10 @@ async function runOne(size, runIndex, outputFile, { samples, warmups, sustainMs,
         emitTelemetry()
         telemetryTimer = setInterval(emitTelemetry, 100)
         result.memoryPolicy = {
-            scope: 'node',
+            scope: 'node startup available-memory baseline',
             configuration: db.config.memory,
+            percentageBasis: 'percentage of available system memory captured once when the DB instance starts',
+            availableMemoryAtDatabaseStartBytes: db.availableMemory,
             initialNodeUsedPercent: runtime.memory.nodeUsedPercent
         }
         result.initializationMs = performance.now() - initStart
@@ -257,7 +259,7 @@ async function runOne(size, runIndex, outputFile, { samples, warmups, sustainMs,
         await waitForIndex(runtime)
         const indexDrainWaitMs = performance.now() - indexDrainStart
         const createAndIndexMs = performance.now() - createLifecycleStart
-        result.pendingDiskAtIndexReady = runtime.pendingDiskCount
+        result.pendingPersistenceAtIndexReady = runtime.pendingPersistenceCount
         await waitForIdle(runtime, { timeoutMs: 600000 })
         result.createAndStorageMs = performance.now() - createLifecycleStart
         indexEntriesPerObject = Object.keys(await firstBatch[0].getIndex()).length

@@ -1,0 +1,847 @@
+{
+  "status": "running",
+  "phase": "index-ready",
+  "snapshots": [
+    {
+      "label": "bulk-create-start",
+      "phase": "bulk-create",
+      "capturedAt": "2026-11-28T20:31:06.066Z",
+      "elapsedMs": 6.374248000000023,
+      "acknowledgedRecords": 0,
+      "pendingIndexCount": 0,
+      "pendingPersistenceCount": 0,
+      "persistenceRequests": {
+        "queueBreakdownMeasured": false,
+        "leafExistenceChecks": 0,
+        "leafExistenceWaitMs": 0,
+        "maxLeafExistenceWaitMs": 0,
+        "submittedRequests": 2,
+        "fulfilledRequests": 0,
+        "failedRequests": 2,
+        "outstandingRequests": 0,
+        "submittedWriteBytes": 0,
+        "submittedRequestsByKind": {
+          "roots.read": 2
+        },
+        "submittedWriteBytesByKind": {},
+        "outstandingRequestsByKind": {},
+        "supersededRequestsByKind": {},
+        "cancelledRequestsByKind": {},
+        "failures": {
+          "roots.read:ENOENT": 2
+        }
+      },
+      "filesystem": {},
+      "workers": [
+        {
+          "workerId": 1,
+          "organizationId": "000000000000000000000001",
+          "pid": 38864,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 0,
+          "memory": {
+            "rss": 60035072,
+            "heapTotal": 11513856,
+            "heapUsed": 7200256,
+            "external": 2233571,
+            "arrayBuffers": 168859
+          },
+          "peakRssBytes": 60035072,
+          "dbMemory": {
+            "nodeUsedPercent": 0,
+            "peakNodeUsedPercent": 0,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "leafExistenceChecks": 0,
+            "leafExistenceWaitMs": 0,
+            "maxLeafExistenceWaitMs": 0,
+            "submittedRequests": 1,
+            "fulfilledRequests": 0,
+            "failedRequests": 1,
+            "outstandingRequests": 0,
+            "submittedWriteBytes": 0,
+            "submittedRequestsByKind": {
+              "roots.read": 1
+            },
+            "submittedWriteBytesByKind": {},
+            "outstandingRequestsByKind": null,
+            "supersededRequestsByKind": {},
+            "cancelledRequestsByKind": {},
+            "failures": {
+              "roots.read:ENOENT": 1
+            },
+            "queueBreakdownMeasured": false,
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {}
+        },
+        {
+          "workerId": 2,
+          "organizationId": "000000000000000000000002",
+          "pid": 38865,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 0,
+          "memory": {
+            "rss": 55050240,
+            "heapTotal": 11513856,
+            "heapUsed": 7221928,
+            "external": 2233571,
+            "arrayBuffers": 168859
+          },
+          "peakRssBytes": 55050240,
+          "dbMemory": {
+            "nodeUsedPercent": 0,
+            "peakNodeUsedPercent": 0,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "leafExistenceChecks": 0,
+            "leafExistenceWaitMs": 0,
+            "maxLeafExistenceWaitMs": 0,
+            "submittedRequests": 1,
+            "fulfilledRequests": 0,
+            "failedRequests": 1,
+            "outstandingRequests": 0,
+            "submittedWriteBytes": 0,
+            "submittedRequestsByKind": {
+              "roots.read": 1
+            },
+            "submittedWriteBytesByKind": {},
+            "outstandingRequestsByKind": null,
+            "supersededRequestsByKind": {},
+            "cancelledRequestsByKind": {},
+            "failures": {
+              "roots.read:ENOENT": 1
+            },
+            "queueBreakdownMeasured": false,
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {}
+        }
+      ]
+    },
+    {
+      "label": "crud-acknowledged",
+      "phase": "crud-acknowledged-index-pending",
+      "capturedAt": "2026-11-28T20:31:06.605Z",
+      "elapsedMs": 545.875967,
+      "acknowledgedRecords": 1000,
+      "pendingIndexCount": 0,
+      "pendingPersistenceCount": 1371,
+      "persistenceRequests": {
+        "queueBreakdownMeasured": false,
+        "leafExistenceChecks": 1000,
+        "leafExistenceWaitMs": 70838.039889,
+        "maxLeafExistenceWaitMs": 92.53901400000001,
+        "submittedRequests": 2546,
+        "fulfilledRequests": 2536,
+        "failedRequests": 10,
+        "outstandingRequests": 1371,
+        "submittedWriteBytes": 1429324,
+        "submittedRequestsByKind": {
+          "roots.read": 2,
+          "roots.write": 8,
+          "config.read": 8,
+          "leaf.write": 1006,
+          "branch.write": 514,
+          "config.write": 8,
+          "leaf.has": 1000
+        },
+        "submittedWriteBytesByKind": {
+          "roots.write": 2618,
+          "leaf.write": 502178,
+          "branch.write": 916564,
+          "config.write": 7964
+        },
+        "outstandingRequestsByKind": {},
+        "supersededRequestsByKind": {
+          "roots.write": 4
+        },
+        "cancelledRequestsByKind": {},
+        "failures": {
+          "roots.read:ENOENT": 2,
+          "config.read:ENOENT": 8
+        }
+      },
+      "filesystem": {
+        "config.readFile": {
+          "startedCalls": 8,
+          "payloadBytesStarted": 0,
+          "payloadBytesCompleted": 0,
+          "completedCalls": 0,
+          "failedCalls": 8
+        },
+        "config.mkdir": {
+          "startedCalls": 12,
+          "payloadBytesStarted": 0,
+          "payloadBytesCompleted": 0,
+          "completedCalls": 12,
+          "failedCalls": 0
+        },
+        "config.writeFile": {
+          "startedCalls": 10,
+          "payloadBytesStarted": 4338,
+          "payloadBytesCompleted": 3285,
+          "completedCalls": 8,
+          "failedCalls": 0
+        },
+        "leaf.writeFile": {
+          "startedCalls": 158,
+          "payloadBytesStarted": 76921,
+          "payloadBytesCompleted": 70370,
+          "completedCalls": 145,
+          "failedCalls": 0
+        },
+        "branch.writeFile": {
+          "startedCalls": 16,
+          "payloadBytesStarted": 4306,
+          "payloadBytesCompleted": 4306,
+          "completedCalls": 16,
+          "failedCalls": 0
+        },
+        "leaf.access": {
+          "startedCalls": 1000,
+          "payloadBytesStarted": 0,
+          "payloadBytesCompleted": 0,
+          "completedCalls": 0,
+          "failedCalls": 1000
+        },
+        "config.rename": {
+          "startedCalls": 8,
+          "payloadBytesStarted": 0,
+          "payloadBytesCompleted": 0,
+          "completedCalls": 7,
+          "failedCalls": 0
+        },
+        "leaf.rename": {
+          "startedCalls": 145,
+          "payloadBytesStarted": 0,
+          "payloadBytesCompleted": 0,
+          "completedCalls": 138,
+          "failedCalls": 0
+        },
+        "branch.rename": {
+          "startedCalls": 16,
+          "payloadBytesStarted": 0,
+          "payloadBytesCompleted": 0,
+          "completedCalls": 16,
+          "failedCalls": 0
+        }
+      },
+      "workers": [
+        {
+          "workerId": 1,
+          "organizationId": "000000000000000000000001",
+          "pid": 38864,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 753,
+          "memory": {
+            "rss": 82497536,
+            "heapTotal": 30912512,
+            "heapUsed": 11378008,
+            "external": 2489944,
+            "arrayBuffers": 247241
+          },
+          "peakRssBytes": 82497536,
+          "dbMemory": {
+            "nodeUsedPercent": 0,
+            "peakNodeUsedPercent": 0,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "leafExistenceChecks": 500,
+            "leafExistenceWaitMs": 38674.29243799998,
+            "maxLeafExistenceWaitMs": 92.53901400000001,
+            "submittedRequests": 1273,
+            "fulfilledRequests": 1268,
+            "failedRequests": 5,
+            "outstandingRequests": 753,
+            "submittedWriteBytes": 714662,
+            "submittedRequestsByKind": {
+              "roots.read": 1,
+              "roots.write": 4,
+              "config.read": 4,
+              "leaf.write": 503,
+              "branch.write": 257,
+              "config.write": 4,
+              "leaf.has": 500
+            },
+            "submittedWriteBytesByKind": {
+              "roots.write": 1309,
+              "leaf.write": 251089,
+              "branch.write": 458282,
+              "config.write": 3982
+            },
+            "outstandingRequestsByKind": null,
+            "supersededRequestsByKind": {
+              "roots.write": 2
+            },
+            "cancelledRequestsByKind": {},
+            "failures": {
+              "roots.read:ENOENT": 1,
+              "config.read:ENOENT": 4
+            },
+            "mutationReturnContract": "immediate-acceptance",
+            "queueBreakdownMeasured": false,
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {
+            "config.readFile": {
+              "startedCalls": 4,
+              "payloadBytesStarted": 0,
+              "payloadBytesCompleted": 0,
+              "completedCalls": 0,
+              "failedCalls": 4
+            },
+            "config.mkdir": {
+              "startedCalls": 6,
+              "payloadBytesStarted": 0,
+              "payloadBytesCompleted": 0,
+              "completedCalls": 6,
+              "failedCalls": 0
+            },
+            "config.writeFile": {
+              "startedCalls": 5,
+              "payloadBytesStarted": 2169,
+              "payloadBytesCompleted": 1116,
+              "completedCalls": 3,
+              "failedCalls": 0
+            },
+            "leaf.writeFile": {
+              "startedCalls": 15,
+              "payloadBytesStarted": 6377,
+              "payloadBytesCompleted": 345,
+              "completedCalls": 3,
+              "failedCalls": 0
+            },
+            "branch.writeFile": {
+              "startedCalls": 8,
+              "payloadBytesStarted": 2153,
+              "payloadBytesCompleted": 2153,
+              "completedCalls": 8,
+              "failedCalls": 0
+            },
+            "leaf.access": {
+              "startedCalls": 500,
+              "payloadBytesStarted": 0,
+              "payloadBytesCompleted": 0,
+              "completedCalls": 0,
+              "failedCalls": 500
+            },
+            "config.rename": {
+              "startedCalls": 3,
+              "payloadBytesStarted": 0,
+              "payloadBytesCompleted": 0,
+              "completedCalls": 2,
+              "failedCalls": 0
+            },
+            "leaf.rename": {
+              "startedCalls": 3,
+              "payloadBytesStarted": 0,
+              "payloadBytesCompleted": 0,
+              "completedCalls": 3,
+              "failedCalls": 0
+            },
+            "branch.rename": {
+              "startedCalls": 8,
+              "payloadBytesStarted": 0,
+              "payloadBytesCompleted": 0,
+              "completedCalls": 8,
+              "failedCalls": 0
+            }
+          }
+        },
+        {
+          "workerId": 2,
+          "organizationId": "000000000000000000000002",
+          "pid": 38865,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 618,
+          "memory": {
+            "rss": 83083264,
+            "heapTotal": 30912512,
+            "heapUsed": 13442560,
+            "external": 2637423,
+            "arrayBuffers": 394729
+          },
+          "peakRssBytes": 83083264,
+          "dbMemory": {
+            "nodeUsedPercent": 0,
+            "peakNodeUsedPercent": 0,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "leafExistenceChecks": 500,
+            "leafExistenceWaitMs": 32163.74745100002,
+            "maxLeafExistenceWaitMs": 81.07070499999998,
+            "submittedRequests": 1273,
+            "fulfilledRequests": 1268,
+            "failedRequests": 5,
+            "outstandingRequests": 618,
+            "submittedWriteBytes": 714662,
+            "submittedRequestsByKind": {
+              "roots.read": 1,
+              "roots.write": 4,
+              "config.read": 4,
+              "leaf.write": 503,
+              "branch.write": 257,
+              "config.write": 4,
+              "leaf.has": 500
+            },
+            "submittedWriteBytesByKind": {
+              "roots.write": 1309,
+              "leaf.write": 251089,
+              "branch.write": 458282,
+              "config.write": 3982
+            },
+            "outstandingRequestsByKind": null,
+            "supersededRequestsByKind": {
+              "roots.write": 2
+            },
+            "cancelledRequestsByKind": {},
+            "failures": {
+              "roots.read:ENOENT": 1,
+              "config.read:ENOENT": 4
+            },
+            "mutationReturnContract": "immediate-acceptance",
+            "queueBreakdownMeasured": false,
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {
+            "config.readFile": {
+              "startedCalls": 4,
+              "payloadBytesStarted": 0,
+              "payloadBytesCompleted": 0,
+              "completedCalls": 0,
+              "failedCalls": 4
+            },
+            "config.mkdir": {
+              "startedCalls": 6,
+              "payloadBytesStarted": 0,
+              "payloadBytesCompleted": 0,
+              "completedCalls": 6,
+              "failedCalls": 0
+            },
+            "config.writeFile": {
+              "startedCalls": 5,
+              "payloadBytesStarted": 2169,
+              "payloadBytesCompleted": 2169,
+              "completedCalls": 5,
+              "failedCalls": 0
+            },
+            "leaf.writeFile": {
+              "startedCalls": 143,
+              "payloadBytesStarted": 70544,
+              "payloadBytesCompleted": 70025,
+              "completedCalls": 142,
+              "failedCalls": 0
+            },
+            "branch.writeFile": {
+              "startedCalls": 8,
+              "payloadBytesStarted": 2153,
+              "payloadBytesCompleted": 2153,
+              "completedCalls": 8,
+              "failedCalls": 0
+            },
+            "config.rename": {
+              "startedCalls": 5,
+              "payloadBytesStarted": 0,
+              "payloadBytesCompleted": 0,
+              "completedCalls": 5,
+              "failedCalls": 0
+            },
+            "leaf.access": {
+              "startedCalls": 500,
+              "payloadBytesStarted": 0,
+              "payloadBytesCompleted": 0,
+              "completedCalls": 0,
+              "failedCalls": 500
+            },
+            "leaf.rename": {
+              "startedCalls": 142,
+              "payloadBytesStarted": 0,
+              "payloadBytesCompleted": 0,
+              "completedCalls": 135,
+              "failedCalls": 0
+            },
+            "branch.rename": {
+              "startedCalls": 8,
+              "payloadBytesStarted": 0,
+              "payloadBytesCompleted": 0,
+              "completedCalls": 8,
+              "failedCalls": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "label": "index-ready",
+      "phase": "index-ready",
+      "capturedAt": "2026-11-28T20:31:06.626Z",
+      "elapsedMs": 566.8178800000001,
+      "acknowledgedRecords": 1000,
+      "pendingIndexCount": 0,
+      "pendingPersistenceCount": 1288,
+      "persistenceRequests": {
+        "queueBreakdownMeasured": false,
+        "leafExistenceChecks": 1000,
+        "leafExistenceWaitMs": 70838.039889,
+        "maxLeafExistenceWaitMs": 92.53901400000001,
+        "submittedRequests": 2546,
+        "fulfilledRequests": 2536,
+        "failedRequests": 10,
+        "outstandingRequests": 1288,
+        "submittedWriteBytes": 1429324,
+        "submittedRequestsByKind": {
+          "roots.read": 2,
+          "roots.write": 8,
+          "config.read": 8,
+          "leaf.write": 1006,
+          "branch.write": 514,
+          "config.write": 8,
+          "leaf.has": 1000
+        },
+        "submittedWriteBytesByKind": {
+          "roots.write": 2618,
+          "leaf.write": 502178,
+          "branch.write": 916564,
+          "config.write": 7964
+        },
+        "outstandingRequestsByKind": {},
+        "supersededRequestsByKind": {
+          "roots.write": 4
+        },
+        "cancelledRequestsByKind": {},
+        "failures": {
+          "roots.read:ENOENT": 2,
+          "config.read:ENOENT": 8
+        }
+      },
+      "filesystem": {
+        "config.readFile": {
+          "startedCalls": 8,
+          "payloadBytesStarted": 0,
+          "payloadBytesCompleted": 0,
+          "completedCalls": 0,
+          "failedCalls": 8
+        },
+        "config.mkdir": {
+          "startedCalls": 12,
+          "payloadBytesStarted": 0,
+          "payloadBytesCompleted": 0,
+          "completedCalls": 12,
+          "failedCalls": 0
+        },
+        "config.writeFile": {
+          "startedCalls": 10,
+          "payloadBytesStarted": 4338,
+          "payloadBytesCompleted": 4338,
+          "completedCalls": 10,
+          "failedCalls": 0
+        },
+        "leaf.writeFile": {
+          "startedCalls": 234,
+          "payloadBytesStarted": 114805,
+          "payloadBytesCompleted": 108395,
+          "completedCalls": 221,
+          "failedCalls": 0
+        },
+        "branch.writeFile": {
+          "startedCalls": 16,
+          "payloadBytesStarted": 4306,
+          "payloadBytesCompleted": 4306,
+          "completedCalls": 16,
+          "failedCalls": 0
+        },
+        "leaf.access": {
+          "startedCalls": 1000,
+          "payloadBytesStarted": 0,
+          "payloadBytesCompleted": 0,
+          "completedCalls": 0,
+          "failedCalls": 1000
+        },
+        "config.rename": {
+          "startedCalls": 10,
+          "payloadBytesStarted": 0,
+          "payloadBytesCompleted": 0,
+          "completedCalls": 10,
+          "failedCalls": 0
+        },
+        "leaf.rename": {
+          "startedCalls": 221,
+          "payloadBytesStarted": 0,
+          "payloadBytesCompleted": 0,
+          "completedCalls": 218,
+          "failedCalls": 0
+        },
+        "branch.rename": {
+          "startedCalls": 16,
+          "payloadBytesStarted": 0,
+          "payloadBytesCompleted": 0,
+          "completedCalls": 16,
+          "failedCalls": 0
+        }
+      },
+      "workers": [
+        {
+          "workerId": 1,
+          "organizationId": "000000000000000000000001",
+          "pid": 38864,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 706,
+          "memory": {
+            "rss": 82497536,
+            "heapTotal": 30912512,
+            "heapUsed": 12134776,
+            "external": 2518730,
+            "arrayBuffers": 271052
+          },
+          "peakRssBytes": 82497536,
+          "dbMemory": {
+            "nodeUsedPercent": 0,
+            "peakNodeUsedPercent": 0,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "leafExistenceChecks": 500,
+            "leafExistenceWaitMs": 38674.29243799998,
+            "maxLeafExistenceWaitMs": 92.53901400000001,
+            "submittedRequests": 1273,
+            "fulfilledRequests": 1268,
+            "failedRequests": 5,
+            "outstandingRequests": 706,
+            "submittedWriteBytes": 714662,
+            "submittedRequestsByKind": {
+              "roots.read": 1,
+              "roots.write": 4,
+              "config.read": 4,
+              "leaf.write": 503,
+              "branch.write": 257,
+              "config.write": 4,
+              "leaf.has": 500
+            },
+            "submittedWriteBytesByKind": {
+              "roots.write": 1309,
+              "leaf.write": 251089,
+              "branch.write": 458282,
+              "config.write": 3982
+            },
+            "outstandingRequestsByKind": null,
+            "supersededRequestsByKind": {
+              "roots.write": 2
+            },
+            "cancelledRequestsByKind": {},
+            "failures": {
+              "roots.read:ENOENT": 1,
+              "config.read:ENOENT": 4
+            },
+            "mutationReturnContract": "immediate-acceptance",
+            "queueBreakdownMeasured": false,
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {
+            "config.readFile": {
+              "startedCalls": 4,
+              "payloadBytesStarted": 0,
+              "payloadBytesCompleted": 0,
+              "completedCalls": 0,
+              "failedCalls": 4
+            },
+            "config.mkdir": {
+              "startedCalls": 6,
+              "payloadBytesStarted": 0,
+              "payloadBytesCompleted": 0,
+              "completedCalls": 6,
+              "failedCalls": 0
+            },
+            "config.writeFile": {
+              "startedCalls": 5,
+              "payloadBytesStarted": 2169,
+              "payloadBytesCompleted": 2169,
+              "completedCalls": 5,
+              "failedCalls": 0
+            },
+            "leaf.writeFile": {
+              "startedCalls": 49,
+              "payloadBytesStarted": 23288,
+              "payloadBytesCompleted": 22400,
+              "completedCalls": 47,
+              "failedCalls": 0
+            },
+            "branch.writeFile": {
+              "startedCalls": 8,
+              "payloadBytesStarted": 2153,
+              "payloadBytesCompleted": 2153,
+              "completedCalls": 8,
+              "failedCalls": 0
+            },
+            "leaf.access": {
+              "startedCalls": 500,
+              "payloadBytesStarted": 0,
+              "payloadBytesCompleted": 0,
+              "completedCalls": 0,
+              "failedCalls": 500
+            },
+            "config.rename": {
+              "startedCalls": 5,
+              "payloadBytesStarted": 0,
+              "payloadBytesCompleted": 0,
+              "completedCalls": 5,
+              "failedCalls": 0
+            },
+            "leaf.rename": {
+              "startedCalls": 47,
+              "payloadBytesStarted": 0,
+              "payloadBytesCompleted": 0,
+              "completedCalls": 47,
+              "failedCalls": 0
+            },
+            "branch.rename": {
+              "startedCalls": 8,
+              "payloadBytesStarted": 0,
+              "payloadBytesCompleted": 0,
+              "completedCalls": 8,
+              "failedCalls": 0
+            }
+          }
+        },
+        {
+          "workerId": 2,
+          "organizationId": "000000000000000000000002",
+          "pid": 38865,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 582,
+          "memory": {
+            "rss": 83083264,
+            "heapTotal": 30912512,
+            "heapUsed": 14190128,
+            "external": 2666635,
+            "arrayBuffers": 418956
+          },
+          "peakRssBytes": 83083264,
+          "dbMemory": {
+            "nodeUsedPercent": 0,
+            "peakNodeUsedPercent": 0,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "leafExistenceChecks": 500,
+            "leafExistenceWaitMs": 32163.74745100002,
+            "maxLeafExistenceWaitMs": 81.07070499999998,
+            "submittedRequests": 1273,
+            "fulfilledRequests": 1268,
+            "failedRequests": 5,
+            "outstandingRequests": 582,
+            "submittedWriteBytes": 714662,
+            "submittedRequestsByKind": {
+              "roots.read": 1,
+              "roots.write": 4,
+              "config.read": 4,
+              "leaf.write": 503,
+              "branch.write": 257,
+              "config.write": 4,
+              "leaf.has": 500
+            },
+            "submittedWriteBytesByKind": {
+              "roots.write": 1309,
+              "leaf.write": 251089,
+              "branch.write": 458282,
+              "config.write": 3982
+            },
+            "outstandingRequestsByKind": null,
+            "supersededRequestsByKind": {
+              "roots.write": 2
+            },
+            "cancelledRequestsByKind": {},
+            "failures": {
+              "roots.read:ENOENT": 1,
+              "config.read:ENOENT": 4
+            },
+            "mutationReturnContract": "immediate-acceptance",
+            "queueBreakdownMeasured": false,
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {
+            "config.readFile": {
+              "startedCalls": 4,
+              "payloadBytesStarted": 0,
+              "payloadBytesCompleted": 0,
+              "completedCalls": 0,
+              "failedCalls": 4
+            },
+            "config.mkdir": {
+              "startedCalls": 6,
+              "payloadBytesStarted": 0,
+              "payloadBytesCompleted": 0,
+              "completedCalls": 6,
+              "failedCalls": 0
+            },
+            "config.writeFile": {
+              "startedCalls": 5,
+              "payloadBytesStarted": 2169,
+              "payloadBytesCompleted": 2169,
+              "completedCalls": 5,
+              "failedCalls": 0
+            },
+            "leaf.writeFile": {
+              "startedCalls": 185,
+              "payloadBytesStarted": 91517,
+              "payloadBytesCompleted": 85995,
+              "completedCalls": 174,
+              "failedCalls": 0
+            },
+            "branch.writeFile": {
+              "startedCalls": 8,
+              "payloadBytesStarted": 2153,
+              "payloadBytesCompleted": 2153,
+              "completedCalls": 8,
+              "failedCalls": 0
+            },
+            "config.rename": {
+              "startedCalls": 5,
+              "payloadBytesStarted": 0,
+              "payloadBytesCompleted": 0,
+              "completedCalls": 5,
+              "failedCalls": 0
+            },
+            "leaf.access": {
+              "startedCalls": 500,
+              "payloadBytesStarted": 0,
+              "payloadBytesCompleted": 0,
+              "completedCalls": 0,
+              "failedCalls": 500
+            },
+            "leaf.rename": {
+              "startedCalls": 174,
+              "payloadBytesStarted": 0,
+              "payloadBytesCompleted": 0,
+              "completedCalls": 171,
+              "failedCalls": 0
+            },
+            "branch.rename": {
+              "startedCalls": 8,
+              "payloadBytesStarted": 0,
+              "payloadBytesCompleted": 0,
+              "completedCalls": 8,
+              "failedCalls": 0
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

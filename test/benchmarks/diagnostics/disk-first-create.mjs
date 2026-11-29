@@ -17,20 +17,20 @@ const { values } = parseArgs({ options: {
 const acknowledgement = values.acknowledgement
 const records = Number(values.records)
 const batchSize = Number(values['batch-size'])
-assert.ok(['memory', 'disk'].includes(acknowledgement), '--acknowledgement must be memory or disk')
+assert.ok(['memory', 'persistence'].includes(acknowledgement), '--acknowledgement must be memory or persistence')
 assert.ok(Number.isSafeInteger(records) && records >= 1, '--records must be a positive integer')
 assert.ok(Number.isSafeInteger(batchSize) && batchSize >= 1, '--batch-size must be a positive integer')
 
 const startedAt = new Date()
 const outputDir = resolve(process.env.BENCH_OUTPUT_DIR ?? 'test/benchmarks/diagnostics/results')
 const sizeLabel = records >= 1000 && records % 1000 === 0 ? `${records / 1000}k` : String(records)
-const outputFile = join(outputDir, `disk-first-create-${sizeLabel}-${acknowledgement}-${startedAt.toISOString().replaceAll(':', '-')}.json`)
-const directory = await mkdtemp(join(tmpdir(), `cocreatedb-disk-first-${acknowledgement}-`))
+const outputFile = join(outputDir, `persistence-first-create-${sizeLabel}-${acknowledgement}-${startedAt.toISOString().replaceAll(':', '-')}.json`)
+const directory = await mkdtemp(join(tmpdir(), `cocreatedb-persistence-first-${acknowledgement}-`))
 const root = lifecycleRoot(records)
 const db = await createRuntime({}, { directory, memoryPolicy: false, mode: 'disk-first', acknowledgement })
 const started = performance.now()
 const result = {
-    benchmark: 'cocreatedb-disk-first-create-diagnostic',
+    benchmark: 'cocreatedb-persistence-first-create-diagnostic',
     benchmarkVersion: 1,
     fixture: 'residency diagnostic fixture v1',
     fixtureVersion: 1,

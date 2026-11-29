@@ -1,0 +1,1099 @@
+{
+  "status": "passed",
+  "startedAt": "2026-11-28T17:18:24.875Z",
+  "totalRecords": 10000,
+  "workerCount": 2,
+  "organizationCount": 2,
+  "batchSize": 1000,
+  "crudOperationsPerOrganization": 100,
+  "processModel": "one DB instance and one organization per worker process; benchmark driver has no DB; organization affinity is pinned for the run",
+  "persistence": "disabled; no local index tier",
+  "node": "v24.18.0",
+  "host": {
+    "architecture": "x64",
+    "logicalCpus": 2,
+    "availableParallelism": 2,
+    "totalMemoryBytes": 8218959872
+  },
+  "assignments": [
+    {
+      "workerId": 1,
+      "organizationId": "000000000000000000000001",
+      "records": 5000
+    },
+    {
+      "workerId": 2,
+      "organizationId": "000000000000000000000002",
+      "records": 5000
+    }
+  ],
+  "workers": [],
+  "operations": {
+    "sampleCrud": {
+      "create": {
+        "requests": 200,
+        "records": 200,
+        "acknowledgementWallMs": 151.55905399999983,
+        "requestsPerSecond": 1319.6176323454765,
+        "recordsPerSecond": 1319.6176323454765,
+        "requestConcurrency": 2,
+        "perWorkerConcurrency": 1,
+        "acknowledgement": {
+          "count": 200,
+          "totalMs": 290.3013960000003,
+          "averageMs": 1.4515069800000016,
+          "minMs": 0.4720710000001418,
+          "maxMs": 16.680003000000397,
+          "p50Ms": 1.080453000000034,
+          "p95Ms": 3.936674999999923,
+          "p99Ms": 8.179187999999613
+        },
+        "indexDrainPerformed": true,
+        "indexDrainMs": 0.7597270000001117,
+        "pendingIndexBefore": 0,
+        "pendingIndexAfterAcknowledgement": 0,
+        "pendingPersistenceAfterAcknowledgement": 0,
+        "pendingIndexAfterDrain": 0,
+        "pendingPersistenceAfterDrain": 0,
+        "workers": [
+          {
+            "workerId": 1,
+            "organizationId": "000000000000000000000001",
+            "requests": 100,
+            "records": 100,
+            "acknowledgementWallMs": 141.67762800000037,
+            "requestLatency": {
+              "count": 100,
+              "totalMs": 141.17269900000156,
+              "averageMs": 1.4117269900000156,
+              "minMs": 0.4720710000001418,
+              "maxMs": 7.991594999999961,
+              "p50Ms": 0.9505110000000059,
+              "p95Ms": 3.936674999999923,
+              "p99Ms": 4.172851000000264
+            },
+            "memoryBefore": {
+              "rss": 156078080,
+              "heapTotal": 101507072,
+              "heapUsed": 32099120,
+              "external": 2414062,
+              "arrayBuffers": 174412
+            },
+            "memoryAfterAcknowledgement": {
+              "rss": 155791360,
+              "heapTotal": 101507072,
+              "heapUsed": 41457376,
+              "external": 2548330,
+              "arrayBuffers": 297905
+            },
+            "memoryAfterIndexDrain": {
+              "rss": 155791360,
+              "heapTotal": 101507072,
+              "heapUsed": 41468288,
+              "external": 2549342,
+              "arrayBuffers": 297950
+            },
+            "pendingPersistenceBefore": 0,
+            "pendingPersistenceAfterAcknowledgement": 0,
+            "pendingPersistenceAfterIndexDrain": 0
+          },
+          {
+            "workerId": 2,
+            "organizationId": "000000000000000000000002",
+            "requests": 100,
+            "records": 100,
+            "acknowledgementWallMs": 150.9442100000001,
+            "requestLatency": {
+              "count": 100,
+              "totalMs": 149.12869699999874,
+              "averageMs": 1.4912869699999873,
+              "minMs": 0.47890000000006694,
+              "maxMs": 16.680003000000397,
+              "p50Ms": 1.1249739999998383,
+              "p95Ms": 2.660628000000088,
+              "p99Ms": 8.955195000000003
+            },
+            "memoryBefore": {
+              "rss": 156590080,
+              "heapTotal": 97837056,
+              "heapUsed": 41384952,
+              "external": 4463052,
+              "arrayBuffers": 2222437
+            },
+            "memoryAfterAcknowledgement": {
+              "rss": 157245440,
+              "heapTotal": 101507072,
+              "heapUsed": 41184272,
+              "external": 2548330,
+              "arrayBuffers": 297905
+            },
+            "memoryAfterIndexDrain": {
+              "rss": 157245440,
+              "heapTotal": 101507072,
+              "heapUsed": 41195152,
+              "external": 2549342,
+              "arrayBuffers": 297950
+            },
+            "pendingPersistenceBefore": 0,
+            "pendingPersistenceAfterAcknowledgement": 0,
+            "pendingPersistenceAfterIndexDrain": 0
+          }
+        ]
+      },
+      "readByUuid": {
+        "requests": 200,
+        "records": 200,
+        "acknowledgementWallMs": 61.28519600000027,
+        "requestsPerSecond": 3263.430861834873,
+        "recordsPerSecond": 3263.430861834873,
+        "requestConcurrency": 2,
+        "perWorkerConcurrency": 1,
+        "acknowledgement": {
+          "count": 200,
+          "totalMs": 119.43291700000555,
+          "averageMs": 0.5971645850000278,
+          "minMs": 0.293536000000131,
+          "maxMs": 4.8132550000000265,
+          "p50Ms": 0.486171000000013,
+          "p95Ms": 1.1334940000001552,
+          "p99Ms": 2.0277240000000347
+        },
+        "indexDrainPerformed": false,
+        "indexDrainMs": 0,
+        "pendingIndexBefore": 0,
+        "pendingIndexAfterAcknowledgement": 0,
+        "pendingPersistenceAfterAcknowledgement": 0,
+        "pendingIndexAfterDrain": 0,
+        "pendingPersistenceAfterDrain": 0,
+        "workers": [
+          {
+            "workerId": 1,
+            "organizationId": "000000000000000000000001",
+            "requests": 100,
+            "records": 100,
+            "acknowledgementWallMs": 61.13860300000033,
+            "requestLatency": {
+              "count": 100,
+              "totalMs": 60.2579150000015,
+              "averageMs": 0.602579150000015,
+              "minMs": 0.3346270000001823,
+              "maxMs": 4.210152000000107,
+              "p50Ms": 0.486171000000013,
+              "p95Ms": 1.1846659999996518,
+              "p99Ms": 1.6720569999997679
+            },
+            "memoryBefore": {
+              "rss": 155791360,
+              "heapTotal": 101507072,
+              "heapUsed": 41476312,
+              "external": 2550387,
+              "arrayBuffers": 297993
+            },
+            "memoryAfterAcknowledgement": {
+              "rss": 155791360,
+              "heapTotal": 101507072,
+              "heapUsed": 43961264,
+              "external": 2582597,
+              "arrayBuffers": 319336
+            },
+            "pendingPersistenceBefore": 0,
+            "pendingPersistenceAfterAcknowledgement": 0,
+            "pendingPersistenceAfterIndexDrain": 0
+          },
+          {
+            "workerId": 2,
+            "organizationId": "000000000000000000000002",
+            "requests": 100,
+            "records": 100,
+            "acknowledgementWallMs": 59.47174600000017,
+            "requestLatency": {
+              "count": 100,
+              "totalMs": 59.17500200000404,
+              "averageMs": 0.5917500200000404,
+              "minMs": 0.293536000000131,
+              "maxMs": 4.8132550000000265,
+              "p50Ms": 0.4853100000000268,
+              "p95Ms": 1.0974139999998442,
+              "p99Ms": 2.0277240000000347
+            },
+            "memoryBefore": {
+              "rss": 157245440,
+              "heapTotal": 101507072,
+              "heapUsed": 41203144,
+              "external": 2550387,
+              "arrayBuffers": 297993
+            },
+            "memoryAfterAcknowledgement": {
+              "rss": 157245440,
+              "heapTotal": 101507072,
+              "heapUsed": 43687064,
+              "external": 2582597,
+              "arrayBuffers": 319336
+            },
+            "pendingPersistenceBefore": 0,
+            "pendingPersistenceAfterAcknowledgement": 0,
+            "pendingPersistenceAfterIndexDrain": 0
+          }
+        ]
+      },
+      "indexedRead": {
+        "requests": 200,
+        "records": 200,
+        "acknowledgementWallMs": 101.7219070000001,
+        "requestsPerSecond": 1966.144814803755,
+        "recordsPerSecond": 1966.144814803755,
+        "requestConcurrency": 2,
+        "perWorkerConcurrency": 1,
+        "acknowledgement": {
+          "count": 200,
+          "totalMs": 198.02930500000048,
+          "averageMs": 0.9901465250000023,
+          "minMs": 0.47699099999999817,
+          "maxMs": 7.056713999999829,
+          "p50Ms": 0.719564999999875,
+          "p95Ms": 2.2249390000001767,
+          "p99Ms": 3.3193529999998646
+        },
+        "indexDrainPerformed": false,
+        "indexDrainMs": 0,
+        "pendingIndexBefore": 0,
+        "pendingIndexAfterAcknowledgement": 0,
+        "pendingPersistenceAfterAcknowledgement": 0,
+        "pendingIndexAfterDrain": 0,
+        "pendingPersistenceAfterDrain": 0,
+        "workers": [
+          {
+            "workerId": 1,
+            "organizationId": "000000000000000000000001",
+            "requests": 100,
+            "records": 100,
+            "acknowledgementWallMs": 101.54327399999966,
+            "requestLatency": {
+              "count": 100,
+              "totalMs": 101.27632200000016,
+              "averageMs": 1.0127632200000016,
+              "minMs": 0.47699099999999817,
+              "maxMs": 6.435480000000098,
+              "p50Ms": 0.7155250000000706,
+              "p95Ms": 2.428773000000092,
+              "p99Ms": 3.1577390000002197
+            },
+            "memoryBefore": {
+              "rss": 155791360,
+              "heapTotal": 101507072,
+              "heapUsed": 43980880,
+              "external": 2583607,
+              "arrayBuffers": 319379
+            },
+            "memoryAfterAcknowledgement": {
+              "rss": 156184576,
+              "heapTotal": 101507072,
+              "heapUsed": 52682280,
+              "external": 2616668,
+              "arrayBuffers": 340622
+            },
+            "pendingPersistenceBefore": 0,
+            "pendingPersistenceAfterAcknowledgement": 0,
+            "pendingPersistenceAfterIndexDrain": 0
+          },
+          {
+            "workerId": 2,
+            "organizationId": "000000000000000000000002",
+            "requests": 100,
+            "records": 100,
+            "acknowledgementWallMs": 97.07064599999967,
+            "requestLatency": {
+              "count": 100,
+              "totalMs": 96.75298300000031,
+              "averageMs": 0.9675298300000031,
+              "minMs": 0.48003099999959886,
+              "maxMs": 7.056713999999829,
+              "p50Ms": 0.72419600000012,
+              "p95Ms": 2.14827699999978,
+              "p99Ms": 3.3193529999998646
+            },
+            "memoryBefore": {
+              "rss": 157245440,
+              "heapTotal": 101507072,
+              "heapUsed": 43706648,
+              "external": 2583607,
+              "arrayBuffers": 319379
+            },
+            "memoryAfterAcknowledgement": {
+              "rss": 157638656,
+              "heapTotal": 101507072,
+              "heapUsed": 52413408,
+              "external": 2615717,
+              "arrayBuffers": 340622
+            },
+            "pendingPersistenceBefore": 0,
+            "pendingPersistenceAfterAcknowledgement": 0,
+            "pendingPersistenceAfterIndexDrain": 0
+          }
+        ]
+      },
+      "update": {
+        "requests": 200,
+        "records": 200,
+        "acknowledgementWallMs": 119.41990299999998,
+        "requestsPerSecond": 1674.7627068496283,
+        "recordsPerSecond": 1674.7627068496283,
+        "requestConcurrency": 2,
+        "perWorkerConcurrency": 1,
+        "acknowledgement": {
+          "count": 200,
+          "totalMs": 234.53246400000307,
+          "averageMs": 1.1726623200000155,
+          "minMs": 0.4192689999999857,
+          "maxMs": 6.600314000000253,
+          "p50Ms": 0.8637289999996938,
+          "p95Ms": 2.987904999999955,
+          "p99Ms": 4.920657000000119
+        },
+        "indexDrainPerformed": true,
+        "indexDrainMs": 0.44842000000016924,
+        "pendingIndexBefore": 0,
+        "pendingIndexAfterAcknowledgement": 0,
+        "pendingPersistenceAfterAcknowledgement": 0,
+        "pendingIndexAfterDrain": 0,
+        "pendingPersistenceAfterDrain": 0,
+        "workers": [
+          {
+            "workerId": 1,
+            "organizationId": "000000000000000000000001",
+            "requests": 100,
+            "records": 100,
+            "acknowledgementWallMs": 119.25577000000021,
+            "requestLatency": {
+              "count": 100,
+              "totalMs": 118.85946300000296,
+              "averageMs": 1.1885946300000296,
+              "minMs": 0.4266290000000481,
+              "maxMs": 4.934338000000025,
+              "p50Ms": 0.8957500000001346,
+              "p95Ms": 3.2430810000000747,
+              "p99Ms": 4.879367000000002
+            },
+            "memoryBefore": {
+              "rss": 156184576,
+              "heapTotal": 101507072,
+              "heapUsed": 52690144,
+              "external": 2617678,
+              "arrayBuffers": 340665
+            },
+            "memoryAfterAcknowledgement": {
+              "rss": 156712960,
+              "heapTotal": 102031360,
+              "heapUsed": 59406424,
+              "external": 2651836,
+              "arrayBuffers": 363956
+            },
+            "memoryAfterIndexDrain": {
+              "rss": 156712960,
+              "heapTotal": 102031360,
+              "heapUsed": 59415624,
+              "external": 2652848,
+              "arrayBuffers": 364001
+            },
+            "pendingPersistenceBefore": 0,
+            "pendingPersistenceAfterAcknowledgement": 0,
+            "pendingPersistenceAfterIndexDrain": 0
+          },
+          {
+            "workerId": 2,
+            "organizationId": "000000000000000000000002",
+            "requests": 100,
+            "records": 100,
+            "acknowledgementWallMs": 116.04435999999987,
+            "requestLatency": {
+              "count": 100,
+              "totalMs": 115.67300100000011,
+              "averageMs": 1.156730010000001,
+              "minMs": 0.4192689999999857,
+              "maxMs": 6.600314000000253,
+              "p50Ms": 0.8567480000001524,
+              "p95Ms": 2.97950499999979,
+              "p99Ms": 4.920657000000119
+            },
+            "memoryBefore": {
+              "rss": 157638656,
+              "heapTotal": 101507072,
+              "heapUsed": 52421816,
+              "external": 2616727,
+              "arrayBuffers": 340665
+            },
+            "memoryAfterAcknowledgement": {
+              "rss": 158818304,
+              "heapTotal": 101769216,
+              "heapUsed": 59154296,
+              "external": 2651836,
+              "arrayBuffers": 363956
+            },
+            "memoryAfterIndexDrain": {
+              "rss": 158818304,
+              "heapTotal": 101769216,
+              "heapUsed": 59163464,
+              "external": 2652848,
+              "arrayBuffers": 364001
+            },
+            "pendingPersistenceBefore": 0,
+            "pendingPersistenceAfterAcknowledgement": 0,
+            "pendingPersistenceAfterIndexDrain": 0
+          }
+        ]
+      },
+      "delete": {
+        "requests": 200,
+        "records": 200,
+        "acknowledgementWallMs": 107.58730500000001,
+        "requestsPerSecond": 1858.955385117231,
+        "recordsPerSecond": 1858.955385117231,
+        "requestConcurrency": 2,
+        "perWorkerConcurrency": 1,
+        "acknowledgement": {
+          "count": 200,
+          "totalMs": 204.7835500000042,
+          "averageMs": 1.023917750000021,
+          "minMs": 0.35986800000000585,
+          "maxMs": 3.190219999999954,
+          "p50Ms": 0.8848189999998795,
+          "p95Ms": 2.3231909999999516,
+          "p99Ms": 2.688568000000032
+        },
+        "indexDrainPerformed": true,
+        "indexDrainMs": 0.7180359999997563,
+        "pendingIndexBefore": 0,
+        "pendingIndexAfterAcknowledgement": 0,
+        "pendingPersistenceAfterAcknowledgement": 0,
+        "pendingIndexAfterDrain": 0,
+        "pendingPersistenceAfterDrain": 0,
+        "workers": [
+          {
+            "workerId": 1,
+            "organizationId": "000000000000000000000001",
+            "requests": 100,
+            "records": 100,
+            "acknowledgementWallMs": 107.4176709999997,
+            "requestLatency": {
+              "count": 100,
+              "totalMs": 107.01875900000186,
+              "averageMs": 1.0701875900000186,
+              "minMs": 0.35986800000000585,
+              "maxMs": 3.190219999999954,
+              "p50Ms": 0.8713390000002619,
+              "p95Ms": 2.497335000000021,
+              "p99Ms": 3.023746000000301
+            },
+            "memoryBefore": {
+              "rss": 157134848,
+              "heapTotal": 102031360,
+              "heapUsed": 35274208,
+              "external": 2734815,
+              "arrayBuffers": 311444
+            },
+            "memoryAfterAcknowledgement": {
+              "rss": 157790208,
+              "heapTotal": 102031360,
+              "heapUsed": 45400664,
+              "external": 2589767,
+              "arrayBuffers": 261450
+            },
+            "memoryAfterIndexDrain": {
+              "rss": 157790208,
+              "heapTotal": 102031360,
+              "heapUsed": 44997680,
+              "external": 2590779,
+              "arrayBuffers": 261495
+            },
+            "pendingPersistenceBefore": 0,
+            "pendingPersistenceAfterAcknowledgement": 0,
+            "pendingPersistenceAfterIndexDrain": 0
+          },
+          {
+            "workerId": 2,
+            "organizationId": "000000000000000000000002",
+            "requests": 100,
+            "records": 100,
+            "acknowledgementWallMs": 98.07741799999985,
+            "requestLatency": {
+              "count": 100,
+              "totalMs": 97.76479100000233,
+              "averageMs": 0.9776479100000234,
+              "minMs": 0.3699179999998705,
+              "maxMs": 2.4378230000002077,
+              "p50Ms": 0.8914099999997234,
+              "p95Ms": 2.174376999999822,
+              "p99Ms": 2.329710999999861
+            },
+            "memoryBefore": {
+              "rss": 158961664,
+              "heapTotal": 101769216,
+              "heapUsed": 35150976,
+              "external": 2563464,
+              "arrayBuffers": 242692
+            },
+            "memoryAfterAcknowledgement": {
+              "rss": 159092736,
+              "heapTotal": 102293504,
+              "heapUsed": 45178280,
+              "external": 2595874,
+              "arrayBuffers": 264235
+            },
+            "memoryAfterIndexDrain": {
+              "rss": 159092736,
+              "heapTotal": 102293504,
+              "heapUsed": 45187312,
+              "external": 2596886,
+              "arrayBuffers": 264280
+            },
+            "pendingPersistenceBefore": 0,
+            "pendingPersistenceAfterAcknowledgement": 0,
+            "pendingPersistenceAfterIndexDrain": 0
+          }
+        ]
+      }
+    },
+    "overall": {
+      "requests": 1010,
+      "recordOperations": 11000,
+      "acknowledgementWallMs": 2367.6011590000003,
+      "indexDrainMs": 7.961104000000432,
+      "endToEndMs": 2383.056977,
+      "requestsPerSecond": 426.59212095781874,
+      "recordOperationsPerSecond": 4646.052802510897
+    }
+  },
+  "memory": {
+    "aggregatePeakObservedRssBytes": 316882944,
+    "workers": {
+      "1": {
+        "currentRssBytes": 157790208,
+        "peakRssBytes": 157790208,
+        "heapUsedBytes": 46173608
+      },
+      "2": {
+        "currentRssBytes": 159092736,
+        "peakRssBytes": 159092736,
+        "heapUsedBytes": 46363200
+      }
+    },
+    "workerPeakRssSumBytes": 316882944,
+    "driver": {
+      "rss": 85680128,
+      "heapTotal": 25931776,
+      "heapUsed": 13450760,
+      "external": 3103163,
+      "arrayBuffers": 227705
+    }
+  },
+  "initializationMs": 186,
+  "bulkCreate": {
+    "requests": 10,
+    "records": 10000,
+    "acknowledgementWallMs": 1826.027794,
+    "fixtureGenerationMs": 200.6267250000002,
+    "acknowledgementWallMsExcludingFixtureGeneration": 1625.401069,
+    "requestsPerSecond": 5.476367902426352,
+    "recordsPerSecond": 5476.367902426352,
+    "requestLatency": {
+      "count": 10,
+      "totalMs": 2933.206518,
+      "averageMs": 293.3206518,
+      "minMs": 83.81330699999995,
+      "maxMs": 481.71054,
+      "p50Ms": 299.44242699999995,
+      "p95Ms": 481.71054,
+      "p99Ms": 481.71054
+    },
+    "workers": [
+      {
+        "workerId": 1,
+        "organizationId": "000000000000000000000001",
+        "pid": 6742,
+        "records": 5000,
+        "fixtureGenerationMs": 100.14702400000027,
+        "memoryAtStart": {
+          "rss": 61902848,
+          "heapTotal": 11251712,
+          "heapUsed": 7220080,
+          "external": 2232802,
+          "arrayBuffers": 168387
+        },
+        "fixtureHash": "8edebd108668ce57ffe92a3ec7f1445a501b1b6e6b4a46e488cc2f55c5dba11e",
+        "createAcknowledgementWallMs": 1543.552946,
+        "snapshotAfterAcknowledgement": {
+          "workerId": 1,
+          "organizationId": "000000000000000000000001",
+          "pid": 6742,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 0,
+          "memory": {
+            "rss": 155815936,
+            "heapTotal": 98623488,
+            "heapUsed": 41268768,
+            "external": 4459997,
+            "arrayBuffers": 2222312
+          },
+          "peakRssBytes": 155815936,
+          "gc": {
+            "count": 19,
+            "durationMs": 136.17066099960357,
+            "major": 1
+          },
+          "cpuUsage": {
+            "user": 1496594,
+            "system": 128400
+          },
+          "dbMemory": {
+            "nodeUsedPercent": 31.82606043510806,
+            "peakNodeUsedPercent": 31.82606043510806,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "submittedRequests": 0,
+            "fulfilledRequests": 0,
+            "failedRequests": 0,
+            "outstandingRequests": 0,
+            "submittedWriteBytes": 0,
+            "submittedRequestsByKind": {},
+            "submittedWriteBytesByKind": {},
+            "outstandingRequestsByKind": {},
+            "supersededRequestsByKind": {},
+            "cancelledRequestsByKind": {},
+            "failures": {},
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {}
+        },
+        "pendingAfterAcknowledgement": 0,
+        "batchRequestLatency": {
+          "count": 5,
+          "totalMs": 1441.9227409999999,
+          "averageMs": 288.3845482,
+          "minMs": 126.363315,
+          "maxMs": 408.802081,
+          "p50Ms": 299.44242699999995,
+          "p95Ms": 408.802081,
+          "p99Ms": 408.802081
+        }
+      },
+      {
+        "workerId": 2,
+        "organizationId": "000000000000000000000002",
+        "pid": 6743,
+        "records": 5000,
+        "fixtureGenerationMs": 100.47970099999992,
+        "memoryAtStart": {
+          "rss": 62083072,
+          "heapTotal": 11513856,
+          "heapUsed": 7118984,
+          "external": 2232802,
+          "arrayBuffers": 168387
+        },
+        "fixtureHash": "fdfc6749a99ba01ac6236886869cc83ce76e7f4eaa05bd06e526932aed03198e",
+        "createAcknowledgementWallMs": 1592.0258330000001,
+        "snapshotAfterAcknowledgement": {
+          "workerId": 2,
+          "organizationId": "000000000000000000000002",
+          "pid": 6743,
+          "pendingIndexCount": 0,
+          "pendingPersistenceCount": 0,
+          "memory": {
+            "rss": 156590080,
+            "heapTotal": 97837056,
+            "heapUsed": 41324088,
+            "external": 4459997,
+            "arrayBuffers": 2222312
+          },
+          "peakRssBytes": 156590080,
+          "gc": {
+            "count": 19,
+            "durationMs": 136.90712399873883,
+            "major": 1
+          },
+          "cpuUsage": {
+            "user": 1475080,
+            "system": 122171
+          },
+          "dbMemory": {
+            "nodeUsedPercent": 31.82606043510806,
+            "peakNodeUsedPercent": 31.82606043510806,
+            "harvesting": false,
+            "harvestCycles": 0,
+            "treesHarvested": 0
+          },
+          "persistenceRequests": {
+            "submittedRequests": 0,
+            "fulfilledRequests": 0,
+            "failedRequests": 0,
+            "outstandingRequests": 0,
+            "submittedWriteBytes": 0,
+            "submittedRequestsByKind": {},
+            "submittedWriteBytesByKind": {},
+            "outstandingRequestsByKind": {},
+            "supersededRequestsByKind": {},
+            "cancelledRequestsByKind": {},
+            "failures": {},
+            "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+          },
+          "filesystem": {}
+        },
+        "pendingAfterAcknowledgement": 0,
+        "batchRequestLatency": {
+          "count": 5,
+          "totalMs": 1491.2837769999999,
+          "averageMs": 298.2567554,
+          "minMs": 83.81330699999995,
+          "maxMs": 481.71054,
+          "p50Ms": 311.663894,
+          "p95Ms": 481.71054,
+          "p99Ms": 481.71054
+        }
+      }
+    ]
+  },
+  "pendingIndexAfterAcknowledgement": 0,
+  "pendingPersistenceAfterAcknowledgement": 0,
+  "indexDrainMs": 6.034921000000395,
+  "createAndIndexMs": 1839.557429,
+  "pendingIndexAtIndexReady": 0,
+  "pendingPersistenceAtIndexReady": 0,
+  "indexDrainByWorker": [
+    {
+      "workerId": 1,
+      "organizationId": "000000000000000000000001",
+      "pendingBeforeDrain": 0,
+      "pendingIndexAfterDrain": 0,
+      "pendingPersistenceAtIndexReady": 0,
+      "drainMs": 0.4613200000001143,
+      "processMemory": {
+        "rss": 156078080,
+        "heapTotal": 101507072,
+        "heapUsed": 32088488,
+        "external": 2413021,
+        "arrayBuffers": 174371
+      },
+      "peakRssBytes": 156078080,
+      "dbMemory": {
+        "nodeUsedPercent": 31.82606043510806,
+        "peakNodeUsedPercent": 31.82606043510806,
+        "harvesting": false,
+        "harvestCycles": 0,
+        "treesHarvested": 0
+      }
+    },
+    {
+      "workerId": 2,
+      "organizationId": "000000000000000000000002",
+      "pendingBeforeDrain": 0,
+      "pendingIndexAfterDrain": 0,
+      "pendingPersistenceAtIndexReady": 0,
+      "drainMs": 0.4087890000000698,
+      "processMemory": {
+        "rss": 156590080,
+        "heapTotal": 97837056,
+        "heapUsed": 41373288,
+        "external": 4462011,
+        "arrayBuffers": 2222396
+      },
+      "peakRssBytes": 156590080,
+      "dbMemory": {
+        "nodeUsedPercent": 31.82606043510806,
+        "peakNodeUsedPercent": 31.82606043510806,
+        "harvesting": false,
+        "harvestCycles": 0,
+        "treesHarvested": 0
+      }
+    }
+  ],
+  "persistenceRequestsAtIndexReady": {
+    "submittedRequests": 0,
+    "fulfilledRequests": 0,
+    "failedRequests": 0,
+    "outstandingRequests": 0,
+    "submittedWriteBytes": 0,
+    "submittedRequestsByKind": {},
+    "submittedWriteBytesByKind": {},
+    "outstandingRequestsByKind": {},
+    "supersededRequestsByKind": {},
+    "cancelledRequestsByKind": {},
+    "failures": {}
+  },
+  "filesystemAtIndexReady": {},
+  "persistenceWriteAccountingAtIndexReady": {
+    "leaf": {
+      "submittedWriteRequests": 0,
+      "submittedWriteBytes": 0,
+      "supersededWriteRequests": 0,
+      "cancelledWriteRequests": 0,
+      "outstandingWriteRequests": 0,
+      "filesystemWritesStarted": 0,
+      "filesystemWritesCompleted": 0,
+      "filesystemWritePayloadBytesCompleted": 0,
+      "fileReplacementsCompleted": 0
+    },
+    "branch": {
+      "submittedWriteRequests": 0,
+      "submittedWriteBytes": 0,
+      "supersededWriteRequests": 0,
+      "cancelledWriteRequests": 0,
+      "outstandingWriteRequests": 0,
+      "filesystemWritesStarted": 0,
+      "filesystemWritesCompleted": 0,
+      "filesystemWritePayloadBytesCompleted": 0,
+      "fileReplacementsCompleted": 0
+    },
+    "config": {
+      "submittedWriteRequests": 0,
+      "submittedWriteBytes": 0,
+      "supersededWriteRequests": 0,
+      "cancelledWriteRequests": 0,
+      "outstandingWriteRequests": 0,
+      "filesystemWritesStarted": 0,
+      "filesystemWritesCompleted": 0,
+      "filesystemWritePayloadBytesCompleted": 0,
+      "fileReplacementsCompleted": 0
+    }
+  },
+  "finalWorkers": [
+    {
+      "workerId": 1,
+      "organizationId": "000000000000000000000001",
+      "pid": 6742,
+      "pendingIndexCount": 0,
+      "pendingPersistenceCount": 0,
+      "memory": {
+        "rss": 157790208,
+        "heapTotal": 102031360,
+        "heapUsed": 46165464,
+        "external": 2592981,
+        "arrayBuffers": 261690
+      },
+      "peakRssBytes": 157790208,
+      "gc": {
+        "count": 23,
+        "durationMs": 174.6605289997533,
+        "major": 2
+      },
+      "cpuUsage": {
+        "user": 1969252,
+        "system": 161055
+      },
+      "dbMemory": {
+        "nodeUsedPercent": 32.44871129114086,
+        "peakNodeUsedPercent": 32.44871129114086,
+        "harvesting": false,
+        "harvestCycles": 0,
+        "treesHarvested": 0
+      },
+      "persistenceRequests": {
+        "submittedRequests": 0,
+        "fulfilledRequests": 0,
+        "failedRequests": 0,
+        "outstandingRequests": 0,
+        "submittedWriteBytes": 0,
+        "submittedRequestsByKind": {},
+        "submittedWriteBytesByKind": {},
+        "outstandingRequestsByKind": {},
+        "supersededRequestsByKind": {},
+        "cancelledRequestsByKind": {},
+        "failures": {},
+        "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+      },
+      "filesystem": {}
+    },
+    {
+      "workerId": 2,
+      "organizationId": "000000000000000000000002",
+      "pid": 6743,
+      "pendingIndexCount": 0,
+      "pendingPersistenceCount": 0,
+      "memory": {
+        "rss": 159092736,
+        "heapTotal": 102293504,
+        "heapUsed": 46355088,
+        "external": 2599088,
+        "arrayBuffers": 264475
+      },
+      "peakRssBytes": 159092736,
+      "gc": {
+        "count": 23,
+        "durationMs": 174.73312800005078,
+        "major": 2
+      },
+      "cpuUsage": {
+        "user": 1936065,
+        "system": 152512
+      },
+      "dbMemory": {
+        "nodeUsedPercent": 32.44871129114086,
+        "peakNodeUsedPercent": 32.44871129114086,
+        "harvesting": false,
+        "harvestCycles": 0,
+        "treesHarvested": 0
+      },
+      "persistenceRequests": {
+        "submittedRequests": 0,
+        "fulfilledRequests": 0,
+        "failedRequests": 0,
+        "outstandingRequests": 0,
+        "submittedWriteBytes": 0,
+        "submittedRequestsByKind": {},
+        "submittedWriteBytesByKind": {},
+        "outstandingRequestsByKind": {},
+        "supersededRequestsByKind": {},
+        "cancelledRequestsByKind": {},
+        "failures": {},
+        "fulfillmentMeaning": "Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O."
+      },
+      "filesystem": {}
+    }
+  ],
+  "gc": {
+    "count": 46,
+    "durationMs": 349.3936569998041,
+    "major": 4
+  },
+  "storageTiming": "Mutation fulfillment follows each worker persistenceRequests.mutationReturnContract. Queue entries include pending/in-flight/failed state; filesystem counters alone measure completed file I/O.",
+  "persistenceRequestsAtEnd": {
+    "submittedRequests": 0,
+    "fulfilledRequests": 0,
+    "failedRequests": 0,
+    "outstandingRequests": 0,
+    "submittedWriteBytes": 0,
+    "submittedRequestsByKind": {},
+    "submittedWriteBytesByKind": {},
+    "outstandingRequestsByKind": {},
+    "supersededRequestsByKind": {},
+    "cancelledRequestsByKind": {},
+    "failures": {}
+  },
+  "filesystemAtEnd": {},
+  "persistenceWriteAccountingAtEnd": {
+    "leaf": {
+      "submittedWriteRequests": 0,
+      "submittedWriteBytes": 0,
+      "supersededWriteRequests": 0,
+      "cancelledWriteRequests": 0,
+      "outstandingWriteRequests": 0,
+      "filesystemWritesStarted": 0,
+      "filesystemWritesCompleted": 0,
+      "filesystemWritePayloadBytesCompleted": 0,
+      "fileReplacementsCompleted": 0
+    },
+    "branch": {
+      "submittedWriteRequests": 0,
+      "submittedWriteBytes": 0,
+      "supersededWriteRequests": 0,
+      "cancelledWriteRequests": 0,
+      "outstandingWriteRequests": 0,
+      "filesystemWritesStarted": 0,
+      "filesystemWritesCompleted": 0,
+      "filesystemWritePayloadBytesCompleted": 0,
+      "fileReplacementsCompleted": 0
+    },
+    "config": {
+      "submittedWriteRequests": 0,
+      "submittedWriteBytes": 0,
+      "supersededWriteRequests": 0,
+      "cancelledWriteRequests": 0,
+      "outstandingWriteRequests": 0,
+      "filesystemWritesStarted": 0,
+      "filesystemWritesCompleted": 0,
+      "filesystemWritePayloadBytesCompleted": 0,
+      "fileReplacementsCompleted": 0
+    }
+  },
+  "hostCpu": {
+    "sampleCount": 3,
+    "averageBusyPercentAcrossLogicalCpus": 96.67846809806609,
+    "peakBusyPercentAcrossLogicalCpus": 99.49748743718592,
+    "averageIowaitPercent": 0,
+    "samples": [
+      {
+        "elapsedMs": 1001.6510750000001,
+        "busyPercent": 98.49246231155779,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 2001.6327820000001,
+        "busyPercent": 99.49748743718592,
+        "iowaitPercent": 0
+      },
+      {
+        "elapsedMs": 2437.777819,
+        "busyPercent": 92.04545454545455,
+        "iowaitPercent": 0
+      }
+    ]
+  },
+  "hostMemory": {
+    "sampleCount": 3,
+    "totalBytes": 8218959872,
+    "averageUsedPercent": 32.25584601077853,
+    "peakUsedPercent": 32.51778397294503,
+    "samples": [
+      {
+        "elapsedMs": 1001.6739449999999,
+        "total": 8218959872,
+        "available": 5603188736,
+        "max": 31.82606043510806
+      },
+      {
+        "elapsedMs": 2001.645633,
+        "total": 8218959872,
+        "available": 5554069504,
+        "max": 32.423693624282485
+      },
+      {
+        "elapsedMs": 2437.78791,
+        "total": 8218959872,
+        "available": 5546336256,
+        "max": 32.51778397294503
+      }
+    ]
+  },
+  "telemetry": [
+    {
+      "workerId": 1,
+      "organizationId": "000000000000000000000001",
+      "dbMemory": {
+        "nodeUsedPercent": 32.44871129114086,
+        "peakNodeUsedPercent": 32.44871129114086,
+        "harvesting": false,
+        "harvestCycles": 0,
+        "treesHarvested": 0
+      }
+    },
+    {
+      "workerId": 2,
+      "organizationId": "000000000000000000000002",
+      "dbMemory": {
+        "nodeUsedPercent": 32.44871129114086,
+        "peakNodeUsedPercent": 32.44871129114086,
+        "harvesting": false,
+        "harvestCycles": 0,
+        "treesHarvested": 0
+      }
+    }
+  ],
+  "correctness": {
+    "oneOrganizationPerWorker": true,
+    "allWorkersUsed": true,
+    "distinctWorkerProcesses": true,
+    "allRecordsAcknowledged": true,
+    "indexReadyOnAllWorkers": true,
+    "crudSamplesPassed": true
+  },
+  "completedAt": "2026-11-28T17:18:27.529Z",
+  "runContext": {
+    "capturedAt": "2026-11-28T17:18:24.887Z",
+    "branch": "dev",
+    "baseCommit": "20897c1a826b33216d4acfd28a68c8689423b073",
+    "dirty": true,
+    "command": "node test/benchmarks/diagnostics/worker-affinity.mjs --workers=2 --total-records=10000",
+    "orchestration": "parent is a load generator only and does not initialize DB; each child initializes its own local DB and owns one organization"
+  }
+}

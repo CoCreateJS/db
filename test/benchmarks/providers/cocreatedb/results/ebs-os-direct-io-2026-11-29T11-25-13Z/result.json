@@ -1,0 +1,83 @@
+{
+  "test": "Direct POSIX-style syscalls from Python os.open/os.write/os.close/os.replace on local EBS-backed ext4",
+  "mount": "/home/ubuntu/Dev/CoCreateJS/modules/db/test/benchmarks/providers/cocreatedb/results/ebs-os-direct-io-2026-11-29T11-25-13Z/scratch",
+  "filesystemSource": "/dev/nvme0n1p1",
+  "payloadBytesPerFile": 1024,
+  "durationSecondsPerCase": 60,
+  "filesystemCallDefinition": "One successful file transaction uses open, write, close, and atomic replace; displayed write+rename API rate is for comparison with the Node test, not block-device IOPS.",
+  "limitations": [
+    "Local EBS volume IOPS provisioning was not available from the host.",
+    "No fsync, matching the DB adapter.",
+    "The OS syscall count is not the same as EBS block IOPS; filesystem metadata and caching alter the mapping."
+  ],
+  "cases": [
+    {
+      "lanesPerProcess": 16,
+      "processCount": 2,
+      "startedAt": "2026-11-29T12:28:52Z",
+      "endedAt": "2026-11-29T12:29:52Z",
+      "durationSeconds": 60,
+      "payloadBytesPerFile": 1024,
+      "workers": [
+        {
+          "workerId": 1,
+          "lanes": 16,
+          "completedFiles": 195439,
+          "bytes": 200129536,
+          "elapsedSeconds": 60.012005739001324,
+          "p50WriteRenameMs": 0.22044399520382285,
+          "p95WriteRenameMs": 29.155544005334377,
+          "maxWriteRenameMs": 281.2128960067639
+        },
+        {
+          "workerId": 2,
+          "lanes": 16,
+          "completedFiles": 191724,
+          "bytes": 196325376,
+          "elapsedSeconds": 60.01147366700752,
+          "p50WriteRenameMs": 0.22045501100365072,
+          "p95WriteRenameMs": 29.32718800730072,
+          "maxWriteRenameMs": 281.5648690011585
+        }
+      ],
+      "totalCompletedFiles": 387163,
+      "fileWritesPerSecond": 6452.716666666666,
+      "writeAndRenameCallsPerSecond": 12905.433333333332,
+      "payloadMiBPerSecond": 6.301481119791666
+    },
+    {
+      "lanesPerProcess": 64,
+      "processCount": 2,
+      "startedAt": "2026-11-29T12:31:00Z",
+      "endedAt": "2026-11-29T12:32:00Z",
+      "durationSeconds": 60,
+      "payloadBytesPerFile": 1024,
+      "workers": [
+        {
+          "workerId": 1,
+          "lanes": 64,
+          "completedFiles": 167959,
+          "bytes": 171990016,
+          "elapsedSeconds": 60.02772680700582,
+          "p50WriteRenameMs": 0.25561499933246523,
+          "p95WriteRenameMs": 113.6045879975427,
+          "maxWriteRenameMs": 607.7017360075843
+        },
+        {
+          "workerId": 2,
+          "lanes": 64,
+          "completedFiles": 171116,
+          "bytes": 175222784,
+          "elapsedSeconds": 60.02285263199883,
+          "p50WriteRenameMs": 0.25229601305909455,
+          "p95WriteRenameMs": 112.52274499565829,
+          "maxWriteRenameMs": 644.0434640098829
+        }
+      ],
+      "totalCompletedFiles": 339075,
+      "fileWritesPerSecond": 5651.25,
+      "writeAndRenameCallsPerSecond": 11302.5,
+      "payloadMiBPerSecond": 5.518798828125
+    }
+  ]
+}

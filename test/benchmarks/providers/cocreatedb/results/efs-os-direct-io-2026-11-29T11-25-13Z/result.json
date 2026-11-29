@@ -1,0 +1,82 @@
+{
+  "test": "Direct POSIX-style syscalls from Python os.open/os.write/os.close/os.replace on EFS",
+  "mount": "/mnt/efs/db",
+  "payloadBytesPerFile": 1024,
+  "durationSecondsPerCase": 60,
+  "filesystemCallDefinition": "One successful file transaction uses open, write, close, and atomic replace; displayed write+rename API rate is for comparison with the Node test, not CloudWatch IOPS.",
+  "limitations": [
+    "Uses the same Linux NFS client and EFS mount as Node; only the application runtime changes.",
+    "No fsync, matching the DB adapter.",
+    "These are syscall-level completion rates, not EFS CloudWatch IOPS."
+  ],
+  "cases": [
+    {
+      "lanesPerProcess": 16,
+      "processCount": 2,
+      "startedAt": "2026-11-29T11:26:18Z",
+      "endedAt": "2026-11-29T11:27:18Z",
+      "durationSeconds": 60,
+      "payloadBytesPerFile": 1024,
+      "workers": [
+        {
+          "workerId": 1,
+          "lanes": 16,
+          "completedFiles": 11663,
+          "bytes": 11942912,
+          "elapsedSeconds": 60.06351543299388,
+          "p50WriteRenameMs": 84.86219600308686,
+          "p95WriteRenameMs": 103.5213409923017,
+          "maxWriteRenameMs": 155.52694399957545
+        },
+        {
+          "workerId": 2,
+          "lanes": 16,
+          "completedFiles": 11627,
+          "bytes": 11906048,
+          "elapsedSeconds": 60.047195103004924,
+          "p50WriteRenameMs": 85.04823299881537,
+          "p95WriteRenameMs": 103.6030910036061,
+          "maxWriteRenameMs": 143.00813000591006
+        }
+      ],
+      "totalCompletedFiles": 23290,
+      "fileWritesPerSecond": 388.1666666666667,
+      "writeAndRenameCallsPerSecond": 776.3333333333334,
+      "payloadMiBPerSecond": 0.3790690104166667
+    },
+    {
+      "lanesPerProcess": 64,
+      "processCount": 2,
+      "startedAt": "2026-11-29T11:29:43Z",
+      "endedAt": "2026-11-29T11:30:44Z",
+      "durationSeconds": 60,
+      "payloadBytesPerFile": 1024,
+      "workers": [
+        {
+          "workerId": 1,
+          "lanes": 64,
+          "completedFiles": 11662,
+          "bytes": 11941888,
+          "elapsedSeconds": 60.22738861999824,
+          "p50WriteRenameMs": 347.4560019967612,
+          "p95WriteRenameMs": 405.85846098838374,
+          "maxWriteRenameMs": 486.7352180008311
+        },
+        {
+          "workerId": 2,
+          "lanes": 64,
+          "completedFiles": 11444,
+          "bytes": 11718656,
+          "elapsedSeconds": 60.291430894998484,
+          "p50WriteRenameMs": 355.211830988992,
+          "p95WriteRenameMs": 410.07216899015475,
+          "maxWriteRenameMs": 501.3671579945367
+        }
+      ],
+      "totalCompletedFiles": 23106,
+      "fileWritesPerSecond": 385.1,
+      "writeAndRenameCallsPerSecond": 770.2,
+      "payloadMiBPerSecond": 0.37607421875
+    }
+  ]
+}
