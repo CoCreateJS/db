@@ -1,3 +1,4 @@
+import { createStorage } from '../../disk/src/core.js'
 import { testOrganization } from '../test-support/tree.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -11,7 +12,7 @@ const scope = { organization_id: 'primary-test', storage: 'main', database: 'app
 const create = (db, array, object) => db.send({ ...scope, array, method: 'object.create', object })
 
 test('organization routing creates independent primary Trees with no shared leaf map', async () => {
-    const db = await DB.init({}, { prompt: false })
+    const db = await DB.init({}, { prompt: false, persistence: false })
     try {
         const [a, b] = await Promise.all([create(db, 'first', { uuid: 'a', value: 1 }), create(db, 'second', { uuid: 'b', value: 2 })])
         assert.equal(a.success, true, a.error?.join('; '))
@@ -37,8 +38,8 @@ test('organization routing creates independent primary Trees with no shared leaf
 })
 
 test('harvesting drops one owner without storage work or touching a nested or neighboring Tree', async () => {
-    const disk = new MemoryDisk()
-    const db = await DB.init({}, { prompt: false, disk, roots: { storage: { database: { array: { object: {}, child: { entry: {} } } } } } })
+    const persistence = new MemoryDisk()
+    const db = await DB.init({}, { prompt: false, persistence, roots: { storage: { database: { array: { object: {}, child: { entry: {} } } } } } })
     try {
         const a = await create(db, 'first', { value: 1 })
         const b = await create(db, 'second', { value: 2 })
@@ -48,13 +49,13 @@ test('harvesting drops one owner without storage work or touching a nested or ne
         await waitForIdle(org)
         const primary = a.object[0].parent
         const first = org.trees.get(primary), second = org.trees.get(b.object[0].parent), child = org.trees.get(nested.entry[0].parent)
-        const events = disk.events.length
+        const events = persistence.events.length
         first.close = () => { throw Error('Harvesting must not walk or drain an already idle Tree') }
         assert.deepEqual(await org.harvest({ uuid: primary }), { count: 1 })
         assert.equal(org.trees.has(primary), false)
         assert.equal(org.trees.get(second.uuid), second)
         assert.equal(org.trees.get(child.uuid), child)
-        assert.equal(disk.events.length, events)
+        assert.equal(persistence.events.length, events)
         const result = await db.send({ ...scope, method: 'object.read', filter: { query: { value: 1 } } })
         assert.equal(result.success, true, result.error?.join('; '))
         assert.equal(result.object[0].uuid, a.object[0].uuid)
@@ -65,16 +66,16 @@ test('harvesting drops one owner without storage work or touching a nested or ne
 })
 
 test('a blocked primary storage cycle does not block its neighbor indexing or harvesting', async () => {
-    const disk = new MemoryDisk()
     let entered, release
     const started = new Promise(resolve => { entered = resolve })
     const blocked = new Promise(resolve => { release = resolve })
-    const persistence = { queue: {}, async execute(request) {
-        if (request.operation === 'read') return undefined
-        if (request.kind === 'leaf' && request.uuid === 'blocked') { entered(); await blocked }
-        return request
-    } }
-    const db = await DB.init({}, { prompt: false, disk, persistence })
+    const persistence = new MemoryDisk()
+    const accessPersistence = persistence.access.bind(persistence)
+    persistence.access = async request => {
+        if (request.operation === 'write' && request.kind === 'leaf' && request.uuid === 'blocked') { entered(); await blocked }
+        return accessPersistence(request)
+    }
+    const db = await DB.init({}, { prompt: false, persistence })
     try {
         const a = await create(db, 'first', { uuid: 'blocked', value: 1 })
         await started
@@ -84,7 +85,7 @@ test('a blocked primary storage cycle does not block its neighbor indexing or ha
         await waitForIdle(treeContexts.get(second))
         await waitForCondition(() => org.harvestCandidates.includes(second))
         assert.equal(treeContexts.get(first).pendingIndexCount, 0)
-        assert.ok(treeContexts.get(first).pendingDiskCount > 0)
+        assert.ok(treeContexts.get(first).pendingPersistenceCount > 0)
         assert.deepEqual(await org.harvest({ uuid: first.uuid }), { count: 0 })
         assert.deepEqual(await org.harvest({ uuid: second.uuid }), { count: 1 })
         release()
@@ -94,8 +95,8 @@ test('a blocked primary storage cycle does not block its neighbor indexing or ha
 })
 
 test('restart uses organization metadata to hydrate only the selected primary and preserves index UUIDs', async () => {
-    const disk = new MemoryDisk()
-    let db = await DB.init({}, { prompt: false, disk })
+    const persistence = new MemoryDisk()
+    let db = await DB.init({}, { prompt: false, persistence })
     let id, primary, indexes
     try {
         const a = await create(db, 'first', { value: 1 })
@@ -106,7 +107,7 @@ test('restart uses organization metadata to hydrate only the selected primary an
         await waitForIdle(org)
         indexes = org.trees.get(primary).config.indexes
     } finally { await databaseRuntimes.get(db).close() }
-    db = await DB.init({}, { prompt: false, disk })
+    db = await DB.init({}, { prompt: false, persistence })
     try {
         const org = await testOrganization(db, scope.organization_id)
         assert.equal(org.trees.size, 0, 'root discovery does not initialize Trees')
@@ -120,8 +121,8 @@ test('restart uses organization metadata to hydrate only the selected primary an
 })
 
 test('root configuration edits apply to existing primary engines without introducing tree routing', async () => {
-    const disk = new MemoryDisk()
-    const db = await DB.init({}, { prompt: false, disk })
+    const persistence = new MemoryDisk()
+    const db = await DB.init({}, { prompt: false, persistence })
     try {
         const first = await create(db, 'first', { value: 1 })
         const org = await testOrganization(db, scope.organization_id)
@@ -136,7 +137,7 @@ test('root configuration edits apply to existing primary engines without introdu
 })
 
 test('concurrent supplied UUID creates across primary Trees reserve one organization identity', async () => {
-    const db = await DB.init({}, { prompt: false })
+    const db = await DB.init({}, { prompt: false, persistence: false })
     try {
         const responses = await Promise.all([create(db, 'first', { uuid: 'shared' }), create(db, 'second', { uuid: 'shared' })])
         assert.equal(responses.filter(response => response.success).length, 1)
@@ -145,8 +146,8 @@ test('concurrent supplied UUID creates across primary Trees reserve one organiza
 })
 
 test('cold primary creation retains stored UUID and object identity uniqueness', async () => {
-    const disk = new MemoryDisk()
-    const db = await DB.init({}, { prompt: false, disk })
+    const persistence = new MemoryDisk()
+    const db = await DB.init({}, { prompt: false, persistence })
     try {
         const created = await create(db, 'first', { uuid: 'original', _id: 'same-identity', value: 1 })
         const org = await testOrganization(db, scope.organization_id)
@@ -160,7 +161,7 @@ test('cold primary creation retains stored UUID and object identity uniqueness',
 })
 
 test('structural deletion checks the child table for direct and filtered requests', async () => {
-    const db = await DB.init({}, { prompt: false, disk: new MemoryDisk() })
+    const db = await DB.init({}, { prompt: false, persistence: new MemoryDisk() })
     try {
         const record = await create(db, 'first', { value: 1 })
         await waitForIdle(databaseRuntimes.get(db))
@@ -182,7 +183,7 @@ test('structural deletion checks the child table for direct and filtered request
 })
 
 test('root edits protect ordinary rows even when their primary is cold', async () => {
-    const db = await DB.init({}, { prompt: false, disk: new MemoryDisk(), roots: { object: {}, unused: {} } })
+    const db = await DB.init({}, { prompt: false, persistence: new MemoryDisk(), roots: { object: {}, unused: {} } })
     try {
         const result = await db.send({ organization_id: scope.organization_id, method: 'object.create', object: { value: 1 } })
         assert.equal(result.success, true)
@@ -197,7 +198,7 @@ test('root edits protect ordinary rows even when their primary is cold', async (
 })
 
 test('partially scoped queries order and paginate across independent primary Trees', async () => {
-    const db = await DB.init({}, { prompt: false })
+    const db = await DB.init({}, { prompt: false, persistence: false })
     try {
         await create(db, 'first', Array.from({ length: 40 }, (_, rank) => ({ rank: rank * 2, group: 'first' })))
         await create(db, 'second', Array.from({ length: 40 }, (_, rank) => ({ rank: rank * 2 + 1, group: 'second' })))

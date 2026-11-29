@@ -1,3 +1,4 @@
+import { createStorage } from '../../disk/src/core.js'
 import { testOrganization } from '../test-support/tree.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -13,15 +14,23 @@ function host() {
     server.isPrimary = false
     server.isWorker = true
     server.id = 'node-memory-test'
+    const total = 1000
+    const availableAtStart = 800
     let timestamp = 0
-    return { server, sample(max) { server.emit('telemetry', { data: { serverId: server.id, workerId: 1, timestamp: ++timestamp, memory: { max } } }) } }
+    return { server, memoryBaselineBytes: availableAtStart, sample(usedBaselinePercent) {
+        const available = availableAtStart * (1 - usedBaselinePercent / 100)
+        const max = (total - available) / total * 100
+        server.emit('telemetry', { data: { serverId: server.id, workerId: 1, timestamp: ++timestamp,
+            memory: { total, available, max } } })
+    } }
 }
+const initDB = (server, options = {}) => DB.init(server, { prompt: false, memoryBaselineBytes: 800, ...options })
 const envelope = { storage: 'test', database: 'app', array: 'items' }
 const create = (tree, array = 'items', count = 1) => tree.execute({ ...envelope, array, method: 'object.create', object: Array.from({ length: count }, (_, score) => ({ score })) })
 
 test('node pressure starts at 75%, removes the locally lowest-weight table, and stops at 50%', async () => {
     const { server, sample } = host()
-    const db = await DB.init(server, { prompt: false, disk: new MemoryDisk() })
+    const db = await initDB(server, { persistence: new MemoryDisk() })
     const runtime = databaseRuntimes.get(db)
     try {
         const hot = await testOrganization(db, 'hot'), cold = await testOrganization(db, 'cold')
@@ -43,6 +52,9 @@ test('node pressure starts at 75%, removes the locally lowest-weight table, and 
         }
         sample(74.9)
         assert.equal(runtime.memory.harvesting, false)
+        assert.equal(db.availableMemory, 800)
+        assert.equal(runtime.memory.nodeUsedPercent, 74.9)
+        assert.equal(runtime.memory.hostUsedPercent, 79.92)
         sample(75)
         await waitForCondition(() => runtime.memory.harvestCycles === 1)
         assert.deepEqual(removals, [{ organization: 'cold', uuid: coldLeaf.parent }])
@@ -50,26 +62,28 @@ test('node pressure starts at 75%, removes the locally lowest-weight table, and 
         sample(74)
         assert.equal(runtime.memory.harvesting, false, 'recovery requires a fresh 75% crossing')
         assert.equal(await (await hot.getTree(hotLeaf.parent)).leaves.get(hotLeaf.uuid), hotLeaf)
-        assert.deepEqual(db.config.memory, { harvestAt: 75, retainAt: 50 })
+        assert.deepEqual(db.config.memory, { harvestAt: 75, retainAt: 50, rejectAt: 85, resumeAt: 80 })
         assert.equal(hotTree.config.diskFirst, false)
     } finally { await runtime.close() }
 })
 
-test('a queued group remains protected through storage, then becomes eligible without another telemetry sample', async () => {
+test('a queued group remains protected through storage, then becomes eligible at the next harvesting cycle', async () => {
     const { server, sample } = host()
     let stored, release
     const started = new Promise(resolve => { stored = resolve })
     const gate = new Promise(resolve => { release = resolve })
     let held = false
-    const persistence = { queue: {}, async execute(request) {
-        if (!held && request.operation === 'write' && request.kind === 'leaf') {
+    const persistence = new MemoryDisk()
+    const accessPersistence = persistence.access.bind(persistence)
+    persistence.access = async request => {
+        if (!held && request.operation === 'write' && request.kind === 'leaf' && JSON.parse(request.data).object.root === 'object') {
             held = true
             stored()
             await gate
         }
-        return request
-    } }
-    const db = await DB.init(server, { prompt: false, disk: new MemoryDisk(), persistence })
+        return accessPersistence(request)
+    }
+    const db = await initDB(server, { persistence })
     const runtime = databaseRuntimes.get(db)
     try {
         const tree = await testOrganization(db, 'a')
@@ -93,7 +107,7 @@ test('a queued group remains protected through storage, then becomes eligible wi
                 const remaining = new Set(runtime.trees.status().trees.map(table => table.uuid))
                 for (const table of before) if (!remaining.has(table.uuid)) {
                     assert.equal(table.pendingIndexCount, 0, 'indexing is complete')
-                    assert.equal(table.pendingDiskCount, 0, 'storage is complete')
+                    assert.equal(table.pendingPersistenceCount, 0, 'storage is complete')
                     harvested.push(table.uuid)
                 }
                 sample(50)
@@ -101,6 +115,8 @@ test('a queued group remains protected through storage, then becomes eligible wi
             return result
         }
         release()
+        await waitForIdle(tree)
+        sample(60)
         await waitForCondition(() => runtime.memory.treesHarvested === 1)
         assert.deepEqual(harvested, [leaf.parent])
         assert.equal(runtime.memory.harvesting, false)
@@ -113,11 +129,13 @@ test('dropping below the low watermark while storage is pending prevents evictio
     let release, stored
     const gate = new Promise(resolve => { release = resolve })
     const started = new Promise(resolve => { stored = resolve })
-    const persistence = { queue: {}, async execute(request) {
-        if (request.kind === 'leaf') { stored(); await gate }
-        return request
-    } }
-    const db = await DB.init(server, { prompt: false, disk: new MemoryDisk(), persistence })
+    const persistence = new MemoryDisk()
+    const accessPersistence = persistence.access.bind(persistence)
+    persistence.access = async request => {
+        if (request.operation === 'write' && request.kind === 'leaf') { stored(); await gate }
+        return accessPersistence(request)
+    }
+    const db = await initDB(server, { persistence })
     const runtime = databaseRuntimes.get(db)
     try {
         const tree = await testOrganization(db, 'a')
@@ -132,20 +150,17 @@ test('dropping below the low watermark while storage is pending prevents evictio
     } finally { release(); await runtime.close() }
 })
 
-test('memory-only trees retain their only copy under pressure and pressure never enables disk-first', async () => {
+test('an absent storage adapter adds no harvesting blocker', async () => {
     const { server, sample } = host()
-    const db = await DB.init(server, { prompt: false })
+    const db = await initDB(server, { persistence: false })
     const runtime = databaseRuntimes.get(db)
     try {
         const tree = await testOrganization(db, 'a')
-        const leaf = (await create(tree)).object[0]
+        await create(tree)
         await waitForIdle(tree)
         sample(95)
-        await new Promise(resolve => setTimeout(resolve, 5))
+        await waitForCondition(() => runtime.memory.treesHarvested > 0)
         assert.equal(runtime.memory.harvesting, true)
-        assert.equal(runtime.memory.treesHarvested, 0)
-        assert.equal((await tree.getTree(leaf.parent)).config.diskFirst, false)
-        assert.equal(await (await tree.getTree(leaf.parent)).leaves.get(leaf.uuid), leaf)
         assert.equal(runtime.memory.harvestError, undefined)
     } finally { await runtime.close() }
 })

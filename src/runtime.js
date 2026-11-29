@@ -1,3 +1,5 @@
+import Disk from '@cocreate/disk'
+import { emptyPersistence } from './persistence.js'
 import planner from './tree/planner.js'
 import { Trees } from './trees.js'
 import { Organization } from './organization.js'
@@ -5,6 +7,25 @@ import { Organization } from './organization.js'
 const modes = new Set(['adaptive', 'disk-first', 'disk-cache'])
 const isNode = typeof globalThis.process?.versions?.node === 'string'
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
+async function readAvailableMemory() {
+    if (!isNode) return undefined
+    try {
+        const [{ totalmem, freemem, platform }, { readFile }] = await Promise.all([
+            import('node:os'), import('node:fs/promises')
+        ])
+        const total = totalmem()
+        let available = freemem()
+        if (platform() === 'linux') {
+            const match = (await readFile('/proc/meminfo', 'utf8')).match(/^MemAvailable:\s+(\d+)/m)
+            if (match) available = Number(match[1]) * 1024
+        }
+        return { total, available }
+    } catch { return undefined }
+}
+const capacityError = (usedPercent, thresholdPercent) => Object.assign(new Error('Memory capacity exceeded'), {
+    code: 'DB_CAPACITY_EXCEEDED', retryable: true,
+    capacity: { usedPercent, thresholdPercent }
+})
 
 export function defaultConfiguration() {
     return {
@@ -14,7 +35,7 @@ export function defaultConfiguration() {
         },
         indexes: [],
         leaves: {},
-        memory: { harvestAt: 75, retainAt: 50 }
+        memory: { harvestAt: 75, retainAt: 50, rejectAt: 85, resumeAt: 80 }
     }
 }
 
@@ -32,27 +53,28 @@ export function createConfiguration(config = {}) {
     }
 }
 
-/** Compose the platform disk adapter, tree engine, persistence, planner, and CRUD. */
+/** Compose a local Tree engine with one replaceable persistence resource. */
 export async function createRuntime(server = {}, options = {}) {
-    const disk = options.disk ?? server.disk
-    if (options.directory !== undefined && !disk)
-        throw new Error('Initialize Disk with the directory and pass it as server.disk or options.disk')
-    const mode = options.mode ?? options.config?.mode ?? (isNode || !disk ? 'adaptive' : 'disk-first')
-    if (!modes.has(mode)) throw new Error(`Unsupported database mode: ${mode}`)
-    if (mode === 'disk-cache') {
-        if (!disk) throw new Error('disk-cache mode requires a disk handler')
-        await disk.execute({ operation: 'clear', kind: 'directory' })
-    }
-
-    const config = createConfiguration({ ...options.config, ...(options.roots === undefined ? {} : { roots: options.roots }) })
-    const db = new DB({
-        ...options,
-        config,
-        server,
-        mode,
-        disk,
-        persistence: options.persistence ?? server.persistence
+    const memoryBaseline = options.memoryBaselineBytes === undefined ? await readAvailableMemory() :
+        { total: undefined, available: options.memoryBaselineBytes }
+    const config = createConfiguration({ ...options.config,
+        ...(options.basePath === undefined ? {} : { basePath: options.basePath }),
+        ...(options.roots === undefined ? {} : { roots: options.roots }) })
+    const configured = options.persistence ?? (config.persistence === false ? false : server.persistence)
+    const persistence = configured === false ? undefined : configured ?? await Disk.init({
+        directory: options.basePath ?? options.directory ?? config.basePath ?? config.directory,
+        concurrency: options.concurrency ?? config.concurrency,
+        onError: options.onError
     })
+    const mode = options.mode ?? config.mode ?? (isNode || !persistence ? 'adaptive' : 'disk-first')
+    if (!modes.has(mode)) throw new Error(`Unsupported database mode: ${mode}`)
+    if (persistence && (typeof persistence.execute !== 'function' || !persistence.queue))
+        throw new TypeError('Persistence must expose execute(request) and queue')
+    if (!persistence && mode !== 'adaptive') throw new Error(`${mode} mode requires persistence`)
+    if (mode === 'disk-cache') {
+        await persistence.execute({ operation: 'clear', kind: 'directory' })
+    }
+    const db = new DB({ ...options, config, server, mode, persistence, memoryBaseline })
     if (mode === 'disk-first') db.setDiskFirst(true)
     return db
 }
@@ -67,7 +89,10 @@ export async function init(server = {}, options = {}) {
     const runtime = await createRuntime(server, { ...options, config })
     const db = {
         get config() { return runtime.config },
+        get availableMemory() { return runtime.memory.availableMemory },
         organizations: runtime.organizations,
+        get persistence() { return runtime.persistence },
+        set persistence(resource) { runtime.persistence = resource },
         send: runtime.send.bind(runtime)
     }
     databaseRuntimes.set(db, runtime)
@@ -78,13 +103,12 @@ class DB {
     #server
     #organizations = new Map()
     #telemetryListener
-    #disk
     #persistence
     #treeOptions
     #timestamps = new Map()
 
     constructor(options) {
-        const { server, disk, persistence, config, mode } = options
+        const { server, persistence, config, mode } = options
         const plan = options.planner ?? planner
         if (typeof plan !== 'function') throw new TypeError('planner must be a function')
         if (options.execute !== undefined && typeof options.execute !== 'function') throw new TypeError('execute must be a function')
@@ -92,21 +116,24 @@ class DB {
         if (!isRecord(configuredMemory)) throw new TypeError('memory must describe node thresholds')
         const policy = { ...defaultConfiguration().memory, ...config.memory, ...configuredMemory }
         if (!Number.isFinite(policy.harvestAt) || !Number.isFinite(policy.retainAt) ||
-            policy.retainAt < 0 || policy.harvestAt > 100 || policy.retainAt >= policy.harvestAt)
-            throw new TypeError('memory requires 0 <= retainAt < harvestAt <= 100')
+            !Number.isFinite(policy.rejectAt) || !Number.isFinite(policy.resumeAt) ||
+            policy.retainAt < 0 || policy.harvestAt > 100 || policy.retainAt >= policy.harvestAt ||
+            policy.resumeAt < 0 || policy.resumeAt >= policy.rejectAt || policy.rejectAt > 100)
+            throw new TypeError('memory requires 0 <= retainAt < harvestAt <= 100 and 0 <= resumeAt < rejectAt <= 100')
         config.memory = policy
         this.initialConfig = config
         this.mode = mode
         this.planner = plan
         this.#server = server
-        this.#disk = disk
         this.#persistence = persistence
         this.#treeOptions = { ...options.treeOptions,
             size: options.treeOptions?.size ?? options.size,
             leafSize: options.treeOptions?.leafSize ?? options.leafSize }
-        this.memory = { nodeUsedPercent: 0, peakNodeUsedPercent: 0, harvesting: false,
+        const availableMemory = options.memoryBaseline?.available
+        this.memory = { availableMemory, totalMemory: options.memoryBaseline?.total,
+            nodeUsedPercent: 0, hostUsedPercent: 0, peakNodeUsedPercent: 0, harvesting: false, rejecting: false,
             harvestCycles: 0, treesHarvested: 0, harvestError: undefined, lastHarvest: undefined }
-        this.trees = new Trees({ disk, persistence, planner: plan, execute: options.execute, diskFirst: mode === 'disk-first',
+        this.trees = new Trees({ persistence, planner: plan, execute: options.execute, diskFirst: mode === 'disk-first',
             onHarvest: result => {
                 this.memory.harvestCycles++
                 this.memory.treesHarvested += result.count
@@ -123,7 +150,7 @@ class DB {
         if (typeof id !== 'string' || !id) throw new TypeError('organization_id is required to select a database')
         let pending = this.#organizations.get(id)
         if (!pending) {
-            const organization = new Organization(id, { disk: this.#disk, persistence: this.#persistence,
+            const organization = new Organization(id, { persistence: this.#persistence,
                 treeOptions: this.#treeOptions, dispatch: command => this.trees.execute({ ...command, organization_id: id }) })
             pending = organization.init(this.initialConfig)
             this.#organizations.set(id, pending)
@@ -136,25 +163,36 @@ class DB {
         if (sample.serverId !== this.#server.id || this.#timestamps.get(sample.workerId) === sample.timestamp) return
         this.#timestamps.set(sample.workerId, sample.timestamp)
         const memory = this.memory
-        memory.nodeUsedPercent = sample.memory.max
-        memory.peakNodeUsedPercent = Math.max(memory.peakNodeUsedPercent, sample.memory.max)
+        const hostUsedPercent = Number(sample.memory.max)
+        if (!Number.isFinite(hostUsedPercent)) return
+        const totalMemory = Number(sample.memory.total) || memory.totalMemory
+        const currentAvailable = Number.isFinite(hostUsedPercent) && Number.isFinite(totalMemory) && totalMemory > 0
+            ? totalMemory * (1 - hostUsedPercent / 100) : undefined
+        const usedPercent = Number.isFinite(memory.availableMemory) && memory.availableMemory > 0 && Number.isFinite(currentAvailable)
+            ? Math.max(0, (memory.availableMemory - currentAvailable) / memory.availableMemory * 100) : hostUsedPercent
+        memory.hostUsedPercent = hostUsedPercent
+        memory.currentAvailableMemory = currentAvailable
+        memory.nodeUsedPercent = usedPercent
+        memory.peakNodeUsedPercent = Math.max(memory.peakNodeUsedPercent, usedPercent)
+        if (usedPercent >= this.initialConfig.memory.rejectAt) memory.rejecting = true
+        else if (usedPercent <= this.initialConfig.memory.resumeAt) memory.rejecting = false
         let active = memory.harvesting
-        if (sample.memory.max >= this.initialConfig.memory.harvestAt) active = true
-        else if (sample.memory.max <= this.initialConfig.memory.retainAt) active = false
-        if (active === memory.harvesting) return
+        if (usedPercent >= this.initialConfig.memory.harvestAt) active = true
+        else if (usedPercent <= this.initialConfig.memory.retainAt) active = false
         memory.harvesting = active
         this.trees.execute({ operation: 'pressure', active }).catch(error => { memory.harvestError = error })
     }
 
     get config() { return structuredClone(this.initialConfig) }
-    get disk() { return this.#disk }
-    set disk(handler) {
-        this.#disk = handler
-        this.trees.options.disk = handler
-        for (const tables of this.trees.organizations.values()) for (const tree of tables.values()) tree.disk = handler
-        for (const pending of this.#organizations.values()) pending.then(organization => { organization.disk = handler })
+    get persistence() { return this.#persistence ?? emptyPersistence }
+    set persistence(resource) {
+        if (resource && (typeof resource.execute !== 'function' || !resource.queue))
+            throw new TypeError('Persistence must expose execute(request) and queue')
+        this.#persistence = resource || undefined
+        this.trees.options.persistence = this.#persistence
+        for (const tables of this.trees.organizations.values()) for (const tree of tables.values()) tree.persistence = resource
+        for (const pending of this.#organizations.values()) pending.then(organization => { organization.persistence = this.persistence })
     }
-    get persistence() { return this.#persistence }
 
     setDiskFirst(enabled) {
         this.trees.options.diskFirst = Boolean(enabled)
@@ -162,19 +200,25 @@ class DB {
     }
 
     async send(request) {
-        const object = request?.object
-        const organizationId = request?.organization_id ?? object?.organization_id ??
-            (Array.isArray(object) ? object.find(item => item?.organization_id)?.organization_id : undefined)
-        try { return await (await this.#getOrganization(organizationId)).execute(request) }
-        catch (error) { return { ...request, success: false, error: [error.message] } }
+        try {
+            if (this.#persistence && this.memory.rejecting)
+                throw capacityError(this.memory.nodeUsedPercent, this.initialConfig.memory.rejectAt)
+            const object = request?.object
+            const organizationId = request?.organization_id ?? object?.organization_id ??
+                (Array.isArray(object) ? object.find(item => item?.organization_id)?.organization_id : undefined)
+            return await (await this.#getOrganization(organizationId)).execute(request)
+        }
+        catch (error) { return { ...request, success: false, error: [error.message],
+            errorCode: error.code ?? 'DB_OPERATION_FAILED', retryable: error.retryable === true,
+            ...(error.capacity ? { capacity: error.capacity } : {}) } }
     }
 
-    // Internal diagnostics only; CRUD never waits for either queue.
-    async status() { return { ...this.trees.status(), pendingDiskCount: this.pendingDiskCount } }
+    // Internal diagnostics only; CRUD never waits for the persistence queue.
+    async status() { return { ...this.trees.status(), pendingPersistenceCount: this.pendingPersistenceCount } }
     get pendingIndexCount() { return this.trees.pendingIndexCount }
-    get pendingDiskCount() {
-        let count = this.trees.pendingDiskCount
-        for (const id of this.#organizations.keys()) count += (this.#disk?.queue[id]?.size ?? 0) + (this.#persistence?.queue[id]?.size ?? 0)
+    get pendingPersistenceCount() {
+        let count = this.trees.pendingPersistenceCount
+        for (const id of this.#organizations.keys()) count += (this.persistence.queue[id]?.size ?? 0)
         return count
     }
 

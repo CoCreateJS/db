@@ -1,7 +1,7 @@
 import { restoreIndexEntry } from './leaf.js'
 export class LocalTier {
-    constructor(disk, resolve, { resolveLeaf, referenceLeaf } = {}) {
-        this.disk = disk
+    constructor(persistence, resolve, { resolveLeaf, referenceLeaf } = {}) {
+        this.persistence = persistence
         this.resolve = resolve
         this.referenceLeaf = referenceLeaf
         this.resolveLeaf = resolveLeaf
@@ -33,7 +33,7 @@ export class LocalTier {
 
     async readByUuid(id) {
         if (this.pendingDiscards.has(id)) return undefined
-        const content = await this.disk({ operation: 'read', kind: 'branch', uuid: id })
+        const content = await this.persistence({ operation: 'read', kind: 'branch', uuid: id })
         this.reads++
         return JSON.parse(content)
     }

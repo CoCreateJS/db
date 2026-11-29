@@ -16,12 +16,11 @@ function testDirectory() {
 }
 
 export async function createTestDatabase(server = {}, options = {}) {
-    const worker = server.isPrimary === false
     const configured = { ...options }
-    if (!worker && !configured.disk && !server.disk) {
+    if (configured.persistence === undefined && server.persistence === undefined) {
         const directory = configured.directory ?? testDirectory()
         directories.add(directory)
-        configured.disk = await Disk.init({ directory })
+        configured.persistence = await Disk.init({ directory })
     }
     delete configured.directory
     const db = await sourceDB(server, configured)
@@ -30,7 +29,7 @@ export async function createTestDatabase(server = {}, options = {}) {
 }
 
 export async function flushCreatedDatabases() {
-    await Promise.all([...instances].map(db => db.close?.().catch(() => {})))
+    await Promise.all([...instances].map(async db => { await db.close(); await db.persistence.idle?.() }))
 }
 
 

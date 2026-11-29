@@ -8,7 +8,7 @@ const value = process.argv[2]
 const scope = { organization_id: 'shared-org', storage: 'main', database: 'app', array: 'items' }
 const db = await DB.init({ isPrimary: false, isWorker: true,
     send() { throw Error('DB must execute without transport') }
-}, { prompt: false, disk: new MemoryDisk() })
+}, { prompt: false, persistence: new MemoryDisk() })
 const runtime = databaseRuntimes.get(db)
 try {
     const created = await db.send({ ...scope, method: 'object.create', object: { uuid: 'same-id', value } })
@@ -27,6 +27,6 @@ try {
     const missing = await db.send({ ...scope, method: 'object.read', object: { uuid: 'same-id' } })
     assert.equal(missing.object.length, 0)
     assert.equal(runtime.pendingIndexCount, 0)
-    assert.equal(runtime.pendingDiskCount, 0)
+    assert.equal(runtime.pendingPersistenceCount, 0)
     console.log(JSON.stringify({ pid: process.pid, value, status: 'passed' }))
 } finally { await runtime.close() }

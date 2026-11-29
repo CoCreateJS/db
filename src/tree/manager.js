@@ -3,7 +3,7 @@ import { defer, cancelDefer } from './defer.js'
 import { createLeaf, initializeLeaf, bindIndexRestore, hasIndexEntry, attachIndexEntry, indexValues, type, deferLeaf, reconcileLeaf, removeIndexedEntry } from './leaf.js'
 import getLeaves from './query.js'
 import { Tree as IndexTree } from './btree.js'
-import { storageRequest } from '../disk.js'
+import { submitPersistence } from '../persistence.js'
 
 const uuidValue = () => uuid().replaceAll('-', '')
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -61,26 +61,10 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         queuedConfig = data
         return data
     }
-    const storage = new Set()
-    function releaseDeleted() {
-        if (!pendingIndex.size && !storage.size) deleted.clear()
-    }
-    function store(operation, notify = true) {
-        const request = storageRequest(owner, operation)
-        for (const resource of notify ? [owner.disk, owner.persistence] : [owner.disk]) {
-            const task = resource.execute(request)
-            storage.add(task)
-            task.then(() => {
-                storage.delete(task)
-                releaseDeleted()
-                onIdle()
-            }, () => {})
-        }
-    }
     function storeChanges(leaves, branches, config) {
-        for (const uuid in leaves) store({ ...leaves[uuid], kind: 'leaf', uuid })
-        for (const uuid in branches) store({ ...branches[uuid], kind: 'branch', uuid })
-        if (config !== undefined) store({ operation: 'write', kind: 'config', uuid: owner.uuid, data: config })
+        for (const uuid in leaves) submitPersistence(owner, { ...leaves[uuid], kind: 'leaf', uuid })
+        for (const uuid in branches) submitPersistence(owner, { ...branches[uuid], kind: 'branch', uuid })
+        if (config !== undefined) submitPersistence(owner, { operation: 'write', kind: 'config', uuid: owner.uuid, data: config })
     }
     for (const route of db.config.indexes) {
         if (!route || typeof route.key !== 'string' || typeof route.type !== 'string' || typeof route.uuid !== 'string') throw Error('Invalid index root catalog')
@@ -174,7 +158,8 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
                 delete inFlight[leaf.uuid]
                 if (!queued(leaf)) pendingCount--
             }
-            releaseDeleted()
+            if (indexed) for (const { leaf } of batch)
+                if (deleted.get(leaf.uuid) === leaf && !queued(leaf)) deleted.delete(leaf.uuid)
         }
         if (indexed) await onIdle()
         })
@@ -241,7 +226,6 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         const branches = db.local?.takeChanges()
         const config = configurationFile()
         storeChanges(undefined, branches, config)
-        await Promise.all(storage)
     }
 
     async function visitRange(key, valueType, { min, max, branchUuid, mutating = false } = {}, visit) {
@@ -285,21 +269,21 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
     const belongs = value => value.parent === db.config.parent && Object.hasOwn(db.config.roots, value.root)
     async function create(root, value, { identityChecked = false } = {}) {
         if (!isRecord(value)) throw new TypeError(`${root} must contain an object`)
-        const suppliedUuid = value.uuid !== undefined
+        const suppliedUuid = value.uuid != null
         value.root = root
         if (db.config.parent !== undefined) value.parent = db.config.parent
         else delete value.parent
         value.uuid ??= uuidValue()
         const isRoot = structural(root)
         if (isRoot && (typeof value.name !== 'string' || !value.name || names.has(JSON.stringify([root, value.name])))) throw Error('Invalid or duplicate root name')
-        if (root === 'object' && value._id !== undefined && storedIdentities) {
+        if (root === 'object' && value._id != null && identities.has(value._id)) throw Error('duplicate identity')
+        if (deleted.has(value.uuid) || suppliedUuid && !identityChecked && await hasLeaf(value.uuid)) throw new Error(`Leaf UUID already exists: ${value.uuid}`)
+        if (root === 'object' && value._id != null && storedIdentities) {
             const index = readIndex('_id', type(value._id))
             if (index) for await (const entry of index.scan(value._id, value._id))
                 if (!deleted.has(entry.uuid)) throw new Error('duplicate identity')
         }
         if (root === 'object') value._id ??= uuidValue().slice(0, 24)
-        if (root === "object" && identities.has(value._id)) throw Error("duplicate identity")
-        if (deleted.has(value.uuid) || suppliedUuid && !identityChecked && await db.leaves.has(value.uuid)) throw new Error(`Leaf UUID already exists: ${value.uuid}`)
         const leaf = createLeaf(value, isRoot)
         db.leaves.set(leaf.uuid, leaf)
         deferLeaf(leaf,handler)
@@ -329,36 +313,20 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
     }
     if (db.leaves) { db.leaves.restore = data => restoreLeaf(data.object); db.leaves.belongs = belongs; db.leaves.deleted = deleted }
 
-    const remoteReads = new Map()
     async function getLeaf(id, operation) {
         if (typeof id !== 'string' || !id || deleted.has(id)) return undefined
-        const local = await db.leaves.get(id, operation)
-        if (local) return local
-        if (typeof db.readExternal !== 'function') return undefined
-        if (remoteReads.has(id)) return await remoteReads.get(id)
-        const task = (async () => {
-            const existing = await db.leaves.get(id)
-            if (existing) return existing
-            const value = await db.readExternal(id)
-            if (!value) return undefined
-            if (value.uuid !== id) throw new Error(`Persistence returned a mismatched leaf UUID: ${id}`)
-            if (!belongs(value)) return undefined
-            const restored = await restoreLeaf(structuredClone(value))
-            if (db.local) store({ operation: 'write', kind: 'leaf', uuid: id, data: JSON.stringify({ object: restored }) }, false)
-            return restored
-        })()
-        remoteReads.set(id, task)
-        try { return await task }
-        finally { remoteReads.delete(id) }
+        const leaf = await db.leaves.get(id, operation)
+        return deleted.has(id) ? undefined : leaf
     }
     async function hasLeaf(id) {
         if (typeof id !== 'string' || !id || deleted.has(id)) return false
-        if (await db.leaves.has(id)) return true
-        if (typeof db.readExternal !== 'function') return false
-        const value = await db.readExternal(id)
-        if (!value) return false
-        if (value.uuid !== id) throw new Error(`Persistence returned a mismatched leaf UUID: ${id}`)
-        return true
+        if (Map.prototype.has.call(db.leaves, id)) return true
+        const pending = owner.persistence.queue[owner.uuid]?.leaves[id]
+        if (pending) return pending.operation !== 'delete'
+        const index = readIndex('root', 'string')
+        if (index) for (const root in db.config.roots) if (index.lookupResident(root, id)) return true
+        // A miss in a partial index/queue cannot establish organization-wide absence.
+        return await db.leaves.has(id)
     }
     db.getLeaf = getLeaf
     db.readIndex = readIndex
@@ -383,7 +351,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         return leaves
     }
     queuedConfig = JSON.stringify(db.config)
-    return { create, createMany, getLeaf, hasLeaf, setReadExternal: read => { db.readExternal = read },
+    return { create, createMany, getLeaf, hasLeaf,
         matchesRoot: (envelope, target, leaf) => belongs(leaf) && leaf.root === target,
         visitRange, visitRanges, visitLeaves, getLeaves: getLeaves.bind(db), remove,
         async hasRoot(root) {
@@ -397,8 +365,8 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
             try {
                 db.config.roots = structuredClone(roots)
                 const config = configurationFile()
-                if (config !== undefined) store({ operation: 'write', kind: 'config', uuid: owner.uuid, data: config })
+                if (config !== undefined) submitPersistence(owner, { operation: 'write', kind: 'config', uuid: owner.uuid, data: config })
             } finally { await activity.release() }
         },
-        restoreLeaf, close, pendingIndex, storage, operation: beginOperation, readIndex, primaryIndexes }
+        restoreLeaf, close, pendingIndex, operation: beginOperation, readIndex, primaryIndexes }
 }

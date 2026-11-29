@@ -18,10 +18,10 @@ export class Trees {
         return count
     }
 
-    get pendingDiskCount() {
+    get pendingPersistenceCount() {
         let count = 0
         for (const tables of this.organizations.values()) for (const tree of tables.values())
-            count += treeContexts.get(tree)?.pendingDiskCount ?? 0
+            count += treeContexts.get(tree)?.pendingPersistenceCount ?? 0
         return count
     }
 
@@ -29,11 +29,11 @@ export class Trees {
         let tables = this.organizations.get(organizationId)
         if (!tables) this.organizations.set(organizationId, tables = new Map())
         let tree = tables.get(uuid)
+        if (treeContexts.has(tree)) { this.#idle(tree); tree = tables.get(uuid) }
         if (!tree) {
             tree = new Tree()
             tree.uuid = uuid
             tree.organizationId = organizationId
-            if (this.options.disk) tree.disk = this.options.disk
             if (this.options.persistence) tree.persistence = this.options.persistence
             if (this.options.planner) tree.planner = this.options.planner
             if (this.options.execute) tree.execute = this.options.execute
@@ -58,26 +58,44 @@ export class Trees {
             for (const tree of tables.values()) {
                 const context = treeContexts.get(tree)
                 trees.push({ organization_id: id, uuid: tree.uuid, weight: tree.weight, active: tree.active,
-                    pendingIndexCount: context?.pendingIndexCount ?? 0, pendingDiskCount: context?.pendingDiskCount ?? 0, canDrop: context?.canDrop ?? false,
+                    pendingIndexCount: context?.pendingIndexCount ?? 0, pendingPersistenceCount: context?.pendingPersistenceCount ?? 0, canDrop: context?.canDrop ?? false,
                     leafCount: context?.leafCount ?? 0 })
             }
         }
         return { trees, pendingIndexCount: trees.reduce((sum, tree) => sum + tree.pendingIndexCount, 0),
-            pendingDiskCount: trees.reduce((sum, tree) => sum + tree.pendingDiskCount, 0), harvested: this.harvested }
+            pendingPersistenceCount: trees.reduce((sum, tree) => sum + tree.pendingPersistenceCount, 0), harvested: this.harvested }
+    }
+
+    #lowestWeight(organizationId) {
+        let candidate
+        for (const [id, tables] of this.organizations) {
+            if (organizationId !== undefined && id !== organizationId) continue
+            for (const tree of tables.values()) {
+                if (!treeContexts.get(tree)?.canDrop) continue
+                if (!candidate || tree.weight < candidate.weight ||
+                    tree.weight === candidate.weight && tree.uuid.localeCompare(candidate.uuid) < 0) candidate = tree
+            }
+        }
+        return candidate
     }
 
     harvest({ organization_id, uuid, limit = Infinity } = {}) {
         if (limit !== Infinity && (!Number.isInteger(limit) || limit < 0)) throw new TypeError('Harvesting limit must be a non-negative integer')
-        const candidates = uuid === undefined ? this.status(organization_id).trees.filter(tree => tree.canDrop)
-            .sort((a, b) => a.weight - b.weight || a.uuid.localeCompare(b.uuid)) : [{ organization_id, uuid }]
         let count = 0
-        for (const candidate of candidates) {
-            if (count >= limit) break
-            const tables = this.organizations.get(candidate.organization_id)
-            const tree = tables?.get(candidate.uuid)
-            if (!treeContexts.get(tree)?.canDrop) continue
-            tables.delete(candidate.uuid)
+        if (limit === Infinity && uuid === undefined) {
+            for (const [id, tables] of this.organizations) {
+                if (organization_id !== undefined && id !== organization_id) continue
+                for (const [id, tree] of tables) if (treeContexts.get(tree)?.canDrop) {
+                    tables.delete(id)
+                    count++
+                }
+            }
+        } else while (count < limit) {
+            const tree = uuid === undefined ? this.#lowestWeight(organization_id) : this.organizations.get(organization_id)?.get(uuid)
+            if (!treeContexts.get(tree)?.canDrop) break
+            this.organizations.get(tree.organizationId).delete(tree.uuid)
             count++
+            if (uuid !== undefined) break
         }
         this.harvested += count
         if (count) this.options.onHarvest?.({ count })
@@ -87,12 +105,21 @@ export class Trees {
     scheduleHarvest() {
         if (!this.harvesting || this.scheduled) return
         this.scheduled = true
+        let failed = false
         this.harvestQueue = (async () => {
             while (this.harvesting) {
                 if (!this.harvest({ limit: 1 }).count) break
                 await new Promise(resolve => setTimeout(resolve, 0))
             }
-        })().catch(error => { this.error = error }).finally(() => { this.scheduled = false })
+        })().catch(error => { this.error = error; failed = true }).finally(() => {
+            this.scheduled = false
+            // An idle transition can call scheduleHarvest while this pass is still
+            // marked scheduled. If that happens after the pass's last eligibility
+            // check, the newly droppable tree would otherwise wait for another
+            // pressure/idle event. Recheck after clearing the guard to close that gap.
+            if (!failed && this.harvesting && this.#lowestWeight())
+                this.scheduleHarvest()
+        })
     }
 
     async execute({ operation, organization_id, uuid, config, request, uuids, roots, limit, active, diskFirst }) {
@@ -129,7 +156,7 @@ export class Trees {
                 case 'execute': return await tree.execute(request)
                 case 'hasRoot': return await context.hasRoot(request)
                 case 'configure': return await context.configureRoots(roots)
-                case 'occupied': return context.pendingIndexCount > 0 || context.pendingDiskCount > 0 || tree.active > 1 || context.leafCount > 0 ||
+                case 'occupied': return context.pendingIndexCount > 0 || context.pendingPersistenceCount > 0 || tree.active > 1 || context.leafCount > 0 ||
                     tree.config.indexes.some(index => index.key === 'root' && index.count > 0)
                 default: throw new Error(`Unsupported Tree operation: ${operation}`)
             }

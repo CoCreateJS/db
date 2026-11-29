@@ -15,27 +15,27 @@ const gate = () => {
         release: () => release(), enter: () => enter() }
 }
 
-test('blocked disk does not block indexing/searchability, and queue groups leaf/branch work under its primary UUID', async () => {
-    const disk = new MemoryDisk(), hold = gate()
-    const execute = disk.access.bind(disk)
-    disk.access = async request => {
+test('blocked persistence does not block indexing/searchability, and queue groups leaf/branch work under its primary UUID', async () => {
+    const persistence = new MemoryDisk(), hold = gate()
+    const execute = persistence.access.bind(persistence)
+    persistence.access = async request => {
         if (request.operation === 'write' && request.path.includes('/leaves/')) { hold.enter(); await hold.blocked }
         return await execute(request)
     }
-    const db = await createRuntime({}, { disk, size: 8 })
+    const db = await createRuntime({}, { persistence, size: 8 })
     try {
         const response = await create(db, Array.from({ length: 1100 }, (_, score) => ({ score })))
         assert.equal(response.success, true, response.error?.join('; '))
         await hold.started
         await waitForIndex(db, { timeoutMs: 3000 })
         assert.equal(db.pendingIndexCount, 0)
-        assert.ok(db.pendingDiskCount > 0)
+        assert.ok(db.pendingPersistenceCount > 0)
         const indexed = await read(db, { score: { $gte: 0 } })
         assert.equal(indexed.object.length, 1100)
         const primary = response.object[0].parent
         const tree = await db.trees.get(scope.organization_id, primary)
         const context = treeContexts.get(tree)
-        const snapshot = JSON.parse(JSON.stringify(disk.queue))
+        const snapshot = JSON.parse(JSON.stringify(persistence.queue))
         assert.ok(Object.hasOwn(snapshot, primary))
         assert.equal(Object.keys(snapshot[primary].leaves).length, 1100)
         assert.ok(Object.keys(snapshot[primary].branches).length > 0)
@@ -52,16 +52,16 @@ test('blocked disk does not block indexing/searchability, and queue groups leaf/
 })
 
 test('new updates coalesce separately from an in-flight write and the latest bytes survive cold hydration', async () => {
-    const disk = new MemoryDisk(), hold = gate(), writes = []
-    const execute = disk.access.bind(disk)
-    disk.access = async request => {
+    const persistence = new MemoryDisk(), hold = gate(), writes = []
+    const execute = persistence.access.bind(persistence)
+    persistence.access = async request => {
         if (request.operation === 'write' && request.path === leafPath('live', scope.organization_id)) {
             writes.push(request.data)
             if (writes.length === 1) { hold.enter(); await hold.blocked }
         }
         return await execute(request)
     }
-    const db = await createRuntime({}, { disk, size: 8 })
+    const db = await createRuntime({}, { persistence, size: 8 })
     try {
         assert.equal((await create(db, { uuid: 'live', score: 0 })).success, true)
         await hold.started
@@ -69,12 +69,12 @@ test('new updates coalesce separately from an in-flight write and the latest byt
             assert.equal((await db.send({ ...scope, method: 'object.update', object: { uuid: 'live', score } })).success, true)
             await waitForIndex(db)
         }
-        assert.equal(JSON.parse(writes[0]).object.score, 0, 'later mutations cannot change bytes already handed to disk')
+        assert.equal(JSON.parse(writes[0]).object.score, 0, 'later mutations cannot change bytes already handed to persistence')
         assert.equal((await read(db, { score: 2 })).object.length, 1)
         hold.release()
         await waitForIdle(db)
         assert.deepEqual(writes.map(data => JSON.parse(data).object.score), [0, 2])
-        assert.equal(JSON.parse(disk.readLeaf('live')).object.score, 2)
+        assert.equal(JSON.parse(persistence.readLeaf('live')).object.score, 2)
         const org = await db.organizations.get(scope.organization_id)
         await org.harvest()
         assert.equal((await read(db, { score: 0 })).object.length, 0)
@@ -83,17 +83,17 @@ test('new updates coalesce separately from an in-flight write and the latest byt
     } finally { hold.release(); await db.close() }
 })
 
-test('delete during an in-flight write remains the final intent and UUID reuse waits for storage completion', async () => {
-    const disk = new MemoryDisk(), hold = gate()
-    const execute = disk.access.bind(disk)
+test('delete during an in-flight write remains the final intent and UUID reuse proceeds after index cleanup and handoff', async () => {
+    const persistence = new MemoryDisk(), hold = gate()
+    const execute = persistence.access.bind(persistence)
     let first = true
-    disk.access = async request => {
+    persistence.access = async request => {
         if (first && request.operation === 'write' && request.path === leafPath('gone', scope.organization_id)) {
             first = false; hold.enter(); await hold.blocked
         }
         return await execute(request)
     }
-    const db = await createRuntime({}, { disk, size: 8 })
+    const db = await createRuntime({}, { persistence, size: 8 })
     try {
         assert.equal((await create(db, { uuid: 'gone', score: 1 })).success, true)
         await hold.started
@@ -101,107 +101,66 @@ test('delete during an in-flight write remains the final intent and UUID reuse w
         await waitForIndex(db)
         assert.equal((await read(db, { score: 1 })).object.length, 0)
         const reuse = await db.send({ ...scope, array: 'neighbor', method: 'object.create', object: { uuid: 'gone', score: 3 } })
-        assert.equal(reuse.success, false)
+        assert.equal(reuse.success, true, reuse.error?.join('; '))
+        await waitForIndex(db)
         hold.release()
         await waitForIdle(db)
-        assert.equal(disk.hasLeaf('gone'), false)
-        assert.equal((await create(db, { uuid: 'gone', score: 3 })).success, true)
-        await waitForIdle(db)
-        assert.equal(JSON.parse(disk.readLeaf('gone')).object.score, 3)
+        assert.equal(JSON.parse(persistence.readLeaf('gone')).object.score, 3)
+        assert.equal(JSON.parse(persistence.readLeaf('gone')).object.score, 3)
     } finally { hold.release(); await db.close() }
 })
 
-test('one attached Disk owns concurrency across Trees and close waits for all requests', async () => {
-    const disk = new MemoryDisk(), hold = gate()
-    const access = disk.access.bind(disk)
+test('one attached Disk owns concurrency across Trees and DB close completes independently of queued requests', async () => {
+    const persistence = new MemoryDisk(), hold = gate()
+    const access = persistence.access.bind(persistence)
     let active = 0, peak = 0, written = 0
-    disk.access = async request => {
+    persistence.access = async request => {
         if (request.operation !== 'write') return await access(request)
         active++; peak = Math.max(peak, active)
         if (active === 16) hold.enter()
         await hold.blocked
         try { written++; return await access(request) } finally { active-- }
     }
-    const db = await createRuntime({}, { disk })
+    const db = await createRuntime({}, { persistence })
     try {
         await Promise.all(Array.from({ length: 32 }, (_, index) => db.send({ ...scope,
             array: `items-${index}`, method: 'object.create', object: { value: index } })))
         await hold.started
         assert.equal(peak, 16)
-        assert.ok(Object.keys(disk.queue).length > 0)
-        hold.release()
+        assert.ok(Object.keys(persistence.queue).length > 0)
         await db.close()
+        assert.equal(written, 0, 'DB close does not wait for adapter execution')
+        assert.ok(Object.keys(persistence.queue).length > 0)
+        hold.release()
+        await persistence.idle()
         assert.ok(written >= 32)
         assert.equal(peak, 16)
-        assert.equal(Object.keys(disk.queue).length, 0)
+        assert.equal(Object.keys(persistence.queue).length, 0)
     } finally { hold.release(); await db.close() }
 })
 
-test('a disk failure leaves storage pending without blocking indexed reads or enabling harvesting', async () => {
-    const disk = new MemoryDisk(), fail = gate()
-    const execute = disk.access.bind(disk)
-    disk.access = async request => {
+test('a persistence failure leaves storage pending without blocking indexed reads or enabling harvesting', async () => {
+    const persistence = new MemoryDisk(), fail = gate()
+    const execute = persistence.access.bind(persistence)
+    persistence.access = async request => {
         if (request.operation === 'write' && request.path === leafPath('failed', scope.organization_id)) {
-            fail.enter(); throw new Error('test disk failure')
+            fail.enter(); throw new Error('test persistence failure')
         }
         return await execute(request)
     }
-    const db = await createRuntime({}, { disk })
+    const db = await createRuntime({}, { persistence })
     try {
         const created = await create(db, { uuid: 'failed', score: 4 })
         assert.equal(created.success, true)
         await fail.started
         await waitForIndex(db)
         assert.equal((await read(db, { score: 4 })).object.length, 1)
-        assert.ok(db.pendingDiskCount > 0)
+        assert.ok(db.pendingPersistenceCount > 0)
         const org = await db.organizations.get(scope.organization_id)
         assert.deepEqual(await org.harvest({ uuid: created.object[0].parent }), { count: 0 })
-        await assert.rejects(db.close(), /test disk failure/)
+        await db.close()
+        await assert.rejects(persistence.idle(), /test persistence failure/)
     } finally { await db.close().catch(() => {}) }
-})
-
-
-test('Disk and Persistence receive the same data independently and each queue protects harvesting', async () => {
-    const disk = new MemoryDisk(), diskHold = gate(), persistenceHold = gate()
-    const access = disk.access.bind(disk)
-    disk.access = async request => {
-        if (request.kind === 'leaf' && request.path === leafPath('independent', scope.organization_id) && request.operation === 'write') {
-            diskHold.enter(); await diskHold.blocked
-        }
-        return await access(request)
-    }
-    const received = []
-    const persistence = createStorage(async request => {
-        if (request.operation === 'read') return undefined
-        if (request.operation === 'has') return false
-        received.push(request)
-        if (request.uuid === 'independent' && request.operation === 'write') {
-            persistenceHold.enter(); await persistenceHold.blocked
-        }
-        return true
-    })
-    const db = await createRuntime({}, { disk, persistence })
-    try {
-        const created = await create(db, { uuid: 'independent', value: 'ready' })
-        assert.equal(created.success, true)
-        const primary = created.object[0].parent
-        await Promise.all([diskHold.started, persistenceHold.started])
-        await waitForIndex(db)
-        assert.equal(disk.queue[primary].leaves.independent, persistence.queue[primary].leaves.independent, 'both ports receive the same request')
-        assert.equal(JSON.parse(received.find(request => request.uuid === 'independent').data).object.value, 'ready')
-        const tree = await db.trees.get(scope.organization_id, primary)
-        assert.equal(tree.disk, disk)
-        assert.equal(tree.persistence, persistence)
-        assert.equal(treeContexts.get(tree).canDrop, false)
-        diskHold.release()
-        await waitForCondition(() => !disk.queue[primary])
-        assert.ok(persistence.queue[primary], 'Persistence makes progress on its own lifecycle')
-        assert.equal(treeContexts.get(tree).canDrop, false)
-        persistenceHold.release()
-        await waitForIdle(db)
-        assert.equal(treeContexts.get(tree).canDrop, true)
-        assert.deepEqual(Object.keys(persistence.queue), [])
-    } finally { diskHold.release(); persistenceHold.release(); await db.close() }
 })
 
 
@@ -225,6 +184,31 @@ test('Persistence receives leaf, branch and config data even without a Disk adap
         assert.ok(changes.some(request => request.kind === 'config' && JSON.parse(request.data).indexes.length))
         assert.equal(Object.keys(persistence.queue).length, 0)
         const tree = await db.trees.get(scope.organization_id, primary)
-        assert.equal(treeContexts.get(tree).canDrop, false, 'external writes alone do not establish local disk hydration')
+        assert.equal(treeContexts.get(tree).canDrop, true, 'an absent Disk adds no storage blocker')
     } finally { await db.close() }
+})
+
+test('queued or failed deletes suppress older stored leaves through the same persistence interface', async () => {
+    const persistence = new MemoryDisk(), hold = gate()
+    const access = persistence.access.bind(persistence)
+    persistence.access = async request => {
+        if (request.operation === 'delete' && request.kind === 'leaf') { hold.enter(); await hold.blocked; throw Error('persistence unavailable') }
+        return access(request)
+    }
+    const db = await createRuntime({}, { persistence })
+    try {
+        const created = await create(db, { uuid: 'external-delete', score: 7 })
+        await waitForIdle(db)
+        const primary = created.object[0].parent
+        assert.equal((await db.send({ ...scope, method: 'object.delete', object: { uuid: 'external-delete' } })).success, true)
+        await hold.started
+        await waitForIndex(db)
+        assert.ok(persistence.hasLeaf('external-delete'))
+        assert.equal((await db.send({ ...scope, method: 'object.read', object: { uuid: 'external-delete' } })).object.length, 0)
+        assert.deepEqual(await (await db.organizations.get(scope.organization_id)).harvest({ uuid: primary }), { count: 0 })
+        await db.close()
+        hold.release()
+        await assert.rejects(persistence.idle(), /persistence unavailable/)
+        assert.equal(await persistence.execute({ ...persistence.queue[primary].leaves['external-delete'], operation: 'read' }), undefined)
+    } finally { hold.release(); await db.close() }
 })

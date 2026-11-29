@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { emptyStorage } from '../src/disk.js'
+import { emptyPersistence } from '../src/persistence.js'
 import { createManager } from '../src/tree/manager.js'
 import { createConfiguration } from '../src/runtime.js'
 import { Tree as IndexTree } from '../src/tree/btree.js'
@@ -9,9 +9,9 @@ import { waitForIdle } from './benchmarks/shared/wait-for-index.mjs'
 async function setup() {
     const db = { config: createConfiguration({ roots: { object: {} }, parent: 'primary' }), leaves: new Map(), tree: new Map() }
     const parent = { uuid: 'primary' }
-    const manager = await createManager({ db, owner: { uuid: parent.uuid, active: 0, weight: 0, disk: emptyStorage, persistence: emptyStorage } })
+    const manager = await createManager({ db, owner: { uuid: parent.uuid, active: 0, weight: 0, persistence: emptyPersistence } })
     const leaves = await manager.createMany('object', [{ status: 'initial', score: 0 }, { status: 'deleted' }])
-    const resource = { get pendingIndexCount() { return manager.pendingIndex.size }, get pendingDiskCount() { return manager.storage.size } }
+    const resource = { get pendingIndexCount() { return manager.pendingIndex.size }, get pendingPersistenceCount() { return 0 } }
     await waitForIdle(resource)
     return { db, manager, parent, leaves, resource }
 }
@@ -103,4 +103,30 @@ test('deleting an in-flight leaf retains its cleanup references until the delete
         IndexTree.prototype.insertMany = insertMany
         await manager.close()
     }
+})
+
+test('deleted leaves release per completed index batch, independently of other indexing and storage', async () => {
+    const { createStorage } = await import('../../disk/src/core.js')
+    let release
+    const hold = new Promise(resolve => { release = resolve })
+    const persistence = createStorage(async () => { await hold })
+    const db = { config: createConfiguration({ roots: { object: {} }, parent: 'primary' }), leaves: new Map(), tree: new Map() }
+    let observe = false, intermediate
+    const manager = await createManager({ db, owner: { uuid: 'primary', active: 0, weight: 0, persistence: persistence },
+        onIdle() { if (observe && manager.pendingIndex.size) intermediate = { pending: manager.pendingIndex.size, deleted: db.deleted.size } } })
+    const resource = { get pendingIndexCount() { return manager.pendingIndex.size } }
+    try {
+        const leaves = await manager.createMany('object', Array.from({ length: 1025 }, (_, score) => ({ score })))
+        await waitForIdle(resource)
+        for (const leaf of leaves) await manager.remove(leaf)
+        assert.equal(db.deleted.size, 1025)
+        observe = true
+        await waitForIdle(resource)
+        assert.deepEqual(intermediate, { pending: 1, deleted: 1 })
+        assert.equal(db.deleted.size, 0)
+        assert.equal(db.leaves.size, 0)
+        assert.equal(persistence.queue.primary.leaves[leaves[0].uuid].operation, 'delete')
+        await manager.close()
+        assert.ok(persistence.queue.primary, 'storage is still entirely blocked after DB close')
+    } finally { release(); await manager.close(); await persistence.idle() }
 })

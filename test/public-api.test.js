@@ -14,15 +14,18 @@ test('DB.init is the only DB constructor and returns the thin public interface',
     assert.equal(typeof DB, 'object')
     assert.deepEqual(Object.keys(DB), ['init'])
     assert.deepEqual(Object.keys(api).sort(), ['Tree', 'default'])
-    const db = await DB.init({}, { prompt: false })
+    const db = await DB.init({}, { prompt: false, persistence: false })
     try {
-        assert.deepEqual(Object.keys(db).sort(), ['config', 'organizations', 'send'])
+        assert.deepEqual(Object.keys(db).sort(), ['availableMemory', 'config', 'organizations', 'persistence', 'send'])
+        assert.ok(Number.isFinite(db.availableMemory) && db.availableMemory > 0)
         assert.deepEqual(Object.keys(db.organizations), ['get'])
         const tree = await db.organizations.get(payload.organization_id)
         assert.ok(tree instanceof Organization)
         assert.equal(typeof tree.harvest, 'function')
         assert.equal('prune' in tree, false)
         assert.equal(db.config.memory.harvestAt, 75)
+        assert.equal(db.config.memory.rejectAt, 85)
+        assert.equal(db.config.memory.resumeAt, 80)
         assert.equal('pruneAt' in db.config.memory, false)
         assert.equal(tree, await db.organizations.get(payload.organization_id))
         const created = await db.send({ ...payload, method: 'object.create', object: { value: 1 } })
@@ -36,7 +39,7 @@ test('DB.init is the only DB constructor and returns the thin public interface',
 })
 
 test('each primary Tree owns replaceable stateless execute and planner functions', async () => {
-    const db = await DB.init({}, { prompt: false })
+    const db = await DB.init({}, { prompt: false, persistence: false })
     try {
         const created = await db.send({ ...payload, method: 'object.create', object: { value: 'planned' } })
         assert.equal(created.success, true)
@@ -66,12 +69,9 @@ test('each primary Tree owns replaceable stateless execute and planner functions
 
 test('standalone Tree executes CRUD, exposes configuration flags, and delegates persistence', async () => {
     const tree = new Tree()
-    tree.disk = new MemoryDisk()
     let persisted = 0
-    tree.persistence = { queue: {},
-        async execute(request) { return request.operation === 'read' ? undefined : request },
-        async persist() { persisted++; return { success: true } }
-    }
+    tree.persistence = new MemoryDisk()
+    tree.persistence.persist = async () => { persisted++; return { success: true } }
     await tree.init({ uuid: 'standalone', roots: { object: {} }, size: 8, leafSize: 4, diskFirst: true })
     try {
         assert.equal(tree.config.size, 8)
@@ -93,11 +93,11 @@ test('each worker context owns an independent local DB through the thin API', as
     const instances = await Promise.all(Array.from({ length: 3 }, () => DB.init({
         isPrimary: false, isWorker: true,
         send() { throw Error('DB must not forward') }
-    }, { prompt: false })))
+    }, { prompt: false, persistence: false })))
     try {
         const organizations = []
         for (const [value, db] of instances.entries()) {
-            assert.deepEqual(Object.keys(db).sort(), ['config', 'organizations', 'send'])
+            assert.deepEqual(Object.keys(db).sort(), ['availableMemory', 'config', 'organizations', 'persistence', 'send'])
             const created = await db.send({ ...payload, method: 'object.create', object: { uuid: 'same-id', value } })
             assert.equal(created.success, true)
             const organization = await db.organizations.get(payload.organization_id)
@@ -116,7 +116,7 @@ test('each worker context owns an independent local DB through the thin API', as
 })
 
 test('concurrent organization lookups reuse one router and closing clears its resident Trees', async () => {
-    const db = await DB.init({}, { prompt: false })
+    const db = await DB.init({}, { prompt: false, persistence: false })
     try {
         const trees = await Promise.all(Array.from({ length: 32 }, () => db.organizations.get('same-org')))
         assert.equal(new Set(trees).size, 1)
@@ -130,8 +130,8 @@ test('Tree read ports and standalone close work as detached function references'
     await tree.init({ uuid: 'standalone', roots: { object: {} } })
     const close = tree.close
     try {
-        assert.throws(() => { tree.disk = {} }, /must expose execute/)
-        assert.throws(() => { tree.disk = { async execute() {} } }, /queue/)
+        assert.throws(() => { tree.persistence = {} }, /must expose execute/)
+        assert.throws(() => { tree.persistence = { async execute() {} } }, /queue/)
         assert.throws(() => { tree.persistence = { async execute() {} } }, /queue/)
         assert.throws(() => { tree.persistence = { queue: {},} }, /must expose execute/)
         assert.equal((await tree.execute({ method: 'object.create', object: [null] })).success, false)

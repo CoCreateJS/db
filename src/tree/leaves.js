@@ -6,7 +6,7 @@ export class LeafTier extends Map {
     constructor(local) {
         super()
         this.local = local
-        this.disk = local.disk
+        this.persistence = local.persistence
         this.refs = new WeakMap()
         this.reads = 0
     }
@@ -29,7 +29,7 @@ export class LeafTier extends Map {
         if (typeof id !== 'string') return false
         if (this.deleted?.has(id)) return false
         if (super.has(id)) return true
-        return await this.disk({ operation: 'has', kind: 'leaf', uuid: id })
+        return await this.persistence({ operation: 'has', kind: 'leaf', uuid: id })
     }
 
     async get(id, operation) {
@@ -38,13 +38,15 @@ export class LeafTier extends Map {
         let object = super.get(id)
         if (!object) {
             let source
-            try { source = await this.disk({ operation: 'read', kind: 'leaf', uuid: id }) }
+            try { source = await this.persistence({ operation: 'read', kind: 'leaf', uuid: id }) }
             catch (error) { if (error.code === 'ENOENT' || error.name === 'NotFoundError') return undefined; throw error }
+            if (this.deleted?.has(id)) return undefined
             if (source === undefined || source === null) return undefined
             if (residentHas(this, id)) return super.get(id)
             const data = JSON.parse(source)
+            if (data.object.uuid !== id) throw new Error(`Persistence returned a mismatched leaf UUID: ${id}`)
             if (!this.belongs(data.object)) return undefined
-            object = (await this.restore?.(data, id)) ?? createLeaf(data.object, data.object.root !== 'object')
+            object = (this.restore?.(data, id)) ?? createLeaf(data.object, data.object.root !== 'object')
             if (!residentHas(this, id)) this.set(id, object)
             this.reads++
             object = super.get(id) ?? object

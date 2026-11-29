@@ -1,5 +1,5 @@
 import { uuid, getValueFromObject, dotNotationToObject, sortData } from '@cocreate/utils'
-import { executeDisk, emptyStorage, storageRequest } from './disk.js'
+import { executePersistence, emptyPersistence, submitPersistence, queuedPersistence } from './persistence.js'
 
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 const newUuid = () => uuid().replaceAll('-', '')
@@ -34,16 +34,12 @@ export class Organization {
     #config
     #options
     #names = new Map()
-    #writes = Promise.resolve()
-    #dirty = false
-    #error
     #resolving = new Map()
     #creating = new Set()
     constructor(organizationId, options = {}) {
         this.organizationId = organizationId
         this.#options = options
-        this.disk = options.disk ?? emptyStorage
-        this.persistence = options.persistence ?? emptyStorage
+        this.persistence = options.persistence || emptyPersistence
         this.dispatch = options.dispatch
         this.roots = Object.freeze({
             get: path => structuredClone(path ? getValueFromObject(this.#config.roots, path) : this.#config.roots),
@@ -71,7 +67,7 @@ export class Organization {
                     }
                 }
                 this.#config.roots = roots
-                const saved = this.#save()
+                this.#save()
                 for (const { uuid } of (await this.dispatch({ operation: 'status' })).trees) {
                     const top = Object.entries(this.#config.top).find(([, id]) => id === uuid)
                     const definitions = top ? { [top[0]]: roots[top[0]] } : this.#definition(uuid)
@@ -79,7 +75,6 @@ export class Organization {
                         await this.dispatch({ operation: 'configure', uuid, config: this.configuration(uuid), roots: definitions })
                     else await this.dispatch({ operation: 'drop', uuid })
                 }
-                await saved
                 return this.roots.get(path)
             }
         })
@@ -87,7 +82,7 @@ export class Organization {
 
     async init(config) {
         paths(config.roots, '')
-        const stored = await executeDisk(this, { operation: 'read', kind: 'roots' })
+        const stored = await executePersistence(this, { operation: 'read', kind: 'roots' })
         this.#config = { ...structuredClone(config), ...(stored ? JSON.parse(stored) : {}),
             roots: structuredClone(config.roots), version: config.version }
         this.#config.leaves ??= {}
@@ -116,17 +111,7 @@ export class Organization {
     }
 
     #save() {
-        this.#dirty = true
-        const data = JSON.stringify(this.#config)
-        const task = (async () => {
-            const request = storageRequest(this, { operation: 'write', kind: 'roots', data })
-            await Promise.all([this.disk.execute(request), this.persistence.execute(request)])
-        })()
-        this.#writes = task
-        task.then(() => {
-            if (this.#writes === task) { this.#dirty = false }
-        }, error => { this.#error = error })
-        return task
+        submitPersistence(this, { operation: 'write', kind: 'roots', data: JSON.stringify(this.#config) })
     }
 
     configuration(uuid) {
@@ -206,9 +191,8 @@ export class Organization {
     async #owner(id, target, payload) {
         let [leaf] = await this.dispatch({ operation: 'lookup', uuids: [id] })
         if (!leaf) {
-            const data = await executeDisk(this, { operation: 'read', kind: 'leaf', uuid: id })
+            const data = await executePersistence(this, { operation: 'read', kind: 'leaf', uuid: id })
             if (data) leaf = JSON.parse(data).object
-            else leaf = await this.persistence.execute(storageRequest(this, { operation: 'read', kind: 'leaf', uuid: id }))
         }
         if (!leaf || leaf.root !== target || !this.#matches(leaf.parent, payload)) return undefined
         return leaf.parent ?? this.#config.top[target]
@@ -315,13 +299,11 @@ export class Organization {
 
     async harvest({ uuid, limit = Infinity } = {}) {
         if (limit !== Infinity && (!Number.isInteger(limit) || limit < 0)) throw new TypeError('Harvesting limit must be a non-negative integer')
-        if (this.#dirty || this.#error) return { count: 0 }
+        if (queuedPersistence(this)) return { count: 0 }
         return await this.dispatch({ operation: 'harvest', uuid, ...(limit === Infinity ? {} : { limit }) })
     }
 
     async close() {
         await this.dispatch({ operation: 'close' })
-        await this.#writes
-        if (this.#error) throw this.#error
     }
 }

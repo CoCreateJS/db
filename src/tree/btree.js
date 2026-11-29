@@ -100,6 +100,12 @@ class Branch {
     }
 }
 const lastOf=p=>({value:p.lastValue,uuid:p.lastUuid})
+function lookupEntry(node, value, uuid) {
+    const group = node.entries[lower(node.entries, value, (group, value) => compare(group[0], value))]
+    if (!group || compare(group[0], value)) return undefined
+    const entry = group[1][lower(group[1], uuid, (entry, uuid) => compare(entry.uuid, uuid))]
+    return entry?.uuid === uuid ? entry : undefined
+}
 const firstOf=p=>({value:p.firstValue,uuid:p.firstUuid})
 export class Tree {
     constructor(size=1024,local=null,key=null,leafSize=size,rootUuid){if(size<2||leafSize<2)throw Error('index size');this.size=size;this.leafSize=leafSize;this.local=local;this.key=key;this.rootUuid=rootUuid;this.root=new Branch(null,this,rootUuid?{uuid:rootUuid}:undefined);this.initialized=!rootUuid}
@@ -164,11 +170,11 @@ export class Tree {
     }
     async locate(entry,node=this.root){await this.initialize();await node.toMemory();while(node.branches){const at=Math.min(lower(node.branches,entry,(p,e)=>order(lastOf(p),e)),node.branches.length-1);node=await this.resolveChild(node,at)}return node.toMemory()}
     async lookup(value, uuid) {
-        const node = await this.locate({ value, uuid })
-        const group = node.entries[lower(node.entries, value, (group, value) => compare(group[0], value))]
-        if (!group || compare(group[0], value)) return undefined
-        const entry = group[1][lower(group[1], uuid, (entry, uuid) => compare(entry.uuid, uuid))]
-        return entry?.uuid === uuid ? entry : undefined
+        return lookupEntry(await this.locate({ value, uuid }), value, uuid)
+    }
+    lookupResident(value, uuid) {
+        const node = this.locateResident({ value, uuid })
+        return node?.entries ? lookupEntry(node, value, uuid) : undefined
     }
     locateResident(entry,node=this.root){
         if(!this.initialized||node.onDisk)return

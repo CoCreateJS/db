@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { waitForIdle, waitForCondition } from './benchmarks/shared/wait-for-index.mjs'
 import DB from '../test-support/database.mjs'
 
-test('organization data uses separate trees and disk directories', async () => {
+test('organization data uses separate trees and persistence directories', async () => {
     const db = await DB()
     const platform = { organization_id: 'platform', storage: 'main', database: 'app', array: 'organizations' }
     const id = '507f1f77bcf86cd799439011'
@@ -25,10 +25,10 @@ test('organization data uses separate trees and disk directories', async () => {
     assert.equal(Object.hasOwn(result.object[0], 'organization_id'), false)
     assert.ok(Object.hasOwn(organizationTree.config.roots, 'storage'))
     await waitForIdle(db)
-    const directories = await db.disk.execute({ operation: 'list', kind: 'directory' })
+    const directories = await db.persistence.execute({ operation: 'list', kind: 'directory' })
     assert.ok(directories.includes('platform'))
     assert.ok(directories.includes(id))
-    const reopened = await DB({}, { disk: db.disk, config })
+    const reopened = await DB({}, { persistence: db.persistence, config })
     const restored = await reopened.send({ ...context, method: 'object.read', object: { uuid: 'product' } })
     assert.equal(restored.success, true, restored.error?.join('; '))
     assert.equal(restored.object[0].uuid, 'product')

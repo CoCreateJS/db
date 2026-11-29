@@ -9,9 +9,9 @@ const stores = new WeakMap()
 after(async () => { for (const organization of organizations) await organization.close() })
 
 export async function createTestTree(options = {}) {
-    const { disk, persistence, config, ...treeOptions } = options
-    const store = new Trees({ disk, persistence })
-    const organization = await new Organization(undefined, { disk, persistence, treeOptions,
+    const { persistence, config, ...treeOptions } = options
+    const store = new Trees({ persistence })
+    const organization = await new Organization(undefined, { persistence, treeOptions,
         dispatch: command => store.execute(command) }).init(createConfiguration(config ?? treeOptions))
     stores.set(organization, store)
     organizations.add(organization)
@@ -36,7 +36,7 @@ export function inspectOrganization(organization, store = stores.get(organizatio
     const proxy = new Proxy(organization, {
         get(target, property) {
             if (property === 'trees') return tables()
-            if (property === 'pendingDiskCount') return store.status(organization.organizationId).pendingDiskCount + (target.disk.queue?.[target.organizationId ?? 'roots']?.size ?? 0) + (target.persistence.queue?.[target.organizationId ?? 'roots']?.size ?? 0)
+            if (property === 'pendingPersistenceCount') return store.status(organization.organizationId).pendingPersistenceCount + (target.persistence.queue?.[target.organizationId ?? 'roots']?.size ?? 0)
             if (property === 'pendingIndexCount') return store.status(organization.organizationId).pendingIndexCount
             if (property === 'harvestCandidates') return engines().filter(tree => treeContexts.get(tree)?.canDrop)
             if (property === 'getTree') return uuid => store.get(organization.organizationId, uuid, organization.configuration(uuid))
@@ -78,12 +78,11 @@ export function inspectOrganization(organization, store = stores.get(organizatio
             if (property === 'branches') return { get: async id => { for (const context of contexts()) { const branch = await context.branches.get(id); if (branch) return branch } } }
             if (property === 'range' || property === 'rangeLeaves') return async function* (...args) { for (const context of contexts()) yield* context[property](...args) }
             if (['visitLeaves','visitRange','visitRanges'].includes(property)) return async (...args) => { let count = 0; for (const context of contexts()) count += await context[property](...args); return count }
-            if (property === 'setReadExternal') return read => { for (const context of contexts()) context.setReadExternal(read) }
             const value = Reflect.get(target, property, target)
             return typeof value === 'function' ? value.bind(target) : value
         },
         set(target, property, value) {
-            if (property === 'persistence' || property === 'disk') for (const tree of engines()) tree[property] = value
+            if (property === 'persistence') for (const tree of engines()) tree[property] = value
             return Reflect.set(target, property, value, target)
         }
     })

@@ -1,3 +1,4 @@
+import { createStorage } from '../../disk/src/core.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { waitForIdle, waitForCondition } from './benchmarks/shared/wait-for-index.mjs'
@@ -150,7 +151,7 @@ test('new Tree streams sorted ranges across split branches and updates leaf inde
 })
 
 test('Tree harvests a complete primary table and hydrates it without disturbing its neighbor', async () => {
-    const tree = await createTestTree({ disk: new MemoryDisk(), size: 4, leafSize: 4 })
+    const tree = await createTestTree({ persistence: new MemoryDisk(), size: 4, leafSize: 4 })
     const first = [], second = []
     for (let score = 0; score < 20; score++) {
         first.push(await tree.createLeaf('object', { score }, envelope))
@@ -177,40 +178,40 @@ test('Tree harvests a complete primary table and hydrates it without disturbing 
     await tree.close()
 })
 
-test('Tree protects memory-only data when no recoverable storage is attached', async () => {
+test('explicit harvesting has no storage blocker when adapters are absent', async () => {
     const tree = await createTestTree()
     const leaf = await tree.createLeaf('object', { score: 1 }, envelope)
     await waitForIdle(tree)
-    assert.deepEqual(await tree.harvest(), { count: 0 })
-    assert.equal(await tree.leaves.get(leaf.uuid), leaf)
+    assert.deepEqual(await tree.harvest({ uuid: leaf.parent }), { count: 1 })
+    assert.equal(tree.trees.has(leaf.parent), false)
     await tree.close()
 })
 
 test('new Tree persists leaf deletion after the queued index work', async () => {
-    const disk = new MemoryDisk()
+    const persistence = new MemoryDisk()
     const tree = inspectTree(new Tree())
-    tree.disk = disk
+    tree.persistence = persistence
     await tree.init({ uuid: 'primary', parent: 'primary', roots: { object: {} }, size: 4, leafSize: 4 })
     const leaf = await tree.createLeaf('object', { name: 'remove-me', score: 7 }, envelope)
 
     await waitForIdle(tree)
-    assert.ok(disk.hasLeaf(leaf.uuid))
-    assert.ok(disk.events.indexOf('leaf-write') < disk.events.indexOf('branch-write'), 'leaf becomes durable before derived index branches are written')
+    assert.ok(persistence.hasLeaf(leaf.uuid))
+    assert.ok(persistence.events.indexOf('leaf-write') < persistence.events.indexOf('branch-write'), 'leaf becomes durable before derived index branches are written')
 
     await tree.removeLeaf(leaf.uuid)
     assert.equal(await tree.getLeaf(leaf.uuid), undefined)
-    assert.ok(disk.hasLeaf(leaf.uuid), 'disk retains the file until the queued index work completes')
+    assert.ok(persistence.hasLeaf(leaf.uuid), 'persistence retains the file until the queued index work completes')
 
     await waitForIdle(tree)
-    assert.equal(disk.hasLeaf(leaf.uuid), false)
-    assert.ok(disk.events.includes('branch-write'))
-    assert.ok(disk.events.includes('leaf-delete'))
-    assert.equal(Object.keys(disk.queue).length, 0, 'the adapter completes all file operations')
+    assert.equal(persistence.hasLeaf(leaf.uuid), false)
+    assert.ok(persistence.events.includes('branch-write'))
+    assert.ok(persistence.events.includes('leaf-delete'))
+    assert.equal(Object.keys(persistence.queue).length, 0, 'the adapter completes all file operations')
 })
 
 
 test('nested tables own independent Trees and unfinished storage protects only its own primary', async () => {
-    const tree = await createTestTree({ disk: new MemoryDisk(), roots: {
+    const tree = await createTestTree({ persistence: new MemoryDisk(), roots: {
         storage: { database: { array: { child: { object: {} } } } }
     } })
     const scope = { ...envelope, child: 'nested' }
@@ -221,10 +222,13 @@ test('nested tables own independent Trees and unfinished storage protects only i
     let release, entered
     const gate = new Promise(resolve => { release = resolve })
     const started = new Promise(resolve => { entered = resolve })
-    tree.persistence = { queue: {}, async execute(request) {
-        if (request.kind === 'leaf') { entered(); await gate }
-        return request
-    } }
+    const persistence = tree.persistence
+    const accessPersistence = persistence.access.bind(persistence)
+    persistence.access = async request => {
+        if (request.kind === 'leaf' && request.operation !== 'read') { entered(); await gate }
+        return accessPersistence(request)
+    }
+    tree.persistence = persistence
     try {
         await tree.updateLeaf(nested.uuid, { score: 8 })
         await started

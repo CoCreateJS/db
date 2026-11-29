@@ -7,8 +7,8 @@ import { waitForIdle } from './benchmarks/shared/wait-for-index.mjs'
 
 const scope = { storage: 'bench', database: 'app', array: 'items' }
 async function fixture(count = 96) {
-    const disk = new MemoryDisk()
-    const tree = await createTestTree({ disk, size: 8, leafSize: 8 })
+    const persistence = new MemoryDisk()
+    const tree = await createTestTree({ persistence, size: 8, leafSize: 8 })
     const values = Array.from({ length: count }, (_, i) => ({
         uuid: `leaf-${String(i).padStart(4, '0')}`, rank: i, team: ['blue', 'red', 'green'][i % 3],
         score: i % 7, label: `name-${i % 11}`, active: i % 2 === 0,
@@ -19,7 +19,7 @@ async function fixture(count = 96) {
     const response = await tree.execute({ ...scope, method: 'object.create', object: values })
     assert.equal(response.success, true, response.error?.join('; '))
     await waitForIdle(tree)
-    return { disk, tree, values, primary: response.object[0].parent }
+    return { persistence, tree, values, primary: response.object[0].parent }
 }
 const read = (tree, filter) => tree.execute({ ...scope, method: 'object.read', filter })
 const ids = records => records.map(record => record.uuid)
@@ -68,12 +68,12 @@ test('index algebra and multi-field pagination agree with Utils, hot and cold', 
 })
 
 test('cold indexed query hydrates only the requested page and never writes or reindexes', async () => {
-    const { tree, disk, values, primary } = await fixture(120)
+    const { tree, persistence, values, primary } = await fixture(120)
     try {
         await tree.harvest({ uuid: primary })
         const paths = new Set(values.map(value => leafPath(value.uuid)))
-        const accessed = [], execute = disk.execute.bind(disk)
-        disk.execute = async request => { accessed.push(request); return execute(request) }
+        const accessed = [], execute = persistence.execute.bind(persistence)
+        persistence.execute = async request => { accessed.push(request); return execute(request) }
         const filter = { query: { rank: { $gte: 90 }, team: 'blue' }, sort: [{ key: 'score', direction: 'desc' }, { key: 'rank', direction: 'asc' }], index: 1, limit: 3 }
         const result = await read(tree, filter)
         assert.equal(result.success, true, result.error?.join('; '))
@@ -87,7 +87,7 @@ test('cold indexed query hydrates only the requested page and never writes or re
 })
 
 test('cold UUID reads leave the queue empty; later scalar updates and deletes keep stored indexes correct', async () => {
-    const { tree, disk, primary, values } = await fixture(40)
+    const { tree, persistence, primary, values } = await fixture(40)
     try {
         await tree.harvest({ uuid: primary })
         const leaf = (await tree.execute({ ...scope, method: 'object.read', object: { uuid: values[3].uuid } })).object[0]
@@ -107,12 +107,12 @@ test('cold UUID reads leave the queue empty; later scalar updates and deletes ke
         assert.equal(deleted.success, true, deleted.error?.join('; '))
         await waitForIdle(tree)
         assert.equal((await read(tree, { query: { rank: 500 }, limit: 0 })).object.length, 0)
-        assert.equal(disk.hasLeaf(leaf.uuid), false)
+        assert.equal(persistence.hasLeaf(leaf.uuid), false)
     } finally { await tree.close() }
 })
 
 test('active reads protect their primary Tree, concurrent counts release independently, and errors release pins', async () => {
-    const { tree, disk, primary, values } = await fixture(32)
+    const { tree, persistence, primary, values } = await fixture(32)
     const neighbor = (await tree.execute({ ...scope, array: 'neighbor', method: 'object.create', object: { rank: 0 } })).object[0]
     await waitForIdle(tree)
     await tree.harvest({ uuid: primary })
@@ -120,8 +120,8 @@ test('active reads protect their primary Tree, concurrent counts release indepen
     let release, entered
     const gate = new Promise(resolve => { release = resolve })
     const started = new Promise(resolve => { entered = resolve })
-    const execute = disk.execute.bind(disk)
-    disk.execute = async request => {
+    const execute = persistence.execute.bind(persistence)
+    persistence.execute = async request => {
         if (request.operation === 'read' && request.path === targetPath) { entered(); await gate }
         return execute(request)
     }
@@ -179,19 +179,19 @@ test('a partially consumed query stream holds its primary until the iterator clo
 })
 
 test('root-only and equality scans stop at their page without restoring other columns', async () => {
-    const { tree, disk, primary, values } = await fixture(160)
+    const { tree, persistence, primary, values } = await fixture(160)
     try {
         for (const query of [{}, { team: 'blue' }]) {
             await tree.harvest({ uuid: primary })
             const files = new Set(values.map(value => leafPath(value.uuid)))
-            const accessed = [], execute = disk.execute.bind(disk)
-            disk.execute = async request => { accessed.push(request); return execute(request) }
+            const accessed = [], execute = persistence.execute.bind(persistence)
+            persistence.execute = async request => { accessed.push(request); return execute(request) }
             const result = await read(tree, { query, index: 2, limit: 3 })
             assert.equal(result.success, true, result.error?.join('; '))
             assert.deepEqual(ids(result.object), ids(expected(values, { query, index: 2, limit: 3 })))
             assert.equal(accessed.filter(request => request.operation === 'read' && files.has(request.path)).length, 3)
             assert.equal(tree.pendingIndexCount, 0)
-            disk.execute = execute
+            persistence.execute = execute
         }
     } finally { await tree.close() }
 })
@@ -236,7 +236,7 @@ test('filtered update and delete use ordered pages and keep old indexed values o
 })
 
 test('empty containers remain distinct from missing fields for indexed predicates, sorting and cold mutations', async () => {
-    const disk = new MemoryDisk(), tree = await createTestTree({ disk, size: 4, leafSize: 4 })
+    const persistence = new MemoryDisk(), tree = await createTestTree({ persistence, size: 4, leafSize: 4 })
     const values = [[], {}, undefined, null, 0, '', false].map((cell, rank) => ({ uuid: `empty-${rank}`, rank, ...(cell === undefined ? {} : { cell }) }))
     const created = await tree.execute({ ...scope, method: 'object.create', object: values })
     assert.equal(created.success, true, created.error?.join('; '))
@@ -265,12 +265,12 @@ test('empty containers remain distinct from missing fields for indexed predicate
 })
 
 test('filtered mutations retain their UUID selection while background indexing moves their driving values', async () => {
-    const { tree, disk, primary, values } = await fixture(40)
+    const { tree, persistence, primary, values } = await fixture(40)
     try {
         await tree.harvest({ uuid: primary })
-        const execute = disk.execute.bind(disk)
+        const execute = persistence.execute.bind(persistence)
         const leaves = new Set(values.map(value => leafPath(value.uuid)))
-        disk.execute = async request => {
+        persistence.execute = async request => {
             if (request.operation === 'read' && leaves.has(request.path)) await new Promise(resolve => setImmediate(resolve))
             return execute(request)
         }

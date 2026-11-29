@@ -20,12 +20,12 @@ Reads use the currently indexed view and never drain or wait for indexing. Pendi
 
 ## Hydration and mutation
 
-Disk reads bind live leaf behavior and lazy index lookup; they do not enqueue reconciliation. Index-branch restoration creates UUID/value references and only links a document if it is already resident. A cold UUID read does not restore all its columns or neighboring documents. External leaf acquisition can cache the fetched payload to local Disk without adding index work.
+Persistence reads bind live leaf behavior and lazy index lookup; they do not enqueue reconciliation. Index-branch restoration creates UUID/value references and only links a document if it is already resident. A cold UUID read does not restore all its columns or neighboring documents. Hydration does not echo writes or add index work.
 
 Before mutating a cold document, affected old index entries are attached by field value and UUID. Scalar updates resolve only their affected paths. Complex updates and deletion can require all affected old entries. The ordinary queued indexer then removes old positions and inserts new ones. Reading a saved tree does not rebuild it.
 
 ## Harvesting and active operations
 
-The primary signals harvesting at 75% node memory and stops it at 50%. Each worker ranks its own primary Trees by weight; there is no global weight collection. The Tree owns reconciliation; Disk and Persistence own their storage queues. Pending/in-flight entries and outstanding request completions protect the Tree until storage finishes. Indexing continues independently. Active requests and query iterators protect their own engine; counts release in `finally`, including errors and early iterator closure.
+Node telemetry signals harvesting at 75% node memory and stops it at 50%. Each worker ranks its own primary Trees by weight; there is no global weight collection. The Tree owns reconciliation; Persistence owns its storage queue. Adapter-owned pending/in-flight/failed queue entries protect the Tree. An absent adapter adds no storage blocker; DB does not track completion promises. Indexing continues independently. Active requests and query iterators protect their own engine; counts release in `finally`, including errors and early iterator closure.
 
 An eligible Tree has no active operations or unfinished storage/indexing. The owning worker deletes its execution registry entry while organization placement remains stable, without traversing indexes or leaves. Nested tables are independent engines and remain available. Saved files/configuration UUIDs support selective hydration into a fresh engine. See [architecture](architecture.md) for residency and retention policy.

@@ -5,7 +5,7 @@ import { LeafTier } from './leaves.js'
 import { LocalTier } from './local-core.js'
 import { createManager } from './manager.js'
 import { updateLeaf } from './leaf.js'
-import { executeDisk, emptyStorage, storageRequest } from '../disk.js'
+import { executePersistence, emptyPersistence, queuedPersistence } from '../persistence.js'
 
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 /**
@@ -15,7 +15,6 @@ const isRecord = value => value !== null && typeof value === 'object' && !Array.
 export class Tree {
     #database
     #manager
-    #disk
     #branches
     #size = 1024
     #leafSize = 1024
@@ -24,8 +23,7 @@ export class Tree {
         this.#database = {
             config: {},
             leaves: new Map(),
-            tree: new Map(),
-            readExternal: undefined
+            tree: new Map()
         }
         this.uuid = undefined
         this.organizationId = undefined
@@ -56,16 +54,15 @@ export class Tree {
         this.#leafSize = options.leafSize ?? size
         this.uuid = options.uuid
         if (typeof this.uuid !== 'string' || !this.uuid) throw new TypeError('Tree.init requires a primary branch UUID')
-        const stored = this.#disk ? await executeDisk(this, { operation: 'read', kind: 'config' }) : undefined
+        const stored = this.#persistence ? await executePersistence(this, { operation: 'read', kind: 'config' }) : undefined
         const config = { ...(stored ? JSON.parse(stored) : {}), ...structuredClone(options) }
         config.indexes ??= []
         this.#database = {
             config,
             leaves: new Map(),
-            tree: new Map(),
-            readExternal: undefined
+            tree: new Map()
         }
-        if ((this.#disk || this.#persistence) && !this.#database.local) this.#attachStorage()
+        if (this.#persistence && !this.#database.local) this.#attachStorage()
         this.#manager = await createManager({
             db: this.#database,
             owner: this,
@@ -85,7 +82,7 @@ export class Tree {
         treeContexts.set(this, {
             leaves: { get: this.#manager.getLeaf, has: this.#manager.hasLeaf },
             branches: this.#branches,
-            get canDrop() { return !!tree.#disk && !tree.active && !tree.#manager.pendingIndex.size && !tree.disk.queue[tree.uuid] && !tree.persistence.queue[tree.uuid] && !tree.#manager.storage.size },
+            get canDrop() { return !tree.active && !tree.#manager.pendingIndex.size && !tree.persistence.queue[tree.uuid] },
             get diskFirst() { return tree.#diskFirst },
             get leafCount() { return tree.#database.leaves.size },
             referenceLeaf: uuid => Map.prototype.get.call(tree.#database.leaves, uuid) ?? tree.#database.deleted.get(uuid),
@@ -95,7 +92,7 @@ export class Tree {
             hasRoot: this.#manager.hasRoot,
             get planner() { return tree.planner },
             get pendingIndexCount() { return tree.#manager.pendingIndex.size },
-            get pendingDiskCount() { return tree.#manager.storage.size },
+            get pendingPersistenceCount() { return queuedPersistence(tree) },
             getPrimaryBranch: this.#getPrimaryBranch.bind(this),
             range: this.#range.bind(this),
             rangeLeaves: this.#rangeLeaves.bind(this),
@@ -104,7 +101,6 @@ export class Tree {
             visitLeaves: this.#manager.visitLeaves,
             getLeaves: this.#manager.getLeaves,
             getLeaf: this.#manager.getLeaf,
-            setReadExternal: this.#manager.setReadExternal,
             createLeaf: this.#manager.create,
             createLeaves: this.#manager.createMany,
             matchesRoot: this.#manager.matchesRoot,
@@ -112,39 +108,22 @@ export class Tree {
             removeLeaf: this.#removeLeaf.bind(this),
         })
         if (options.diskFirst) this.setDiskFirst(true)
-        this.#setExternalRead()
         if (this.#database.local) this.#database.local.resolveLeaf = async id => await this.#manager.getLeaf(id) ?? this.#database.deleted?.get(id)
         return this
     }
 
     #persistence
 
-    get persistence() { return this.#persistence ?? emptyStorage }
+    get persistence() { return this.#persistence ?? emptyPersistence }
     set persistence(resource) {
-        if (resource !== undefined && resource !== null && (typeof resource.execute !== 'function' || !resource.queue))
+        if (resource && (typeof resource.execute !== 'function' || !resource.queue))
             throw new TypeError('Tree persistence must expose execute(operation) and queue')
-        this.#persistence = resource ?? undefined
+        this.#persistence = resource || undefined
         if (this.#persistence && this.#manager && !this.#database.local) this.#attachStorage()
-        this.#setExternalRead()
-    }
-
-    #setExternalRead() {
-        if (!this.#manager) return
-        this.#manager.setReadExternal(this.#persistence
-            ? uuid => this.#persistence.execute(storageRequest(this, { operation: 'read', kind: 'leaf', uuid }))
-            : undefined)
-    }
-
-    get disk() { return this.#disk ?? emptyStorage }
-    set disk(disk) {
-        if (disk !== undefined && disk !== null && (typeof disk.execute !== 'function' || !disk.queue))
-            throw new TypeError('Tree disk must expose execute(operation) and queue')
-        this.#disk = disk ?? undefined
-        if (this.#disk && this.#manager && !this.#database.local) this.#attachStorage()
     }
 
     #attachStorage() {
-        const local = new LocalTier(executeDisk.bind(null, this), undefined, {
+        const local = new LocalTier(executePersistence.bind(null, this), undefined, {
             referenceLeaf: id => this.#database.leaves.reference(id) ?? this.#database.deleted?.get(id),
             resolveLeaf: async id => await this.#database.leaves.get(id) ?? this.#database.deleted?.get(id)
         })
@@ -165,7 +144,7 @@ export class Tree {
 
     /** Temporarily switch request handling to a disk-first lifecycle. */
     setDiskFirst(enabled) {
-        if (enabled && !this.#disk) throw new Error('Disk-first mode requires a disk handler')
+        if (enabled && !this.#persistence) throw new Error('Disk-first mode requires persistence')
         this.#diskFirst = Boolean(enabled)
         return this.#diskFirst
     }
