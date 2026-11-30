@@ -1,6 +1,9 @@
+import { createStorage, artifactPath } from '../../disk/src/core.js'
+import { createLeafLogs } from '../../disk/src/log.js'
+import { waitForCondition } from './benchmarks/shared/wait-for-index.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import DB from '../src/index.js'
@@ -13,7 +16,7 @@ const scope = { organization_id: 'persistence-org', storage: 'main', database: '
 const create = db => db.send({ ...scope, method: 'object.create', object: { uuid: 'record', score: 7 } })
 const close = db => databaseRuntimes.get(db).close()
 
-test('DB defaults to CoCreate Disk, preserves basePath/layout, and reopens persisted roots, branches and leaves', async () => {
+test('DB defaults to CoCreate Disk, keeps paths adapter-owned, and reopens persisted roots, branches and leaves', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'db-persistence-'))
     const basePath = join(directory, 'database')
     let db
@@ -34,15 +37,27 @@ test('DB defaults to CoCreate Disk, preserves basePath/layout, and reopens persi
         assert.equal('disk' in org, false)
         assert.equal('pendingDiskCount' in runtime, false)
         await waitForIdle(runtime)
-        const stored = JSON.parse(await readFile(join(basePath, leafPath('record', scope.organization_id)), 'utf8'))
+        const stored = JSON.parse(await readFile(join(basePath, scope.organization_id, primary, 'leaf', Buffer.from('record').toString('hex') + '.json'), 'utf8'))
         assert.equal(stored.object.score, 7)
         assert.ok(JSON.parse(await readFile(join(basePath, scope.organization_id, 'config.json'), 'utf8')).top)
-        const catalog = JSON.parse(await readFile(join(basePath, scope.organization_id, 'trees', primary, 'config.json'), 'utf8'))
+        const catalog = JSON.parse(await readFile(join(basePath, scope.organization_id, primary, 'root.json'), 'utf8'))
         assert.ok(catalog.indexes.length)
-        assert.ok(await readFile(join(basePath, scope.organization_id, 'branches', catalog.indexes[0].uuid + '.json'), 'utf8'))
+        assert.ok(await readFile(join(basePath, scope.organization_id, primary, 'branch', catalog.indexes[0].uuid + '.json'), 'utf8'))
+        assert.ok((await readdir(join(basePath, scope.organization_id))).includes(primary))
         await close(db)
         await db.persistence.idle()
         db = await DB.init({}, { prompt: false, config: { basePath }, size: 4 })
+        const requests = [], execute = db.persistence.execute
+        db.persistence.execute = request => { requests.push(request); return execute(request) }
+        const duplicate = await db.send({ ...scope, array: 'other', method: 'object.create', object: { uuid: 'record' } })
+        assert.equal(duplicate.success, false)
+        assert.match(duplicate.error.join('; '), /duplicate identity/)
+        const uuidRead = await db.send({ organization_id: scope.organization_id, method: 'object.read', object: { uuid: 'record' } })
+        assert.equal(uuidRead.success, true, uuidRead.error?.join('; '))
+        assert.deepEqual(uuidRead.object.map(leaf => leaf.uuid), ['record'])
+        const primaries = new Set([...Object.values((await db.organizations.get(scope.organization_id)).config.top), ...Object.keys((await db.organizations.get(scope.organization_id)).config.leaves)])
+        assert.ok(requests.some(request => request.kind === 'leaf' && request.operation === 'read'))
+        assert.ok(requests.filter(request => request.kind === 'leaf').every(request => primaries.has(request.primary)))
         const read = await db.send({ ...scope, method: 'object.read', filter: { query: { score: 7 } } })
         assert.equal(read.success, true, read.error?.join('; '))
         assert.deepEqual(read.object.map(leaf => leaf.uuid), ['record'])
@@ -52,13 +67,36 @@ test('DB defaults to CoCreate Disk, preserves basePath/layout, and reopens persi
     } finally { if (db) { await close(db); await db.persistence.idle() }; await rm(directory, { recursive: true, force: true }) }
 })
 
+test('DB supplies configured scope and logical identities without physical artifact paths', async () => {
+    const persistence = new MemoryDisk(), requests = []
+    const execute = persistence.execute.bind(persistence)
+    persistence.execute = request => { requests.push(request); return execute(request) }
+    const db = await DB.init({}, { prompt: false, persistence, config: { path: 'configured-store' } })
+    try {
+        const created = await create(db)
+        assert.equal(created.success, true, created.error?.join('; '))
+        await waitForIdle(databaseRuntimes.get(db))
+        const primary = created.object[0].parent
+        assert.ok(requests.every(request => request.path === 'configured-store'))
+        assert.ok(requests.every(request => ['leaf', 'branch', 'config'].includes(request.kind)))
+        assert.ok(requests.some(request => request.kind === 'config' && request.uuid === scope.organization_id))
+        assert.ok(requests.some(request => request.kind === 'branch' && request.uuid === primary && JSON.parse(request.data ?? '{}').indexes?.length))
+        assert.ok(requests.some(request => request.kind === 'leaf' && request.uuid === 'record' && request.primary === primary))
+        await (await db.organizations.get(scope.organization_id)).harvest()
+        const read = await db.send({ ...scope, method: 'object.read', filter: { query: { score: 7 } } })
+        assert.equal(read.success, true, read.error?.join('; '))
+        assert.deepEqual(read.object.map(leaf => leaf.uuid), ['record'])
+    } finally { await close(db); await persistence.idle() }
+})
+
 test('the existing directory setting still configures default Disk', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'db-directory-'))
     const db = await DB.init({}, { prompt: false, directory })
     try {
-        assert.equal((await create(db)).success, true)
+        const created = await create(db)
+        assert.equal(created.success, true)
         await waitForIdle(databaseRuntimes.get(db))
-        assert.ok(await readFile(join(directory, leafPath('record', scope.organization_id)), 'utf8'))
+        assert.ok(await readFile(join(directory, scope.organization_id, created.object[0].parent, 'leaf', Buffer.from('record').toString('hex') + '.json'), 'utf8'))
     } finally { await close(db); await db.persistence.idle(); await rm(directory, { recursive: true, force: true }) }
 })
 
@@ -115,4 +153,45 @@ test('explicit disabling overrides host persistence and keeps the in-memory inde
 test('storage retention modes require an enabled persistence resource', async () => {
     for (const mode of ['disk-first', 'disk-cache'])
         await assert.rejects(DB.init({}, { prompt: false, persistence: false, mode }), /requires persistence/)
+})
+
+
+test('harvesting stores pending leaves as a log and drops the Tree before leaf materialization', async () => {
+    const files = new Map()
+    let release, started
+    const gate = new Promise(resolve => { release = resolve })
+    const blocked = new Promise(resolve => { started = resolve })
+    let held = false
+    const access = async (request, path) => {
+        if (request.operation === 'write') {
+            if (!held && request.kind === 'config') { held = true; started(); await gate }
+            files.set(path, request.data); return true
+        }
+        if (request.operation === 'delete') { files.delete(path); return true }
+        if (request.operation === 'has') return files.has(path)
+        if (!files.has(path)) throw Object.assign(Error('Missing'), { code: 'ENOENT' })
+        return files.get(path)
+    }
+    const logs = createLeafLogs(access, artifactPath, async (path, position, length) => Buffer.from(files.get(path)).subarray(position, position + length).toString('utf8'))
+    logs.materialize = () => new Promise(() => {}) // Keep the persisted log as the only leaf source.
+    const persistence = createStorage(access, { resolvePath: artifactPath, logs, concurrency: 1 })
+    const db = await DB.init({}, { prompt: false, persistence })
+    const runtime = databaseRuntimes.get(db)
+    try {
+        const created = await create(db)
+        assert.equal(created.success, true)
+        const primary = created.object[0].parent
+        await blocked
+        await waitForCondition(() => runtime.pendingIndexCount === 0)
+        const org = await db.organizations.get(scope.organization_id)
+        const harvesting = org.harvest({ uuid: primary })
+        release()
+        assert.deepEqual(await harvesting, { count: 1 })
+        assert.equal(runtime.trees.organizations.get(scope.organization_id).has(primary), false)
+        assert.ok([...files.keys()].some(path => path.endsWith(primary + '/leaves.log')))
+        assert.equal([...files.keys()].some(path => path.endsWith('/leaf/' + Buffer.from('record').toString('hex') + '.json')), false)
+        const response = await db.send({ ...scope, method: 'object.read', object: { uuid: 'record' } })
+        assert.equal(response.success, true, response.error?.join('; '))
+        assert.equal(response.object[0].score, 7)
+    } finally { release(); await runtime.close() }
 })

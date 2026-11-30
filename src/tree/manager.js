@@ -64,7 +64,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
     function storeChanges(leaves, branches, config) {
         for (const uuid in leaves) submitPersistence(owner, { ...leaves[uuid], kind: 'leaf', uuid })
         for (const uuid in branches) submitPersistence(owner, { ...branches[uuid], kind: 'branch', uuid })
-        if (config !== undefined) submitPersistence(owner, { operation: 'write', kind: 'config', uuid: owner.uuid, data: config })
+        if (config !== undefined) submitPersistence(owner, { operation: 'write', kind: 'branch', uuid: owner.uuid, data: config })
     }
     for (const route of db.config.indexes) {
         if (!route || typeof route.key !== 'string' || typeof route.type !== 'string' || typeof route.uuid !== 'string') throw Error('Invalid index root catalog')
@@ -365,7 +365,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
             try {
                 db.config.roots = structuredClone(roots)
                 const config = configurationFile()
-                if (config !== undefined) submitPersistence(owner, { operation: 'write', kind: 'config', uuid: owner.uuid, data: config })
+                if (config !== undefined) submitPersistence(owner, { operation: 'write', kind: 'branch', uuid: owner.uuid, data: config })
             } finally { await activity.release() }
         },
         restoreLeaf, close, pendingIndex, operation: beginOperation, readIndex, primaryIndexes }

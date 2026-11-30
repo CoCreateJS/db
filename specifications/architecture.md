@@ -88,7 +88,7 @@ engine at the next access or indexing/operation boundary. JavaScript GC reclaims
 Successful mutations acknowledge the owning instance's in-memory change without
 awaiting indexing or storage. Indexing reconciles batched changes, then submits
 serialized leaf, branch and configuration requests once to Persistence. It exposes `execute` and its `queue`, grouped by
-primary UUID into leaves, branches and files. Queue membership covers pending,
+primary UUID into leaves, branches and roots. Queue membership covers pending,
 in-flight and failed work and determines harvesting eligibility along with active
 operations and indexing. DB keeps no storage promises, completion callbacks or
 duplicate storage queue.
@@ -103,9 +103,13 @@ local DB instance. Disk namespace selection remains the adapter/composer
 responsibility; shared-disk coordination is outside this change. The UUID layout under an encoded organization is:
 
 - `config.json`: organization roots, structural identities and top primary IDs.
-- `trees/<primary UUID>/config.json`: that engine's definitions and index catalog.
-- `leaves/<hex encoded leaf UUID>.json`: payloads.
-- `branches/<branch UUID>.json`: index nodes.
+- `branch/<primary UUID>.json`: that primary branch's definitions and index catalog.
+- `branch/<index UUID>.json`: index pages.
+- `leaf/<hex encoded leaf UUID>.json`: payloads.
+
+Disk constructs this layout from the configured scope, organization, kind and
+resource UUID. DB passes no artifact paths or extensions. Other providers can
+choose their own representation while preserving logical reads and queue state.
 
 Closing finishes indexing/handoff and removes the telemetry listener; adapter
 shutdown and storage draining belong to the host. Cross-instance

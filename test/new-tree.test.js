@@ -196,7 +196,7 @@ test('new Tree persists leaf deletion after the queued index work', async () => 
 
     await waitForIdle(tree)
     assert.ok(persistence.hasLeaf(leaf.uuid))
-    assert.ok(persistence.events.indexOf('leaf-write') < persistence.events.indexOf('branch-write'), 'leaf becomes durable before derived index branches are written')
+    assert.ok(persistence.events.indexOf('branch-write') < persistence.events.indexOf('leaf-write'), 'priority branches are written before pending leaf files')
 
     await tree.removeLeaf(leaf.uuid)
     assert.equal(await tree.getLeaf(leaf.uuid), undefined)

@@ -81,8 +81,9 @@ export class Organization {
     }
 
     async init(config) {
+        this.path = this.#options.path ?? config.path ?? config.basePath ?? config.directory
         paths(config.roots, '')
-        const stored = await executePersistence(this, { operation: 'read', kind: 'roots' })
+        const stored = await executePersistence(this, { operation: 'read', kind: 'config' })
         this.#config = { ...structuredClone(config), ...(stored ? JSON.parse(stored) : {}),
             roots: structuredClone(config.roots), version: config.version }
         this.#config.leaves ??= {}
@@ -111,7 +112,7 @@ export class Organization {
     }
 
     #save() {
-        submitPersistence(this, { operation: 'write', kind: 'roots', data: JSON.stringify(this.#config) })
+        submitPersistence(this, { operation: 'write', kind: 'config', data: JSON.stringify(this.#config) })
     }
 
     configuration(uuid) {
@@ -191,8 +192,13 @@ export class Organization {
     async #owner(id, target, payload) {
         let [leaf] = await this.dispatch({ operation: 'lookup', uuids: [id] })
         if (!leaf) {
-            const data = await executePersistence(this, { operation: 'read', kind: 'leaf', uuid: id })
-            if (data) leaf = JSON.parse(data).object
+            // Resolve candidate owners from roots before addressing their storage.
+            const primaries = [...Object.values(this.#config.top), ...Object.keys(this.#config.leaves)]
+            for (const primary of primaries) {
+                if (!Object.hasOwn(this.configuration(primary).roots, target) || !this.#matches(Object.values(this.#config.top).includes(primary) ? undefined : primary, payload)) continue
+                const data = await executePersistence(this, { operation: 'read', kind: 'leaf', uuid: id, primary })
+                if (data) { leaf = JSON.parse(data).object; break }
+            }
         }
         if (!leaf || leaf.root !== target || !this.#matches(leaf.parent, payload)) return undefined
         return leaf.parent ?? this.#config.top[target]
@@ -229,6 +235,11 @@ export class Organization {
                 const ids = inputs.filter(value => value.uuid).map(value => value.uuid)
                 const existing = ids.length ? await this.dispatch({ operation: 'lookup', uuids: ids }) : []
                 if (existing.some(leaf => operation === 'create' || !primaries.includes(leaf.primary))) throw new Error('duplicate identity')
+                // Supplied UUIDs remain unique across cold primary folders as well.
+                for (const id of ids) for (const primary of [...Object.values(this.#config.top), ...Object.keys(this.#config.leaves)]) {
+                    if (primaries.includes(primary)) continue
+                    if (await executePersistence(this, { operation: 'has', kind: 'leaf', uuid: id, primary })) throw new Error('duplicate identity')
+                }
                 const parent = Object.values(this.#config.top).includes(primaries[0]) ? undefined : primaries[0]
                 if (operation === 'create' && inputs.some(value => this.#names.has(key(parent, target, value.name)))) throw new Error('duplicate root name')
             }
@@ -299,7 +310,6 @@ export class Organization {
 
     async harvest({ uuid, limit = Infinity } = {}) {
         if (limit !== Infinity && (!Number.isInteger(limit) || limit < 0)) throw new TypeError('Harvesting limit must be a non-negative integer')
-        if (queuedPersistence(this)) return { count: 0 }
         return await this.dispatch({ operation: 'harvest', uuid, ...(limit === Infinity ? {} : { limit }) })
     }
 

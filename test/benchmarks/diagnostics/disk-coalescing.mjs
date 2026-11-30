@@ -47,7 +47,7 @@ async function child() {
     const concurrency = Number(process.env.BENCH_PERSISTENCE_CONCURRENCY ?? 16)
     const adapter = await Disk.init({ directory, concurrency })
     const submitted = {}, physical = {}, native = {}
-    const kind = path => path.includes('/leaves/') ? 'leaf' : path.includes('/branches/') ? 'branch' : 'config'
+    const kind = path => path.includes('/leaf/') ? 'leaf' : path.includes('/branch/') ? 'branch' : 'config'
     // Instrument the real provider's filesystem boundary, after queue coalescing.
     // Built-in ESM live exports are restored before cleanup/report output.
     for (const method of ['writeFile', 'rename', 'access', 'readFile', 'unlink', 'mkdir']) {

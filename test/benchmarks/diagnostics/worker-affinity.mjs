@@ -1,8 +1,9 @@
+import { removeFixture } from '../shared/remove-fixture.mjs'
 import assert from 'node:assert/strict'
 import { fork, execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, rename, writeFile } from 'node:fs/promises'
 import { availableParallelism, cpus, totalmem } from 'node:os'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -333,7 +334,7 @@ const terminateWorkers = async () => {
             await Promise.race([new Promise(resolveExit => worker.child.once('exit', resolveExit)),
                 new Promise(resolveTimeout => setTimeout(() => { worker.child.kill('SIGKILL'); resolveTimeout() }, 5000))])
             if (worker.persistenceDirectory && worker.temporaryPersistence)
-                await rm(worker.persistenceDirectory, { recursive: true, force: true }).catch(() => {})
+                await removeFixture(worker.persistenceDirectory).catch(() => {})
             return
         }
         try {
@@ -350,11 +351,11 @@ const terminateWorkers = async () => {
             ])
         }
         if (worker.persistenceDirectory && worker.temporaryPersistence)
-            await rm(worker.persistenceDirectory, { recursive: true, force: true }).catch(() => {})
+            await removeFixture(worker.persistenceDirectory).catch(() => {})
     }))
 }
 const sourceHash = createHash('sha256')
-for (const file of ['src/runtime.js', 'src/organization.js', 'src/trees.js', 'src/persistence.js', 'src/tree/index.js', 'src/tree/manager.js', 'src/tree/execute.js', 'src/tree/leaves.js', 'src/tree/btree.js', 'test-support/worker-affinity-db.mjs', 'test/benchmarks/diagnostics/worker-affinity.mjs', '../disk/src/core.js', '../disk/src/server.js'])
+for (const file of ['src/runtime.js', 'src/organization.js', 'src/trees.js', 'src/persistence.js', 'src/tree/index.js', 'src/tree/manager.js', 'src/tree/execute.js', 'src/tree/leaves.js', 'src/tree/btree.js', 'test-support/worker-affinity-db.mjs', 'test/benchmarks/diagnostics/worker-affinity.mjs', '../disk/src/core.js', '../disk/src/log.js', '../disk/src/server.js', '../disk/src/client.js', 'test/benchmarks/shared/remove-fixture.mjs'])
     sourceHash.update(readFileSync(resolve(repoRoot, file)))
 const runContext = {
     sourceFingerprint: sourceHash.digest('hex'), idMode, persistenceMode, workerHeapMb: heapMb ?? null,
@@ -836,6 +837,13 @@ try {
             (result.bulkCreate.acknowledgementWallMs + sampleAckMs)
     }
     }
+    if (waitForPersistenceDrain && crudOperations > 0) {
+        const started = performance.now()
+        await Promise.all(workers.map(worker => worker.rpc('drainPersistence')))
+        result.finalPersistenceDrainMs = performance.now() - started
+        currentPhase = 'final-persistence-drain'
+        await writeCheckpoint('final-persistence-drained')
+    }
     result.finalWorkers = crudOperations > 0
         ? await Promise.all(workers.map(worker => worker.rpc('snapshot')))
         : drainResults
@@ -890,6 +898,7 @@ try {
         note: 'Request waits overlap within each batch and include event-loop scheduling/CPU contention. Their sum is not wall-clock time or disk service time.'
     }
     if (idMode === 'generated') assert.equal(result.uuidExistence.checksAtIndexReady, 0, 'generated UUID creation must not submit existence checks')
+    await writeCheckpoint('workload-validated')
     result.status = 'passed'
 } catch (error) {
     if (error instanceof BenchmarkIncomplete || observationLimitReached) {
@@ -922,6 +931,8 @@ try {
     await checkpointChain
     process.removeListener('SIGINT', onInterrupt)
     if (cpuTimerStarted) { clearInterval(cpuTimer); sampleCpu() }
+    // Preserve workload outcomes before removing a potentially million-file fixture.
+    await writeFile(resolve(output, 'workload-result.json'), `${JSON.stringify(result, null, 2)}\n`)
     await terminateWorkers()
     const observedAtMs = Date.now()
     for (const episode of result.capacity.episodes) if (!episode.recoveredAt) {

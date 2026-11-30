@@ -14,7 +14,7 @@ const directory = await mkdtemp(join(tmpdir(), 'cocreate-primary-profile-'))
 const adapter = await Disk.init({ directory })
 const io = {}
 const persistence = { queue: adapter.queue, async execute(request) {
-    const kind = request.path?.includes('leaves/') ? 'leaf' : request.path?.includes('branches/') ? 'branch' : 'config'
+    const kind = request.path?.includes('leaf/') ? 'leaf' : request.path?.includes('branch/') ? 'branch' : 'config'
     const key = `${kind}.${request.operation}`
     const start = performance.now()
     try { return await adapter.execute(request) }

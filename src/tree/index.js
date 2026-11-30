@@ -53,8 +53,9 @@ export class Tree {
         this.#size = size
         this.#leafSize = options.leafSize ?? size
         this.uuid = options.uuid
+        this.path = options.path ?? options.basePath ?? options.directory
         if (typeof this.uuid !== 'string' || !this.uuid) throw new TypeError('Tree.init requires a primary branch UUID')
-        const stored = this.#persistence ? await executePersistence(this, { operation: 'read', kind: 'config' }) : undefined
+        const stored = this.#persistence ? await executePersistence(this, { operation: 'read', kind: 'branch' }) : undefined
         const config = { ...(stored ? JSON.parse(stored) : {}), ...structuredClone(options) }
         config.indexes ??= []
         this.#database = {
@@ -82,6 +83,7 @@ export class Tree {
         treeContexts.set(this, {
             leaves: { get: this.#manager.getLeaf, has: this.#manager.hasLeaf },
             branches: this.#branches,
+            get canHarvest() { return !tree.active && !tree.#manager.pendingIndex.size },
             get canDrop() { return !tree.active && !tree.#manager.pendingIndex.size && !tree.persistence.queue[tree.uuid] },
             get diskFirst() { return tree.#diskFirst },
             get leafCount() { return tree.#database.leaves.size },

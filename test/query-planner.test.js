@@ -72,8 +72,8 @@ test('cold indexed query hydrates only the requested page and never writes or re
     try {
         await tree.harvest({ uuid: primary })
         const paths = new Set(values.map(value => leafPath(value.uuid)))
-        const accessed = [], execute = persistence.execute.bind(persistence)
-        persistence.execute = async request => { accessed.push(request); return execute(request) }
+        const accessed = [], execute = persistence.access.bind(persistence)
+        persistence.access = async request => { accessed.push(request); return execute(request) }
         const filter = { query: { rank: { $gte: 90 }, team: 'blue' }, sort: [{ key: 'score', direction: 'desc' }, { key: 'rank', direction: 'asc' }], index: 1, limit: 3 }
         const result = await read(tree, filter)
         assert.equal(result.success, true, result.error?.join('; '))
@@ -82,7 +82,7 @@ test('cold indexed query hydrates only the requested page and never writes or re
         assert.equal(accessed.some(request => request.operation === 'write' || request.operation === 'delete'), false)
         assert.equal(tree.pendingIndexCount, 0)
         const unused = tree.config.indexes.filter(route => route.primary === primary && ['profile.city', 'optional', 'tags[0]', 'mixed'].includes(route.key))
-        assert.ok(unused.every(route => !accessed.some(request => request.path === `branches/${route.uuid}.json`)))
+        assert.ok(unused.every(route => !accessed.some(request => request.path === `branch/${route.uuid}.json`)))
     } finally { await tree.close() }
 })
 
@@ -120,8 +120,8 @@ test('active reads protect their primary Tree, concurrent counts release indepen
     let release, entered
     const gate = new Promise(resolve => { release = resolve })
     const started = new Promise(resolve => { entered = resolve })
-    const execute = persistence.execute.bind(persistence)
-    persistence.execute = async request => {
+    const execute = persistence.access.bind(persistence)
+    persistence.access = async request => {
         if (request.operation === 'read' && request.path === targetPath) { entered(); await gate }
         return execute(request)
     }
@@ -184,14 +184,14 @@ test('root-only and equality scans stop at their page without restoring other co
         for (const query of [{}, { team: 'blue' }]) {
             await tree.harvest({ uuid: primary })
             const files = new Set(values.map(value => leafPath(value.uuid)))
-            const accessed = [], execute = persistence.execute.bind(persistence)
-            persistence.execute = async request => { accessed.push(request); return execute(request) }
+            const accessed = [], execute = persistence.access.bind(persistence)
+            persistence.access = async request => { accessed.push(request); return execute(request) }
             const result = await read(tree, { query, index: 2, limit: 3 })
             assert.equal(result.success, true, result.error?.join('; '))
             assert.deepEqual(ids(result.object), ids(expected(values, { query, index: 2, limit: 3 })))
             assert.equal(accessed.filter(request => request.operation === 'read' && files.has(request.path)).length, 3)
             assert.equal(tree.pendingIndexCount, 0)
-            persistence.execute = execute
+            persistence.access = execute
         }
     } finally { await tree.close() }
 })
@@ -268,9 +268,9 @@ test('filtered mutations retain their UUID selection while background indexing m
     const { tree, persistence, primary, values } = await fixture(40)
     try {
         await tree.harvest({ uuid: primary })
-        const execute = persistence.execute.bind(persistence)
+        const execute = persistence.access.bind(persistence)
         const leaves = new Set(values.map(value => leafPath(value.uuid)))
-        persistence.execute = async request => {
+        persistence.access = async request => {
             if (request.operation === 'read' && leaves.has(request.path)) await new Promise(resolve => setImmediate(resolve))
             return execute(request)
         }

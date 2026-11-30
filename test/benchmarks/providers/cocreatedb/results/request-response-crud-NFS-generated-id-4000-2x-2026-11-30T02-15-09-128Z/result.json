@@ -1,0 +1,569 @@
+{
+  "status": "passed",
+  "benchmark": "cocreatedb-local-crud-request-response",
+  "identityMode": "DB-generated UUID and _id; fixture supplied neither",
+  "operationSet": [
+    "create",
+    "read",
+    "update",
+    "delete"
+  ],
+  "totalRecords": 4000,
+  "independentDbInstances": 2,
+  "recordsPerInstance": 2000,
+  "requestsPerCrud": 4000,
+  "totalAcknowledgedRequests": 16000,
+  "failedRequests": 0,
+  "persistence": "NFS via Disk adapter",
+  "persistenceRoot": null,
+  "persistenceRoots": [
+    "/mnt/efs/db/CoCreateDB/benchmarks/request-response-nfs-4000-2x-2026-11-30-rerun3/org-1",
+    "/home/ubuntu/Dev/CoCreateJS/modules/db/efs/CoCreateDB/benchmarks/request-response-nfs-4000-2x-2026-11-30-rerun3/org-2"
+  ],
+  "dbRoles": "none; every process initializes a standalone DB instance",
+  "communication": "no IPC in the request path; parent only starts processes and reads summaries after exit",
+  "timingBoundary": "each local db.send CRUD call; create fixture construction excluded",
+  "crudElapsedMs": 1202.8098229999998,
+  "indexDrainMs": 183.38195300000007,
+  "diskDrainMs": 1097.207538,
+  "elapsedThroughDiskMs": 2495.850815,
+  "requestResponseDurationMs": 1098.7055410000034,
+  "aggregateThroughputOpsPerSecond": 14562.591525148182,
+  "wallThroughputOpsPerSecond": 13302.186009832747,
+  "operations": {
+    "create": {
+      "count": 4000,
+      "meanMs": 0.25039828575000067,
+      "p50Ms": 0.14339299999994637,
+      "p95Ms": 0.36935899999997446,
+      "p99Ms": 2.2630169999999907,
+      "minMs": 0.08432199999998602,
+      "maxMs": 72.200818,
+      "quantileMethod": "uniform reservoir sample; approximate",
+      "quantileSampleCount": 4000,
+      "requestResponseDurationMs": 1001.5931430000028,
+      "acknowledgedThroughputOpsPerSecond": 7825.580442425129
+    },
+    "read": {
+      "count": 4000,
+      "meanMs": 0.07331605100000041,
+      "p50Ms": 0.04389099999991686,
+      "p95Ms": 0.08104200000002493,
+      "p99Ms": 0.9899840000000495,
+      "minMs": 0.025691000000051645,
+      "maxMs": 4.55916400000001,
+      "quantileMethod": "uniform reservoir sample; approximate",
+      "quantileSampleCount": 4000,
+      "requestResponseDurationMs": 293.26420400000166,
+      "acknowledgedThroughputOpsPerSecond": 26793.60458361366
+    },
+    "update": {
+      "count": 4000,
+      "meanMs": 0.14144386374999776,
+      "p50Ms": 0.09650199999987308,
+      "p95Ms": 0.16402399999992667,
+      "p99Ms": 1.3037830000000667,
+      "minMs": 0.06436199999984638,
+      "maxMs": 9.796764999999937,
+      "quantileMethod": "uniform reservoir sample; approximate",
+      "quantileSampleCount": 4000,
+      "requestResponseDurationMs": 565.7754549999911,
+      "acknowledgedThroughputOpsPerSecond": 13662.483790231558
+    },
+    "delete": {
+      "count": 4000,
+      "meanMs": 0.08285804750000296,
+      "p50Ms": 0.05169100000011895,
+      "p95Ms": 0.08821199999988494,
+      "p99Ms": 1.5555490000001555,
+      "minMs": 0.029741000000058193,
+      "maxMs": 7.1236079999998765,
+      "quantileMethod": "uniform reservoir sample; approximate",
+      "quantileSampleCount": 4000,
+      "requestResponseDurationMs": 331.4321900000118,
+      "acknowledgedThroughputOpsPerSecond": 24068.156204740186
+    }
+  },
+  "instances": [
+    {
+      "instance": 1,
+      "organizationId": "000000000000000000000001",
+      "records": 2000,
+      "totalAcknowledgedRequests": 8000,
+      "failedRequests": 0,
+      "crudElapsedMs": 1202.8098229999998,
+      "crudThroughputOpsPerSecond": 6651.0930049163735,
+      "indexBacklogAtCrudEnd": 2000,
+      "persistenceBacklogAtCrudEnd": 15,
+      "diskQueueGroupsAtCrudEnd": 4,
+      "indexDrainMs": 170.349246,
+      "indexBacklogAtIndexEnd": 0,
+      "persistenceBacklogAtIndexEnd": 2015,
+      "diskQueueGroupsAtIndexEnd": 5,
+      "diskIOAtIndexEnd": {
+        "read.config": {
+          "started": 1,
+          "completed": 1,
+          "inFlight": 0,
+          "succeeded": 0,
+          "failed": 0,
+          "notFound": 1,
+          "elapsedMs": 3.055937,
+          "maxMs": 3.055937,
+          "bytes": 0
+        },
+        "read.branch": {
+          "started": 4,
+          "completed": 4,
+          "inFlight": 0,
+          "succeeded": 0,
+          "failed": 0,
+          "notFound": 4,
+          "elapsedMs": 31.888937999999996,
+          "maxMs": 17.069147000000015,
+          "bytes": 0
+        },
+        "write.config": {
+          "started": 2,
+          "completed": 1,
+          "inFlight": 1,
+          "succeeded": 1,
+          "failed": 0,
+          "notFound": 0,
+          "elapsedMs": 1369.735793,
+          "maxMs": 1369.735793,
+          "bytes": 220
+        },
+        "write.branch": {
+          "started": 11,
+          "completed": 0,
+          "inFlight": 11,
+          "succeeded": 0,
+          "failed": 0,
+          "notFound": 0,
+          "elapsedMs": 0,
+          "maxMs": 0,
+          "bytes": 0
+        }
+      },
+      "diskDrainMs": 1058.0949689999998,
+      "diskQueueGroupsAtDiskEnd": 0,
+      "diskErrorsAtDiskEnd": 0,
+      "diskDrainError": null,
+      "diskIOAtDiskEnd": {
+        "read.config": {
+          "started": 1,
+          "completed": 1,
+          "inFlight": 0,
+          "succeeded": 0,
+          "failed": 0,
+          "notFound": 1,
+          "elapsedMs": 3.055937,
+          "maxMs": 3.055937,
+          "bytes": 0
+        },
+        "read.branch": {
+          "started": 4,
+          "completed": 4,
+          "inFlight": 0,
+          "succeeded": 0,
+          "failed": 0,
+          "notFound": 4,
+          "elapsedMs": 31.888937999999996,
+          "maxMs": 17.069147000000015,
+          "bytes": 0
+        },
+        "write.config": {
+          "started": 2,
+          "completed": 2,
+          "inFlight": 0,
+          "succeeded": 2,
+          "failed": 0,
+          "notFound": 0,
+          "elapsedMs": 1440.619229,
+          "maxMs": 1369.735793,
+          "bytes": 733
+        },
+        "write.branch": {
+          "started": 11,
+          "completed": 11,
+          "inFlight": 0,
+          "succeeded": 11,
+          "failed": 0,
+          "notFound": 0,
+          "elapsedMs": 15584.378160000002,
+          "maxMs": 1435.565032,
+          "bytes": 3645
+        },
+        "read.file": {
+          "started": 4,
+          "completed": 4,
+          "inFlight": 0,
+          "succeeded": 0,
+          "failed": 0,
+          "notFound": 4,
+          "elapsedMs": 12.646516999999903,
+          "maxMs": 4.152344000000085,
+          "bytes": 0
+        },
+        "delete.leaf": {
+          "started": 2000,
+          "completed": 2000,
+          "inFlight": 0,
+          "succeeded": 2000,
+          "failed": 0,
+          "notFound": 0,
+          "elapsedMs": 1711.3344140000054,
+          "maxMs": 7.275862999999845,
+          "bytes": 0
+        },
+        "write.leaf": {
+          "started": 3,
+          "completed": 3,
+          "inFlight": 0,
+          "succeeded": 3,
+          "failed": 0,
+          "notFound": 0,
+          "elapsedMs": 90.26116000000002,
+          "maxMs": 33.92209899999989,
+          "bytes": 345
+        }
+      },
+      "elapsedThroughDiskMs": 2447.7771110000003,
+      "status": "passed",
+      "persistenceCallsAtCrudEnd": {
+        "read.config": {
+          "calls": 1,
+          "returned": 1,
+          "failed": 1,
+          "elapsedMs": 4.121733999999975,
+          "maxMs": 4.121733999999975
+        },
+        "write.config": {
+          "calls": 4,
+          "returned": 4,
+          "failed": 0,
+          "elapsedMs": 0.7983200000000181,
+          "maxMs": 0.4139300000000219
+        },
+        "read.branch": {
+          "calls": 4,
+          "returned": 4,
+          "failed": 4,
+          "elapsedMs": 32.46552199999999,
+          "maxMs": 17.20143999999999
+        },
+        "write.leaf": {
+          "calls": 3,
+          "returned": 3,
+          "failed": 0,
+          "elapsedMs": 0.710548000000017,
+          "maxMs": 0.4117910000000222
+        },
+        "write.branch": {
+          "calls": 11,
+          "returned": 11,
+          "failed": 0,
+          "elapsedMs": 0.5052000000000305,
+          "maxMs": 0.09355199999998831
+        }
+      },
+      "persistence": "NFS via Disk adapter",
+      "persistenceRoot": "/mnt/efs/db/CoCreateDB/benchmarks/request-response-nfs-4000-2x-2026-11-30-rerun3/org-1",
+      "timingBoundary": "each local db.send CRUD call; no IPC",
+      "ioCompletionMeaning": "Disk adapter file operations returned successfully and Disk.idle() resolved; this is not an fsync or remote durability guarantee.",
+      "operations": {
+        "create": {
+          "count": 2000,
+          "meanMs": 0.24522447499999978,
+          "p50Ms": 0.14239299999999844,
+          "p95Ms": 0.335267999999985,
+          "p99Ms": 2.2630169999999907,
+          "minMs": 0.0854420000000573,
+          "maxMs": 51.390986999999996,
+          "quantileMethod": "uniform reservoir sample; approximate",
+          "quantileSampleCount": 2000,
+          "requestResponseDurationMs": 490.44894999999957
+        },
+        "read": {
+          "count": 2000,
+          "meanMs": 0.07464467850000119,
+          "p50Ms": 0.044060999999942396,
+          "p95Ms": 0.08111199999996188,
+          "p99Ms": 0.9899840000000495,
+          "minMs": 0.02617099999997663,
+          "maxMs": 4.171184000000039,
+          "quantileMethod": "uniform reservoir sample; approximate",
+          "quantileSampleCount": 2000,
+          "requestResponseDurationMs": 149.28935700000238
+        },
+        "update": {
+          "count": 2000,
+          "meanMs": 0.14638626699999935,
+          "p50Ms": 0.09662299999990864,
+          "p95Ms": 0.16640399999994315,
+          "p99Ms": 1.5802300000000287,
+          "minMs": 0.06593199999997523,
+          "maxMs": 9.796764999999937,
+          "quantileMethod": "uniform reservoir sample; approximate",
+          "quantileSampleCount": 2000,
+          "requestResponseDurationMs": 292.7725339999987
+        },
+        "delete": {
+          "count": 2000,
+          "meanMs": 0.08309735000000137,
+          "p50Ms": 0.05146199999990131,
+          "p95Ms": 0.08761299999991934,
+          "p99Ms": 1.5555490000001555,
+          "minMs": 0.029741000000058193,
+          "maxMs": 5.129899000000023,
+          "quantileMethod": "uniform reservoir sample; approximate",
+          "quantileSampleCount": 2000,
+          "requestResponseDurationMs": 166.19470000000274
+        }
+      }
+    },
+    {
+      "instance": 2,
+      "organizationId": "000000000000000000000002",
+      "records": 2000,
+      "totalAcknowledgedRequests": 8000,
+      "failedRequests": 0,
+      "crudElapsedMs": 1199.749796,
+      "crudThroughputOpsPerSecond": 6668.056978773597,
+      "indexBacklogAtCrudEnd": 2000,
+      "persistenceBacklogAtCrudEnd": 15,
+      "diskQueueGroupsAtCrudEnd": 4,
+      "indexDrainMs": 183.38195300000007,
+      "indexBacklogAtIndexEnd": 0,
+      "persistenceBacklogAtIndexEnd": 2015,
+      "diskQueueGroupsAtIndexEnd": 5,
+      "diskIOAtIndexEnd": {
+        "read.config": {
+          "started": 1,
+          "completed": 1,
+          "inFlight": 0,
+          "succeeded": 0,
+          "failed": 0,
+          "notFound": 1,
+          "elapsedMs": 9.205941000000024,
+          "maxMs": 9.205941000000024,
+          "bytes": 0
+        },
+        "read.branch": {
+          "started": 4,
+          "completed": 4,
+          "inFlight": 0,
+          "succeeded": 0,
+          "failed": 0,
+          "notFound": 4,
+          "elapsedMs": 40.04547200000002,
+          "maxMs": 27.697502999999983,
+          "bytes": 0
+        },
+        "write.config": {
+          "started": 1,
+          "completed": 0,
+          "inFlight": 1,
+          "succeeded": 0,
+          "failed": 0,
+          "notFound": 0,
+          "elapsedMs": 0,
+          "maxMs": 0,
+          "bytes": 0
+        },
+        "write.branch": {
+          "started": 11,
+          "completed": 0,
+          "inFlight": 11,
+          "succeeded": 0,
+          "failed": 0,
+          "notFound": 0,
+          "elapsedMs": 0,
+          "maxMs": 0,
+          "bytes": 0
+        }
+      },
+      "diskDrainMs": 1097.207538,
+      "diskQueueGroupsAtDiskEnd": 0,
+      "diskErrorsAtDiskEnd": 0,
+      "diskDrainError": null,
+      "diskIOAtDiskEnd": {
+        "read.config": {
+          "started": 1,
+          "completed": 1,
+          "inFlight": 0,
+          "succeeded": 0,
+          "failed": 0,
+          "notFound": 1,
+          "elapsedMs": 9.205941000000024,
+          "maxMs": 9.205941000000024,
+          "bytes": 0
+        },
+        "read.branch": {
+          "started": 4,
+          "completed": 4,
+          "inFlight": 0,
+          "succeeded": 0,
+          "failed": 0,
+          "notFound": 4,
+          "elapsedMs": 40.04547200000002,
+          "maxMs": 27.697502999999983,
+          "bytes": 0
+        },
+        "write.config": {
+          "started": 2,
+          "completed": 2,
+          "inFlight": 0,
+          "succeeded": 2,
+          "failed": 0,
+          "notFound": 0,
+          "elapsedMs": 1517.790262,
+          "maxMs": 1397.782826,
+          "bytes": 733
+        },
+        "write.branch": {
+          "started": 11,
+          "completed": 11,
+          "inFlight": 0,
+          "succeeded": 11,
+          "failed": 0,
+          "notFound": 0,
+          "elapsedMs": 16382.887477000002,
+          "maxMs": 1540.884849,
+          "bytes": 3645
+        },
+        "read.file": {
+          "started": 4,
+          "completed": 4,
+          "inFlight": 0,
+          "succeeded": 0,
+          "failed": 0,
+          "notFound": 4,
+          "elapsedMs": 28.047454000000016,
+          "maxMs": 10.380159999999933,
+          "bytes": 0
+        },
+        "delete.leaf": {
+          "started": 2000,
+          "completed": 2000,
+          "inFlight": 0,
+          "succeeded": 2000,
+          "failed": 0,
+          "notFound": 0,
+          "elapsedMs": 1609.5191100000059,
+          "maxMs": 5.766333999999915,
+          "bytes": 0
+        },
+        "write.leaf": {
+          "started": 3,
+          "completed": 3,
+          "inFlight": 0,
+          "succeeded": 3,
+          "failed": 0,
+          "notFound": 0,
+          "elapsedMs": 214.77112899999997,
+          "maxMs": 76.63410900000008,
+          "bytes": 345
+        }
+      },
+      "elapsedThroughDiskMs": 2495.850815,
+      "status": "passed",
+      "persistenceCallsAtCrudEnd": {
+        "read.config": {
+          "calls": 1,
+          "returned": 1,
+          "failed": 1,
+          "elapsedMs": 10.615926000000002,
+          "maxMs": 10.615926000000002
+        },
+        "write.config": {
+          "calls": 4,
+          "returned": 4,
+          "failed": 0,
+          "elapsedMs": 0.7084679999999821,
+          "maxMs": 0.32955899999998906
+        },
+        "read.branch": {
+          "calls": 4,
+          "returned": 4,
+          "failed": 4,
+          "elapsedMs": 42.184517,
+          "maxMs": 27.801245999999992
+        },
+        "write.leaf": {
+          "calls": 3,
+          "returned": 3,
+          "failed": 0,
+          "elapsedMs": 0.6501870000000167,
+          "maxMs": 0.32217800000000807
+        },
+        "write.branch": {
+          "calls": 11,
+          "returned": 11,
+          "failed": 0,
+          "elapsedMs": 0.5636240000000328,
+          "maxMs": 0.11204299999999989
+        }
+      },
+      "persistence": "NFS via Disk adapter",
+      "persistenceRoot": "/home/ubuntu/Dev/CoCreateJS/modules/db/efs/CoCreateDB/benchmarks/request-response-nfs-4000-2x-2026-11-30-rerun3/org-2",
+      "timingBoundary": "each local db.send CRUD call; no IPC",
+      "ioCompletionMeaning": "Disk adapter file operations returned successfully and Disk.idle() resolved; this is not an fsync or remote durability guarantee.",
+      "operations": {
+        "create": {
+          "count": 2000,
+          "meanMs": 0.25557209650000157,
+          "p50Ms": 0.1449039999999968,
+          "p95Ms": 0.40745000000003984,
+          "p99Ms": 2.2585770000000025,
+          "minMs": 0.08432199999998602,
+          "maxMs": 72.200818,
+          "quantileMethod": "uniform reservoir sample; approximate",
+          "quantileSampleCount": 2000,
+          "requestResponseDurationMs": 511.14419300000316
+        },
+        "read": {
+          "count": 2000,
+          "meanMs": 0.07198742349999963,
+          "p50Ms": 0.04361099999994167,
+          "p95Ms": 0.08076199999993605,
+          "p99Ms": 0.9711640000000443,
+          "minMs": 0.025691000000051645,
+          "maxMs": 4.55916400000001,
+          "quantileMethod": "uniform reservoir sample; approximate",
+          "quantileSampleCount": 2000,
+          "requestResponseDurationMs": 143.97484699999927
+        },
+        "update": {
+          "count": 2000,
+          "meanMs": 0.1365014604999962,
+          "p50Ms": 0.09638200000017605,
+          "p95Ms": 0.16181400000004942,
+          "p99Ms": 0.9837650000000622,
+          "minMs": 0.06436199999984638,
+          "maxMs": 4.669186999999965,
+          "quantileMethod": "uniform reservoir sample; approximate",
+          "quantileSampleCount": 2000,
+          "requestResponseDurationMs": 273.0029209999924
+        },
+        "delete": {
+          "count": 2000,
+          "meanMs": 0.08261874500000453,
+          "p50Ms": 0.051940999999942505,
+          "p95Ms": 0.08889199999998709,
+          "p99Ms": 1.015235999999959,
+          "minMs": 0.030731000000059794,
+          "maxMs": 7.1236079999998765,
+          "quantileMethod": "uniform reservoir sample; approximate",
+          "quantileSampleCount": 2000,
+          "requestResponseDurationMs": 165.23749000000907
+        }
+      }
+    }
+  ],
+  "resultFiles": [
+    "instance-1.json",
+    "instance-2.json"
+  ]
+}

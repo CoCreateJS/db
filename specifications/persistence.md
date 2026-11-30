@@ -22,9 +22,11 @@ const memory = await DB.init({}, { prompt: false, persistence: false })
 ```
 
 With no supplied resource, DB initializes `@cocreate/disk`. Its conditional package
-entry selects Node filesystem or browser OPFS. Disk itself is unchanged. Node's
+entry selects Node filesystem or browser OPFS. Node's
 default directory remains `~/.cocreate/db`; browser storage defaults to
-`CoCreateDB`. `basePath` (also accepted in `config`) maps to Disk's `directory`.
+`CoCreateDB`. The configured `path` (or `basePath`/`directory`) supplies the storage
+scope; explicit options take precedence. Default Disk also receives this scope as
+its initialization directory.
 The existing `directory` setting remains supported. Explicit option values take
 precedence over configuration. `concurrency` and `onError` are passed to default
 Disk initialization. An injected adapter already owns its directory/configuration.
@@ -56,21 +58,27 @@ disk-first when persistence is enabled, and adaptive when disabled.
 ```js
 {
     operation: 'write',       // write, delete, read, has, cancel; clear for startup
-    kind: 'leaf',             // leaf, branch, config, roots; directory for clear
+    kind: 'leaf',             // leaf, branch, config; directory for clear
     primary: primaryUuid,
     uuid: resourceUuid,
     organization_id,
-    path: relativeFilePath,
+    path: configuredPath,     // optional storage scope, never an artifact filename
     data: serializedFile     // writes only
 }
 ```
 
-DB supplies relative paths. The provider chooses its base directory or maps them
-to another backing store. Organization roots use `<organization>/config.json`;
-Tree catalogs use `<organization>/trees/<primary>/config.json`; branch files use
-`<organization>/branches/<uuid>.json`; leaves use
-`<organization>/leaves/<hex-encoded-uuid>.json`. UUIDs, encoding and file formats
-are unchanged. `primary` groups a Tree's work; organization roots use its ID.
+DB supplies logical identities and the configured storage scope. It does not
+build directories, filenames, UUID encodings or extensions. Providers choose
+their physical layout. Default Disk stores one `<organization>/config.json`,
+`<organization>/<primary>/root.json`,
+`<organization>/<primary>/branch/<uuid>.json` and
+`<organization>/<primary>/leaf/<hex-encoded-uuid>.json` under that scope. Organization IDs
+are encoded by Disk. Primary index catalogs are branch records addressed by
+their existing primary UUID; index pages use their own branch UUIDs. There is no
+`trees/` directory. These distinct payloads are preserved rather than merged
+into organization configuration. `primary` groups a Tree's work; organization
+configuration uses the organization ID. This layout change does not migrate
+existing files from the previous layout.
 
 All file reads use the same representation as Disk: serialized contents or
 `undefined` for a miss. Leaf files encode `{ object: leaf }`; branches and
@@ -91,7 +99,7 @@ Adapters must not mutate requests or their serialized data.
 persistence.queue[primaryUuid] = {
     leaves: { [leafUuid]: request },
     branches: { [branchUuid]: request },
-    files: { [configUuid]: request }
+    roots: { [configUuid]: request }
 }
 ```
 
@@ -108,11 +116,20 @@ execute concurrently. Error reporting and retries remain adapter-owned.
 
 ## Harvesting and shutdown
 
-Harvesting checks active operations, pending indexing and
-`tree.persistence.queue[tree.uuid]`. A queued primary is protected. Missing
-persistence adds no storage blocker; harvesting memory-only Trees discards data.
-Subsequent telemetry samples or explicit harvesting cycles recheck this map.
-DB retains no completion/error ledger. Deleted leaf objects release individually
+Harvest selection checks active operations and pending indexing, choosing the
+lowest-weight candidate for pressure-driven cleanup. If storage is pending, DB
+sends `operation: 'harvest', kind: 'branch', uuid: primary` through persistence
+and awaits that maintenance request. Default Disk waits for relevant root/branch
+writes and saves pending leaves together in a primary-local `leaves.log` before
+clearing their queue entries. Other adapters may leave this request as a no-op;
+their existing queue state still protects the Tree.
+
+Before dropping the Tree, DB rechecks active operations, indexing and
+`tree.persistence.queue[tree.uuid]`. Pressure-driven cleanup also rechecks that
+harvesting is still active. Concurrent mutations retain queue protection.
+Missing persistence adds no storage blocker; memory-only harvesting discards data.
+DB retains no storage completion/error ledger. Ordinary CRUD remains
+fire-and-forget; only harvest maintenance awaits storage. Deleted leaf objects release individually
 after their index removal and handoff, independently of persistence backlog.
 Diagnostics use `pendingPersistenceCount`; there is no `pendingDiskCount` alias.
 
@@ -124,3 +141,16 @@ optional `persist()` method; it does not impose a storage policy.
 Replication, writer election, multi-provider coordination, Workflow integration
 and provider-specific recovery remain outside the engine. An adapter may compose
 multiple stores behind this one boundary.
+
+Cold leaf reads resolve their primary from organization roots before calling the
+adapter. UUID-only requests without a complete route may probe multiple candidate
+primaries; each request includes an actual primary UUID. Supplied UUID creation
+checks other configured primaries for duplicates; generated UUIDs skip those
+checks. Disk maintains no separate ownership locator. UUID strings are unchanged.
+
+Default Disk prioritizes configuration/root/branch files over individual leaf
+files. Reads use queued state, then the primary's length-indexed leaf log, then
+leaf files. The adapter materializes logged leaves independently after the Tree
+can be dropped; its `idle()` includes this work. Deleted log entries mask older
+files. Restart lookup and materialization are lazy per primary. No log layout or
+materialization scheduling is owned by DB.

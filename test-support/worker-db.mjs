@@ -141,7 +141,7 @@ if (cluster.isWorker) {
     // Block actual provider I/O for the harvesting probe, never queue insertion.
     const write = fs.writeFile
     fs.writeFile = async (path, ...args) => {
-        if (held && String(path).includes(`/leaves/${Buffer.from(held).toString('hex')}.json.`))
+        if (held && String(path).includes(`/leaf/${Buffer.from(held).toString('hex')}.json.`))
             await new Promise(resolve => { release = resolve })
         return await write(path, ...args)
     }
@@ -153,7 +153,7 @@ if (cluster.isWorker) {
     const execute = persistence.execute.bind(persistence)
     persistence.execute = async request => {
         const value = await execute(request)
-        if (request.operation === 'read' && request.path?.includes('/leaves/') && value !== undefined) leafReads++
+        if (request.operation === 'read' && request.kind === 'leaf' && value !== undefined) leafReads++
         return value
     }
     const db = await DB.init(host, { prompt: false, persistence, size: 64 })

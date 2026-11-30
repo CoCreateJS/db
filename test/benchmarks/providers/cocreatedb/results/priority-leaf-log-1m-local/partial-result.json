@@ -1,0 +1,157 @@
+{
+  "status": "partial",
+  "reason": "Kernel-confirmed host OOM killed benchmark driver PID 269389 after bulk persistence-drained checkpoint; final CRUD validation and report were not saved.",
+  "terminationExitCode": 137,
+  "bulkAcknowledgedRecords": 1000000,
+  "workers": 2,
+  "recordsPerOrganization": 500000,
+  "idMode": "supplied",
+  "memoryPolicy": {
+    "harvestAt": 75,
+    "retainAt": 50,
+    "rejectAt": 85,
+    "resumeAt": 80
+  },
+  "indexReadyMsFromBulkStart": 1111282.1777060002,
+  "bulkPersistenceDrainAfterIndexMs": 401.16779300011694,
+  "indexReadyRecordsPerSecond": 899.8614573881515,
+  "pendingIndexAtLastCheckpoint": 0,
+  "pendingPersistenceAtLastCheckpoint": 0,
+  "harvestedTrees": 76,
+  "completedLogWrites": 70,
+  "completedLogPayloadBytes": 43201481,
+  "capacityOutcomes": {
+    "successful": 1000,
+    "capacitySignals": 8,
+    "retryAttempts": 8,
+    "successfulRecoveries": 2,
+    "requestTimeoutsVerified": 0,
+    "requestTimeoutsUnknownOutcome": 0,
+    "workerUnresponsive": 0,
+    "workerCrashes": 0,
+    "unrecoverableFailures": 0
+  },
+  "workerPeakRssSumBytes": 2706354176,
+  "filesystemAtLastCheckpoint": {
+    "config.readFile": {
+      "startedCalls": 78,
+      "payloadBytesStarted": 0,
+      "payloadBytesCompleted": 0,
+      "completedCalls": 70,
+      "failedCalls": 8
+    },
+    "config.mkdir": {
+      "startedCalls": 26,
+      "payloadBytesStarted": 0,
+      "payloadBytesCompleted": 0,
+      "completedCalls": 26,
+      "failedCalls": 0
+    },
+    "config.writeFile": {
+      "startedCalls": 1003,
+      "payloadBytesStarted": 2527739,
+      "payloadBytesCompleted": 2527739,
+      "completedCalls": 1003,
+      "failedCalls": 0
+    },
+    "log.readFile": {
+      "startedCalls": 8,
+      "payloadBytesStarted": 0,
+      "payloadBytesCompleted": 0,
+      "completedCalls": 0,
+      "failedCalls": 8
+    },
+    "leaf.access": {
+      "startedCalls": 4000000,
+      "payloadBytesStarted": 0,
+      "payloadBytesCompleted": 0,
+      "completedCalls": 0,
+      "failedCalls": 4000000
+    },
+    "config.rename": {
+      "startedCalls": 1003,
+      "payloadBytesStarted": 0,
+      "payloadBytesCompleted": 0,
+      "completedCalls": 1003,
+      "failedCalls": 0
+    },
+    "branch.writeFile": {
+      "startedCalls": 906871,
+      "payloadBytesStarted": 3227396158,
+      "payloadBytesCompleted": 3227396158,
+      "completedCalls": 906871,
+      "failedCalls": 0
+    },
+    "branch.rename": {
+      "startedCalls": 906871,
+      "payloadBytesStarted": 0,
+      "payloadBytesCompleted": 0,
+      "completedCalls": 906871,
+      "failedCalls": 0
+    },
+    "leaf.writeFile": {
+      "startedCalls": 1000006,
+      "payloadBytesStarted": 504345278,
+      "payloadBytesCompleted": 504345278,
+      "completedCalls": 1000006,
+      "failedCalls": 0
+    },
+    "leaf.rename": {
+      "startedCalls": 1000006,
+      "payloadBytesStarted": 0,
+      "payloadBytesCompleted": 0,
+      "completedCalls": 1000006,
+      "failedCalls": 0
+    },
+    "log.writeFile": {
+      "startedCalls": 70,
+      "payloadBytesStarted": 43201481,
+      "payloadBytesCompleted": 43201481,
+      "completedCalls": 70,
+      "failedCalls": 0
+    },
+    "log.rename": {
+      "startedCalls": 70,
+      "payloadBytesStarted": 0,
+      "payloadBytesCompleted": 0,
+      "completedCalls": 70,
+      "failedCalls": 0
+    },
+    "log.open": {
+      "startedCalls": 74285,
+      "payloadBytesStarted": 0,
+      "payloadBytesCompleted": 0,
+      "completedCalls": 74285,
+      "failedCalls": 0
+    },
+    "log.unlink": {
+      "startedCalls": 70,
+      "payloadBytesStarted": 0,
+      "payloadBytesCompleted": 0,
+      "completedCalls": 70,
+      "failedCalls": 0
+    },
+    "branch.readFile": {
+      "startedCalls": 28541,
+      "payloadBytesStarted": 0,
+      "payloadBytesCompleted": 0,
+      "completedCalls": 28541,
+      "failedCalls": 0
+    }
+  },
+  "initialWorkerMemoryBaselineBytes": [
+    3151945728,
+    3151814656
+  ],
+  "lastCheckpointAt": "2026-11-29T21:15:48.184Z",
+  "sourceCommit": "06c13eb1344c7735511336d43bdde0879e0ec607",
+  "sourceDirty": true,
+  "driverAnonRssKiBAtOom": 2872164,
+  "limitations": [
+    "No completed full-run or CRUD-sample pass is claimed.",
+    "Confirmed bulk timings are reconstructed from saved phase checkpoints.",
+    "Peak RSS is the sum of per-worker maxima, not necessarily simultaneous.",
+    "Kernel evidence proves driver OOM; cleanup causation is inferred from source ordering and partial fixture removal.",
+    "Existing engine defaults are tested; startup available-memory baseline was only about 3.15 GB."
+  ]
+}

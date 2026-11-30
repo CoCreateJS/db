@@ -42,9 +42,9 @@ test('node pressure starts at 75%, removes the locally lowest-weight table, and 
         for (const org of [hot, cold]) for (const table of org.trees.values()) if (table.uuid !== hotLeaf.parent && table.uuid !== coldLeaf.parent) table.weight = 100
         const removals = []
         const harvest = runtime.trees.harvest.bind(runtime.trees)
-        runtime.trees.harvest = options => {
+        runtime.trees.harvest = async options => {
             const before = runtime.trees.status().trees
-            const result = harvest(options)
+            const result = await harvest(options)
             const remaining = new Set(runtime.trees.status().trees.map(tree => tree.uuid))
             for (const tree of before) if (!remaining.has(tree.uuid)) removals.push({ organization: tree.organization_id, uuid: tree.uuid })
             if (result.count) sample(50)
@@ -100,9 +100,9 @@ test('a queued group remains protected through storage, then becomes eligible at
         assert.deepEqual(await tree.harvest({ uuid: leaf.parent }), { count: 0 }, 'an update arriving during storage remains protected')
         const harvest = runtime.trees.harvest.bind(runtime.trees)
         const harvested = []
-        runtime.trees.harvest = options => {
+        runtime.trees.harvest = async options => {
             const before = runtime.trees.status().trees
-            const result = harvest(options)
+            const result = await harvest(options)
             if (result.count) {
                 const remaining = new Set(runtime.trees.status().trees.map(table => table.uuid))
                 for (const table of before) if (!remaining.has(table.uuid)) {

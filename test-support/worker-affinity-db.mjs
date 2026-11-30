@@ -1,7 +1,8 @@
+import { removeFixture } from '../test/benchmarks/shared/remove-fixture.mjs'
 import { PerformanceObserver } from 'node:perf_hooks'
 import { EventEmitter } from 'node:events'
 import fs from 'node:fs/promises'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp } from 'node:fs/promises'
 import { syncBuiltinESMExports } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -23,8 +24,8 @@ const configuredPersistenceRoot = process.env.BENCH_PERSISTENCE_ROOT
 const persistenceDirectory = configuredPersistenceRoot ? resolve(configuredPersistenceRoot) :
     await mkdtemp(join(tmpdir(), `cocreate-db-worker-affinity-${workerId}-`))
 const filesystemStats = {}
-const fileKind = path => path.includes('/leaves/') ? 'leaf' : path.includes('/branches/') ? 'branch' : 'config'
-const fileMethods = ['writeFile', 'rename', 'access', 'readFile', 'unlink', 'mkdir']
+const fileKind = path => /\/leaves\.log(?:\.|$)/.test(path) ? 'log' : path.includes('/leaf/') ? 'leaf' : path.includes('/branch/') ? 'branch' : 'config'
+const fileMethods = ['writeFile', 'rename', 'access', 'readFile', 'unlink', 'mkdir', 'open']
 const nativeFileMethods = Object.fromEntries(fileMethods.map(method => [method, fs[method]]))
 for (const method of fileMethods) {
     fs[method] = async (...args) => {
@@ -105,7 +106,7 @@ const persistence = adapter ? { queue: adapter.queue, execute(request) {
         throw error
     }
     // Count the old intent being replaced, not the new request doing replacement.
-    const bucket = request.kind === 'leaf' ? 'leaves' : request.kind === 'branch' ? 'branches' : 'files'
+    const bucket = request.kind === 'leaf' ? 'leaves' : request.kind === 'branch' ? 'branches' : 'roots'
     const previous = adapter.queue[request.primary]?.[bucket]?.[request.uuid]
     let value
     try { value = adapter.execute(request) } catch (error) { return failure(error) }
@@ -128,7 +129,7 @@ const persistence = adapter ? { queue: adapter.queue, execute(request) {
 const persistenceSnapshot = (queueDetails = true) => {
     const value = structuredClone(persistenceStats), queued = {}
     if (queueDetails) for (const group of Object.values(adapter?.queue ?? {}))
-        for (const bucket of ['leaves', 'branches', 'files']) for (const request of Object.values(group[bucket])) {
+        for (const bucket of ['leaves', 'branches', 'roots']) for (const request of Object.values(group[bucket])) {
             const key = `${request.kind}.${request.operation}`
             queued[key] = (queued[key] ?? 0) + 1
         }
@@ -229,6 +230,7 @@ process.on('message', async message => {
             const pendingBefore = runtime.pendingPersistenceCount
             const started = performance.now()
             await waitForIdle(runtime, { timeoutMs: Number(process.env.BENCH_PERSISTENCE_DRAIN_TIMEOUT_MS ?? 3600000) })
+            await adapter?.idle?.() // Include already-logged leaf materialization, which no longer pins DB memory.
             return send(message, { ...snapshot(), pendingBefore, drainMs: performance.now() - started })
         }
         if (message.type === 'snapshot') return send(message, snapshot(message.queueDetails !== false))
@@ -260,7 +262,7 @@ process.on('message', async message => {
             clearInterval(resources)
             await runtime.close()
             await adapter?.idle?.()
-            if (!configuredPersistenceRoot) await rm(persistenceDirectory, { recursive: true, force: true })
+            if (!configuredPersistenceRoot) await removeFixture(persistenceDirectory)
             closed = true
             send(message, { closed: true })
             process.disconnect()

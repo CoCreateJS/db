@@ -1,0 +1,174 @@
+{
+  "status": "passed",
+  "benchmark": "cocreatedb-local-crud-request-response",
+  "identityMode": "DB-generated UUID and _id; fixture supplied neither",
+  "operationSet": [
+    "create"
+  ],
+  "totalRecords": 50000,
+  "independentDbInstances": 2,
+  "recordsPerInstance": 25000,
+  "requestsPerCrud": 50000,
+  "totalAcknowledgedRequests": 50000,
+  "failedRequests": 0,
+  "persistence": "local-disk via local Disk adapter",
+  "persistenceRoot": "/home/ubuntu/.cocreate/db/benchmarks/CoCreateDB/request-response-crud-50000-2x-2026-11-29T23-31-42-231Z",
+  "dbRoles": "none; every process initializes a standalone DB instance",
+  "communication": "no IPC in the request path; parent only starts processes and reads summaries after exit",
+  "timingBoundary": "each local db.send CRUD call; create fixture construction excluded",
+  "elapsedMs": 10031.092207,
+  "requestResponseDurationMs": 4454.755124000033,
+  "aggregateThroughputOpsPerSecond": 11223.961499168507,
+  "wallThroughputOpsPerSecond": 4984.502082944516,
+  "operations": {
+    "create": {
+      "count": 50000,
+      "meanMs": 0.17534990551999857,
+      "p50Ms": 0.11078199999974458,
+      "p95Ms": 0.17428400000017064,
+      "p99Ms": 2.1738679999998567,
+      "minMs": 0.06596099999933358,
+      "maxMs": 43.84408399999984,
+      "quantileMethod": "uniform reservoir sample; approximate",
+      "quantileSampleCount": 4096,
+      "requestResponseDurationMs": 8767.495275999929,
+      "acknowledgedThroughputOpsPerSecond": 11223.961499168507
+    }
+  },
+  "instances": [
+    {
+      "instance": 1,
+      "organizationId": "000000000000000000000001",
+      "records": 25000,
+      "totalAcknowledgedRequests": 25000,
+      "failedRequests": 0,
+      "elapsedMs": 9839.839656,
+      "totalThroughputOpsPerSecond": 2540.691807386907,
+      "indexBacklogAtCrudEnd": 9640,
+      "persistenceBacklogAtCrudEnd": 23375,
+      "persistenceCallsAtCrudEnd": {
+        "read.config": {
+          "calls": 1,
+          "completed": 1,
+          "failed": 1,
+          "elapsedMs": 1.896981000000011,
+          "maxMs": 1.896981000000011
+        },
+        "write.config": {
+          "calls": 4,
+          "completed": 4,
+          "failed": 0,
+          "elapsedMs": 1.6715360000000317,
+          "maxMs": 1.015262000000007
+        },
+        "read.branch": {
+          "calls": 4,
+          "completed": 4,
+          "failed": 4,
+          "elapsedMs": 19.419501999999966,
+          "maxMs": 6.789256999999992
+        },
+        "write.leaf": {
+          "calls": 15363,
+          "completed": 15363,
+          "failed": 0,
+          "elapsedMs": 583.5734879999461,
+          "maxMs": 28.256878000000142
+        },
+        "write.branch": {
+          "calls": 11063,
+          "completed": 11063,
+          "failed": 0,
+          "elapsedMs": 171.64701200006098,
+          "maxMs": 3.1897900000003574
+        }
+      },
+      "persistence": "local-disk via local Disk adapter",
+      "persistenceRoot": "/home/ubuntu/.cocreate/db/benchmarks/CoCreateDB/request-response-crud-50000-2x-2026-11-29T23-31-42-231Z",
+      "timingBoundary": "each local db.send CRUD call; no IPC",
+      "operations": {
+        "create": {
+          "count": 25000,
+          "meanMs": 0.17819020496000132,
+          "p50Ms": 0.11028199999964272,
+          "p95Ms": 0.1717630000000554,
+          "p99Ms": 2.0697549999999865,
+          "minMs": 0.06806199999937235,
+          "maxMs": 42.816580999999985,
+          "quantileMethod": "uniform reservoir sample; approximate",
+          "quantileSampleCount": 2048,
+          "requestResponseDurationMs": 4454.755124000033
+        }
+      }
+    },
+    {
+      "instance": 2,
+      "organizationId": "000000000000000000000002",
+      "records": 25000,
+      "totalAcknowledgedRequests": 25000,
+      "failedRequests": 0,
+      "elapsedMs": 10031.092207,
+      "totalThroughputOpsPerSecond": 2492.251041472258,
+      "indexBacklogAtCrudEnd": 9640,
+      "persistenceBacklogAtCrudEnd": 23378,
+      "persistenceCallsAtCrudEnd": {
+        "read.config": {
+          "calls": 1,
+          "completed": 1,
+          "failed": 1,
+          "elapsedMs": 1.6171850000000063,
+          "maxMs": 1.6171850000000063
+        },
+        "write.config": {
+          "calls": 4,
+          "completed": 4,
+          "failed": 0,
+          "elapsedMs": 0.6690959999999961,
+          "maxMs": 0.35523799999998573
+        },
+        "read.branch": {
+          "calls": 4,
+          "completed": 4,
+          "failed": 4,
+          "elapsedMs": 14.964315000000056,
+          "maxMs": 6.019691000000023
+        },
+        "write.leaf": {
+          "calls": 15363,
+          "completed": 15363,
+          "failed": 0,
+          "elapsedMs": 631.6042640001168,
+          "maxMs": 36.761883999999554
+        },
+        "write.branch": {
+          "calls": 11063,
+          "completed": 11063,
+          "failed": 0,
+          "elapsedMs": 196.01268700000497,
+          "maxMs": 8.414792999999918
+        }
+      },
+      "persistence": "local-disk via local Disk adapter",
+      "persistenceRoot": "/home/ubuntu/.cocreate/db/benchmarks/CoCreateDB/request-response-crud-50000-2x-2026-11-29T23-31-42-231Z",
+      "timingBoundary": "each local db.send CRUD call; no IPC",
+      "operations": {
+        "create": {
+          "count": 25000,
+          "meanMs": 0.1725096060799958,
+          "p50Ms": 0.11118200000009892,
+          "p95Ms": 0.17448400000000674,
+          "p99Ms": 2.1826579999997193,
+          "minMs": 0.06596099999933358,
+          "maxMs": 43.84408399999984,
+          "quantileMethod": "uniform reservoir sample; approximate",
+          "quantileSampleCount": 2048,
+          "requestResponseDurationMs": 4312.740151999895
+        }
+      }
+    }
+  ],
+  "resultFiles": [
+    "instance-1.json",
+    "instance-2.json"
+  ]
+}

@@ -1,0 +1,1188 @@
+{
+  "status": "passed",
+  "benchmark": "cocreatedb-local-crud-request-response",
+  "identityMode": "DB-generated UUID and _id; fixture supplied neither",
+  "operationSet": [
+    "create",
+    "read",
+    "update",
+    "delete"
+  ],
+  "totalRecords": 4000,
+  "independentDbInstances": 2,
+  "recordsPerInstance": 2000,
+  "requestsPerCrud": {
+    "create": 4000,
+    "read": 4000,
+    "update": 4000,
+    "delete": 400
+  },
+  "deleteRecordsPerInstance": 200,
+  "totalAcknowledgedRequests": 12400,
+  "failedRequests": 0,
+  "persistence": "s3 persistence adapter",
+  "persistenceRoot": null,
+  "persistenceRoots": [],
+  "persistenceBuckets": [
+    "db-version-01",
+    "db-version-02-933581236574-us-east-1-an"
+  ],
+  "persistencePrefixes": [
+    "CoCreateDB/benchmarks/request-response-2026-11-30T03-06-20-613Z/org-1/",
+    "CoCreateDB/benchmarks/request-response-2026-11-30T03-06-20-613Z/org-2/"
+  ],
+  "dbRoles": "none; every process initializes a standalone DB instance",
+  "communication": "no IPC in the request path; parent only starts processes and reads summaries after exit",
+  "timingBoundary": "each local db.send CRUD call; create fixture construction excluded",
+  "crudElapsedMs": 1825.6928659999994,
+  "indexDrainMs": 1229.9321660000005,
+  "diskDrainMs": 13487.424859999997,
+  "elapsedThroughDiskMs": 16471.449138,
+  "requestResponseDurationMs": 1746.540473999975,
+  "aggregateThroughputOpsPerSecond": 7099.749581869798,
+  "wallThroughputOpsPerSecond": 6791.94196949883,
+  "operations": {
+    "create": {
+      "count": 4000,
+      "meanMs": 0.5598619485000004,
+      "p50Ms": 0.14203299999996943,
+      "p95Ms": 0.297217000000046,
+      "p99Ms": 2.32287000000008,
+      "minMs": 0.09079200000019227,
+      "maxMs": 699.695338,
+      "quantileMethod": "uniform reservoir sample; approximate",
+      "quantileSampleCount": 4000,
+      "requestResponseDurationMs": 2239.4477940000015,
+      "acknowledgedThroughputOpsPerSecond": 3532.8410706736117
+    },
+    "read": {
+      "count": 4000,
+      "meanMs": 0.0863989180000035,
+      "p50Ms": 0.049050999999963096,
+      "p95Ms": 0.09364199999981793,
+      "p99Ms": 0.6244230000011157,
+      "minMs": 0.029570000000603613,
+      "maxMs": 35.96863499999927,
+      "quantileMethod": "uniform reservoir sample; approximate",
+      "quantileSampleCount": 4000,
+      "requestResponseDurationMs": 345.595672000014,
+      "acknowledgedThroughputOpsPerSecond": 23056.758655623464
+    },
+    "update": {
+      "count": 4000,
+      "meanMs": 0.2119880827499992,
+      "p50Ms": 0.14959300000009534,
+      "p95Ms": 0.2537660000016331,
+      "p99Ms": 2.0388050000001385,
+      "minMs": 0.08076199999959499,
+      "maxMs": 33.157444000000396,
+      "quantileMethod": "uniform reservoir sample; approximate",
+      "quantileSampleCount": 4000,
+      "requestResponseDurationMs": 847.9523309999968,
+      "acknowledgedThroughputOpsPerSecond": 8990.241192079047
+    },
+    "delete": {
+      "count": 400,
+      "meanMs": 0.07970030500002395,
+      "p50Ms": 0.07001099999979488,
+      "p95Ms": 0.10190200000033656,
+      "p99Ms": 0.49365100000068196,
+      "minMs": 0.042450999999346095,
+      "maxMs": 2.511434999998528,
+      "quantileMethod": "uniform reservoir sample; approximate",
+      "quantileSampleCount": 400,
+      "requestResponseDurationMs": 31.880122000009578,
+      "acknowledgedThroughputOpsPerSecond": 19125.86478193871
+    }
+  },
+  "instances": [
+    {
+      "instance": 1,
+      "organizationId": "000000000000000000000001",
+      "records": 2000,
+      "totalAcknowledgedRequests": 6200,
+      "failedRequests": 0,
+      "crudElapsedMs": 1801.947906000002,
+      "crudThroughputOpsPerSecond": 3440.7209994005198,
+      "indexBacklogAtCrudEnd": 200,
+      "persistenceBacklogAtCrudEnd": 0,
+      "diskQueueGroupsAtCrudEnd": 0,
+      "indexDrainMs": 1137.2929240000014,
+      "indexBacklogAtIndexEnd": 0,
+      "persistenceBacklogAtIndexEnd": 444,
+      "diskQueueGroupsAtIndexEnd": 1,
+      "diskIOAtIndexEnd": {
+        "get.s3-object": {
+          "started": 5,
+          "completed": 5,
+          "inFlight": 0,
+          "succeeded": 0,
+          "failed": 0,
+          "notFound": 5,
+          "elapsedMs": 519.636057,
+          "maxMs": 175.53289300000006,
+          "bytes": 0
+        },
+        "put.s3-object": {
+          "started": 5085,
+          "completed": 5085,
+          "inFlight": 0,
+          "succeeded": 5085,
+          "failed": 0,
+          "notFound": 0,
+          "elapsedMs": 198621.17375200012,
+          "maxMs": 1393.0524480000004,
+          "bytes": 0
+        },
+        "delete.s3-object": {
+          "started": 76,
+          "completed": 60,
+          "inFlight": 16,
+          "succeeded": 60,
+          "failed": 0,
+          "notFound": 0,
+          "elapsedMs": 2634.5440779999935,
+          "maxMs": 111.40481199999886,
+          "bytes": 0
+        }
+      },
+      "diskDrainMs": 13487.424859999997,
+      "diskQueueGroupsAtDiskEnd": 0,
+      "persistenceBacklogAtDiskEnd": 0,
+      "diskErrorsAtDiskEnd": 0,
+      "diskDrainError": null,
+      "diskIOAtDiskEnd": {
+        "get.s3-object": {
+          "started": 5,
+          "completed": 5,
+          "inFlight": 0,
+          "succeeded": 0,
+          "failed": 0,
+          "notFound": 5,
+          "elapsedMs": 519.636057,
+          "maxMs": 175.53289300000006,
+          "bytes": 0
+        },
+        "put.s3-object": {
+          "started": 5263,
+          "completed": 5263,
+          "inFlight": 0,
+          "succeeded": 5263,
+          "failed": 0,
+          "notFound": 0,
+          "elapsedMs": 204953.29875199992,
+          "maxMs": 1393.0524480000004,
+          "bytes": 0
+        },
+        "delete.s3-object": {
+          "started": 326,
+          "completed": 326,
+          "inFlight": 0,
+          "succeeded": 326,
+          "failed": 0,
+          "notFound": 0,
+          "elapsedMs": 10255.87875299999,
+          "maxMs": 111.40481199999886,
+          "bytes": 0
+        }
+      },
+      "phaseSnapshots": [
+        {
+          "operation": "create",
+          "requestElapsedMs": 1192.696573,
+          "before": {
+            "indexBacklog": 2000,
+            "persistenceBacklog": 11,
+            "diskQueueGroups": 4,
+            "diskIO": {
+              "get.s3-object": {
+                "started": 5,
+                "completed": 5,
+                "inFlight": 0,
+                "succeeded": 0,
+                "failed": 5,
+                "notFound": 0,
+                "elapsedMs": 519.636057,
+                "maxMs": 175.53289300000006,
+                "bytes": 0
+              },
+              "put.s3-object": {
+                "started": 15,
+                "completed": 7,
+                "inFlight": 8,
+                "succeeded": 7,
+                "failed": 0,
+                "notFound": 0,
+                "elapsedMs": 1078.9401009999997,
+                "maxMs": 223.668434,
+                "bytes": 0
+              }
+            }
+          },
+          "indexDrainMs": 833.8875989999999,
+          "atIndexEnd": {
+            "indexBacklog": 0,
+            "persistenceBacklog": 3005,
+            "diskQueueGroups": 4,
+            "diskIO": {
+              "get.s3-object": {
+                "started": 5,
+                "completed": 5,
+                "inFlight": 0,
+                "succeeded": 0,
+                "failed": 0,
+                "notFound": 5,
+                "elapsedMs": 519.636057,
+                "maxMs": 175.53289300000006,
+                "bytes": 0
+              },
+              "put.s3-object": {
+                "started": 31,
+                "completed": 15,
+                "inFlight": 16,
+                "succeeded": 15,
+                "failed": 0,
+                "notFound": 0,
+                "elapsedMs": 10923.79904,
+                "maxMs": 1393.0524480000004,
+                "bytes": 0
+              }
+            }
+          },
+          "diskDrainMs": 7323.820901,
+          "after": {
+            "persistenceBacklog": 0,
+            "diskQueueGroups": 0,
+            "diskErrors": 0,
+            "diskIO": {
+              "get.s3-object": {
+                "started": 5,
+                "completed": 5,
+                "inFlight": 0,
+                "succeeded": 0,
+                "failed": 0,
+                "notFound": 5,
+                "elapsedMs": 519.636057,
+                "maxMs": 175.53289300000006,
+                "bytes": 0
+              },
+              "put.s3-object": {
+                "started": 3022,
+                "completed": 3022,
+                "inFlight": 0,
+                "succeeded": 3022,
+                "failed": 0,
+                "notFound": 0,
+                "elapsedMs": 124663.89508700019,
+                "maxMs": 1393.0524480000004,
+                "bytes": 0
+              }
+            }
+          }
+        },
+        {
+          "operation": "update",
+          "requestElapsedMs": 416.64331800000036,
+          "before": {
+            "indexBacklog": 2000,
+            "persistenceBacklog": 0,
+            "diskQueueGroups": 0,
+            "diskIO": {
+              "get.s3-object": {
+                "started": 5,
+                "completed": 5,
+                "inFlight": 0,
+                "succeeded": 0,
+                "failed": 5,
+                "notFound": 0,
+                "elapsedMs": 519.636057,
+                "maxMs": 175.53289300000006,
+                "bytes": 0
+              },
+              "put.s3-object": {
+                "started": 3022,
+                "completed": 3022,
+                "inFlight": 0,
+                "succeeded": 3022,
+                "failed": 0,
+                "notFound": 0,
+                "elapsedMs": 124663.89508700019,
+                "maxMs": 1393.0524480000004,
+                "bytes": 0
+              }
+            }
+          },
+          "indexDrainMs": 207.6213940000016,
+          "atIndexEnd": {
+            "indexBacklog": 0,
+            "persistenceBacklog": 2123,
+            "diskQueueGroups": 1,
+            "diskIO": {
+              "get.s3-object": {
+                "started": 5,
+                "completed": 5,
+                "inFlight": 0,
+                "succeeded": 0,
+                "failed": 0,
+                "notFound": 5,
+                "elapsedMs": 519.636057,
+                "maxMs": 175.53289300000006,
+                "bytes": 0
+              },
+              "put.s3-object": {
+                "started": 3022,
+                "completed": 3022,
+                "inFlight": 0,
+                "succeeded": 3022,
+                "failed": 0,
+                "notFound": 0,
+                "elapsedMs": 124663.89508700019,
+                "maxMs": 1393.0524480000004,
+                "bytes": 0
+              },
+              "delete.s3-object": {
+                "started": 16,
+                "completed": 0,
+                "inFlight": 16,
+                "succeeded": 0,
+                "failed": 0,
+                "notFound": 0,
+                "elapsedMs": 0,
+                "maxMs": 0,
+                "bytes": 0
+              }
+            }
+          },
+          "diskDrainMs": 5037.008597,
+          "after": {
+            "persistenceBacklog": 0,
+            "diskQueueGroups": 0,
+            "diskErrors": 0,
+            "diskIO": {
+              "get.s3-object": {
+                "started": 5,
+                "completed": 5,
+                "inFlight": 0,
+                "succeeded": 0,
+                "failed": 0,
+                "notFound": 5,
+                "elapsedMs": 519.636057,
+                "maxMs": 175.53289300000006,
+                "bytes": 0
+              },
+              "put.s3-object": {
+                "started": 5085,
+                "completed": 5085,
+                "inFlight": 0,
+                "succeeded": 5085,
+                "failed": 0,
+                "notFound": 0,
+                "elapsedMs": 198621.17375200012,
+                "maxMs": 1393.0524480000004,
+                "bytes": 0
+              },
+              "delete.s3-object": {
+                "started": 60,
+                "completed": 60,
+                "inFlight": 0,
+                "succeeded": 60,
+                "failed": 0,
+                "notFound": 0,
+                "elapsedMs": 2634.5440779999935,
+                "maxMs": 111.40481199999886,
+                "bytes": 0
+              }
+            }
+          }
+        },
+        {
+          "operation": "delete",
+          "requestElapsedMs": 11.561642000000575,
+          "before": {
+            "indexBacklog": 200,
+            "persistenceBacklog": 0,
+            "diskQueueGroups": 0,
+            "diskIO": {
+              "get.s3-object": {
+                "started": 5,
+                "completed": 5,
+                "inFlight": 0,
+                "succeeded": 0,
+                "failed": 5,
+                "notFound": 0,
+                "elapsedMs": 519.636057,
+                "maxMs": 175.53289300000006,
+                "bytes": 0
+              },
+              "put.s3-object": {
+                "started": 5085,
+                "completed": 5085,
+                "inFlight": 0,
+                "succeeded": 5085,
+                "failed": 0,
+                "notFound": 0,
+                "elapsedMs": 198621.17375200012,
+                "maxMs": 1393.0524480000004,
+                "bytes": 0
+              },
+              "delete.s3-object": {
+                "started": 60,
+                "completed": 60,
+                "inFlight": 0,
+                "succeeded": 60,
+                "failed": 0,
+                "notFound": 0,
+                "elapsedMs": 2634.5440779999935,
+                "maxMs": 111.40481199999886,
+                "bytes": 0
+              }
+            }
+          },
+          "indexDrainMs": 95.78393099999994,
+          "atIndexEnd": {
+            "indexBacklog": 0,
+            "persistenceBacklog": 444,
+            "diskQueueGroups": 1,
+            "diskIO": {
+              "get.s3-object": {
+                "started": 5,
+                "completed": 5,
+                "inFlight": 0,
+                "succeeded": 0,
+                "failed": 0,
+                "notFound": 5,
+                "elapsedMs": 519.636057,
+                "maxMs": 175.53289300000006,
+                "bytes": 0
+              },
+              "put.s3-object": {
+                "started": 5085,
+                "completed": 5085,
+                "inFlight": 0,
+                "succeeded": 5085,
+                "failed": 0,
+                "notFound": 0,
+                "elapsedMs": 198621.17375200012,
+                "maxMs": 1393.0524480000004,
+                "bytes": 0
+              },
+              "delete.s3-object": {
+                "started": 76,
+                "completed": 60,
+                "inFlight": 16,
+                "succeeded": 60,
+                "failed": 0,
+                "notFound": 0,
+                "elapsedMs": 2634.5440779999935,
+                "maxMs": 111.40481199999886,
+                "bytes": 0
+              }
+            }
+          },
+          "diskDrainMs": 1126.5953619999982,
+          "after": {
+            "persistenceBacklog": 0,
+            "diskQueueGroups": 0,
+            "diskErrors": 0,
+            "diskIO": {
+              "get.s3-object": {
+                "started": 5,
+                "completed": 5,
+                "inFlight": 0,
+                "succeeded": 0,
+                "failed": 0,
+                "notFound": 5,
+                "elapsedMs": 519.636057,
+                "maxMs": 175.53289300000006,
+                "bytes": 0
+              },
+              "put.s3-object": {
+                "started": 5263,
+                "completed": 5263,
+                "inFlight": 0,
+                "succeeded": 5263,
+                "failed": 0,
+                "notFound": 0,
+                "elapsedMs": 204953.29875199992,
+                "maxMs": 1393.0524480000004,
+                "bytes": 0
+              },
+              "delete.s3-object": {
+                "started": 326,
+                "completed": 326,
+                "inFlight": 0,
+                "succeeded": 326,
+                "failed": 0,
+                "notFound": 0,
+                "elapsedMs": 10255.87875299999,
+                "maxMs": 111.40481199999886,
+                "bytes": 0
+              }
+            }
+          }
+        }
+      ],
+      "operationLoopMs": {
+        "create": 1192.696573,
+        "read": 181.04637300000104,
+        "update": 416.64331800000036,
+        "delete": 11.561642000000575
+      },
+      "elapsedThroughDiskMs": 16471.449138,
+      "status": "passed",
+      "persistenceCallsAtCrudEnd": {
+        "read.config": {
+          "calls": 1,
+          "returned": 1,
+          "failed": 0,
+          "elapsedMs": 180.829218,
+          "maxMs": 180.829218
+        },
+        "write.config": {
+          "calls": 4,
+          "returned": 4,
+          "failed": 0,
+          "elapsedMs": 0.5016619999999534,
+          "maxMs": 0.2740959999999859
+        },
+        "read.branch": {
+          "calls": 4,
+          "returned": 4,
+          "failed": 0,
+          "elapsedMs": 455.051167,
+          "maxMs": 176.871622
+        },
+        "write.leaf": {
+          "calls": 4003,
+          "returned": 4003,
+          "failed": 0,
+          "elapsedMs": 43.15760899998082,
+          "maxMs": 2.2439889999998286
+        },
+        "write.branch": {
+          "calls": 1370,
+          "returned": 1370,
+          "failed": 0,
+          "elapsedMs": 7.543842999991796,
+          "maxMs": 0.4143690000000788
+        },
+        "delete.branch": {
+          "calls": 126,
+          "returned": 126,
+          "failed": 0,
+          "elapsedMs": 0.7530260000057751,
+          "maxMs": 0.07619200000044657
+        },
+        "delete.leaf": {
+          "calls": 200,
+          "returned": 200,
+          "failed": 0,
+          "elapsedMs": 1.1342949999998382,
+          "maxMs": 0.0990220000003319
+        }
+      },
+      "persistence": "s3 persistence adapter",
+      "persistenceRoot": null,
+      "persistenceBucket": "db-version-01",
+      "persistencePrefix": "CoCreateDB/benchmarks/request-response-2026-11-30T03-06-20-613Z/org-1/",
+      "timingBoundary": "each local db.send CRUD call; no IPC",
+      "ioCompletionMeaning": "S3 requests returned successfully and the adapter idle queue resolved; this is not an independent read-after-write durability audit.",
+      "operations": {
+        "create": {
+          "count": 2000,
+          "meanMs": 0.5661166070000022,
+          "p50Ms": 0.1419930000001841,
+          "p95Ms": 0.33770700000002307,
+          "p99Ms": 2.669708000000014,
+          "minMs": 0.09079200000019227,
+          "maxMs": 678.947965,
+          "quantileMethod": "uniform reservoir sample; approximate",
+          "quantileSampleCount": 2000,
+          "requestResponseDurationMs": 1132.2332140000044
+        },
+        "read": {
+          "count": 2000,
+          "meanMs": 0.08605537450001612,
+          "p50Ms": 0.04841099999975995,
+          "p95Ms": 0.08985200000097393,
+          "p99Ms": 0.9999310000002879,
+          "minMs": 0.032231000001047505,
+          "maxMs": 10.214193000001615,
+          "quantileMethod": "uniform reservoir sample; approximate",
+          "quantileSampleCount": 2000,
+          "requestResponseDurationMs": 172.11074900003223
+        },
+        "update": {
+          "count": 2000,
+          "meanMs": 0.20151272350000818,
+          "p50Ms": 0.14200300000084098,
+          "p95Ms": 0.26490600000033737,
+          "p99Ms": 1.8035500000005413,
+          "minMs": 0.08076199999959499,
+          "maxMs": 4.908366999999998,
+          "quantileMethod": "uniform reservoir sample; approximate",
+          "quantileSampleCount": 2000,
+          "requestResponseDurationMs": 403.02544700001636
+        },
+        "delete": {
+          "count": 200,
+          "meanMs": 0.05483017499997004,
+          "p50Ms": 0.0455710000005638,
+          "p95Ms": 0.08394199999929697,
+          "p99Ms": 0.12894299999970826,
+          "minMs": 0.042450999999346095,
+          "maxMs": 0.6164029999999912,
+          "quantileMethod": "uniform reservoir sample; approximate",
+          "quantileSampleCount": 200,
+          "requestResponseDurationMs": 10.966034999994008
+        }
+      }
+    },
+    {
+      "instance": 2,
+      "organizationId": "000000000000000000000002",
+      "records": 2000,
+      "totalAcknowledgedRequests": 6200,
+      "failedRequests": 0,
+      "crudElapsedMs": 1825.6928659999994,
+      "crudThroughputOpsPerSecond": 3395.970984749415,
+      "indexBacklogAtCrudEnd": 200,
+      "persistenceBacklogAtCrudEnd": 0,
+      "diskQueueGroupsAtCrudEnd": 0,
+      "indexDrainMs": 1229.9321660000005,
+      "indexBacklogAtIndexEnd": 0,
+      "persistenceBacklogAtIndexEnd": 444,
+      "diskQueueGroupsAtIndexEnd": 1,
+      "diskIOAtIndexEnd": {
+        "get.s3-object": {
+          "started": 5,
+          "completed": 5,
+          "inFlight": 0,
+          "succeeded": 0,
+          "failed": 0,
+          "notFound": 5,
+          "elapsedMs": 549.8776359999999,
+          "maxMs": 212.713994,
+          "bytes": 0
+        },
+        "put.s3-object": {
+          "started": 5085,
+          "completed": 5085,
+          "inFlight": 0,
+          "succeeded": 5085,
+          "failed": 0,
+          "notFound": 0,
+          "elapsedMs": 196861.02345400094,
+          "maxMs": 1335.1601339999997,
+          "bytes": 0
+        },
+        "delete.s3-object": {
+          "started": 76,
+          "completed": 60,
+          "inFlight": 16,
+          "succeeded": 60,
+          "failed": 0,
+          "notFound": 0,
+          "elapsedMs": 2552.2317720000046,
+          "maxMs": 112.9766469999995,
+          "bytes": 0
+        }
+      },
+      "diskDrainMs": 13334.862307999998,
+      "diskQueueGroupsAtDiskEnd": 0,
+      "persistenceBacklogAtDiskEnd": 0,
+      "diskErrorsAtDiskEnd": 0,
+      "diskDrainError": null,
+      "diskIOAtDiskEnd": {
+        "get.s3-object": {
+          "started": 5,
+          "completed": 5,
+          "inFlight": 0,
+          "succeeded": 0,
+          "failed": 0,
+          "notFound": 5,
+          "elapsedMs": 549.8776359999999,
+          "maxMs": 212.713994,
+          "bytes": 0
+        },
+        "put.s3-object": {
+          "started": 5263,
+          "completed": 5263,
+          "inFlight": 0,
+          "succeeded": 5263,
+          "failed": 0,
+          "notFound": 0,
+          "elapsedMs": 203063.30472700082,
+          "maxMs": 1335.1601339999997,
+          "bytes": 0
+        },
+        "delete.s3-object": {
+          "started": 326,
+          "completed": 326,
+          "inFlight": 0,
+          "succeeded": 326,
+          "failed": 0,
+          "notFound": 0,
+          "elapsedMs": 10667.867993999982,
+          "maxMs": 123.01352000000043,
+          "bytes": 0
+        }
+      },
+      "phaseSnapshots": [
+        {
+          "operation": "create",
+          "requestElapsedMs": 1157.4879540000002,
+          "before": {
+            "indexBacklog": 2000,
+            "persistenceBacklog": 12,
+            "diskQueueGroups": 4,
+            "diskIO": {
+              "get.s3-object": {
+                "started": 5,
+                "completed": 5,
+                "inFlight": 0,
+                "succeeded": 0,
+                "failed": 5,
+                "notFound": 0,
+                "elapsedMs": 549.8776359999999,
+                "maxMs": 212.713994,
+                "bytes": 0
+              },
+              "put.s3-object": {
+                "started": 15,
+                "completed": 6,
+                "inFlight": 9,
+                "succeeded": 6,
+                "failed": 0,
+                "notFound": 0,
+                "elapsedMs": 1121.4129269999999,
+                "maxMs": 296.988875,
+                "bytes": 0
+              }
+            }
+          },
+          "indexDrainMs": 865.1220400000002,
+          "atIndexEnd": {
+            "indexBacklog": 0,
+            "persistenceBacklog": 3003,
+            "diskQueueGroups": 4,
+            "diskIO": {
+              "get.s3-object": {
+                "started": 5,
+                "completed": 5,
+                "inFlight": 0,
+                "succeeded": 0,
+                "failed": 0,
+                "notFound": 5,
+                "elapsedMs": 549.8776359999999,
+                "maxMs": 212.713994,
+                "bytes": 0
+              },
+              "put.s3-object": {
+                "started": 33,
+                "completed": 17,
+                "inFlight": 16,
+                "succeeded": 17,
+                "failed": 0,
+                "notFound": 0,
+                "elapsedMs": 10516.211689999998,
+                "maxMs": 1335.1601339999997,
+                "bytes": 0
+              }
+            }
+          },
+          "diskDrainMs": 7281.217059999999,
+          "after": {
+            "persistenceBacklog": 0,
+            "diskQueueGroups": 0,
+            "diskErrors": 0,
+            "diskIO": {
+              "get.s3-object": {
+                "started": 5,
+                "completed": 5,
+                "inFlight": 0,
+                "succeeded": 0,
+                "failed": 0,
+                "notFound": 5,
+                "elapsedMs": 549.8776359999999,
+                "maxMs": 212.713994,
+                "bytes": 0
+              },
+              "put.s3-object": {
+                "started": 3022,
+                "completed": 3022,
+                "inFlight": 0,
+                "succeeded": 3022,
+                "failed": 0,
+                "notFound": 0,
+                "elapsedMs": 122863.16691500034,
+                "maxMs": 1335.1601339999997,
+                "bytes": 0
+              }
+            }
+          }
+        },
+        {
+          "operation": "update",
+          "requestElapsedMs": 460.7859719999997,
+          "before": {
+            "indexBacklog": 2000,
+            "persistenceBacklog": 0,
+            "diskQueueGroups": 0,
+            "diskIO": {
+              "get.s3-object": {
+                "started": 5,
+                "completed": 5,
+                "inFlight": 0,
+                "succeeded": 0,
+                "failed": 5,
+                "notFound": 0,
+                "elapsedMs": 549.8776359999999,
+                "maxMs": 212.713994,
+                "bytes": 0
+              },
+              "put.s3-object": {
+                "started": 3022,
+                "completed": 3022,
+                "inFlight": 0,
+                "succeeded": 3022,
+                "failed": 0,
+                "notFound": 0,
+                "elapsedMs": 122863.16691500034,
+                "maxMs": 1335.1601339999997,
+                "bytes": 0
+              }
+            }
+          },
+          "indexDrainMs": 240.4823610000003,
+          "atIndexEnd": {
+            "indexBacklog": 0,
+            "persistenceBacklog": 2123,
+            "diskQueueGroups": 1,
+            "diskIO": {
+              "get.s3-object": {
+                "started": 5,
+                "completed": 5,
+                "inFlight": 0,
+                "succeeded": 0,
+                "failed": 0,
+                "notFound": 5,
+                "elapsedMs": 549.8776359999999,
+                "maxMs": 212.713994,
+                "bytes": 0
+              },
+              "put.s3-object": {
+                "started": 3022,
+                "completed": 3022,
+                "inFlight": 0,
+                "succeeded": 3022,
+                "failed": 0,
+                "notFound": 0,
+                "elapsedMs": 122863.16691500034,
+                "maxMs": 1335.1601339999997,
+                "bytes": 0
+              },
+              "delete.s3-object": {
+                "started": 16,
+                "completed": 0,
+                "inFlight": 16,
+                "succeeded": 0,
+                "failed": 0,
+                "notFound": 0,
+                "elapsedMs": 0,
+                "maxMs": 0,
+                "bytes": 0
+              }
+            }
+          },
+          "diskDrainMs": 5017.083731000001,
+          "after": {
+            "persistenceBacklog": 0,
+            "diskQueueGroups": 0,
+            "diskErrors": 0,
+            "diskIO": {
+              "get.s3-object": {
+                "started": 5,
+                "completed": 5,
+                "inFlight": 0,
+                "succeeded": 0,
+                "failed": 0,
+                "notFound": 5,
+                "elapsedMs": 549.8776359999999,
+                "maxMs": 212.713994,
+                "bytes": 0
+              },
+              "put.s3-object": {
+                "started": 5085,
+                "completed": 5085,
+                "inFlight": 0,
+                "succeeded": 5085,
+                "failed": 0,
+                "notFound": 0,
+                "elapsedMs": 196861.02345400094,
+                "maxMs": 1335.1601339999997,
+                "bytes": 0
+              },
+              "delete.s3-object": {
+                "started": 60,
+                "completed": 60,
+                "inFlight": 0,
+                "succeeded": 60,
+                "failed": 0,
+                "notFound": 0,
+                "elapsedMs": 2552.2317720000046,
+                "maxMs": 112.9766469999995,
+                "bytes": 0
+              }
+            }
+          }
+        },
+        {
+          "operation": "delete",
+          "requestElapsedMs": 22.08954300000005,
+          "before": {
+            "indexBacklog": 200,
+            "persistenceBacklog": 0,
+            "diskQueueGroups": 0,
+            "diskIO": {
+              "get.s3-object": {
+                "started": 5,
+                "completed": 5,
+                "inFlight": 0,
+                "succeeded": 0,
+                "failed": 5,
+                "notFound": 0,
+                "elapsedMs": 549.8776359999999,
+                "maxMs": 212.713994,
+                "bytes": 0
+              },
+              "put.s3-object": {
+                "started": 5085,
+                "completed": 5085,
+                "inFlight": 0,
+                "succeeded": 5085,
+                "failed": 0,
+                "notFound": 0,
+                "elapsedMs": 196861.02345400094,
+                "maxMs": 1335.1601339999997,
+                "bytes": 0
+              },
+              "delete.s3-object": {
+                "started": 60,
+                "completed": 60,
+                "inFlight": 0,
+                "succeeded": 60,
+                "failed": 0,
+                "notFound": 0,
+                "elapsedMs": 2552.2317720000046,
+                "maxMs": 112.9766469999995,
+                "bytes": 0
+              }
+            }
+          },
+          "indexDrainMs": 124.327765,
+          "atIndexEnd": {
+            "indexBacklog": 0,
+            "persistenceBacklog": 444,
+            "diskQueueGroups": 1,
+            "diskIO": {
+              "get.s3-object": {
+                "started": 5,
+                "completed": 5,
+                "inFlight": 0,
+                "succeeded": 0,
+                "failed": 0,
+                "notFound": 5,
+                "elapsedMs": 549.8776359999999,
+                "maxMs": 212.713994,
+                "bytes": 0
+              },
+              "put.s3-object": {
+                "started": 5085,
+                "completed": 5085,
+                "inFlight": 0,
+                "succeeded": 5085,
+                "failed": 0,
+                "notFound": 0,
+                "elapsedMs": 196861.02345400094,
+                "maxMs": 1335.1601339999997,
+                "bytes": 0
+              },
+              "delete.s3-object": {
+                "started": 76,
+                "completed": 60,
+                "inFlight": 16,
+                "succeeded": 60,
+                "failed": 0,
+                "notFound": 0,
+                "elapsedMs": 2552.2317720000046,
+                "maxMs": 112.9766469999995,
+                "bytes": 0
+              }
+            }
+          },
+          "diskDrainMs": 1036.5615169999983,
+          "after": {
+            "persistenceBacklog": 0,
+            "diskQueueGroups": 0,
+            "diskErrors": 0,
+            "diskIO": {
+              "get.s3-object": {
+                "started": 5,
+                "completed": 5,
+                "inFlight": 0,
+                "succeeded": 0,
+                "failed": 0,
+                "notFound": 5,
+                "elapsedMs": 549.8776359999999,
+                "maxMs": 212.713994,
+                "bytes": 0
+              },
+              "put.s3-object": {
+                "started": 5263,
+                "completed": 5263,
+                "inFlight": 0,
+                "succeeded": 5263,
+                "failed": 0,
+                "notFound": 0,
+                "elapsedMs": 203063.30472700082,
+                "maxMs": 1335.1601339999997,
+                "bytes": 0
+              },
+              "delete.s3-object": {
+                "started": 326,
+                "completed": 326,
+                "inFlight": 0,
+                "succeeded": 326,
+                "failed": 0,
+                "notFound": 0,
+                "elapsedMs": 10667.867993999982,
+                "maxMs": 123.01352000000043,
+                "bytes": 0
+              }
+            }
+          }
+        }
+      ],
+      "operationLoopMs": {
+        "create": 1157.4879540000002,
+        "read": 185.32939699999952,
+        "update": 460.7859719999997,
+        "delete": 22.08954300000005
+      },
+      "elapsedThroughDiskMs": 16460.418856,
+      "status": "passed",
+      "persistenceCallsAtCrudEnd": {
+        "read.config": {
+          "calls": 1,
+          "returned": 1,
+          "failed": 0,
+          "elapsedMs": 194.98636700000003,
+          "maxMs": 194.98636700000003
+        },
+        "write.config": {
+          "calls": 4,
+          "returned": 4,
+          "failed": 0,
+          "elapsedMs": 1.4226909999999293,
+          "maxMs": 1.245317
+        },
+        "read.branch": {
+          "calls": 4,
+          "returned": 4,
+          "failed": 0,
+          "elapsedMs": 471.8973949999999,
+          "maxMs": 214.26938900000005
+        },
+        "write.leaf": {
+          "calls": 4003,
+          "returned": 4003,
+          "failed": 0,
+          "elapsedMs": 60.79707100003725,
+          "maxMs": 5.184002999998484
+        },
+        "write.branch": {
+          "calls": 1371,
+          "returned": 1371,
+          "failed": 0,
+          "elapsedMs": 10.231236000017418,
+          "maxMs": 2.127215999999862
+        },
+        "delete.branch": {
+          "calls": 126,
+          "returned": 126,
+          "failed": 0,
+          "elapsedMs": 0.7324450000069191,
+          "maxMs": 0.08924200000001292
+        },
+        "delete.leaf": {
+          "calls": 200,
+          "returned": 200,
+          "failed": 0,
+          "elapsedMs": 1.3503129999844532,
+          "maxMs": 0.08311200000025565
+        }
+      },
+      "persistence": "s3 persistence adapter",
+      "persistenceRoot": null,
+      "persistenceBucket": "db-version-02-933581236574-us-east-1-an",
+      "persistencePrefix": "CoCreateDB/benchmarks/request-response-2026-11-30T03-06-20-613Z/org-2/",
+      "timingBoundary": "each local db.send CRUD call; no IPC",
+      "ioCompletionMeaning": "S3 requests returned successfully and the adapter idle queue resolved; this is not an independent read-after-write durability audit.",
+      "operations": {
+        "create": {
+          "count": 2000,
+          "meanMs": 0.5536072899999985,
+          "p50Ms": 0.1421029999999064,
+          "p95Ms": 0.27776600000015605,
+          "p99Ms": 2.185606999999891,
+          "minMs": 0.09529199999997218,
+          "maxMs": 699.695338,
+          "quantileMethod": "uniform reservoir sample; approximate",
+          "quantileSampleCount": 2000,
+          "requestResponseDurationMs": 1107.214579999997
+        },
+        "read": {
+          "count": 2000,
+          "meanMs": 0.08674246149999089,
+          "p50Ms": 0.05007100000148057,
+          "p95Ms": 0.09555199999886099,
+          "p99Ms": 0.22560499999963213,
+          "minMs": 0.029570000000603613,
+          "maxMs": 35.96863499999927,
+          "quantileMethod": "uniform reservoir sample; approximate",
+          "quantileSampleCount": 2000,
+          "requestResponseDurationMs": 173.4849229999818
+        },
+        "update": {
+          "count": 2000,
+          "meanMs": 0.2224634419999902,
+          "p50Ms": 0.15427400000044145,
+          "p95Ms": 0.23927499999990687,
+          "p99Ms": 2.2446990000007645,
+          "minMs": 0.1075829999990674,
+          "maxMs": 33.157444000000396,
+          "quantileMethod": "uniform reservoir sample; approximate",
+          "quantileSampleCount": 2000,
+          "requestResponseDurationMs": 444.9268839999804
+        },
+        "delete": {
+          "count": 200,
+          "meanMs": 0.10457043500007784,
+          "p50Ms": 0.0739819999998872,
+          "p95Ms": 0.12330300000030547,
+          "p99Ms": 0.5016610000002402,
+          "minMs": 0.060451999999713735,
+          "maxMs": 2.511434999998528,
+          "quantileMethod": "uniform reservoir sample; approximate",
+          "quantileSampleCount": 200,
+          "requestResponseDurationMs": 20.91408700001557
+        }
+      }
+    }
+  ],
+  "resultFiles": [
+    "instance-1.json",
+    "instance-2.json"
+  ]
+}

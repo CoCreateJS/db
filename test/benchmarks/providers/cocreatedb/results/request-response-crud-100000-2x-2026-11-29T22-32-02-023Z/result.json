@@ -1,0 +1,14 @@
+{
+  "status": "stopped",
+  "benchmark": "cocreatedb-local-crud-request-response",
+  "totalRecordsTarget": 100000,
+  "independentDbInstances": 2,
+  "recordsPerInstance": 50000,
+  "persistence": "NFS via local Disk adapter",
+  "persistenceRoot": "/mnt/efs/db/CoCreateDB/benchmarks/request-response-crud-100000-2x-2026-11-29T22-32-02-023Z",
+  "elapsedBeforeStopMs": 1055000,
+  "completedPhaseMarkers": [],
+  "acknowledgedRequestCounts": null,
+  "reason": "Stopped because the run was taking too long before the first 50000-create progress marker. The fixture did not persist rolling snapshots, so complete request timings and queue counts are unavailable.",
+  "resultValidity": "incomplete; do not compare as a completed run"
+}

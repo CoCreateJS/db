@@ -97,13 +97,11 @@ async function fixture() {
 test("S3 adapter signs requests and maps the disk persistence operations", async () => {
 	const f = await fixture();
 	try {
-		const path = "org-1/branches/tree-1.json";
+		const identity = { organization_id: "org-1", primary: "tree-1", uuid: "tree-1" };
 		const written = f.storage.execute({
 			operation: "write",
 			kind: "branch",
-			primary: "tree-1",
-			uuid: "tree-1",
-			path,
+			...identity,
 			data: '{"ok":true}'
 		});
 		assert.deepEqual(written, { accepted: true, superseded: false });
@@ -113,19 +111,19 @@ test("S3 adapter signs requests and maps the disk persistence operations", async
 			await f.storage.execute({
 				operation: "read",
 				kind: "branch",
-				path
+			...identity,
 			}),
 			'{"ok":true}'
 		);
 		assert.equal(
-			await f.storage.execute({ operation: "has", kind: "branch", path }),
+			await f.storage.execute({ operation: "has", kind: "branch", ...identity }),
 			true
 		);
 		assert.deepEqual(
 			await f.storage.execute({
 				operation: "list",
 				kind: "directory",
-				path: "org-1/branches"
+				path: "org-1/branch"
 			}),
 			["tree-1.json"]
 		);
@@ -135,10 +133,10 @@ test("S3 adapter signs requests and maps the disk persistence operations", async
 			)
 		);
 
-		await f.storage.execute({ operation: "delete", kind: "branch", path });
+		await f.storage.execute({ operation: "delete", kind: "branch", ...identity });
 		await f.storage.idle();
 		assert.equal(
-			await f.storage.execute({ operation: "has", kind: "branch", path }),
+			await f.storage.execute({ operation: "has", kind: "branch", ...identity }),
 			false
 		);
 	} finally {

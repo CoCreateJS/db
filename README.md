@@ -259,10 +259,15 @@ await temporary.close()
 ```
 
 Import the standalone constructor with `import { Tree } from '@cocreate/db'`.
-Organization roots are stored in `<organization>/config.json`; each engine's
-index catalog is stored in `<organization>/trees/<primary UUID>/config.json`.
-Leaf and branch files remain UUID-addressed under that organization. This layout
-has no migration path for older organization-wide index catalogs.
+DB sends logical resource identities and the configured storage scope; the
+adapter owns physical paths. Default Disk stores organization configuration in
+`<organization>/config.json`, primary catalogs and index pages in
+`<organization>/<primary>/root.json` and
+`<organization>/<primary>/branch/<uuid>.json`, and documents in
+`<organization>/<primary>/leaf/<hex-encoded-uuid>.json`. Cold leaf reads resolve
+the primary before accessing storage; UUID-only requests without a full route
+may check multiple candidate primaries. There is no separate `trees/`
+directory. Existing files in the earlier layout are not automatically migrated.
 
 Each DB instance manages its own Trees and queues on its process's JavaScript thread. Separate worker processes provide parallelism across instances; DB adds no IPC execution layer. The host controls worker initialization and organization affinity. Disk layout and shared-disk strategies are handled separately.
 
@@ -270,7 +275,7 @@ Each DB instance manages its own Trees and queues on its process's JavaScript th
 
 The shared package entry selects the platform implementation of CoCreate Disk.
 The default directory remains `~/.cocreate/db` on Node and `CoCreateDB` in OPFS.
-`basePath` maps to Disk's `directory`; the existing `directory` option also works.
+The configured `path` or `basePath` maps to Disk's storage scope; the existing `directory` option also works.
 Browser default persistence requires OPFS in a secure context. Use
 `persistence: false` when storage is not desired or available. Injected providers
 own their own initialization and configuration.
@@ -281,7 +286,8 @@ This is local client-side database storage, not an implicit synchronization chan
 
 Tree exposes `persistence.execute(request)` and `persistence.queue`. After indexing,
 DB hands off each serialized leaf, changed branch and configuration once, with
-relative path, primary UUID and organization ID. Reads return serialized files;
+configured storage scope, kind, resource UUID, primary UUID and organization ID.
+DB does not build filenames or directories. Reads return serialized files;
 there is no second plain-document read path. Hydration does not echo writes.
 The provider owns coalescing, timing, execution, errors and retries. Its queue
 covers pending, in-flight and failed work. `tree.persist()` delegates to an
@@ -377,3 +383,10 @@ and hydrate the requested page. Document-dependent predicates and container
 sorting use shared Utils as a fallback. Reads restore only required index paths
 and payloads and do not schedule indexing. Active operations protect their
 primary Trees from harvesting until completion.
+
+Default Disk gives configuration and branch writes priority over leaf files.
+Harvesting may ask persistence to store a selected primary's pending leaves in
+`leaves.log`; DB removes the Tree only after its queue protection clears and its
+operation/index checks still pass. Disk reads from that log until its background
+writer finishes the individual files. CRUD acknowledgement does not await this
+maintenance. See [persistence](specifications/persistence.md).

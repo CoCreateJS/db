@@ -1,3 +1,4 @@
+import { persistenceRequest } from './persistence.js'
 import { Tree } from './tree/index.js'
 import { treeContexts } from './tree/internal.js'
 
@@ -66,12 +67,12 @@ export class Trees {
             pendingPersistenceCount: trees.reduce((sum, tree) => sum + tree.pendingPersistenceCount, 0), harvested: this.harvested }
     }
 
-    #lowestWeight(organizationId) {
+    #lowestWeight(organizationId, attempted = new Set(), ready = false) {
         let candidate
         for (const [id, tables] of this.organizations) {
             if (organizationId !== undefined && id !== organizationId) continue
             for (const tree of tables.values()) {
-                if (!treeContexts.get(tree)?.canDrop) continue
+                if (attempted.has(tree) || !(ready ? treeContexts.get(tree)?.canDrop : treeContexts.get(tree)?.canHarvest)) continue
                 if (!candidate || tree.weight < candidate.weight ||
                     tree.weight === candidate.weight && tree.uuid.localeCompare(candidate.uuid) < 0) candidate = tree
             }
@@ -79,23 +80,40 @@ export class Trees {
         return candidate
     }
 
-    harvest({ organization_id, uuid, limit = Infinity } = {}) {
+    async #prepareHarvest(tree) {
+        const context = treeContexts.get(tree)
+        if (!context?.canHarvest) return false
+        if (!context.pendingPersistenceCount) return true
+        tree.active++
+        try {
+            await tree.persistence.execute(persistenceRequest(tree, { operation: 'harvest', kind: 'branch', uuid: tree.uuid }))
+        } catch (error) { console.error(error); return false }
+        finally { tree.active-- }
+        return true
+    }
+
+    async harvest({ organization_id, uuid, limit = Infinity, pressure = false } = {}) {
         if (limit !== Infinity && (!Number.isInteger(limit) || limit < 0)) throw new TypeError('Harvesting limit must be a non-negative integer')
         let count = 0
+        const remove = async tree => {
+            if (!await this.#prepareHarvest(tree) || pressure && !this.harvesting || !treeContexts.get(tree)?.canDrop || this.organizations.get(tree.organizationId)?.get(tree.uuid) !== tree) return
+            this.organizations.get(tree.organizationId).delete(tree.uuid)
+            count++
+        }
         if (limit === Infinity && uuid === undefined) {
             for (const [id, tables] of this.organizations) {
                 if (organization_id !== undefined && id !== organization_id) continue
-                for (const [id, tree] of tables) if (treeContexts.get(tree)?.canDrop) {
-                    tables.delete(id)
-                    count++
-                }
+                for (const tree of tables.values()) await remove(tree)
             }
-        } else while (count < limit) {
-            const tree = uuid === undefined ? this.#lowestWeight(organization_id) : this.organizations.get(organization_id)?.get(uuid)
-            if (!treeContexts.get(tree)?.canDrop) break
-            this.organizations.get(tree.organizationId).delete(tree.uuid)
-            count++
-            if (uuid !== undefined) break
+        } else {
+            const attempted = new Set()
+            while (count < limit) {
+                const tree = uuid === undefined ? this.#lowestWeight(organization_id, attempted) : this.organizations.get(organization_id)?.get(uuid)
+                if (!tree) break
+                attempted.add(tree)
+                await remove(tree)
+                if (uuid !== undefined) break
+            }
         }
         this.harvested += count
         if (count) this.options.onHarvest?.({ count })
@@ -108,7 +126,7 @@ export class Trees {
         let failed = false
         this.harvestQueue = (async () => {
             while (this.harvesting) {
-                if (!this.harvest({ limit: 1 }).count) break
+                if (!(await this.harvest({ limit: 1, pressure: true })).count) break
                 await new Promise(resolve => setTimeout(resolve, 0))
             }
         })().catch(error => { this.error = error; failed = true }).finally(() => {
@@ -117,7 +135,7 @@ export class Trees {
             // marked scheduled. If that happens after the pass's last eligibility
             // check, the newly droppable tree would otherwise wait for another
             // pressure/idle event. Recheck after clearing the guard to close that gap.
-            if (!failed && this.harvesting && this.#lowestWeight())
+            if (!failed && this.harvesting && this.#lowestWeight(undefined, new Set(), true))
                 this.scheduleHarvest()
         })
     }

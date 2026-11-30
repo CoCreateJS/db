@@ -1,0 +1,68 @@
+{
+  "status": "passed",
+  "benchmark": "cocreatedb-local-request-response",
+  "totalRecords": 100000,
+  "independentDbInstances": 2,
+  "recordsPerInstance": 50000,
+  "persistence": "disabled",
+  "dbRoles": "none; each process initializes a standalone DB instance",
+  "communication": "no IPC in the request path; parent process only starts processes and reads result files after exit",
+  "timingBoundary": "individual local db.send(object.create) call, excluding fixture construction",
+  "elapsedMs": 7836.982914,
+  "aggregateThroughputOpsPerSecond": 12760.012507027395,
+  "pooledLatency": {
+    "count": 100000,
+    "meanMs": 0.1426781060500018,
+    "p50Ms": 0.08067200000004959,
+    "p95Ms": 0.13850300000012794,
+    "p99Ms": 2.1493070000001353,
+    "minMs": 0.04586100000005899,
+    "maxMs": 139.59359999999924
+  },
+  "instances": [
+    {
+      "instance": 1,
+      "organizationId": "000000000000000000000001",
+      "requested": 50000,
+      "acknowledged": 50000,
+      "failed": 0,
+      "elapsedMs": 7832.810793,
+      "throughputOpsPerSecond": 6383.394501866444,
+      "latency": {
+        "count": 50000,
+        "meanMs": 0.1436328831400003,
+        "p50Ms": 0.08078199999999924,
+        "p95Ms": 0.1383330000001024,
+        "p99Ms": 2.1506970000000365,
+        "minMs": 0.04586100000005899,
+        "maxMs": 37.27371200000016
+      },
+      "persistence": "disabled",
+      "timingBoundary": "performance.now() immediately around local db.send(object.create); no IPC"
+    },
+    {
+      "instance": 2,
+      "organizationId": "000000000000000000000002",
+      "requested": 50000,
+      "acknowledged": 50000,
+      "failed": 0,
+      "elapsedMs": 7836.982914,
+      "throughputOpsPerSecond": 6379.994807434514,
+      "latency": {
+        "count": 50000,
+        "meanMs": 0.14172332896000017,
+        "p50Ms": 0.08055100000001403,
+        "p95Ms": 0.13882300000000214,
+        "p99Ms": 2.1474969999999303,
+        "minMs": 0.04625099999975646,
+        "maxMs": 139.59359999999924
+      },
+      "persistence": "disabled",
+      "timingBoundary": "performance.now() immediately around local db.send(object.create); no IPC"
+    }
+  ],
+  "resultFiles": [
+    "instance-1.json",
+    "instance-2.json"
+  ]
+}

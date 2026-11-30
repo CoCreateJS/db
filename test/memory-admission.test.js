@@ -149,7 +149,7 @@ test('memory-only admission and LFU harvesting retain their existing behavior un
         try { assert.equal((await db.send(request('create', { value: 2 }))).success, true) }
         finally { tree.active-- }
         await waitForIndex(runtime)
-        assert.deepEqual(runtime.trees.harvest({ limit: 1 }), { count: 1 })
+        assert.deepEqual(await runtime.trees.harvest({ limit: 1 }), { count: 1 })
     } finally { await f.close() }
 })
 

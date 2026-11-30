@@ -134,14 +134,14 @@ test('DB attaches the Disk resource to Tree and Tree can replace it', async () =
     await waitForIdle(index)
     assert.equal(created.success, true, created.error?.join('; '))
     assert.ok(requests.every(request => typeof request.operation === 'string' && typeof request.kind === 'string'))
-    assert.ok(requests.some(request => request.operation === 'write' && request.path.includes('leaves/')))
-    assert.ok(requests.some(request => request.operation === 'write' && request.path.includes('branches/')))
+    assert.ok(requests.some(request => request.operation === 'write' && request.kind === 'leaf'))
+    assert.ok(requests.some(request => request.operation === 'write' && request.kind === 'branch'))
     const leaf = await (await treeFor(index)).getLeaf(created.object[0].uuid)
     await (await treeFor(index)).harvest({ uuid: leaf.parent })
     const read = await index.send({ ...envelope, method: 'object.read', object: { uuid: leaf.uuid } })
     assert.equal(read.success, true, read.error?.join('; '))
     assert.equal(read.object[0].value, 'persistence-hook')
-    assert.ok(requests.some(request => request.operation === 'read' && request.path.includes('leaves/')))
+    assert.ok(requests.some(request => request.operation === 'read' && request.kind === 'leaf'))
 
     const resident = await (await treeFor(index)).leaves.get(leaf.uuid)
     await waitForIdle(index)
@@ -164,8 +164,8 @@ test('DB attaches the Disk resource to Tree and Tree can replace it', async () =
     const replacement = await index.send({ ...envelope, method: 'object.create', object: { value: 'replacement-persistence' } })
     assert.equal(replacement.success, true, replacement.error?.join('; '))
     await waitForIdle(index)
-    assert.ok(replacementRequests.some(request => request.operation === 'write' && request.path.includes('leaves/')))
-    assert.ok(replacementRequests.some(request => request.operation === 'write' && request.path.includes('branches/')))
+    assert.ok(replacementRequests.some(request => request.operation === 'write' && request.kind === 'leaf'))
+    assert.ok(replacementRequests.some(request => request.operation === 'write' && request.kind === 'branch'))
 })
 
 test('DB without an attached persistence operates in memory', async () => {
@@ -189,12 +189,12 @@ test('create acknowledges the resident leaf before the queued local persistence 
     const events = []
     const execute = persistence.execute.bind(persistence)
     persistence.execute = async request => {
-        if (request.operation === 'write' && request.path.includes('leaves/')) {
+        if (request.operation === 'write' && request.kind === 'leaf') {
             events.push('leaf-write-start')
             beginWrite()
             await blocked
             events.push('leaf-write-end')
-        } else if (request.operation === 'write' && request.path.includes('branches/')) {
+        } else if (request.operation === 'write' && request.kind === 'branch') {
             events.push('branch-write')
         }
         return await execute(request)
@@ -235,7 +235,7 @@ test('update and delete acknowledge their map mutation before local persistence 
     let leafWriteBlocked = new Promise(resolve => { releaseLeafWrite = resolve })
     const execute = persistence.execute.bind(persistence)
     persistence.execute = async request => {
-        if (request.operation === 'write' && request.path.includes('leaves/')) {
+        if (request.operation === 'write' && request.kind === 'leaf') {
             updateEvents.push('leaf-write-start')
             beginLeafWrite()
             await leafWriteBlocked
@@ -259,7 +259,7 @@ test('update and delete acknowledge their map mutation before local persistence 
     const leafDeleteStarted = new Promise(resolve => { beginLeafDelete = resolve })
     const leafDeleteBlocked = new Promise(resolve => { releaseLeafDelete = resolve })
     persistence.execute = async request => {
-        if (request.operation === 'delete' && request.path.includes('leaves/')) {
+        if (request.operation === 'delete' && request.kind === 'leaf') {
             leafDeleteCount++
             beginLeafDelete()
             await leafDeleteBlocked
@@ -376,7 +376,7 @@ test('disk-first requests acknowledge the live leaf and release it after queued 
     let leafReads = 0
     const execute = persistence.execute.bind(persistence)
     persistence.execute = async request => {
-        if (request.operation === 'read' && request.path?.includes('leaves/')) leafReads++
+        if (request.operation === 'read' && request.kind === 'leaf') leafReads++
         return await execute(request)
     }
     const index = await createDatabase({

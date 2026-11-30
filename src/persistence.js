@@ -1,18 +1,8 @@
-const encodeUuid = value => typeof Buffer === 'function'
-    ? Buffer.from(value).toString('hex')
-    : Array.from(new TextEncoder().encode(value), byte => byte.toString(16).padStart(2, '0')).join('')
-
-// DB owns the file layout; the attached Persistence resource owns platform I/O.
-export function persistenceRequest(context, { operation, kind, uuid, data }) {
+// DB supplies logical identities and the configured storage scope only.
+export function persistenceRequest(context, { operation, kind, uuid, primary, data }) {
     const organization = context.organizationId
-    const prefix = organization === undefined ? '' : `${encodeURIComponent(organization).replaceAll('.', '%2E')}/`
-    const path = kind === 'roots' ? 'config.json'
-        : kind === 'config' ? `trees/${uuid ?? context.uuid}/config.json`
-        : kind === 'branch' ? `branches/${uuid}.json`
-        : kind === 'leaf' ? `leaves/${encodeUuid(uuid)}.json` : undefined
-    if (!path) throw new Error(`Unsupported persistence kind: ${kind}`)
-    return { operation, kind, path: prefix + path, uuid: uuid ?? context.uuid ?? organization,
-        primary: context.uuid ?? organization ?? 'roots', data,
+    return { operation, kind, path: context.path, uuid: uuid ?? context.uuid ?? organization,
+        primary: primary ?? context.uuid ?? organization ?? 'roots', data,
         ...(organization === undefined ? {} : { organization_id: organization }) }
 }
 

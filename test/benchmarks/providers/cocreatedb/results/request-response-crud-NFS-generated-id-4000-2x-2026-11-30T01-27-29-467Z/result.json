@@ -1,0 +1,292 @@
+{
+  "status": "passed",
+  "benchmark": "cocreatedb-local-crud-request-response",
+  "identityMode": "DB-generated UUID and _id; fixture supplied neither",
+  "operationSet": [
+    "create",
+    "read",
+    "update",
+    "delete"
+  ],
+  "totalRecords": 4000,
+  "independentDbInstances": 2,
+  "recordsPerInstance": 2000,
+  "requestsPerCrud": 4000,
+  "totalAcknowledgedRequests": 16000,
+  "failedRequests": 0,
+  "persistence": "NFS via local Disk adapter",
+  "persistenceRoot": null,
+  "persistenceRoots": [
+    "/mnt/efs/db/CoCreateDB/benchmarks/mixed-crud-2k-per-org-2026-11-30/org-1",
+    "/home/ubuntu/Dev/CoCreateJS/modules/db/efs/CoCreateDB/benchmarks/mixed-crud-2k-per-org-2026-11-30/org-2"
+  ],
+  "dbRoles": "none; every process initializes a standalone DB instance",
+  "communication": "no IPC in the request path; parent only starts processes and reads summaries after exit",
+  "timingBoundary": "each local db.send CRUD call; create fixture construction excluded",
+  "elapsedMs": 1190.41959,
+  "requestResponseDurationMs": 1099.370753000004,
+  "aggregateThroughputOpsPerSecond": 14553.779929417442,
+  "wallThroughputOpsPerSecond": 13440.639027118163,
+  "operations": {
+    "create": {
+      "count": 4000,
+      "meanMs": 0.2506803045000003,
+      "p50Ms": 0.13510200000007444,
+      "p95Ms": 0.2592849999999771,
+      "p99Ms": 2.243428999999992,
+      "minMs": 0.08496199999996179,
+      "maxMs": 144.170591,
+      "quantileMethod": "uniform reservoir sample; approximate",
+      "quantileSampleCount": 4000,
+      "requestResponseDurationMs": 1002.721218000001,
+      "acknowledgedThroughputOpsPerSecond": 7269.017774009624
+    },
+    "read": {
+      "count": 4000,
+      "meanMs": 0.06625020500000132,
+      "p50Ms": 0.043791000000055647,
+      "p95Ms": 0.0765120000000934,
+      "p99Ms": 0.4112989999999854,
+      "minMs": 0.02125100000000657,
+      "maxMs": 5.920427999999902,
+      "quantileMethod": "uniform reservoir sample; approximate",
+      "quantileSampleCount": 4000,
+      "requestResponseDurationMs": 265.0008200000053,
+      "acknowledgedThroughputOpsPerSecond": 28741.278028062658
+    },
+    "update": {
+      "count": 4000,
+      "meanMs": 0.131285926000001,
+      "p50Ms": 0.09282200000006924,
+      "p95Ms": 0.15593400000000202,
+      "p99Ms": 1.164696000000049,
+      "minMs": 0.056810999999925116,
+      "maxMs": 4.649909999999977,
+      "quantileMethod": "uniform reservoir sample; approximate",
+      "quantileSampleCount": 4000,
+      "requestResponseDurationMs": 525.1437040000039,
+      "acknowledgedThroughputOpsPerSecond": 14981.973015878415
+    },
+    "delete": {
+      "count": 4000,
+      "meanMs": 0.08460814849999866,
+      "p50Ms": 0.04913099999998849,
+      "p95Ms": 0.08276200000000244,
+      "p99Ms": 2.097614999999905,
+      "minMs": 0.02888000000007196,
+      "maxMs": 5.243572999999969,
+      "quantileMethod": "uniform reservoir sample; approximate",
+      "quantileSampleCount": 4000,
+      "requestResponseDurationMs": 338.43259399999465,
+      "acknowledgedThroughputOpsPerSecond": 21428.034618040347
+    }
+  },
+  "instances": [
+    {
+      "instance": 1,
+      "organizationId": "000000000000000000000001",
+      "records": 2000,
+      "totalAcknowledgedRequests": 8000,
+      "failedRequests": 0,
+      "elapsedMs": 1122.5862319999999,
+      "totalThroughputOpsPerSecond": 7126.401315066191,
+      "indexBacklogAtCrudEnd": 2000,
+      "persistenceBacklogAtCrudEnd": 15,
+      "persistenceCallsAtCrudEnd": {
+        "read.config": {
+          "calls": 1,
+          "completed": 1,
+          "failed": 1,
+          "elapsedMs": 3.5164559999999767,
+          "maxMs": 3.5164559999999767
+        },
+        "write.config": {
+          "calls": 4,
+          "completed": 4,
+          "failed": 0,
+          "elapsedMs": 1.5754439999999477,
+          "maxMs": 0.9989619999999775
+        },
+        "read.branch": {
+          "calls": 4,
+          "completed": 4,
+          "failed": 4,
+          "elapsedMs": 41.12681900000004,
+          "maxMs": 17.775114000000002
+        },
+        "write.leaf": {
+          "calls": 3,
+          "completed": 3,
+          "failed": 0,
+          "elapsedMs": 0.5885319999999865,
+          "maxMs": 0.30137600000000475
+        },
+        "write.branch": {
+          "calls": 11,
+          "completed": 11,
+          "failed": 0,
+          "elapsedMs": 0.4703199999999299,
+          "maxMs": 0.07651200000000813
+        }
+      },
+      "persistence": "NFS via local Disk adapter",
+      "persistenceRoot": "/mnt/efs/db/CoCreateDB/benchmarks/mixed-crud-2k-per-org-2026-11-30/org-1",
+      "timingBoundary": "each local db.send CRUD call; no IPC",
+      "operations": {
+        "create": {
+          "count": 2000,
+          "meanMs": 0.22622027200000022,
+          "p50Ms": 0.133653000000038,
+          "p95Ms": 0.24870499999997264,
+          "p99Ms": 2.24457799999999,
+          "minMs": 0.08496199999996179,
+          "maxMs": 61.22025499999998,
+          "quantileMethod": "uniform reservoir sample; approximate",
+          "quantileSampleCount": 2000,
+          "requestResponseDurationMs": 452.44054400000044
+        },
+        "read": {
+          "count": 2000,
+          "meanMs": 0.06291408200000131,
+          "p50Ms": 0.043650999999954365,
+          "p95Ms": 0.07677099999989423,
+          "p99Ms": 0.24057599999991908,
+          "minMs": 0.02125100000000657,
+          "maxMs": 3.9872459999999137,
+          "quantileMethod": "uniform reservoir sample; approximate",
+          "quantileSampleCount": 2000,
+          "requestResponseDurationMs": 125.82816400000263
+        },
+        "update": {
+          "count": 2000,
+          "meanMs": 0.13349376600000085,
+          "p50Ms": 0.09503200000006018,
+          "p95Ms": 0.1556430000000546,
+          "p99Ms": 1.3070490000000063,
+          "minMs": 0.06211099999995895,
+          "maxMs": 4.420065000000022,
+          "quantileMethod": "uniform reservoir sample; approximate",
+          "quantileSampleCount": 2000,
+          "requestResponseDurationMs": 266.9875320000017
+        },
+        "delete": {
+          "count": 2000,
+          "meanMs": 0.09333567149999805,
+          "p50Ms": 0.051541000000042914,
+          "p95Ms": 0.08769199999983357,
+          "p99Ms": 2.117636000000175,
+          "minMs": 0.029320999999981723,
+          "maxMs": 4.35635400000001,
+          "quantileMethod": "uniform reservoir sample; approximate",
+          "quantileSampleCount": 2000,
+          "requestResponseDurationMs": 186.6713429999961
+        }
+      }
+    },
+    {
+      "instance": 2,
+      "organizationId": "000000000000000000000002",
+      "records": 2000,
+      "totalAcknowledgedRequests": 8000,
+      "failedRequests": 0,
+      "elapsedMs": 1190.41959,
+      "totalThroughputOpsPerSecond": 6720.319513559081,
+      "indexBacklogAtCrudEnd": 2000,
+      "persistenceBacklogAtCrudEnd": 15,
+      "persistenceCallsAtCrudEnd": {
+        "read.config": {
+          "calls": 1,
+          "completed": 1,
+          "failed": 1,
+          "elapsedMs": 5.952657999999985,
+          "maxMs": 5.952657999999985
+        },
+        "write.config": {
+          "calls": 4,
+          "completed": 4,
+          "failed": 0,
+          "elapsedMs": 5.088030000000003,
+          "maxMs": 4.411986000000013
+        },
+        "read.branch": {
+          "calls": 4,
+          "completed": 4,
+          "failed": 4,
+          "elapsedMs": 113.43526499999996,
+          "maxMs": 69.53064499999999
+        },
+        "write.leaf": {
+          "calls": 3,
+          "completed": 3,
+          "failed": 0,
+          "elapsedMs": 0.5906719999999837,
+          "maxMs": 0.28651599999997757
+        },
+        "write.branch": {
+          "calls": 11,
+          "completed": 11,
+          "failed": 0,
+          "elapsedMs": 0.8412680000000137,
+          "maxMs": 0.46096000000000004
+        }
+      },
+      "persistence": "NFS via local Disk adapter",
+      "persistenceRoot": "/home/ubuntu/Dev/CoCreateJS/modules/db/efs/CoCreateDB/benchmarks/mixed-crud-2k-per-org-2026-11-30/org-2",
+      "timingBoundary": "each local db.send CRUD call; no IPC",
+      "operations": {
+        "create": {
+          "count": 2000,
+          "meanMs": 0.2751403370000003,
+          "p50Ms": 0.13736299999993662,
+          "p95Ms": 0.27594599999997627,
+          "p99Ms": 2.1983079999999973,
+          "minMs": 0.09896300000002611,
+          "maxMs": 144.170591,
+          "quantileMethod": "uniform reservoir sample; approximate",
+          "quantileSampleCount": 2000,
+          "requestResponseDurationMs": 550.2806740000005
+        },
+        "read": {
+          "count": 2000,
+          "meanMs": 0.06958632800000135,
+          "p50Ms": 0.04393100000004324,
+          "p95Ms": 0.07540199999994002,
+          "p99Ms": 0.687204999999949,
+          "minMs": 0.02445999999997639,
+          "maxMs": 5.920427999999902,
+          "quantileMethod": "uniform reservoir sample; approximate",
+          "quantileSampleCount": 2000,
+          "requestResponseDurationMs": 139.1726560000027
+        },
+        "update": {
+          "count": 2000,
+          "meanMs": 0.12907808600000112,
+          "p50Ms": 0.0904520000001412,
+          "p95Ms": 0.15665400000000318,
+          "p99Ms": 1.1395939999999882,
+          "minMs": 0.056810999999925116,
+          "maxMs": 4.649909999999977,
+          "quantileMethod": "uniform reservoir sample; approximate",
+          "quantileSampleCount": 2000,
+          "requestResponseDurationMs": 258.15617200000224
+        },
+        "delete": {
+          "count": 2000,
+          "meanMs": 0.07588062549999927,
+          "p50Ms": 0.042971000000079584,
+          "p95Ms": 0.07648200000016914,
+          "p99Ms": 1.6162249999999858,
+          "minMs": 0.02888000000007196,
+          "maxMs": 5.243572999999969,
+          "quantileMethod": "uniform reservoir sample; approximate",
+          "quantileSampleCount": 2000,
+          "requestResponseDurationMs": 151.76125099999854
+        }
+      }
+    }
+  ],
+  "resultFiles": [
+    "instance-1.json",
+    "instance-2.json"
+  ]
+}

@@ -60,9 +60,10 @@ export async function createRuntime(server = {}, options = {}) {
     const config = createConfiguration({ ...options.config,
         ...(options.basePath === undefined ? {} : { basePath: options.basePath }),
         ...(options.roots === undefined ? {} : { roots: options.roots }) })
+    const path = options.basePath ?? options.directory ?? config.path ?? config.basePath ?? config.directory
     const configured = options.persistence ?? (config.persistence === false ? false : server.persistence)
     const persistence = configured === false ? undefined : configured ?? await Disk.init({
-        directory: options.basePath ?? options.directory ?? config.basePath ?? config.directory,
+        directory: path,
         concurrency: options.concurrency ?? config.concurrency,
         onError: options.onError
     })
@@ -74,7 +75,7 @@ export async function createRuntime(server = {}, options = {}) {
     if (mode === 'disk-cache') {
         await persistence.execute({ operation: 'clear', kind: 'directory' })
     }
-    const db = new DB({ ...options, config, server, mode, persistence, memoryBaseline })
+    const db = new DB({ ...options, config, server, mode, persistence, memoryBaseline, path })
     if (mode === 'disk-first') db.setDiskFirst(true)
     return db
 }
@@ -126,7 +127,7 @@ class DB {
         this.planner = plan
         this.#server = server
         this.#persistence = persistence
-        this.#treeOptions = { ...options.treeOptions,
+        this.#treeOptions = { ...options.treeOptions, path: options.path,
             size: options.treeOptions?.size ?? options.size,
             leafSize: options.treeOptions?.leafSize ?? options.leafSize }
         const availableMemory = options.memoryBaseline?.available
@@ -151,7 +152,7 @@ class DB {
         let pending = this.#organizations.get(id)
         if (!pending) {
             const organization = new Organization(id, { persistence: this.#persistence,
-                treeOptions: this.#treeOptions, dispatch: command => this.trees.execute({ ...command, organization_id: id }) })
+                path: this.#treeOptions.path, treeOptions: this.#treeOptions, dispatch: command => this.trees.execute({ ...command, organization_id: id }) })
             pending = organization.init(this.initialConfig)
             this.#organizations.set(id, pending)
             pending.catch(() => { if (this.#organizations.get(id) === pending) this.#organizations.delete(id) })

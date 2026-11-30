@@ -1,10 +1,10 @@
 import { createStorage } from '../../disk/src/core.js'
 
-export const leafPath = (uuid, organizationId) => `${organizationId === undefined ? '' : `${encodeURIComponent(organizationId).replaceAll('.', '%2E')}/`}leaves/${Buffer.from(uuid).toString('hex')}.json`
+export const leafPath = (uuid, organizationId) => `${organizationId === undefined ? '' : `${encodeURIComponent(organizationId).replaceAll('.', '%2E')}/`}leaf/${Buffer.from(uuid).toString('hex')}.json`
 
 export class MemoryDisk {
     constructor(config) {
-        Object.assign(this, createStorage(request => this.access(request)))
+        Object.assign(this, createStorage((request, path) => this.access({ ...request, path })))
         this.files = new Map()
         this.events = []
         if (config !== undefined) this.files.set('config.json', JSON.stringify(config))
@@ -23,7 +23,7 @@ export class MemoryDisk {
                 .map(file => file.slice(prefix.length))
         }
 
-        const resource = path.endsWith('/config.json') || path === 'config.json' ? 'config' : path.includes('/branches/') || path.startsWith('branches/') ? 'branch' : 'leaf'
+        const resource = kind
         const action = `${resource}-${operation}`
         this.events.push(action)
 
