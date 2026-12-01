@@ -2,7 +2,9 @@
 
 ## Current request contract
 
-`send(request)` accepts `<root>.<create|read|update|delete>`. The root must be configured. The target property accepts one object or an array. Ancestor references are supplied by envelope names, including dynamic root properties. A UUID can bypass named resolution while respecting supplied constraints. Object `_id` and other root `name` are name identities.
+`db.send(request)` accepts `<root>.<create|read|update|delete>`. The payload organization ID selects the organization context. The root must be configured. The target property accepts one object or an array. Ancestor references are supplied by envelope names, including dynamic root properties. A UUID can bypass named resolution while respecting supplied constraints. Object `_id` and other root `name` are name identities.
+
+DB owns organization resolution. Its startup roots initialize the platform context, which DB uses to resolve tenant records and their roots. DB then resolves enabled persistence API records inside the organization context. DB initialization options own global engine policy, including memory thresholds; these are not organization settings.
 
 Responses preserve envelope properties and return `success`, an `awareness` array of UUID references, and an array under the target root. The DB owns reference calculation only; it does not store recipient registrations or deliver messages. Caller-supplied `awareness` is discarded. Failures include `error` messages. No transactional rollback is promised for a multi-object request.
 

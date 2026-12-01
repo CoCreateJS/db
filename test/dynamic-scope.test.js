@@ -15,15 +15,15 @@ test('organization data uses separate trees and persistence directories', async 
     await waitForIdle(db)
     const config = JSON.parse(JSON.stringify(db.config))
     assert.equal(Object.hasOwn(config.roots, '$organization_id'), false)
-    assert.deepEqual(Object.keys(config.leaves), [])
+    assert.equal(Object.hasOwn(config, 'leaves'), false)
     assert.equal((await db.send({ ...platform, method: 'object.read', object: { uuid: id } })).object[0].name, 'Acme')
     assert.equal((await db.send({ ...context, method: 'object.read', object: { uuid: id } })).object.length, 0)
     const platformTree = await db.organizations.get('platform')
     const organizationTree = await db.organizations.get(id)
     assert.notEqual(platformTree, organizationTree)
-    assert.equal(platformTree.config.leaves[result.object[0].uuid], undefined)
     assert.equal(Object.hasOwn(result.object[0], 'organization_id'), false)
-    assert.ok(Object.hasOwn(organizationTree.config.roots, 'storage'))
+    assert.equal(Object.hasOwn(platformTree.config, 'leaves'), false)
+    assert.ok(Object.hasOwn(organizationTree.roots, 'storage'))
     await waitForIdle(db)
     const directories = await db.persistence.execute({ operation: 'list', kind: 'directory' })
     assert.ok(directories.includes('platform'))
@@ -38,17 +38,17 @@ test('organization data uses separate trees and persistence directories', async 
 })
 
 test('arbitrary dynamic root names resolve generically at multiple depths', async () => {
-    const db = await DB({}, { roots: { $tenant_id: { $project_id: { object: {} } } } })
+    const db = await DB({}, { roots: {
+        $tenant_id: {},
+        $project_id: { parent: '$tenant_id' },
+        object: { parent: '$project_id' }
+    } })
     const context = { organization_id: 'organization', tenant_id: 'tenant', project_id: 'project' }
     const creation = await db.send({ ...context, method: 'object.create', object: { uuid: 'item' } })
     assert.equal(creation.success, true, creation.error?.join('; '))
     await waitForIdle(db)
-    const config = (await db.organizations.get('organization')).config.leaves
-    const project = config[creation.object[0].parent]
-    assert.equal(project.root, '$project_id')
-    assert.equal(project.name, 'project')
-    assert.equal(config[project.parent].root, '$tenant_id')
-    assert.equal(config[project.parent].name, 'tenant')
+    const organization = await db.organizations.get('organization')
+    assert.equal(organization.roots.$project_id.parent, organization.roots.$tenant_id.uuid)
     assert.equal((await db.send({ ...context, method: 'object.read', object: { uuid: 'item' } })).object.length, 1)
     assert.equal((await db.send({ ...context, tenant_id: 'other', method: 'object.read', object: { uuid: 'item' } })).object.length, 0)
     assert.equal((await db.send({ ...context, project_id: 'other', method: 'object.read', object: { uuid: 'item' } })).object.length, 0)

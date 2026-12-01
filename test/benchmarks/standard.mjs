@@ -172,18 +172,20 @@ async function runOne(size, runIndex, outputFile, { samples, warmups, sustainMs,
     }
     const cpuStart = process.cpuUsage()
     const wallStart = performance.now()
-    let db, tree, runtime
+    let db, tree, runtime, persistence
     let telemetryTimer
     try {
         const initStart = performance.now()
         databaseDirectory = await mkdtemp(join(tmpdir(), `cocreatedb-standard-${runIndex}-`))
-        const persistence = await Disk.init({ directory: databaseDirectory })
+        persistence = await Disk.init({ directory: databaseDirectory })
         const server = new EventEmitter()
         server.id = `benchmark-${runIndex}`
         server.isPrimary = true
         server.isWorker = true
-        db = await DB.init(server, { prompt: false, persistence, config: { memory: memoryPolicy }, size: 64 })
-        assert.deepEqual(Object.keys(db).sort(), ['availableMemory', 'config', 'organizations', 'persistence', 'send'])
+        server.organization_id = root.organization_id
+        db = await DB.init(server, { prompt: false, persistence,
+            config: { roots: defaultConfiguration().roots, memory: memoryPolicy }, size: 64 })
+        assert.deepEqual(Object.keys(db).sort(), ['availableMemory', 'close', 'config', 'organizations', 'persistence', 'send'])
         runtime = databaseRuntimes.get(db) // Observation and process cleanup only; requests use the public API.
         result.configuration.entryPoint = 'DB.init -> db.send -> tree.execute'
         const emitTelemetry = () => server.emit('telemetry', { data: {
@@ -208,7 +210,7 @@ async function runOne(size, runIndex, outputFile, { samples, warmups, sustainMs,
         assertResponse(await send({ ...root, method: 'object.read', object: { uuid: 'readiness-probe' } }), 'database readiness')
         result.readiness = { readyMs: performance.now() - readyStart, ready: true }
         tree = await db.organizations.get(root.organization_id)
-        assert.equal(typeof tree.execute, 'function')
+        assert.equal(typeof tree.db.execute, 'function')
         result.memory = { idle: idleMemory }
 
         const seed = {
@@ -447,8 +449,30 @@ async function runOne(size, runIndex, outputFile, { samples, warmups, sustainMs,
         return result
     } finally {
         clearInterval(telemetryTimer)
-        await runtime?.close().catch(() => {})
-        if (databaseDirectory) await rm(databaseDirectory, { recursive: true, force: true })
+        let drained = !persistence
+        try {
+            if (db) await db.close()
+            else if (persistence) await persistence.idle()
+            drained = !persistence || Object.keys(persistence.queue ?? {}).length === 0
+            if (!drained) throw new Error('Persistence queue is not empty after shutdown')
+            const diskFiles = databaseDirectory
+                ? await readdir(databaseDirectory, { recursive: true, withFileTypes: true })
+                : []
+            result.persistenceDrain = {
+                adapter: '@cocreate/disk',
+                queueEmpty: true,
+                remainingQueueGroups: Object.keys(persistence?.queue ?? {}).length,
+                filesOnDiskAfterDrain: diskFiles.filter(entry => entry.isFile()).length
+            }
+            await writeFile(outputFile, `${JSON.stringify(result, null, 2)}\n`)
+        } catch (error) {
+            result.status = 'failed'
+            result.persistenceShutdownError = error.message
+            result.persistenceQueueEmptyAtShutdown = Object.keys(persistence?.queue ?? {}).length === 0
+            result.persistenceDirectoryRetained = databaseDirectory
+            await writeFile(outputFile, `${JSON.stringify(result, null, 2)}\n`)
+        }
+        if (databaseDirectory && drained) await rm(databaseDirectory, { recursive: true, force: true })
     }
 }
 

@@ -103,6 +103,8 @@ export class Tree {
             visitLeaves: this.#manager.visitLeaves,
             getLeaves: this.#manager.getLeaves,
             getLeaf: this.#manager.getLeaf,
+            findRoot: this.#manager.findRoot,
+            listRoots: this.#manager.listRoots,
             createLeaf: this.#manager.create,
             createLeaves: this.#manager.createMany,
             matchesRoot: this.#manager.matchesRoot,

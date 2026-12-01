@@ -40,7 +40,11 @@ export class Trees {
             if (this.options.execute) tree.execute = this.options.execute
             tables.set(uuid, tree)
         }
-        try { await tree.init(config) }
+        try {
+            await tree.init(config)
+            if (config && treeContexts.has(tree) && JSON.stringify(tree.config.roots) !== JSON.stringify(config.roots))
+                await treeContexts.get(tree).configureRoots(config.roots)
+        }
         catch (error) { if (tables.get(uuid) === tree) tables.delete(uuid); throw error }
         treeContexts.get(tree).onIndexed = () => this.#idle(tree)
         return tree
@@ -140,7 +144,7 @@ export class Trees {
         })
     }
 
-    async execute({ operation, organization_id, uuid, config, request, uuids, roots, limit, active, diskFirst }) {
+    async execute({ operation, organization_id, uuid, config, request, uuids, roots, root, name, limit, active, diskFirst }) {
         if (diskFirst !== undefined) this.options.diskFirst = diskFirst
         if (operation === 'status') return this.status(organization_id)
         if (operation === 'pressure') { this.harvesting = active; this.scheduleHarvest(); return { success: true } }
@@ -173,6 +177,8 @@ export class Trees {
             switch (operation) {
                 case 'execute': return await tree.execute(request)
                 case 'hasRoot': return await context.hasRoot(request)
+                case 'findRoot': return await context.findRoot(root, name)
+                case 'listRoots': return await context.listRoots(root)
                 case 'configure': return await context.configureRoots(roots)
                 case 'occupied': return context.pendingIndexCount > 0 || context.pendingPersistenceCount > 0 || tree.active > 1 || context.leafCount > 0 ||
                     tree.config.indexes.some(index => index.key === 'root' && index.count > 0)

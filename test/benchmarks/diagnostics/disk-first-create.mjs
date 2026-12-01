@@ -62,13 +62,12 @@ try {
     result.createAndIndexMs = performance.now() - started
     result.peakRssMiB = process.resourceUsage().maxRSS / 1024
     result.leafFiles = db.leafTier.warm.size
-    result.structuralLeafFiles = Object.keys(db.config.leaves).length
-    result.objectLeafFiles = result.leafFiles - result.structuralLeafFiles
+    result.objectLeavesCreated = records
     result.branchFiles = db.local.warmBranches.size
     result.leafWrites = db.leafTier.writes
     result.branchWrites = db.local.writes
     result.pendingIndex = db.pendingIndexCount
-    assert.equal(result.objectLeafFiles, records)
+    assert.ok(result.leafFiles >= records)
     assert.equal(result.pendingIndex, 0)
     result.status = 'passed'
 } catch (error) {

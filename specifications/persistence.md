@@ -76,8 +76,8 @@ their physical layout. Default Disk stores one `<organization>/config.json`,
 are encoded by Disk. Primary index catalogs are branch records addressed by
 their existing primary UUID; index pages use their own branch UUIDs. There is no
 `trees/` directory. These distinct payloads are preserved rather than merged
-into organization configuration. `primary` groups a Tree's work; organization
-configuration uses the organization ID. This layout change does not migrate
+into the organization root map or provider API records. `primary` groups a
+Tree's work; organization persistence uses the organization ID. This layout change does not migrate
 existing files from the previous layout.
 
 All file reads use the same representation as Disk: serialized contents or
@@ -89,11 +89,12 @@ Unavailable reads are misses; returned document identity and scope are validated
 
 ## Handoff and queue
 
-After indexing, DB submits changed leaves, branches and configurations once to
-`persistence.execute(request)`. Write/delete calls insert or replace adapter-owned
-work immediately. DB does not wait for storage, retain completion promises or
-subscribe to completion callbacks. Memory acknowledgement is not durability.
-Adapters must not mutate requests or their serialized data.
+After an in-memory mutation is accepted, DB returns its response without waiting
+for indexing, Disk I/O, or remote persistence. Index reconciliation runs next;
+only after it has made the derived index state current does DB hand off the
+corresponding leaf and branch changes. DB does not wait for storage, retain
+completion promises, or subscribe to completion callbacks. Memory acknowledgement
+is not durability. Adapters must not mutate requests or their serialized data.
 
 ```js
 persistence.queue[primaryUuid] = {
@@ -113,6 +114,26 @@ older stored versions and mutations accepted during an in-flight read.
 `cancel` removes pending work without deleting a stored file or aborting an active
 writer. `delete` removes a file. Same-path mutations stay ordered; other files can
 execute concurrently. Error reporting and retries remain adapter-owned.
+
+## Staged durability and ownership
+
+The default Disk adapter has two local write queues. Configuration, root, and
+index/branch writes use the priority queue. Leaf writes use the lower-priority
+queue and start only when no priority write is waiting or active. Harvest may
+snapshot a primary's queued leaves into its length-indexed `leaves.log`; reads
+can resolve those entries by byte offset while Disk later materializes them as
+individual leaf files. Log materialization and ordinary leaf-file writes share
+the lower-priority stage. The log is removed after its entries are materialized.
+
+Remote persistence is downstream of local Disk durability. The optional Bucket
+composer observes successful local writes/deletes, coalesces them in its own
+queue, and attempts remote work after its debounce. When an incoming item's
+server or worker owner differs from the current owner, DB's ownership/election
+path must issue `cancel` for that organization's primary, kind, and UUID before
+the new owner submits its write. This lets queued Disk and remote work be removed
+before either stage starts. Cancellation does not roll back a completed local
+write or abort an operation already in flight. Persistence remains last and must
+not delay the memory response or index reconciliation.
 
 ## Harvesting and shutdown
 
@@ -138,19 +159,25 @@ The host owns provider shutdown; default Disk exposes optional `idle()` for host
 coordination/tests. DB never calls it. `tree.persist()` delegates to a provider's
 optional `persist()` method; it does not impose a storage policy.
 
-Replication, writer election, multi-provider coordination, Workflow integration
-and provider-specific recovery remain outside the engine. An adapter may compose
-multiple stores behind this one boundary.
+DB's ownership/election path chooses the writer from the incoming server/worker
+identity and issues the scoped `cancel` request when that ownership changes. An
+adapter may compose Disk and remote stores behind this one boundary while
+preserving the queue ordering, coalescing, and cancellation contract.
+
+Implementation status: Disk and the optional Bucket composer expose the required
+queue cancellation behavior, but the current DB send path does not yet issue
+cancellation from server/worker ownership changes. That wiring is required before
+the election portion of this contract is complete.
 
 Cold leaf reads resolve their primary from organization roots before calling the
-adapter. UUID-only requests without a complete route may probe multiple candidate
+adapter. UUID-only requests without a complete root path may probe multiple candidate
 primaries; each request includes an actual primary UUID. Supplied UUID creation
 checks other configured primaries for duplicates; generated UUIDs skip those
 checks. Disk maintains no separate ownership locator. UUID strings are unchanged.
 
 Default Disk prioritizes configuration/root/branch files over individual leaf
 files. Reads use queued state, then the primary's length-indexed leaf log, then
-leaf files. The adapter materializes logged leaves independently after the Tree
-can be dropped; its `idle()` includes this work. Deleted log entries mask older
-files. Restart lookup and materialization are lazy per primary. No log layout or
-materialization scheduling is owned by DB.
+leaf files. Harvest writes the log before DB drops the Tree; later materialization
+can continue independently of the Tree, and `idle()` includes this work. Deleted
+log entries mask older files. Restart lookup and materialization are lazy per
+primary. No log layout or materialization scheduling is owned by DB.

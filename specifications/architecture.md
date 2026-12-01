@@ -2,8 +2,9 @@
 
 ## Composition and ownership
 
-`import DB from '@cocreate/db'` and `await DB.init(server, options)` expose only
-`config`, `organizations`, `persistence`, and `send(payload)`. Tree is also exported for standalone
+`import DB from '@cocreate/db'` and `await DB.init(server, options)` expose
+`config`, `organizations`, `persistence`, `send(payload)`, lifecycle `close()`, and
+memory diagnostics. Tree is also exported for standalone
 composition. There is no separate clustered DB API or compatibility execution path.
 
 Each initialized DB instance owns organization routing and all of its Trees.
@@ -11,18 +12,22 @@ The host initializes DB in worker processes; DB does not inspect process roles,
 forward requests, assign workers or coordinate other instances. Network affinity
 and distributed delivery belong to the host.
 
-`db.organizations.get(id)` returns the local organization context, with its roots
-schema and structural identity catalog. It resolves a request's primary branch
-UUID from configuration and executes against the corresponding local Tree.
+`db.organizations.get(id)` returns the internal organization context, resolving tenant records through the platform organization. `db.send(payload)` uses the payload organization ID to select that context. DB startup roots bootstrap the platform organization; tenant roots and persistence API records are resolved inside DB. Memory thresholds and other engine policy remain DB-wide.
+An internal organization context keeps `_id`, `roots`, resolved `persistence`, and
+organization metadata at the top level; it has no nested organization `config` or
+path. Its persistence entries are provider/API configuration. `organization.db`
+groups root management and organization-scoped payload execution. The physical
+persistence resource and resolved path remain DB/Tree dependencies, separate from
+organization configuration.
+The context resolves a request's primary branch UUID from config.roots and executes against the corresponding local Tree.
 Create/upsert can establish missing named ancestors; concurrent discovery shares
 pending creation. Each primary branch has an independent Tree, with its own
 leaves, indexes, index queue, execution and its persistence resource. Nested
 tables remain separate Trees. Primary here identifies a branch, not a process.
 
-`organization.configuration(primaryUuid)` describes an engine without creating
-it. `organization.execute(payload)` routes locally, and `organization.harvest()`
-removes eligible local engines. Internal runtime diagnostics expose the local
-Tree registry and both queue counts; they never wait for queues in CRUD.
+The organization-scoped `db.execute(payload)` resolves roots locally. Tree
+configuration, dispatch, harvesting and closing remain internal DB lifecycle
+operations.
 
 A standalone engine remains directly composable:
 
@@ -47,7 +52,7 @@ between DB instances. Standalone hosts without telemetry retain explicit control
 On platforms where DB cannot read a startup available-memory baseline, telemetry
 thresholds retain the supplied `memory.max` percentage semantics.
 
-Active requests and query iterators protect their engine. Pending indexing and adapter-owned storage queue entries protect unfinished work.
+Active requests and query iterators protect their engine. Pending indexing and adapter-owned storage queue entries protect unfinished work. `db.close()` is a lifecycle boundary: it blocks new requests, waits for active requests, drains Tree indexing, then awaits `persistence.idle()` when the adapter provides it.
 Subsequent telemetry samples and explicit harvesting cycles recheck those maps;
 DB does not subscribe to storage completion.
 No secondary leaf cleanup or partial branch eviction is introduced.

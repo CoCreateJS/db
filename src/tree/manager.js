@@ -16,10 +16,10 @@ function indexTree(tree, size, leafSize, entry, local, leaves, catalog) {
     if (!types) fields.set(entry.key, types = new Map())
     let index = types.get(type(entry.value))
     if (!index) {
-        const route = catalog.find(route => route.key === entry.key && route.type === type(entry.value))
-        types.set(type(entry.value), index = new IndexTree(size,local,entry.key,leafSize,route?.uuid))
-        index.route = route ?? { key: entry.key, type: type(entry.value), uuid: index.root.uuid }
-        if (!route) catalog.push(index.route)
+        const indexRoot = catalog.find(root => root.key === entry.key && root.type === type(entry.value))
+        types.set(type(entry.value), index = new IndexTree(size,local,entry.key,leafSize,indexRoot?.uuid))
+        index.rootConfig = indexRoot ?? { key: entry.key, type: type(entry.value), uuid: index.root.uuid }
+        if (!indexRoot) catalog.push(index.rootConfig)
         index.valueType = type(entry.value)
         index.resolveLeaf = async id => await leaves.get(id)
     }
@@ -66,16 +66,16 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         for (const uuid in branches) submitPersistence(owner, { ...branches[uuid], kind: 'branch', uuid })
         if (config !== undefined) submitPersistence(owner, { operation: 'write', kind: 'branch', uuid: owner.uuid, data: config })
     }
-    for (const route of db.config.indexes) {
-        if (!route || typeof route.key !== 'string' || typeof route.type !== 'string' || typeof route.uuid !== 'string') throw Error('Invalid index root catalog')
-        const tree = new IndexTree(size,db.local,route.key,leafSize,route.uuid)
-        tree.route = route
-        tree.valueType = route.type
+    for (const indexRoot of db.config.indexes) {
+        if (!indexRoot || typeof indexRoot.key !== 'string' || typeof indexRoot.type !== 'string' || typeof indexRoot.uuid !== 'string') throw Error('Invalid index root catalog')
+        const tree = new IndexTree(size,db.local,indexRoot.key,leafSize,indexRoot.uuid)
+        tree.rootConfig = indexRoot
+        tree.valueType = indexRoot.type
         tree.resolveLeaf = async id => await db.leaves.get(id)
         const fields = db.tree
-        let types = fields.get(route.key)
-        if (!types) fields.set(route.key, types = new Map())
-        types.set(route.type,tree)
+        let types = fields.get(indexRoot.key)
+        if (!types) fields.set(indexRoot.key, types = new Map())
+        types.set(indexRoot.type,tree)
     }
     const insert = entry => insertEntry(db.tree, size, leafSize, entry, db.local, db.leaves, db.config.indexes)
     async function insertEntries(entries) {
@@ -174,7 +174,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
     }
     function syncIndexCatalog() {
         for (const types of db.tree.values())
-            for (const tree of types.values()) if (tree.initialized) Object.assign(tree.route, {
+            for (const tree of types.values()) if (tree.initialized) Object.assign(tree.rootConfig, {
                 uuid: tree.root.uuid, count: tree.root.length, min: tree.root.firstValue, max: tree.root.lastValue
             })
     }
@@ -192,13 +192,13 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
     }
 
     function primaryIndexes() {
-        return db.config.indexes.map(route => {
-            const index = db.tree.get(route.key)?.get(route.type)
+        return db.config.indexes.map(indexRoot => {
+            const index = db.tree.get(indexRoot.key)?.get(indexRoot.type)
             const root = index?.initialized ? index.root : undefined
-            return { ...route, primary: owner.uuid,
-                count: root?.length ?? route.count,
-                min: root ? root.firstValue : route.min,
-                max: root ? root.lastValue : route.max,
+            return { ...indexRoot, primary: owner.uuid,
+                count: root?.length ?? indexRoot.count,
+                min: root ? root.firstValue : indexRoot.min,
+                max: root ? root.lastValue : indexRoot.max,
                 branches: root?.branches?.map(branch => index.reference(branch)) ?? [] }
         })
     }
@@ -267,7 +267,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
     const storedIdentities = db.config.indexes.some(index => index.key === '_id')
     const structural = root => Object.keys(db.config.roots[root] ?? {}).length > 0
     const belongs = value => value.parent === db.config.parent && Object.hasOwn(db.config.roots, value.root)
-    async function create(root, value, { identityChecked = false } = {}) {
+    async function create(root, value) {
         if (!isRecord(value)) throw new TypeError(`${root} must contain an object`)
         const suppliedUuid = value.uuid != null
         value.root = root
@@ -277,7 +277,8 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         const isRoot = structural(root)
         if (isRoot && (typeof value.name !== 'string' || !value.name || names.has(JSON.stringify([root, value.name])))) throw Error('Invalid or duplicate root name')
         if (root === 'object' && value._id != null && identities.has(value._id)) throw Error('duplicate identity')
-        if (deleted.has(value.uuid) || suppliedUuid && !identityChecked && await hasLeaf(value.uuid)) throw new Error(`Leaf UUID already exists: ${value.uuid}`)
+        // Reject collisions already known in this worker without hydrating persistence.
+        if (deleted.has(value.uuid) || suppliedUuid && hasKnownLeaf(value.uuid)) throw new Error(`Leaf UUID already exists: ${value.uuid}`)
         if (root === 'object' && value._id != null && storedIdentities) {
             const index = readIndex('_id', type(value._id))
             if (index) for await (const entry of index.scan(value._id, value._id))
@@ -318,13 +319,18 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         const leaf = await db.leaves.get(id, operation)
         return deleted.has(id) ? undefined : leaf
     }
-    async function hasLeaf(id) {
-        if (typeof id !== 'string' || !id || deleted.has(id)) return false
+    function hasKnownLeaf(id) {
+        if (typeof id !== 'string' || !id) return false
         if (Map.prototype.has.call(db.leaves, id)) return true
         const pending = owner.persistence.queue[owner.uuid]?.leaves[id]
         if (pending) return pending.operation !== 'delete'
         const index = readIndex('root', 'string')
         if (index) for (const root in db.config.roots) if (index.lookupResident(root, id)) return true
+        return false
+    }
+    async function hasLeaf(id) {
+        if (typeof id !== 'string' || !id || deleted.has(id)) return false
+        if (hasKnownLeaf(id)) return true
         // A miss in a partial index/queue cannot establish organization-wide absence.
         return await db.leaves.has(id)
     }
@@ -344,14 +350,26 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         return true
     }
 
-    async function createMany(root, values, options) {
+    async function createMany(root, values) {
         if (!Object.hasOwn(db.config.roots, root)) throw new Error(`Root is not configured: ${root}`)
         const leaves = []
-        for (const value of values) leaves.push(await create(root, value, options))
+        for (const value of values) leaves.push(await create(root, value))
         return leaves
     }
     queuedConfig = JSON.stringify(db.config)
     return { create, createMany, getLeaf, hasLeaf,
+        findRoot: async (root, name) => {
+            const id = names.get(JSON.stringify([root, name]))
+            return id === undefined ? undefined : await getLeaf(id)
+        },
+        listRoots: async root => {
+            const result = []
+            for (const [key, id] of names) if (JSON.parse(key)[0] === root) {
+                const leaf = await getLeaf(id)
+                if (leaf) result.push(leaf)
+            }
+            return result
+        },
         matchesRoot: (envelope, target, leaf) => belongs(leaf) && leaf.root === target,
         visitRange, visitRanges, visitLeaves, getLeaves: getLeaves.bind(db), remove,
         async hasRoot(root) {

@@ -212,7 +212,8 @@ test('new Tree persists leaf deletion after the queued index work', async () => 
 
 test('nested tables own independent Trees and unfinished storage protects only its own primary', async () => {
     const tree = await createTestTree({ persistence: new MemoryDisk(), roots: {
-        storage: { database: { array: { child: { object: {} } } } }
+        storage: {}, database: { parent: 'storage' }, array: { parent: 'database' },
+        child: { parent: 'array' }, object: { parent: 'child' }
     } })
     const scope = { ...envelope, child: 'nested' }
     const nested = await tree.createLeaf('object', { score: 7 }, scope)

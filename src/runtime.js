@@ -1,8 +1,7 @@
-import Disk from '@cocreate/disk'
 import { emptyPersistence } from './persistence.js'
 import planner from './tree/planner.js'
 import { Trees } from './trees.js'
-import { Organization } from './organization.js'
+import { Organization, executeOrganization, updateOrganizationPersistence } from './organization.js'
 
 const modes = new Set(['adaptive', 'disk-first', 'disk-cache'])
 const isNode = typeof globalThis.process?.versions?.node === 'string'
@@ -31,10 +30,13 @@ export function defaultConfiguration() {
     return {
         version: '1.0.0',
         roots: {
-            storage: { database: { array: { object: {}, index: {} } } }
+            storage: {},
+            database: { parent: 'storage' },
+            array: { parent: 'database' },
+            object: { parent: 'array' },
+            index: { parent: 'array' }
         },
         indexes: [],
-        leaves: {},
         memory: { harvestAt: 75, retainAt: 50, rejectAt: 85, resumeAt: 80 }
     }
 }
@@ -48,7 +50,6 @@ export function createConfiguration(config = {}) {
         ...source,
         version: source.version ?? defaults.version,
         roots: structuredClone(roots),
-        leaves: structuredClone(source.leaves ?? {}),
         indexes: structuredClone(source.indexes ?? [])
     }
 }
@@ -61,12 +62,14 @@ export async function createRuntime(server = {}, options = {}) {
         ...(options.basePath === undefined ? {} : { basePath: options.basePath }),
         ...(options.roots === undefined ? {} : { roots: options.roots }) })
     const path = options.basePath ?? options.directory ?? config.path ?? config.basePath ?? config.directory
+    config.path = path
     const configured = options.persistence ?? (config.persistence === false ? false : server.persistence)
-    const persistence = configured === false ? undefined : configured ?? await Disk.init({
-        directory: path,
-        concurrency: options.concurrency ?? config.concurrency,
-        onError: options.onError
-    })
+    let persistence = configured === false ? undefined : configured
+    if (!persistence && configured !== false) {
+        const { default: Disk } = await import('@cocreate/disk')
+        persistence = await Disk.init({ directory: path,
+            concurrency: options.concurrency ?? config.concurrency, onError: options.onError })
+    }
     const mode = options.mode ?? config.mode ?? (isNode || !persistence ? 'adaptive' : 'disk-first')
     if (!modes.has(mode)) throw new Error(`Unsupported database mode: ${mode}`)
     if (persistence && (typeof persistence.execute !== 'function' || !persistence.queue))
@@ -94,7 +97,8 @@ export async function init(server = {}, options = {}) {
         organizations: runtime.organizations,
         get persistence() { return runtime.persistence },
         set persistence(resource) { runtime.persistence = resource },
-        send: runtime.send.bind(runtime)
+        send: runtime.send.bind(runtime),
+        close: runtime.close.bind(runtime)
     }
     databaseRuntimes.set(db, runtime)
     return db
@@ -107,6 +111,10 @@ class DB {
     #persistence
     #treeOptions
     #timestamps = new Map()
+    #platformOrganizationUuid
+    #closing = false
+    #activeSends = new Set()
+    #closePromise
 
     constructor(options) {
         const { server, persistence, config, mode } = options
@@ -127,7 +135,8 @@ class DB {
         this.planner = plan
         this.#server = server
         this.#persistence = persistence
-        this.#treeOptions = { ...options.treeOptions, path: options.path,
+        this.#platformOrganizationUuid = server.uuid ?? config.uuid
+        this.#treeOptions = { ...options.treeOptions, path: config.path,
             size: options.treeOptions?.size ?? options.size,
             leafSize: options.treeOptions?.leafSize ?? options.leafSize }
         const availableMemory = options.memoryBaseline?.available
@@ -140,24 +149,97 @@ class DB {
                 this.memory.treesHarvested += result.count
                 this.memory.lastHarvest = result
             } })
-        this.organizations = Object.freeze({ get: this.#getOrganization.bind(this) })
+        this.organizations = Object.freeze({ get: selector => this.#track(() => this.#getOrganization(selector)) })
         if (server.on) {
             this.#telemetryListener = message => this.#onTelemetry(message.data)
             server.on('telemetry', this.#telemetryListener)
         }
     }
 
-    async #getOrganization(id) {
-        if (typeof id !== 'string' || !id) throw new TypeError('organization_id is required to select a database')
-        let pending = this.#organizations.get(id)
+    async #getOrganization(selector) {
+        let uuid = typeof selector === 'string' ? selector : selector?.organization_id ?? selector?.uuid
+        const host = isRecord(selector) ? selector.host : undefined
+        let record
+        if (host && this.#platformOrganizationUuid) {
+            record = await this.#readPlatformOrganization({ host })
+            if (!record || uuid && String(record.uuid) !== String(uuid))
+                throw new Error(`Organization not found for host: ${host}`)
+            uuid = record.uuid
+        } else if (typeof uuid !== 'string' || !uuid) {
+            throw new TypeError('organization_id UUID is required to select a database')
+        }
+
+        const platform = uuid === this.#platformOrganizationUuid
+        if (!platform && this.#platformOrganizationUuid && !record) {
+            record = await this.#readPlatformOrganization({ uuid })
+            if (!record) throw new Error(`Organization not found: ${uuid}`)
+        }
+
+        if (typeof uuid !== 'string' || !uuid)
+            throw new Error(`Organization ${uuid ?? host} does not define a UUID`)
+        let pending = this.#organizations.get(uuid)
         if (!pending) {
-            const organization = new Organization(id, { persistence: this.#persistence,
-                path: this.#treeOptions.path, treeOptions: this.#treeOptions, dispatch: command => this.trees.execute({ ...command, organization_id: id }) })
-            pending = organization.init(this.initialConfig)
-            this.#organizations.set(id, pending)
-            pending.catch(() => { if (this.#organizations.get(id) === pending) this.#organizations.delete(id) })
+            pending = this.#initializeOrganization(uuid, record, platform)
+            this.#organizations.set(uuid, pending)
+            pending.catch(() => { if (this.#organizations.get(uuid) === pending) this.#organizations.delete(uuid) })
         }
         return await pending
+    }
+
+    async #initializeOrganization(uuid, record, platform) {
+        if (record && !isRecord(record.roots)) throw new Error(`Organization ${uuid} does not define roots`)
+        const organization = new Organization(uuid, { _id: record?._id, persistence: this.#persistence,
+            path: this.#treeOptions.path, treeOptions: this.#treeOptions,
+            guard: operation => this.#track(operation),
+            dispatch: command => this.trees.execute({ ...command, organization_id: uuid }) })
+        const roots = record?.roots ?? this.initialConfig.roots
+        await organization.init({ version: this.initialConfig.version, roots })
+        if (record) for (const [key, value] of Object.entries(record)) {
+            if (['roots', 'persistence', '_id', 'organization_id', 'uuid'].includes(key) || key in organization) continue
+            organization[key] = structuredClone(value)
+        }
+        if (platform && this.#server.host && organization.host === undefined)
+            organization.host = [this.#server.host]
+        organization.persistence = !this.#platformOrganizationUuid || platform ? [] :
+            Array.isArray(record?.persistence) ? record.persistence : await this.#resolvePersistence(organization)
+
+        if (record && JSON.stringify(record.roots) !== JSON.stringify(organization.roots)) {
+            const platformOrganization = await this.#getOrganization(this.#platformOrganizationUuid)
+            const updated = await platformOrganization[executeOrganization]({
+                method: 'object.update', organization_id: platformOrganization.uuid,
+                storage: 'production', database: 'app', array: 'organizations',
+                object: { uuid, roots: organization.roots }
+            })
+            if (!updated.success) throw new Error(updated.error?.join('; ') || `Unable to save resolved roots for organization ${uuid}`)
+        }
+        return organization
+    }
+
+    async #readPlatformOrganization({ uuid, host } = {}) {
+        const platform = await this.#getOrganization(this.#platformOrganizationUuid)
+        const query = host
+            ? { host: { $elemMatch: { name: { $in: [host] } } } }
+            : { uuid }
+        const result = await platform[executeOrganization]({
+            method: 'object.read', organization_id: platform.uuid,
+            storage: 'production', database: 'app', array: 'organizations',
+            filter: { query, limit: 1 }
+        })
+        if (!result.success) throw new Error(result.error?.join('; ') || 'Unable to resolve organization from the platform')
+        return result.object?.find(organization => host
+            ? organization.host?.some(entry => entry.name === host)
+            : String(organization.uuid) === String(uuid))
+    }
+
+    async #resolvePersistence(organization) {
+        const roots = organization.roots
+        if (!roots.object || !roots.array) return []
+        const response = await organization[executeOrganization]({
+            method: 'object.read', organization_id: organization.uuid,
+            database: organization.uuid, array: 'apis', object: [],
+            filter: { query: { type: 'persistence', enabled: true } }
+        })
+        return response.success && Array.isArray(response.object) ? response.object : []
     }
 
     #onTelemetry(sample) {
@@ -192,7 +274,7 @@ class DB {
         this.#persistence = resource || undefined
         this.trees.options.persistence = this.#persistence
         for (const tables of this.trees.organizations.values()) for (const tree of tables.values()) tree.persistence = resource
-        for (const pending of this.#organizations.values()) pending.then(organization => { organization.persistence = this.persistence })
+        for (const pending of this.#organizations.values()) pending.then(organization => organization[updateOrganizationPersistence](this.persistence))
     }
 
     setDiskFirst(enabled) {
@@ -201,17 +283,47 @@ class DB {
     }
 
     async send(request) {
+        request ??= {}
+        let release
         try {
+            release = this.#beginSend()
             if (this.#persistence && this.memory.rejecting)
                 throw capacityError(this.memory.nodeUsedPercent, this.initialConfig.memory.rejectAt)
             const object = request?.object
             const organizationId = request?.organization_id ?? object?.organization_id ??
                 (Array.isArray(object) ? object.find(item => item?.organization_id)?.organization_id : undefined)
-            return await (await this.#getOrganization(organizationId)).execute(request)
+            const organization = await this.#getOrganization(organizationId)
+            request = { ...request, organization_id: organization.uuid }
+            if (request?.host && Array.isArray(organization.host)) {
+                const mapping = organization.host.find(entry => entry.name === request.host)
+                if (mapping) {
+                    request.storage ??= mapping.storage
+                    request.database ??= mapping.database
+                }
+            }
+            if (this.#platformOrganizationUuid) {
+                request.storage ||= 'production'
+                request.database ||= 'app'
+            }
+            return await organization[executeOrganization](request)
         }
         catch (error) { return { ...request, success: false, error: [error.message],
             errorCode: error.code ?? 'DB_OPERATION_FAILED', retryable: error.retryable === true,
             ...(error.capacity ? { capacity: error.capacity } : {}) } }
+        finally { release?.() }
+    }
+
+    #track(operation) {
+        const release = this.#beginSend()
+        return Promise.resolve().then(operation).finally(release)
+    }
+
+    #beginSend() {
+        if (this.#closing) throw new Error('DB is closing')
+        let release
+        const active = new Promise(resolve => { release = resolve })
+        this.#activeSends.add(active)
+        return () => { this.#activeSends.delete(active); release() }
     }
 
     // Internal diagnostics only; CRUD never waits for the persistence queue.
@@ -224,15 +336,23 @@ class DB {
     }
 
     async close() {
-        if (this.#telemetryListener) {
-            this.#server.off('telemetry', this.#telemetryListener)
-            this.#telemetryListener = undefined
-        }
-        await this.trees.execute({ operation: 'pressure', active: false })
-        for (const pending of this.#organizations.values()) await (await pending).close()
-        this.#organizations.clear()
-        await this.trees.close()
-        if (this.memory.harvestError) throw this.memory.harvestError
+        if (this.#closePromise) return await this.#closePromise
+        this.#closing = true
+        this.#closePromise = (async () => {
+            await Promise.all([...this.#activeSends])
+            if (this.#telemetryListener) {
+                this.#server.off('telemetry', this.#telemetryListener)
+                this.#telemetryListener = undefined
+            }
+            await this.trees.close()
+            if (typeof this.#persistence?.idle === 'function') await this.#persistence.idle()
+            else if (Object.keys(this.#persistence?.queue ?? {}).length)
+                throw new Error('Persistence adapter must expose idle() to close with pending writes')
+            this.#organizations.clear()
+            if (this.memory.harvestError) throw this.memory.harvestError
+            return { success: true }
+        })()
+        return await this.#closePromise
     }
 }
 

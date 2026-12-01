@@ -5,19 +5,13 @@ import DB, { Tree } from '@cocreate/db'
 
 const db = await DB.init(server, { prompt: false, basePath: '/var/lib/cocreate/db' })
 // Public DB: config, organizations, persistence, send.
-const organization = await db.organizations.get(organizationId)
-organization.roots.get()
-await organization.roots.execute({ operation: 'set', path, data })
 await db.send(payload)
-await organization.harvest({ uuid: primaryUuid })
 
 const tree = new Tree()
 tree.organizationId = organizationId
 tree.persistence = db.persistence
-await tree.init(organization.configuration(primaryUuid))
+await tree.init({ uuid: primaryUuid, roots: { object: {} } })
 await tree.execute(payload)
-await tree.leaves.get(leafUuid)
-await tree.leaves.has(leafUuid)
 await tree.close()
 ```
 

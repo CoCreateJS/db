@@ -7,6 +7,7 @@ import Disk from '@cocreate/disk'
 import S3 from '../../../src/bucket/s3.js'
 import { createRuntime } from '../../../src/runtime.js'
 import { createBenchmarkRecord } from '../../fixtures/lifecycle.mjs'
+import { benchmarkOrganizationId } from '../../fixtures/organizations.mjs'
 
 const script = fileURLToPath(import.meta.url)
 const repo = resolve(dirname(script), '../../..')
@@ -16,7 +17,6 @@ const operations = operationsArgument ? operationsArgument.split(',') :
     process.argv.includes('--create-only') ? ['create'] : ['create', 'read', 'update', 'delete']
 if (!operations.length || operations.some(operation => !['create', 'read', 'update', 'delete'].includes(operation)) || new Set(operations).size !== operations.length)
     throw new Error('--operations must be a unique comma-separated list of create,read,update,delete')
-const omitIdentity = process.argv.includes('--omit-id')
 const sampleLimit = 2048
 
 function argument(name, fallback) {
@@ -166,7 +166,7 @@ async function runInstance(instance, outputPath, totalRecords, instanceCount, pe
     const deleteCount = argument('delete-count', recordsPerInstance)
     if (!Number.isSafeInteger(deleteCount) || deleteCount < 0 || deleteCount > recordsPerInstance)
         throw new Error('--delete-count must be an integer between zero and records per instance')
-    const organizationId = (instance + 1).toString(16).padStart(24, '0')
+    const organizationId = stringArgument('organization-id', benchmarkOrganizationId(instance))
     const root = { organization_id: organizationId, storage: 'bench', database: 'app', array: 'records' }
     const collectors = Object.fromEntries(operations.map(operation => [operation, createCollector()]))
     const diskIO = createDiskIOCollector()
@@ -279,8 +279,8 @@ async function runInstance(instance, outputPath, totalRecords, instanceCount, pe
                 let request
                 if (operation === 'create') {
                     // Generate the fixture outside the timed db.send() call.
-                    const object = createBenchmarkRecord(rank, recordsPerInstance, organizationId)
-                    if (omitIdentity) { delete object.uuid; delete object._id }
+                    const object = createBenchmarkRecord(rank, recordsPerInstance, organizationId,
+                        { includeIdentity: false })
                     request = { ...root, method: 'object.create', object }
                 } else {
                     const uuid = createdUuids[rank]
@@ -385,6 +385,13 @@ if (process.argv[2] === '--instance') {
     const persistenceRootsArgument = stringArgument('persistence-roots', '')
     const persistenceRootArgument = stringArgument('persistence-root', '')
     const persistenceBucketsArgument = stringArgument('persistence-buckets', '')
+    const organizationIdsArgument = stringArgument('organization-ids', '')
+    const organizationIds = organizationIdsArgument
+        ? organizationIdsArgument.split(',').map(value => value.trim())
+        : Array.from({ length: instanceCount }, (_, instance) => benchmarkOrganizationId(instance))
+    if (organizationIds.length !== instanceCount || organizationIds.some(value => !value) ||
+        new Set(organizationIds).size !== organizationIds.length)
+        throw new Error(`Expected ${instanceCount} unique, non-empty --organization-ids values`)
     const persistenceRegion = stringArgument('persistence-region', 'us-east-1')
     if (persistenceKind === 's3' && (persistenceRootArgument || persistenceRootsArgument))
         throw new Error('S3 persistence uses buckets and prefixes, not local persistence roots')
@@ -401,7 +408,7 @@ if (process.argv[2] === '--instance') {
         throw new Error(`Expected ${instanceCount} comma-separated --persistence-roots paths`)
     const uniquePersistenceRoots = [...new Set(persistenceRoots)]
     const persistenceRoot = uniquePersistenceRoots.length === 1 ? uniquePersistenceRoots[0] : null
-    const runLabel = `${persistenceKind}${omitIdentity ? '-generated-id' : ''}${operations.length === 1 ? '-create-only' : ''}`
+    const runLabel = `${persistenceKind}-generated-id${operations.length === 1 ? '-create-only' : ''}`
     const resultDirectory = resolve(resultRoot, `request-response-crud-${runLabel}-${totalRecords}-${instanceCount}x-${stamp}`)
     await mkdir(resultDirectory, { recursive: true })
     if (!['disabled', 's3'].includes(persistenceKind))
@@ -414,11 +421,12 @@ if (process.argv[2] === '--instance') {
         return new Promise((resolvePromise, reject) => {
             const child = spawn(process.execPath, [script, '--instance', String(instance), outputPath,
                 `--total-records=${totalRecords}`, `--instances=${instanceCount}`,
+                `--organization-id=${organizationIds[instance]}`,
                 `--operations=${operations.join(',')}`, `--delete-count=${deleteCount}`,
                 ...(persistenceKind !== 'disabled' && persistenceKind !== 's3' ? [`--persistence-root=${persistenceRoots[instance]}`] : []),
                 ...(persistenceKind === 's3' ? [`--persistence-bucket=${persistenceBuckets[instance]}`, `--persistence-prefix=${persistencePrefixes[instance]}`, `--persistence-region=${persistenceRegion}`] : []),
                 `--persistence-kind=${persistenceKind}`,
-                ...(omitIdentity ? ['--omit-id'] : []), ...(operations.length === 1 ? ['--create-only'] : [])], {
+                ...(operations.length === 1 ? ['--create-only'] : [])], {
                 cwd: repo, stdio: 'inherit', env: process.env
             })
             child.once('error', reject)
@@ -462,7 +470,7 @@ if (process.argv[2] === '--instance') {
     const summary = {
         status: instances.some(instance => instance.status !== 'passed') ? 'disk-errors' : 'passed',
         benchmark: 'cocreatedb-local-crud-request-response',
-        identityMode: omitIdentity ? 'DB-generated UUID and _id; fixture supplied neither' : 'fixture-supplied identity',
+        identityMode: 'DB-generated UUID and _id; fixture supplied neither',
         operationSet: operations,
         totalRecords,
         independentDbInstances: instanceCount,

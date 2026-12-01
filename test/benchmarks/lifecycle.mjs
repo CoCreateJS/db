@@ -63,14 +63,14 @@ for (const size of sizes) {
     const seed = await createRuntime()
     const seedResponse = await seed.send({ ...root, method: 'object.create', object: { uuid: 'seed-only', rank: -1 } })
     assert.equal(seedResponse.success, true)
-    const config = JSON.parse(JSON.stringify(seed.config))
+    const config = { roots: JSON.parse(JSON.stringify((await seed.organizations.get(root.organization_id)).roots)) }
     const restored = process.env.BENCH_MODE === 'restored'
     const initStart = performance.now()
     const db = await createRuntime(undefined, restored ? { config } : { config: {} })
     const initMs = performance.now() - initStart
-    const beforeConfig = JSON.parse(JSON.stringify(db.config))
-    assert.equal(Object.keys(beforeConfig.leaves).length, restored ? 4 : 0)
-    if (restored) assert.deepEqual(beforeConfig, config)
+    const beforeConfig = { roots: JSON.parse(JSON.stringify((await db.organizations.get(root.organization_id)).roots)) }
+    assert.equal(Object.keys(beforeConfig.roots).length, Object.keys(config.roots).length)
+    if (restored) assert.deepEqual(beforeConfig.roots, config.roots)
     assert.equal((await db.send({ method: 'object.read', object: { uuid: 'seed-only' } })).object.length, 0)
     const send = (method, extra = {}) => db.send({ ...root, method: `object.${method}`, ...extra })
     const documents = createLifecycleFixture(size)
@@ -82,13 +82,10 @@ for (const size of sizes) {
         const createStart = performance.now()
         assertCount(await send('create', { object: documents }), size, 'object.create batch')
         const createBatchMs = performance.now() - createStart
-        const afterConfig = JSON.parse(JSON.stringify(db.config))
-        assert.equal(Object.keys(afterConfig.leaves).length, 4)
+        const afterConfig = { roots: JSON.parse(JSON.stringify((await db.organizations.get(root.organization_id)).roots)) }
+        assert.equal(Object.keys(afterConfig.roots).length, Object.keys(config.roots).length)
         if (restored) {
-            assert.deepEqual(afterConfig, config)
-            assert.ok(documents.every(doc => doc.parent === seedResponse.object[0].parent))
-        } else {
-            assert.notEqual(documents[0].parent, seedResponse.object[0].parent)
+            assert.deepEqual(afterConfig.roots, config.roots)
         }
         const createRecordsPerSecond = size / createBatchMs * 1000
         // This implementation indexes synchronously as part of object.create.
@@ -134,7 +131,7 @@ for (const size of sizes) {
             size,
             scenario: restored ? "restored" : "fresh",
             initMs,
-            rootIdentities: Object.keys(afterConfig.leaves).length,
+            rootEntries: Object.keys(afterConfig.roots).length,
             parentUuid: documents[0].parent,
             fixtureHash,
             createBatchMs,

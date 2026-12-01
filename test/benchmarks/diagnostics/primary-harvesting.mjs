@@ -210,7 +210,8 @@ try {
         row.uuidRead = 'passed'
         row.indexedRead = 'passed'
     }
-    result.primaryTreeCountObserved = Object.keys(organization.config.top).length
+    result.primaryTreeCountObserved = Object.values(organization.roots)
+        .filter(root => root.parent === undefined).length
     result.livePrimaryTreesAfterValidation = residentPrimaryTreeCount()
     assert.equal(result.primaryTreeCountObserved, primaryTreeCount)
     assert.equal(result.primaryTrees.reduce((sum, tree) => sum + tree.recordsWritten, 0), totalRecords)

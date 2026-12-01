@@ -16,12 +16,16 @@ test('DB.init is the only DB constructor and returns the thin public interface',
     assert.deepEqual(Object.keys(api).sort(), ['Tree', 'default'])
     const db = await DB.init({}, { prompt: false, persistence: false })
     try {
-        assert.deepEqual(Object.keys(db).sort(), ['availableMemory', 'config', 'organizations', 'persistence', 'send'])
+        assert.deepEqual(Object.keys(db).sort(), ['availableMemory', 'close', 'config', 'organizations', 'persistence', 'send'])
+        assert.equal(Object.hasOwn(db.config, 'path'), true)
         assert.ok(Number.isFinite(db.availableMemory) && db.availableMemory > 0)
         assert.deepEqual(Object.keys(db.organizations), ['get'])
         const tree = await db.organizations.get(payload.organization_id)
         assert.ok(tree instanceof Organization)
-        assert.equal(typeof tree.harvest, 'function')
+        assert.equal(typeof tree.db.execute, 'function')
+        assert.equal(typeof tree.db.root.get, 'function')
+        for (const key of ['execute', 'harvest', 'close', 'treeConfiguration', 'dispatch', 'path', 'persistenceResource'])
+            assert.equal(key in tree, false, `${key} belongs to DB internals or the organization DB namespace`)
         assert.equal('prune' in tree, false)
         assert.equal(db.config.memory.harvestAt, 75)
         assert.equal(db.config.memory.rejectAt, 85)
@@ -97,7 +101,7 @@ test('each worker context owns an independent local DB through the thin API', as
     try {
         const organizations = []
         for (const [value, db] of instances.entries()) {
-            assert.deepEqual(Object.keys(db).sort(), ['availableMemory', 'config', 'organizations', 'persistence', 'send'])
+            assert.deepEqual(Object.keys(db).sort(), ['availableMemory', 'close', 'config', 'organizations', 'persistence', 'send'])
             const created = await db.send({ ...payload, method: 'object.create', object: { uuid: 'same-id', value } })
             assert.equal(created.success, true)
             const organization = await db.organizations.get(payload.organization_id)
@@ -120,7 +124,7 @@ test('concurrent organization lookups reuse one router and closing clears its re
     try {
         const trees = await Promise.all(Array.from({ length: 32 }, () => db.organizations.get('same-org')))
         assert.equal(new Set(trees).size, 1)
-        await trees[0].close()
+        await databaseRuntimes.get(db).trees.close('same-org')
         assert.equal(databaseRuntimes.get(db).trees.organizations.has('same-org'), false)
     } finally { await databaseRuntimes.get(db).close() }
 })
@@ -142,4 +146,13 @@ test('Tree read ports and standalone close work as detached function references'
         assert.equal(await has(created.object[0].uuid), true)
         assert.deepEqual(tree.config.roots, { object: {} })
     } finally { await close() }
+})
+
+test('DB lifecycle close prevents later organization access and execution', async () => {
+    const db = await DB.init({}, { prompt: false, persistence: false })
+    const organization = await db.organizations.get('lifecycle-org')
+    assert.deepEqual(await db.close(), { success: true })
+    assert.throws(() => db.organizations.get('lifecycle-org'), /DB is closing/)
+    assert.throws(() => organization.db.execute({ method: 'object.read', organization_id: 'lifecycle-org' }), /DB is closing/)
+    assert.throws(() => organization.db.root.execute({ operation: 'set', path: 'extra', data: {} }), /DB is closing/)
 })

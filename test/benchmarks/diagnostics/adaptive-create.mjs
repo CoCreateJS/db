@@ -94,8 +94,8 @@ try {
     result.branchWrites = db.local.writes
     result.memoryPolicy = { ...db.memory }
     const leafFiles = await readdir(join(directory, 'leaves'))
-    result.objectLeafFilesOnDisk = leafFiles.filter(name => name.endsWith('.json')).length - Object.keys(db.config.leaves).length
-    assert.equal(result.totalLeafFiles, records + Object.keys(db.config.leaves).length)
+    result.leafFilesOnDisk = leafFiles.filter(name => name.endsWith('.json')).length
+    assert.equal(result.totalLeafFiles, result.leafFilesOnDisk)
     assert.equal(result.pendingIndexAfterDrain, 0)
     result.status = 'passed'
 } catch (error) {

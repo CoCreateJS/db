@@ -90,7 +90,7 @@ try {
     result.pendingBeforeReadChecks = db.pendingIndexCount
     if (process.env.BENCH_HARVEST_BEFORE_READS === '1') {
         result.harvestedBeforeReads = []
-        for (const { root } of states) result.harvestedBeforeReads.push(await (await db.organizations.get(root.organization_id)).harvest())
+        for (const { root } of states) result.harvestedBeforeReads.push(await db.trees.harvest({ organization_id: root.organization_id }))
     }
     for (const { root } of states) {
         const read = checked(await db.send({ ...root, method: 'object.read', object: { uuid: benchmarkUuid(0) } }))

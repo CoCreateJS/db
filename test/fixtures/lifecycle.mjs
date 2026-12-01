@@ -27,10 +27,12 @@ export function createLifecycleRecord(rank, organization_id = lifecycleRoot(rank
 
 export const benchmarkUuid = rank => rank.toString(16).padStart(32, '0')
 
-export function createBenchmarkRecord(rank, size, organization_id = lifecycleRoot(size).organization_id) {
+export function createBenchmarkRecord(rank, size, organization_id = lifecycleRoot(size).organization_id, options = {}) {
     return {
-        uuid: benchmarkUuid(rank),
-        _id: `item-${String(rank).padStart(7, '0')}`,
+        ...(options.includeIdentity === false ? {} : {
+            uuid: benchmarkUuid(rank),
+            _id: `item-${String(rank).padStart(7, '0')}`
+        }),
         organization_id,
         rank,
         group: `group-${rank % 10}`,

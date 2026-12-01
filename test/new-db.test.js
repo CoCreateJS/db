@@ -36,9 +36,9 @@ test('DB composes Tree, Query Planner, and CRUD and delegates requests', async (
 })
 
 test('DB uses supplied config ahead of stored config', async () => {
-    const stored = { version: 'stored', roots: { $tenant_id: { object: {} } } }
+    const stored = { version: 'stored', roots: { $tenant_id: {}, object: { parent: '$tenant_id' } } }
     const persistence = new MemoryDisk(stored)
-    const supplied = { version: 'supplied', roots: { storage: { database: { array: { object: {} } } } } }
+    const supplied = { version: 'supplied', roots: { storage: {}, database: { parent: 'storage' }, array: { parent: 'database' }, object: { parent: 'array' } } }
     const index = await createDatabase({ config: supplied, persistence })
 
     assert.equal(index.config.version, 'supplied')
@@ -48,7 +48,7 @@ test('DB uses supplied config ahead of stored config', async () => {
 test('DB composes organization Trees from its supplied defaults rather than stored config', async () => {
     const stored = {
         version: 'stored',
-        roots: { storage: { database: { array: { object: {} } } } }
+        roots: { storage: {}, database: { parent: 'storage' }, array: { parent: 'database' }, object: { parent: 'array' } }
     }
     const persistence = new MemoryDisk(stored)
     persistence.files.delete('config.json')
@@ -125,7 +125,7 @@ test('shared package entry dynamically composes server persistence and restores 
 test('DB attaches the Disk resource to Tree and Tree can replace it', async () => {
     const persistence = new MemoryDisk()
     const requests = []
-    const index = await createDatabase({ persistence, config: { roots: { storage: { database: { array: { object: {} } } } } } })
+    const index = await createDatabase({ persistence, config: { roots: { storage: {}, database: { parent: 'storage' }, array: { parent: 'database' }, object: { parent: 'array' } } } })
     assert.equal((await treeFor(index)).persistence, persistence)
     const execute = persistence.execute.bind(persistence)
     persistence.execute = async request => { requests.push(request); return await execute(request) }
@@ -201,7 +201,7 @@ test('create acknowledges the resident leaf before the queued local persistence 
     }
     const index = await createDatabase({
         persistence,
-        config: { roots: { storage: { database: { array: { object: {} } } } } }
+        config: { roots: { storage: {}, database: { parent: 'storage' }, array: { parent: 'database' }, object: { parent: 'array' } } }
     })
 
     const response = await index.send({ ...envelope, method: 'object.create', object: { value: 'ack-first' } })
@@ -221,7 +221,7 @@ test('update and delete acknowledge their map mutation before local persistence 
     const persistence = new MemoryDisk()
     const index = await createDatabase({
         persistence,
-        config: { roots: { storage: { database: { array: { object: {} } } } } }
+        config: { roots: { storage: {}, database: { parent: 'storage' }, array: { parent: 'database' }, object: { parent: 'array' } } }
     })
     const created = await index.send({ ...envelope, method: 'object.create', object: { value: 'before' } })
     assert.equal(created.success, true, created.error?.join('; '))
@@ -381,7 +381,7 @@ test('disk-first requests acknowledge the live leaf and release it after queued 
     }
     const index = await createDatabase({
         persistence,
-        config: { roots: { storage: { database: { array: { object: {} } } } } },
+        config: { roots: { storage: {}, database: { parent: 'storage' }, array: { parent: 'database' }, object: { parent: 'array' } } },
     })
     const tree = await treeFor(index)
     index.setDiskFirst(true)

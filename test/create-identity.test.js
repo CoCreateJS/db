@@ -112,7 +112,7 @@ test('a cold duplicate UUID in another primary still checks storage and is rejec
         const created = await db.send({ ...scope, method: 'object.create', object: { uuid: 'cold-duplicate', _id: 'first' } })
         assert.equal(created.success, true)
         await waitForIdle(runtime)
-        await (await db.organizations.get(scope.organization_id)).harvest()
+        await databaseRuntimes.get(db).trees.harvest({ organization_id: scope.organization_id })
         persistence.events.length = 0
         const duplicate = await db.send({ ...scope, array: 'other', method: 'object.create', object: { uuid: 'cold-duplicate', _id: 'second' } })
         assert.equal(duplicate.success, false)

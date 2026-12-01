@@ -28,7 +28,7 @@ test('organization routing creates independent primary Trees with no shared leaf
         assert.equal(await second.leaves.get('a'), undefined)
         assert.equal(treeContexts.get(first).leafCount, 1)
         assert.equal(treeContexts.get(second).leafCount, 1)
-        assert.equal(Object.values(organization.config.leaves).filter(node => node.root === 'array').length, 2)
+        assert.equal('config' in organization, false)
         const before = second.weight
         await first.leaves.get('a')
         assert.equal(second.weight, before)
@@ -39,7 +39,10 @@ test('organization routing creates independent primary Trees with no shared leaf
 
 test('harvesting drops one owner without storage work or touching a nested or neighboring Tree', async () => {
     const persistence = new MemoryDisk()
-    const db = await DB.init({}, { prompt: false, persistence, roots: { storage: { database: { array: { object: {}, child: { entry: {} } } } } } })
+    const db = await DB.init({}, { prompt: false, persistence, roots: {
+        storage: {}, database: { parent: 'storage' }, array: { parent: 'database' },
+        object: { parent: 'array' }, index: { parent: 'array' }, child: { parent: 'array' }, entry: { parent: 'child' }
+    } })
     try {
         const a = await create(db, 'first', { value: 1 })
         const b = await create(db, 'second', { value: 2 })
@@ -94,7 +97,7 @@ test('a blocked primary storage cycle does not block its neighbor indexing or ha
     } finally { release(); await databaseRuntimes.get(db).close() }
 })
 
-test('restart uses organization metadata to hydrate only the selected primary and preserves index UUIDs', async () => {
+test('restart hydrates the requested primary and preserves index UUIDs without an organization leaf catalog', async () => {
     const persistence = new MemoryDisk()
     let db = await DB.init({}, { prompt: false, persistence })
     let id, primary, indexes
@@ -114,7 +117,7 @@ test('restart uses organization metadata to hydrate only the selected primary an
         const read = await db.send({ organization_id: scope.organization_id, method: 'object.read', object: { uuid: id } })
         assert.equal(read.success, true, read.error?.join('; '))
         assert.equal(read.object[0].value, 1)
-        assert.deepEqual([...org.trees.keys()], [primary])
+        assert.ok(org.trees.has(primary))
         assert.deepEqual(org.trees.get(primary).config.indexes, indexes)
         assert.equal(org.pendingIndexCount, 0)
     } finally { await databaseRuntimes.get(db).close() }
@@ -127,7 +130,7 @@ test('root configuration edits apply to existing primary engines without introdu
         const first = await create(db, 'first', { value: 1 })
         const org = await testOrganization(db, scope.organization_id)
         const tree = await org.getTree(first.object[0].parent)
-        await org.roots.execute({ operation: 'set', path: 'storage.database.array.event', data: {} })
+        await org.db.root.execute({ operation: 'set', path: 'event', data: { parent: org.roots.array.uuid } })
         assert.deepEqual(tree.config.roots.event, {})
         const result = await db.send({ ...scope, method: 'event.create', event: { value: 'configured' } })
         assert.equal(result.success, true, result.error?.join('; '))
@@ -178,7 +181,7 @@ test('structural deletion checks the child table for direct and filtered request
         await waitForIdle(databaseRuntimes.get(db))
         const empty = await db.send({ organization_id: scope.organization_id, storage: scope.storage, database: scope.database, method: 'array.delete', array: { uuid: primary } })
         assert.equal(empty.success, true, empty.error?.join('; '))
-        assert.equal(org.config.leaves[primary], undefined)
+        assert.equal('config' in org, false)
     } finally { await databaseRuntimes.get(db).close() }
 })
 
@@ -190,10 +193,10 @@ test('root edits protect ordinary rows even when their primary is cold', async (
         const org = await testOrganization(db, scope.organization_id)
         await waitForIdle(org)
         await org.harvest()
-        await assert.rejects(org.roots.execute({ operation: 'set', path: 'object', data: undefined }), /occupied root/)
-        await assert.rejects(org.roots.execute({ operation: 'set', path: 'object', data: { child: {} } }), /occupied root/)
-        await org.roots.execute({ operation: 'set', path: 'unused', data: undefined })
-        assert.equal(org.roots.get('unused'), undefined)
+        await assert.rejects(org.db.root.execute({ operation: 'set', path: 'object', data: undefined }), /occupied root/)
+        await assert.rejects(org.db.root.execute({ operation: 'set', path: 'object', data: { parent: org.roots.unused.uuid } }), /occupied root/)
+        await org.db.root.execute({ operation: 'set', path: 'unused', data: undefined })
+        assert.equal(org.db.root.get('unused'), undefined)
     } finally { await databaseRuntimes.get(db).close() }
 })
 

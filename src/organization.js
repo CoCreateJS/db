@@ -1,26 +1,64 @@
-import { uuid, getValueFromObject, dotNotationToObject, sortData } from '@cocreate/utils'
-import { executePersistence, emptyPersistence, submitPersistence, queuedPersistence } from './persistence.js'
+import { uuid, sortData } from '@cocreate/utils'
+import { executePersistence, emptyPersistence, submitPersistence } from './persistence.js'
 
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 const newUuid = () => uuid().replaceAll('-', '')
-const key = (parent, root, name) => JSON.stringify([parent, root, name])
+const invalidRootName = new Set(['__proto__', 'constructor', 'prototype', '$'])
+export const updateOrganizationPersistence = Symbol('updateOrganizationPersistence')
+export const executeOrganization = Symbol('executeOrganization')
 
-function paths(roots, target) {
-    const result = []
-    const visit = (node, path, parents) => {
-        if (!isRecord(node)) throw new TypeError('Each root configuration node must be an object')
-        if (parents.has(node)) throw new Error('Cyclic root configuration')
-        parents.add(node)
-        for (const [name, child] of Object.entries(node)) {
-            if (['__proto__', 'constructor', 'prototype', '$'].includes(name)) throw new Error('Invalid root name')
-            const next = [...path, name]
-            if (name === target) result.push(next)
-            visit(child, next, parents)
-        }
-        parents.delete(node)
+function normalizeRoots(input, previous = {}) {
+    if (!isRecord(input)) throw new TypeError('roots must be an ordinary object')
+    const entries = Object.create(null)
+    for (const [name, value] of Object.entries(input)) {
+        if (!name || name.includes('.') || invalidRootName.has(name)) throw new Error('Invalid root name')
+        if (!isRecord(value) || Object.keys(value).some(key => key !== 'uuid' && key !== 'parent'))
+            throw new TypeError(`Root ${name} must contain only uuid and parent`)
+        entries[name] = { ...value }
     }
-    visit(roots, [], new WeakSet())
-    return result
+
+    const namesByUuid = new Map()
+    for (const [name, entry] of Object.entries(entries)) {
+        entry.uuid ??= previous[name]?.uuid ?? newUuid()
+        if (typeof entry.uuid !== 'string' || !entry.uuid) throw new TypeError(`Root ${name} requires a non-empty uuid`)
+        if (entry.parent !== undefined && (typeof entry.parent !== 'string' || !entry.parent))
+            throw new TypeError(`Root ${name} parent must be a root name or uuid`)
+        if (namesByUuid.has(entry.uuid)) throw new Error(`Duplicate root uuid: ${entry.uuid}`)
+        namesByUuid.set(entry.uuid, name)
+    }
+    for (const [name, entry] of Object.entries(entries)) {
+        if (entry.parent === undefined) continue
+        const parentName = namesByUuid.get(entry.parent) ? entry.parent :
+            Object.hasOwn(entries, entry.parent) ? entries[entry.parent].uuid : undefined
+        if (!parentName) throw new Error(`Unknown parent root for ${name}: ${entry.parent}`)
+        entry.parent = parentName
+    }
+    for (const [name, entry] of Object.entries(entries)) {
+        const seen = new Set([entry.uuid])
+        let parent = entry.parent
+        while (parent !== undefined) {
+            if (seen.has(parent)) throw new Error('Cyclic root configuration')
+            seen.add(parent)
+            const parentName = namesByUuid.get(parent)
+            if (!parentName) throw new Error(`Unknown parent root for ${name}: ${parent}`)
+            parent = entries[parentName].parent
+        }
+    }
+    return entries
+}
+
+function rootSchema(roots) {
+    const namesByUuid = new Map(Object.entries(roots).map(([name, entry]) => [entry.uuid, name]))
+    const nodes = Object.create(null)
+    for (const name of Object.keys(roots)) nodes[name] = Object.create(null)
+    const schema = Object.create(null)
+    for (const [name, entry] of Object.entries(roots)) {
+        const parentName = entry.parent === undefined ? undefined : namesByUuid.get(entry.parent)
+        if (entry.parent !== undefined && !parentName) throw new Error(`Unknown parent root for ${name}: ${entry.parent}`)
+        const parent = parentName === undefined ? schema : nodes[parentName]
+        parent[name] = nodes[name]
+    }
+    return schema
 }
 
 function reference(payload, root) {
@@ -29,182 +67,225 @@ function reference(payload, root) {
     if (isRecord(value)) return value.uuid ? { uuid: value.uuid } : value.name ? { name: value.name } : undefined
 }
 
-/** Organization roots route envelopes to independent, single-primary Trees. */
+/** Organization roots resolve envelopes to independent, single-primary Trees. */
 export class Organization {
-    #config
+    #roots = Object.create(null)
+    #schema
+    #rootNamesByUuid = new Map()
     #options
-    #names = new Map()
+    #dispatch
+    #persistenceResource
+    #path
     #resolving = new Map()
     #creating = new Set()
-    constructor(organizationId, options = {}) {
-        this.organizationId = organizationId
+    constructor(organizationUuid, options = {}) {
+        this._id = options._id
+        this.uuid = organizationUuid
         this.#options = options
-        this.persistence = options.persistence || emptyPersistence
-        this.dispatch = options.dispatch
-        this.roots = Object.freeze({
-            get: path => structuredClone(path ? getValueFromObject(this.#config.roots, path) : this.#config.roots),
-            execute: async ({ operation, path, data } = {}) => {
+        this.#persistenceResource = options.persistence || emptyPersistence
+        this.#path = options.path
+        this.persistence = []
+        this.#dispatch = options.dispatch
+        const executeRoot = async ({ operation, path, data } = {}) => {
                 if (operation !== 'set') throw new TypeError(`Unsupported roots operation: ${operation}`)
                 if (path !== undefined && typeof path !== 'string') throw new TypeError('Root path must be a string')
-                const next = structuredClone(this.#config.roots)
-                if (path && dotNotationToObject({ [path]: data }, next) === false) throw new Error('Invalid root path')
-                const roots = path ? next : structuredClone(data)
-                paths(roots, '')
-                for (const [id, record] of Object.entries(this.#config.leaves)) {
-                    const old = this.#definition(id)
-                    const replacement = this.#definition(id, roots)
-                    if (!replacement || Boolean(Object.keys(old).length) !== Boolean(Object.keys(replacement).length))
-                        throw new Error('Cannot remove or change structural status of an occupied root')
+                const previousRoots = this.#roots
+                const next = structuredClone(previousRoots)
+                if (path !== undefined) {
+                    if (!path || path.includes('.')) throw new Error('Root path must be a root name')
+                    if (data === undefined) delete next[path]
+                    else next[path] = data
                 }
-                const primaries = new Set([...Object.values(this.#config.top), ...Object.keys(this.#config.leaves)])
-                for (const uuid of primaries) {
-                    const top = Object.entries(this.#config.top).find(([, id]) => id === uuid)?.[0]
-                    const before = top ? { [top]: this.#config.roots[top] } : this.#definition(uuid)
-                    const after = top ? { [top]: roots[top] } : this.#definition(uuid, roots)
-                    for (const [root, children] of Object.entries(before ?? {})) {
-                        if (after?.[root] !== undefined && Boolean(Object.keys(children).length) === Boolean(Object.keys(after[root]).length)) continue
-                        if (await this.dispatch({ operation: 'hasRoot', uuid, config: this.configuration(uuid), request: root })) throw new Error('Cannot remove or change structural status of an occupied root')
+                const roots = normalizeRoots(path === undefined ? data : next, previousRoots)
+                const schema = rootSchema(roots)
+                const namesByUuid = new Map(Object.entries(roots).map(([name, root]) => [root.uuid, name]))
+                const nodeFor = name => {
+                    const path = [name]
+                    let parent = roots[name]?.parent
+                    while (parent !== undefined) {
+                        const ancestor = namesByUuid.get(parent)
+                        if (!ancestor) throw new Error(`Unknown parent root for ${name}: ${parent}`)
+                        path.unshift(ancestor)
+                        parent = roots[ancestor].parent
+                    }
+                    let node = schema
+                    for (const root of path) node = node[root]
+                    return node
+                }
+                const entries = await this.#allTreeEntries()
+                for (const { primary, rootName } of entries) {
+                    const oldConfig = this.#treeConfiguration(primary, rootName)
+                    if (!roots[rootName]) {
+                        if (await this.#dispatch({ operation: 'hasRoot', uuid: primary, config: oldConfig, request: rootName }))
+                            throw new Error('Cannot remove an occupied root')
+                        continue
+                    }
+                    const newConfigRoots = roots[rootName].parent === undefined
+                        ? { [rootName]: nodeFor(rootName) }
+                        : nodeFor(namesByUuid.get(roots[rootName].parent))
+                    for (const [name, definition] of Object.entries(oldConfig.roots)) {
+                        const replacement = newConfigRoots[name]
+                        const sameStructure = replacement !== undefined && Boolean(Object.keys(definition).length) === Boolean(Object.keys(replacement).length)
+                        const changedLink = previousRoots[name]?.uuid !== roots[name]?.uuid ||
+                            previousRoots[name]?.parent !== roots[name]?.parent
+                        if ((sameStructure && !changedLink) ||
+                            !await this.#dispatch({ operation: 'hasRoot', uuid: primary, config: oldConfig, request: name })) continue
+                        throw new Error('Cannot remove or change the structure of an occupied root')
                     }
                 }
-                this.#config.roots = roots
+                this.#roots = roots
+                this.#schema = schema
+                this.#rootNamesByUuid = namesByUuid
                 this.#save()
-                for (const { uuid } of (await this.dispatch({ operation: 'status' })).trees) {
-                    const top = Object.entries(this.#config.top).find(([, id]) => id === uuid)
-                    const definitions = top ? { [top[0]]: roots[top[0]] } : this.#definition(uuid)
-                    if (definitions && (!top || definitions[top[0]] !== undefined))
-                        await this.dispatch({ operation: 'configure', uuid, config: this.configuration(uuid), roots: definitions })
-                    else await this.dispatch({ operation: 'drop', uuid })
+                const trees = new Map()
+                for (const { primary, rootName } of entries) {
+                    let names = trees.get(primary)
+                    if (!names) trees.set(primary, names = [])
+                    names.push(rootName)
                 }
-                return this.roots.get(path)
+                for (const [primary, names] of trees) {
+                    const rootName = names.find(name => roots[name])
+                    if (!rootName) {
+                        await this.#dispatch({ operation: 'drop', uuid: primary })
+                        continue
+                    }
+                    const config = this.#treeConfiguration(primary, rootName)
+                    await this.#dispatch({ operation: 'configure', uuid: primary, config, roots: config.roots })
+                }
+                return structuredClone(path === undefined ? this.#roots : this.#roots[path])
             }
+        const root = Object.freeze({
+            get: path => structuredClone(path === undefined ? this.#roots : this.#roots[path]),
+            execute: request => options.guard ? options.guard(() => executeRoot(request)) : executeRoot(request)
+        })
+        this.db = Object.freeze({
+            root,
+            execute: payload => options.guard ? options.guard(() => this.#execute(payload)) : this.#execute(payload)
         })
     }
 
+    [updateOrganizationPersistence](resource) { this.#persistenceResource = resource || emptyPersistence }
+    [executeOrganization](payload) { return this.#execute(payload) }
+
     async init(config) {
-        this.path = this.#options.path ?? config.path ?? config.basePath ?? config.directory
-        paths(config.roots, '')
-        const stored = await executePersistence(this, { operation: 'read', kind: 'config' })
-        this.#config = { ...structuredClone(config), ...(stored ? JSON.parse(stored) : {}),
-            roots: structuredClone(config.roots), version: config.version }
-        this.#config.leaves ??= {}
-        this.#config.top ??= {}
-        delete this.#config.indexes
-        for (const [id, record] of Object.entries(this.#config.leaves)) {
-            if (!this.#definition(id)) throw new Error('Invalid configured root path')
-            this.#names.set(key(record.parent, record.root, record.name), id)
-        }
+        const stored = await executePersistence(this, { operation: 'read', kind: 'config' }, this.#persistenceResource, this.#path)
+        const savedRoots = stored ? JSON.parse(stored).roots : undefined
+        const roots = normalizeRoots(config.roots, savedRoots)
+        this.#schema = rootSchema(roots)
+        this.#rootNamesByUuid = new Map(Object.entries(roots).map(([name, root]) => [root.uuid, name]))
+        this.#roots = roots
+        this.#save()
         return this
     }
 
-    get config() { return structuredClone(this.#config) }
-    #definition(id, roots = this.#config.roots) {
-        const route = [], seen = new Set()
-        while (id !== undefined) {
-            if (seen.has(id)) throw new Error('Cyclic configured parent')
-            seen.add(id)
-            const node = this.#config.leaves[id]
-            if (!node) return undefined
-            route.unshift(node.root)
-            id = node.parent
-        }
-        for (const root of route) roots = roots?.[root]
-        return roots
-    }
+    get roots() { return structuredClone(this.#roots) }
 
     #save() {
-        submitPersistence(this, { operation: 'write', kind: 'config', data: JSON.stringify(this.#config) })
+        submitPersistence(this, { operation: 'write', kind: 'config', data: JSON.stringify({ roots: this.#roots }) }, this.#persistenceResource, this.#path)
     }
 
-    configuration(uuid) {
-        const top = Object.entries(this.#config.top).find(([, id]) => id === uuid)
-        const roots = top ? { [top[0]]: this.#config.roots[top[0]] } : this.#definition(uuid)
-        if (!roots) throw new Error(`Primary branch not configured: ${uuid}`)
-        return { ...this.#options.treeOptions, uuid, roots, parent: top ? undefined : uuid }
+    #treeConfiguration(uuid, rootName) {
+        const root = this.#roots[rootName]
+        if (!root) throw new Error(`Root is not configured: ${rootName}`)
+        const parentName = root.parent === undefined ? undefined : this.#rootNamesByUuid.get(root.parent)
+        const roots = parentName === undefined ? { [rootName]: this.#rootNode(rootName) } : this.#rootNode(parentName)
+        return { ...this.#options.treeOptions, uuid, roots, ...(parentName === undefined ? {} : { parent: uuid }) }
     }
 
     async #run(uuid, request) {
-        return await this.dispatch({ operation: 'execute', uuid, config: this.configuration(uuid), request })
+        const root = String(request.method ?? '').split('.')[0]
+        return await this.#dispatch({ operation: 'execute', uuid, config: this.#treeConfiguration(uuid, root), request })
     }
 
-    #top(root) {
-        let id = this.#config.top[root]
-        if (!id) { this.#config.top[root] = id = newUuid(); this.#save() }
-        return id
-    }
-
-    async #resolve(payload, target, create) {
-        const routes = paths(this.#config.roots, target)
-        if (!routes.length) throw new Error(`Root is not configured: ${target}`)
-        const eligible = routes.filter(route => route.slice(0, -1).every(root => reference(payload, root)))
-        if (eligible.length > 1) throw new Error(`Ambiguous root path for ${target}`)
-        if (!eligible.length) {
-            if (create) throw new Error('Missing root reference')
-            return undefined
+    #rootPath(target) {
+        if (!this.#roots[target]) throw new Error(`Root is not configured: ${target}`)
+        const path = [target]
+        let parent = this.#roots[target].parent
+        while (parent !== undefined) {
+            const name = this.#rootNamesByUuid.get(parent)
+            if (!name) throw new Error(`Unknown parent root for ${target}: ${parent}`)
+            path.unshift(name)
+            parent = this.#roots[name].parent
         }
-        const route = eligible[0]
-        let parent, primary = create ? this.#top(route[0]) : this.#config.top[route[0]]
-        if (!primary) return []
-        for (const root of route.slice(0, -1)) {
+        return path
+    }
+
+    #rootNode(name) {
+        let node = this.#schema
+        for (const root of this.#rootPath(name)) node = node?.[root]
+        return node
+    }
+
+    async #findPrimaries(payload, target, create) {
+        const path = this.#rootPath(target)
+        let primaries = [this.#roots[path[0]].uuid]
+        for (const root of path.slice(0, -1)) {
             const ref = reference(payload, root)
-            let id = ref.uuid ?? this.#names.get(key(parent, root, ref.name))
-            let node = this.#config.leaves[id]
-            if (node && (node.root !== root || node.parent !== parent)) node = undefined
-            if (!node) {
-                if (!create) return []
-                if (ref.uuid) throw new Error(`Root leaf not found: ${root}`)
-                const nameKey = key(parent, root, ref.name)
-                let pending = this.#resolving.get(nameKey)
-                if (!pending) {
-                    pending = (async () => {
-                        const response = await this.#run(primary, { method: `${root}.create`, [root]: { name: ref.name } })
-                        if (!response.success) throw new Error(response.error.join(', '))
-                        const leaf = response[root][0]
-                        this.#register(leaf)
-                        return leaf.uuid
-                    })()
-                    this.#resolving.set(nameKey, pending)
-                }
-                try { id = await pending } finally { if (this.#resolving.get(nameKey) === pending) this.#resolving.delete(nameKey) }
-            }
-            parent = primary = id
-        }
-        return [primary]
-    }
-
-    #register(leaf) {
-        Object.defineProperty(this.#config.leaves, leaf.uuid, { enumerable: true, writable: true, configurable: true,
-            value: { root: leaf.root, ...(leaf.parent === undefined ? {} : { parent: leaf.parent }), name: leaf.name } })
-        this.#names.set(key(leaf.parent, leaf.root, leaf.name), leaf.uuid)
-        this.#save()
-    }
-
-    #matches(id, payload) {
-        while (id !== undefined) {
-            const node = this.#config.leaves[id]
-            if (!node) return false
-            const ref = reference(payload, node.root)
-            if (ref && (ref.uuid ? ref.uuid !== id : ref.name !== node.name)) return false
-            id = node.parent
-        }
-        return true
-    }
-
-    async #owner(id, target, payload) {
-        let [leaf] = await this.dispatch({ operation: 'lookup', uuids: [id] })
-        if (!leaf) {
-            // Resolve candidate owners from roots before addressing their storage.
-            const primaries = [...Object.values(this.#config.top), ...Object.keys(this.#config.leaves)]
+            if (!ref && create) throw new Error('Missing root reference')
+            const next = []
             for (const primary of primaries) {
-                if (!Object.hasOwn(this.configuration(primary).roots, target) || !this.#matches(Object.values(this.#config.top).includes(primary) ? undefined : primary, payload)) continue
-                const data = await executePersistence(this, { operation: 'read', kind: 'leaf', uuid: id, primary })
-                if (data) { leaf = JSON.parse(data).object; break }
+                let leaves = []
+                if (ref?.name) {
+                    const leaf = await this.#dispatch({ operation: 'findRoot', uuid: primary,
+                        config: this.#treeConfiguration(primary, root), root, name: ref.name })
+                    if (leaf) leaves = [leaf]
+                    else {
+                        const found = await this.#run(primary, { method: `${root}.read`, [root]: { name: ref.name } })
+                        if (!found.success) throw new Error(found.error.join(', '))
+                        leaves = found[root]
+                    }
+                } else if (!ref) {
+                    const resident = await this.#dispatch({ operation: 'listRoots', uuid: primary,
+                        config: this.#treeConfiguration(primary, root), root })
+                    const found = await this.#run(primary, { method: `${root}.read`, filter: { query: {}, limit: 0 } })
+                    if (!found.success) throw new Error(found.error.join(', '))
+                    leaves = [...new Map([...resident, ...found[root]].map(leaf => [leaf.uuid, leaf])).values()]
+                }
+                if (!leaves.length && ref?.uuid) {
+                    const found = await this.#run(primary, { method: `${root}.read`, [root]: { uuid: ref.uuid } })
+                    if (!found.success) throw new Error(found.error.join(', '))
+                    leaves = found[root]
+                }
+                if (!leaves.length && create && ref?.name) {
+                    const key = JSON.stringify([primary, root, ref.name])
+                    let pending = this.#resolving.get(key)
+                    if (!pending) {
+                        pending = (async () => {
+                            const result = await this.#run(primary, { method: `${root}.create`, [root]: { name: ref.name } })
+                            if (!result.success) throw new Error(result.error.join(', '))
+                            return result[root]
+                        })()
+                        this.#resolving.set(key, pending)
+                    }
+                    try { leaves = await pending } finally { if (this.#resolving.get(key) === pending) this.#resolving.delete(key) }
+                }
+                if (!leaves.length && create) throw new Error(`Root leaf not found: ${root}`)
+                next.push(...leaves.map(leaf => leaf.uuid))
             }
+            primaries = next
         }
-        if (!leaf || leaf.root !== target || !this.#matches(leaf.parent, payload)) return undefined
-        return leaf.parent ?? this.#config.top[target]
+        return primaries
     }
 
-    async execute(payload = {}) {
+    async #allTreeEntries() {
+        const entries = []
+        const visit = async (rootName, primary) => {
+            entries.push({ rootName, primary })
+            const resident = await this.#dispatch({ operation: 'listRoots', uuid: primary,
+                config: this.#treeConfiguration(primary, rootName), root: rootName })
+            const result = await this.#run(primary, { method: `${rootName}.read`, filter: { query: {}, limit: 0 } })
+            if (!result.success) throw new Error(result.error.join(', '))
+            const rootUuid = this.#roots[rootName].uuid
+            const children = Object.entries(this.#roots).filter(([, root]) => root.parent === rootUuid)
+            const leaves = [...new Map([...resident, ...result[rootName]].map(leaf => [leaf.uuid, leaf])).values()]
+            for (const leaf of leaves) for (const [child] of children) await visit(child, leaf.uuid)
+        }
+        for (const [name, root] of Object.entries(this.#roots))
+            if (root.parent === undefined) await visit(name, root.uuid)
+        return entries
+    }
+
+    async #execute(payload = {}) {
         const [target, operation] = String(payload.method ?? '').split('.')
         const empty = () => ({ ...payload, [target]: [], awareness: [], success: true })
         const reserved = []
@@ -219,39 +300,27 @@ export class Organization {
                 }
             }
             const create = operation === 'create' || payload.upsert === true
-            let primaries = await this.#resolve(payload, target, create)
+            let primaries = await this.#findPrimaries(payload, target, create)
             const inputs = payload[target] === undefined ? [] : Array.isArray(payload[target]) ? payload[target] : [payload[target]]
-            if (primaries === undefined && inputs.length && inputs.every(value => value.uuid)) {
-                primaries = [...new Set((await Promise.all(inputs.map(value => this.#owner(value.uuid, target, payload)))).filter(Boolean))]
-            }
-            if (primaries === undefined) {
-                primaries = []
-                for (const [id] of Object.entries(this.#config.leaves))
-                    if (Object.hasOwn(this.#definition(id) ?? {}, target) && this.#matches(id, payload)) primaries.push(id)
-                if (Object.hasOwn(this.#config.roots, target) && this.#config.top[target]) primaries.push(this.#config.top[target])
-            }
             if (!primaries.length) return empty()
             if (operation === 'create' || payload.upsert) {
                 const ids = inputs.filter(value => value.uuid).map(value => value.uuid)
-                const existing = ids.length ? await this.dispatch({ operation: 'lookup', uuids: ids }) : []
+                const existing = ids.length ? await this.#dispatch({ operation: 'lookup', uuids: ids }) : []
                 if (existing.some(leaf => operation === 'create' || !primaries.includes(leaf.primary))) throw new Error('duplicate identity')
-                // Supplied UUIDs remain unique across cold primary folders as well.
-                for (const id of ids) for (const primary of [...Object.values(this.#config.top), ...Object.keys(this.#config.leaves)]) {
+                if (ids.length) for (const { primary } of await this.#allTreeEntries()) {
                     if (primaries.includes(primary)) continue
-                    if (await executePersistence(this, { operation: 'has', kind: 'leaf', uuid: id, primary })) throw new Error('duplicate identity')
+                    for (const id of ids) if (await executePersistence(this, { operation: 'has', kind: 'leaf', uuid: id, primary }, this.#persistenceResource, this.#path))
+                        throw new Error('duplicate identity')
                 }
-                const parent = Object.values(this.#config.top).includes(primaries[0]) ? undefined : primaries[0]
-                if (operation === 'create' && inputs.some(value => this.#names.has(key(parent, target, value.name)))) throw new Error('duplicate root name')
             }
             let response
             if (primaries.length === 1) {
                 const primary = primaries[0]
-                const root = Object.entries(this.#config.top).find(([, id]) => id === primary)?.[0]
-                const definitions = root ? this.#config.roots : this.#definition(primary)
-                if (operation === 'delete' && Object.keys(definitions?.[target] ?? {}).length) {
+                const children = Object.values(this.#roots).some(root => root.parent === this.#roots[target].uuid)
+                if (operation === 'delete' && children) {
                     const selected = await this.#run(primary, { ...payload, method: `${target}.read` })
                     if (!selected.success) return selected
-                    for (const leaf of selected[target]) await this.#assertRemovable(leaf.uuid)
+                    for (const leaf of selected[target]) await this.#assertRemovable(leaf)
                     response = await this.#run(primary, { ...payload, filter: undefined, [target]: selected[target].map(({ uuid }) => ({ uuid })) })
                     if (selected.filter) response.filter = selected.filter
                 } else response = await this.#run(primary, payload)
@@ -276,9 +345,9 @@ export class Organization {
                 for (const leaf of page) {
                     if (operation === 'read') response[target].push(leaf)
                     else {
-                        if (operation === 'delete') await this.#assertRemovable(leaf.uuid)
+                        if (operation === 'delete') await this.#assertRemovable(leaf)
                         const original = inputs.find(value => value.uuid === leaf.uuid) ?? inputs[0] ?? {}
-                        const result = await this.#run(leaf.parent ?? this.#config.top[target], { ...payload, filter: undefined, [target]: { ...original, uuid: leaf.uuid } })
+                        const result = await this.#run(leaf.parent ?? this.#roots[target].uuid, { ...payload, filter: undefined, [target]: { ...original, uuid: leaf.uuid } })
                         if (!result.success) return result
                         response[target].push(...result[target])
                         if (result.$update) (response.$update ??= []).push(...result.$update)
@@ -286,34 +355,25 @@ export class Organization {
                     response.awareness.push(leaf.uuid)
                 }
             }
-            if (response.success && (create || operation === 'delete') && primaries.some(uuid => Object.keys(this.configuration(uuid).roots[target] ?? {}).length)) for (const leaf of response[target]) {
-                const roots = leaf.parent === undefined ? this.#config.roots : this.#definition(leaf.parent)
-                if (!Object.keys(roots?.[target] ?? {}).length) continue
-                if (operation === 'delete') {
-                    delete this.#config.leaves[leaf.uuid]
-                    await this.dispatch({ operation: 'drop', uuid: leaf.uuid })
-                    this.#names.delete(key(leaf.parent, leaf.root, leaf.name))
-                    this.#save()
-                } else this.#register(leaf)
-            }
+            if (response.success && operation === 'delete') for (const leaf of response[target])
+                if (Object.values(this.#roots).some(root => root.parent === this.#roots[target].uuid))
+                    await this.#dispatch({ operation: 'drop', uuid: leaf.uuid })
             return response
         } catch (error) { return { ...payload, success: false, error: [error.message] } }
         finally { for (const uuid of reserved) this.#creating.delete(uuid) }
     }
 
-    async #assertRemovable(uuid) {
-        if (!Object.hasOwn(this.#config.leaves, uuid)) return
-        if (Object.values(this.#config.leaves).some(node => node.parent === uuid)) throw new Error('Cannot delete a root that still has child leaves')
-        if (await this.dispatch({ operation: 'occupied', uuid, config: this.configuration(uuid) }))
+    async #assertRemovable(leaf) {
+        const root = this.#roots[leaf.root]
+        if (!root) return
+        const children = Object.entries(this.#roots).filter(([, child]) => child.parent === root.uuid)
+        for (const [name] of children) {
+            const result = await this.#run(leaf.uuid, { method: `${name}.read`, filter: { query: {}, limit: 0 } })
+            if (!result.success) throw new Error(result.error.join(', '))
+            if (result[name].length) throw new Error('Cannot delete a root that still has child leaves')
+        }
+        if (children.length && await this.#dispatch({ operation: 'occupied', uuid: leaf.uuid, config: this.#treeConfiguration(leaf.uuid, children[0][0]) }))
             throw new Error('Cannot delete a root that still has child leaves')
     }
 
-    async harvest({ uuid, limit = Infinity } = {}) {
-        if (limit !== Infinity && (!Number.isInteger(limit) || limit < 0)) throw new TypeError('Harvesting limit must be a non-negative integer')
-        return await this.dispatch({ operation: 'harvest', uuid, ...(limit === Infinity ? {} : { limit }) })
-    }
-
-    async close() {
-        await this.dispatch({ operation: 'close' })
-    }
 }

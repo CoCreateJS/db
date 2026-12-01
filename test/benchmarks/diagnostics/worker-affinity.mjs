@@ -6,8 +6,9 @@ import { readFileSync } from 'node:fs'
 import { mkdir, rename, writeFile } from 'node:fs/promises'
 import { availableParallelism, cpus, totalmem } from 'node:os'
 import { resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { benchmarkUuid, createBenchmarkRecord } from '../../fixtures/lifecycle.mjs'
+import { benchmarkOrganizationId } from '../../fixtures/organizations.mjs'
 import { nodeMemory } from '../shared/node-memory.mjs'
 import { writeAccounting, storageTables } from '../shared/storage-report.mjs'
 import { classifyOperationStatus, classifyWorkerExit, isCapacitySignal, makeRequestTimeoutError } from '../../../test-support/benchmark-outcomes.mjs'
@@ -22,8 +23,22 @@ const readOption = (name, environment, fallback) => {
 const totalRecords = readOption('total-records', 'BENCH_TOTAL_RECORDS', 1_000_000)
 const workerCount = readOption('workers', 'BENCH_WORKERS', availableParallelism())
 const batchSize = readOption('batch-size', 'BENCH_BATCH_SIZE', 1000)
-const idMode = process.argv.find(value => value.startsWith('--id-mode='))?.slice(10) ?? process.env.BENCH_ID_MODE ?? 'supplied'
+const argumentValue = name => process.argv.find(value => value.startsWith(`--${name}=`))?.slice(name.length + 3)
+const configuredOrganizationIds = argumentValue('organization-ids') ?? process.env.BENCH_ORGANIZATION_IDS
+const configuredArrayName = argumentValue('array') ?? process.env.BENCH_ARRAY_NAME ?? 'records'
+const configPath = argumentValue('config-path') ?? process.env.BENCH_CONFIG_PATH
+let bootstrapConfig
+if (configPath) {
+    const configModule = await import(`${pathToFileURL(resolve(configPath)).href}?benchmark=${Date.now()}`)
+    const source = configModule.default ?? configModule.config ?? configModule
+    bootstrapConfig = { organizationId: source.uuid ?? source.organization_id,
+        path: source.db?.path, roots: source.db?.roots }
+    if (!bootstrapConfig.organizationId || !bootstrapConfig.path || !bootstrapConfig.roots)
+        throw Error('--config-path must export uuid/organization_id and db.path and db.roots')
+}
+const idMode = process.argv.find(value => value.startsWith('--id-mode='))?.slice(10) ?? process.env.BENCH_ID_MODE ?? 'generated'
 if (!['supplied', 'generated'].includes(idMode)) throw Error('--id-mode must be supplied or generated')
+const createRecord = (...args) => createBenchmarkRecord(...args, { includeIdentity: idMode !== 'generated' })
 const persistenceMode = process.env.BENCH_PERSISTENCE ?? 'local'
 const configuredPersistenceRoot = process.env.BENCH_PERSISTENCE_ROOT ? resolve(process.env.BENCH_PERSISTENCE_ROOT) : undefined
 const heapMb = readOption('worker-heap-mb', 'BENCH_WORKER_HEAP_MB', undefined)
@@ -55,9 +70,14 @@ const crudOperations = readOption('crud-operations', 'BENCH_CRUD_OPERATIONS', 10
 if (!Number.isSafeInteger(crudOperations) || crudOperations < 0) throw Error('--crud-operations must be a non-negative integer')
 const baseRecordsPerWorker = Math.floor(totalRecords / workerCount)
 const remainder = totalRecords % workerCount
+const organizationIds = configuredOrganizationIds
+    ? configuredOrganizationIds.split(',').map(value => value.trim())
+    : Array.from({ length: workerCount }, (_, offset) => benchmarkOrganizationId(offset))
+if (organizationIds.length !== workerCount || organizationIds.some(value => !value) || new Set(organizationIds).size !== organizationIds.length)
+    throw Error('--organization-ids must provide one unique, non-empty organization UUID per worker')
 const assignments = Array.from({ length: workerCount }, (_, offset) => ({
     workerId: offset + 1,
-    organizationId: (offset + 1).toString(16).padStart(24, '0'),
+    organizationId: organizationIds[offset],
     records: baseRecordsPerWorker + (offset < remainder ? 1 : 0)
 }))
 const maxCrudOperations = Math.min(...assignments.map(assignment => assignment.records))
@@ -69,10 +89,12 @@ const output = resolve(process.env.BENCH_OUTPUT_DIR ??
     `test/benchmarks/providers/cocreatedb/results/worker-affinity-${totalRecords}-${workerCount}x-${runId}`)
 await mkdir(output, { recursive: true })
 const result = {
-    status: 'running', startedAt: new Date().toISOString(), totalRecords, workerCount,
+    status: 'running', startedAt: new Date().toISOString(), totalRecords, workerCount, arrayName: configuredArrayName,
+    bootstrapOrganizationId: bootstrapConfig?.organizationId,
+    organizationIdsSource: configuredOrganizationIds ? 'explicit --organization-ids or BENCH_ORGANIZATION_IDS' : 'stable test organization IDs; deterministic fallback for workers beyond the fixed fixture list',
     organizationCount: workerCount, batchSize, idMode,
     memoryAdmissionPolicy: { rejectAtPercent, resumeAtPercent },
-    uuidSource: idMode === 'generated' ? 'worker clears fixture uuid to null before DB.send, preserving input shape and IPC payload; DB generates UUIDs; fixture _id remains supplied' : 'fixture supplies deterministic uuid and _id',
+    uuidSource: idMode === 'generated' ? 'fixture omits uuid and _id before IPC; worker verifies omission and DB generates both identifiers' : 'fixture supplies deterministic uuid and _id',
     resourceSampling: 'one-second heartbeat/resource samples and periodic phase checkpoints; queue totals are O(primary-count), queue detail scans only on explicit snapshots',
     timeouts: { requestTimeoutMs, retryIntervalMs, observationTimeoutMs, noProgressTimeoutMs, heartbeatTimeoutMs, indexTimeoutMs },
     capacityRetryPolicy: { fixedDelayMs: retryIntervalMs, maximumDelayMs: retryIntervalMs,
@@ -229,6 +251,9 @@ function startWorker(assignment) {
             BENCH_ID_MODE: idMode,
             BENCH_WORKER_ID: String(assignment.workerId),
             BENCH_ORGANIZATION_ID: assignment.organizationId,
+            BENCH_PLATFORM_ORGANIZATION_ID: bootstrapConfig?.organizationId ?? '',
+            BENCH_ROOTS_JSON: bootstrapConfig ? JSON.stringify(bootstrapConfig.roots) : '',
+            BENCH_ARRAY_NAME: configuredArrayName,
             BENCH_RECORDS_PER_WORKER: String(assignment.records),
             BENCH_PERSISTENCE: persistenceMode,
             BENCH_MEMORY_REJECT_AT: String(rejectAtPercent),
@@ -513,7 +538,7 @@ try {
     assert.equal(new Set(workers.map(worker => worker.organizationId)).size, workerCount, 'each worker must have a distinct organization')
     result.initializationMs = Date.now() - new Date(result.startedAt).getTime()
     const roots = new Map(workers.map(worker => [worker.workerId, {
-        organization_id: worker.organizationId, storage: 'bench', database: 'app', array: 'records'
+        organization_id: worker.organizationId, storage: 'bench', database: 'app', array: configuredArrayName
     }]))
     const workerResults = new Map(workers.map(worker => [worker.workerId, {
         workerId: worker.workerId, organizationId: worker.organizationId, pid: worker.pid,
@@ -549,7 +574,7 @@ try {
             if (interrupted) throw new BenchmarkInterrupted()
             const generationStart = performance.now()
             const records = Array.from({ length: Math.min(batchSize, worker.records - offset) }, (_, index) =>
-                createBenchmarkRecord(offset + index, worker.records, worker.organizationId))
+                createRecord(offset + index, worker.records, worker.organizationId))
             hash.update(JSON.stringify(records))
             stats.fixtureGenerationMs += performance.now() - generationStart
             const before = performance.now()
@@ -744,7 +769,7 @@ try {
     if (crudOperations > 0) {
     const crudFixtures = new Map(workers.map(worker => [worker.workerId,
         Array.from({ length: crudOperations }, (_, index) => {
-            const record = createBenchmarkRecord(worker.records + index, worker.records + crudOperations, worker.organizationId)
+            const record = createRecord(worker.records + index, worker.records + crudOperations, worker.organizationId)
             record.group = 'crud-sample'
             return record
         })]))
@@ -881,6 +906,11 @@ try {
         organizationId: row.organizationId, dbMemory: row.dbMemory }))
     result.correctness = {
         uuidModeVerified: result.finalWorkers.every(worker => worker.uuidInputs?.[idMode] === worker.records + crudOperations && worker.uuidInputs?.[idMode === 'supplied' ? 'generated' : 'supplied'] === 0),
+        identityModeVerified: result.finalWorkers.every(worker => idMode === 'generated'
+            ? worker.identityInputs?.uuidGenerated === worker.records + crudOperations && worker.identityInputs?.objectIdGenerated === worker.records + crudOperations &&
+                worker.identityInputs?.uuidSupplied === 0 && worker.identityInputs?.objectIdSupplied === 0
+            : worker.identityInputs?.uuidSupplied === worker.records + crudOperations && worker.identityInputs?.objectIdSupplied === worker.records + crudOperations &&
+                worker.identityInputs?.uuidGenerated === 0 && worker.identityInputs?.objectIdGenerated === 0),
         oneOrganizationPerWorker: true,
         allWorkersUsed: new Set(result.finalWorkers.map(row => row.workerId)).size === workerCount,
         distinctWorkerProcesses: new Set(result.finalWorkers.map(row => row.pid)).size === workerCount,
@@ -889,6 +919,7 @@ try {
         crudSamplesPassed: crudOperations > 0 ? true : 'not run; workload ends at index-ready'
     }
     assert.equal(result.correctness.uuidModeVerified, true, 'the DB received the configured UUID source')
+    assert.equal(result.correctness.identityModeVerified, true, 'DB-generated mode omitted both IDs and DB returned generated identifiers')
     result.uuidExistence = {
         checksAtIndexReady: result.persistenceRequestsAtIndexReady.leafExistenceChecks,
         physicalAccessAtIndexReady: result.filesystemAtIndexReady['leaf.access']?.startedCalls ?? 0,

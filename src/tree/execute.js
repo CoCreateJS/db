@@ -60,20 +60,14 @@ export default async function execute(request = {}) {
 
         if (operation === 'create') {
             const supplied = new Set()
-            const suppliedUuids = []
             for (const value of values) {
                 if (value.uuid) {
                     if (supplied.has(value.uuid)) throw new Error('duplicate identity')
                     supplied.add(value.uuid)
-                    suppliedUuids.push(value.uuid)
                 }
             }
-            if (suppliedUuids.length) {
-                const exists = await Promise.all(suppliedUuids.map(uuid => tree.leaves.has(uuid)))
-                if (exists.some(Boolean)) throw new Error('duplicate identity')
-            }
             const leaves = values.length
-                ? await tree.createLeaves(root, values, { identityChecked: true })
+                ? await tree.createLeaves(root, values)
                 : []
             for (const leaf of leaves) {
                 output.push(leaf)

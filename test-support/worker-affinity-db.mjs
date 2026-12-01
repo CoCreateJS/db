@@ -17,7 +17,11 @@ const workerId = Number(process.env.BENCH_WORKER_ID)
 const organizationId = process.env.BENCH_ORGANIZATION_ID
 const recordCount = Number(process.env.BENCH_RECORDS_PER_WORKER)
 const idMode = process.env.BENCH_ID_MODE ?? 'supplied'
+const platformOrganizationId = process.env.BENCH_PLATFORM_ORGANIZATION_ID || undefined
+const bootstrapRoots = process.env.BENCH_ROOTS_JSON ? JSON.parse(process.env.BENCH_ROOTS_JSON) : undefined
+const arrayName = process.env.BENCH_ARRAY_NAME ?? 'records'
 const uuidInputs = { supplied: 0, generated: 0 }
+const identityInputs = { uuidSupplied: 0, uuidGenerated: 0, objectIdSupplied: 0, objectIdGenerated: 0 }
 let originalUuid, sampleUuid
 const persistenceMode = process.env.BENCH_PERSISTENCE ?? 'local'
 const configuredPersistenceRoot = process.env.BENCH_PERSISTENCE_ROOT
@@ -141,15 +145,25 @@ const persistenceSnapshot = (queueDetails = true) => {
 }
 const host = new EventEmitter()
 host.id = `worker-affinity-${workerId}`
+if (platformOrganizationId) host.uuid = platformOrganizationId
 host.workerId = workerId
 host.isPrimary = false
 host.isWorker = true
 const db = await DB.init(host, { prompt: false, persistence: persistence ?? false, size: 64,
-    config: { memory: {
+    config: { ...(platformOrganizationId ? { uuid: platformOrganizationId } : {}),
+        ...(bootstrapRoots ? { roots: bootstrapRoots } : {}),
+        ...(configuredPersistenceRoot ? { path: persistenceDirectory } : {}), memory: {
         rejectAt: Number(process.env.BENCH_MEMORY_REJECT_AT ?? 85),
         resumeAt: Number(process.env.BENCH_MEMORY_RESUME_AT ?? 80)
     } } })
 const runtime = databaseRuntimes.get(db)
+const sendEnvelope = request => {
+    if (request?.organization_id !== organizationId)
+        throw new Error(`Worker ${workerId} must send organization_id ${organizationId} on every DB envelope`)
+    if (Array.isArray(request.object) && request.object.some(object => object?.organization_id !== organizationId))
+        throw new Error(`Worker ${workerId} create records must carry organization_id ${organizationId}`)
+    return db.send(request)
+}
 const createOperations = new IdempotentOperationLedger(64)
 const cpuStart = process.cpuUsage()
 let acknowledgedRecords = 0
@@ -165,36 +179,50 @@ const snapshot = (queueDetails = true) => ({ workerId, organizationId, records: 
     pendingIndexCount: runtime.pendingIndexCount, pendingPersistenceCount: Object.values(adapter?.queue ?? {}).reduce((sum, group) => sum + group.size, 0),
     memory: process.memoryUsage(), peakRssBytes: process.resourceUsage().maxRSS * (process.platform === 'darwin' ? 1 : 1024),
     gc: { ...gc }, cpuUsage: process.cpuUsage(cpuStart), dbMemory: { ...runtime.memory }, persistenceRequests: persistenceSnapshot(queueDetails), uuidInputs: { ...uuidInputs },
-    filesystem: structuredClone(filesystemStats) })
+    identityInputs: { ...identityInputs }, filesystem: structuredClone(filesystemStats) })
 
 const telemetry = setInterval(() => host.emit('telemetry', {
     data: { serverId: host.id, workerId, timestamp: Date.now(), memory: nodeMemory() }
 }), 1000)
 const resources = setInterval(() => process.send?.({ event: 'resource', ...snapshot(false) }),
     Math.max(100, Number(process.env.BENCH_HEARTBEAT_INTERVAL_MS ?? 1000)))
-await db.organizations.get(organizationId)
+const organization = await db.organizations.get(organizationId)
 for (const key of Object.keys(filesystemStats)) delete filesystemStats[key]
 resetPersistenceStats()
 process.send({ event: 'ready', workerId, organizationId, pid: process.pid, memory: process.memoryUsage(), persistenceDirectory,
+    roots: organization.roots, arrayName,
     temporaryPersistence: !configuredPersistenceRoot,
     memoryBaseline: { availableMemory: db.availableMemory, totalMemory: runtime.memory.totalMemory }, memoryPolicy: db.config.memory })
 
 process.on('message', async message => {
     try {
         if (message.type === 'createBatch') {
+            if (message.root?.organization_id !== organizationId)
+                throw new Error(`Worker ${workerId} is pinned to ${organizationId}, not ${message.root?.organization_id}`)
             const operationId = message.operationId
             const value = await createOperations.execute(operationId, async () => {
                 const batchUuidInputs = { supplied: 0, generated: 0 }
+                const batchIdentityInputs = { uuidSupplied: 0, uuidGenerated: 0, objectIdSupplied: 0, objectIdGenerated: 0 }
                 for (const record of message.records) {
-                    if (idMode === 'generated') record.uuid = null
+                    if (idMode === 'generated') {
+                        delete record.uuid
+                        delete record._id
+                    }
                     batchUuidInputs[record.uuid == null ? 'generated' : 'supplied']++
+                    batchIdentityInputs[record.uuid == null ? 'uuidGenerated' : 'uuidSupplied']++
+                    batchIdentityInputs[record._id == null ? 'objectIdGenerated' : 'objectIdSupplied']++
                 }
-                const response = await db.send({ ...message.root, method: 'object.create', object: message.records })
+                if (idMode === 'generated' && message.records.some(record => record.uuid !== undefined || record._id !== undefined))
+                    throw new Error('Generated-ID benchmark requests must omit uuid and _id')
+                const response = await sendEnvelope({ ...message.root, method: 'object.create', object: message.records })
                 if (!response.success) throw Object.assign(new Error(response.error?.join('; ') || 'Batch create failed'), {
                     code: response.errorCode ?? 'DB_OPERATION_FAILED', retryable: response.retryable === true,
                     capacity: response.capacity
                 })
+                if (idMode === 'generated' && response.object.some(record => !record.uuid || !record._id))
+                    throw new Error('DB did not generate both UUID and _id for every created object')
                 for (const [source, count] of Object.entries(batchUuidInputs)) uuidInputs[source] += count
+                for (const [source, count] of Object.entries(batchIdentityInputs)) identityInputs[source] += count
                 originalUuid ??= response.object[0]?.uuid
                 acknowledgedRecords += response.object.length
                 return { count: response.object.length, pendingIndexCount: runtime.pendingIndexCount,
@@ -208,14 +236,24 @@ process.on('message', async message => {
         if (message.type === 'crud') {
             if (message.request.organization_id !== organizationId)
                 throw new Error(`Worker ${workerId} does not own organization ${message.request.organization_id}`)
-            let uuidInput
+            let uuidInput, objectIdInput
             if (message.request.method === 'object.create') {
-                if (idMode === 'generated') message.request.object.uuid = null
+                if (idMode === 'generated') {
+                    delete message.request.object.uuid
+                    delete message.request.object._id
+                }
                 uuidInput = message.request.object.uuid == null ? 'generated' : 'supplied'
+                objectIdInput = message.request.object._id == null ? 'objectIdGenerated' : 'objectIdSupplied'
+                if (idMode === 'generated' && (message.request.object.uuid !== undefined || message.request.object._id !== undefined))
+                    throw new Error('Generated-ID benchmark requests must omit uuid and _id')
             }
-            const response = await db.send(message.request)
+            const response = await sendEnvelope(message.request)
             if (!response.success) throw new Error(response.error?.join('; ') || `${message.request.method} failed`)
             if (uuidInput) uuidInputs[uuidInput]++
+            if (uuidInput) identityInputs[uuidInput === 'generated' ? 'uuidGenerated' : 'uuidSupplied']++
+            if (objectIdInput) identityInputs[objectIdInput]++
+            if (uuidInput === 'generated' && (!response.object?.[0]?.uuid || !response.object?.[0]?._id))
+                throw new Error('DB did not generate both UUID and _id for the created object')
             if (message.request.method === 'object.create') sampleUuid ??= response.object[0]?.uuid
             return send(message, { count: response.object?.length ?? 0, uuid: response.object?.[0]?.uuid,
                 pendingIndexCount: runtime.pendingIndexCount, pendingPersistenceCount: runtime.pendingPersistenceCount })
@@ -242,15 +280,15 @@ process.on('message', async message => {
             return
         }
         if (message.type === 'validate') {
-            const original = await db.send({ ...message.root, method: 'object.read', object: { uuid: originalUuid } })
+            const original = await sendEnvelope({ ...message.root, method: 'object.read', object: { uuid: originalUuid } })
             if (!original.success || original.object.length !== 1 || original.object[0].organization_id !== organizationId)
                 throw new Error('Worker-local UUID read failed')
-            const indexed = await db.send({ ...message.root, method: 'object.read', filter: { query: { group: 'group-3' }, limit: 100 } })
+            const indexed = await sendEnvelope({ ...message.root, method: 'object.read', filter: { query: { group: 'group-3' }, limit: 100 } })
             const expected = Math.min(100, Math.floor((recordCount + 6) / 10))
             if (!indexed.success || indexed.object.length !== expected ||
                 indexed.object.some(record => record.organization_id !== organizationId || record.group !== 'group-3'))
                 throw new Error('Worker-local indexed read failed')
-            const sample = await db.send({ ...message.root, method: 'object.read', object: { uuid: sampleUuid } })
+            const sample = await sendEnvelope({ ...message.root, method: 'object.read', object: { uuid: sampleUuid } })
             const shouldExist = message.deleted !== true
             if (!sample.success || sample.object.length !== (shouldExist ? 1 : 0) ||
                 shouldExist && sample.object[0].revision !== 1)

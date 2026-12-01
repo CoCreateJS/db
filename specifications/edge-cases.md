@@ -18,6 +18,6 @@
 | Duplicate increment or delayed delete | Planned reconciliation and deduplication. |
 | Async persistence failure | The attached Persistence resource owns failure reporting and retry policy; Tree retains no external pending entries. Ordering across separate DB instances and durable acknowledgement remain integration work. |
 | Last in-memory copy removed | External retention policy must prevent unintended loss. |
-| Recursive route cycles | External bounded route, deadline and correlation required. |
+| Recursive root cycles | External bounded root traversal, deadline and correlation required. |
 
 These cases are requirements or observations, not a claim of complete test coverage. See the Node tests in `../test/` and individual owning specifications for details.

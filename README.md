@@ -49,14 +49,22 @@ The examples below use the development source. Once this implementation is publi
 ```js
 import DB from '@cocreate/db'
 
-const database = await DB.init({}, { prompt: false })
+const database = await DB.init({ organization_id: 'example' }, {
+    prompt: false,
+    config: { roots: {
+        storage: {},
+        database: { parent: 'storage' },
+        array: { parent: 'database' },
+        object: { parent: 'array' },
+        index: { parent: 'array' }
+    } }
+})
 const context = {
     organization_id: 'example',
     storage: 'production',
     database: 'application',
     array: 'products'
 }
-
 const created = await database.send({
     ...context,
     method: 'object.create',
@@ -120,45 +128,44 @@ The response contains the leaves actually deleted. Structural leaves with childr
 
 ## Leaves and roots
 
-An **leaf** is a data or structural object with a UUID. A **root** defines its category within a configurable hierarchy. `parent` identifies the immediate parent leaf by UUID; `name` provides a named reference where needed. Roots are not separate storage engines.
+A **leaf** is a data or structural object with a UUID. A **root** defines its category within the organization’s flat root map. `parent` identifies the parent root by UUID after resolution. Roots are not separate storage engines.
 
-The default configuration is:
+An unresolved organization root definition can omit UUIDs and name parents directly:
 
 ```js
-{
-    version: '1.0.0',
+const organizationConfig = {
     roots: {
-        storage: {
-            database: {
-                array: {
-                    object: {},
-                    index: {}
-                }
-            }
-        }
-    },
-    leaves: {}
+        storage: {},
+        database: { parent: 'storage' },
+        array: { parent: 'database' },
+        object: { parent: 'array' },
+        index: { parent: 'array' }
+    }
 }
 ```
 
-The DB composer uses each request's `organization_id` to select or create an organization context. The context resolves the primary UUID from configuration and routes to its assigned execution worker. Organization is not a configured root; the Tree carries `tree.organizationId`, and its Disk paths are rooted under that ID. Other roots beginning with `$` resolve their names from request properties, such as `$tenant_id` or `$project_id`. A dynamic root value names the structural leaf; it does not become its UUID.
+Before executing CRUD, DB assigns UUIDs to roots, resolves parent names to parent UUIDs, and writes the resolved map back to the caller’s organization config. A root without a parent is a primary root. The DB composer uses each request's `organization_id` to select or create an organization context. Organization is not a configured root; the Tree carries `tree.organizationId`, and its Disk paths are rooted under that ID.
 
 ```js
 const database = await DB.init({}, {
     config: {
-        roots: { $tenant_id: { $project_id: { object: {} } } }
+        roots: {
+            $tenant_id: {},
+            $project_id: { parent: '$tenant_id' },
+            object: { parent: '$project_id' }
+        }
     }
 })
 ```
 
-Create and upsert can establish missing ancestors; reads do not create them. Structural identities are recorded in `organization.config.leaves`, independently from ordinary object data. Configuration can be transferred to another engine to reuse structural UUIDs:
+Create and upsert can establish missing structural ancestors; reads do not create them. Root names in the payload resolve directly through the flat root map, and DB follows parent references through the Trees to reach the requested data. The resolved root map is a top-level property of the internal organization context:
 
 ```js
-const config = (await database.organizations.get(context.organization_id)).config
-const replica = await DB.init({}, { config })
+const organization = await database.organizations.get(context.organization_id)
+const roots = organization.roots
 ```
 
-This restores structural configuration, not the ordinary objects of the original database. Organization configuration snapshots are read through `organization.config`; root definitions use `organization.roots.get(path)` and `organization.roots.execute({ operation: 'set', path, data })`, subject to structural validation. Occupied roots cannot be removed or converted between structural and leaf status. Structural renaming and reparenting are not supported.
+Each organization owns its root definitions. DB resolves missing UUIDs and stores the resolved definitions with the organization record. Ordinary objects remain in their Trees and persistence resource.
 
 ## Living leaves and automatic indexing
 
@@ -174,11 +181,32 @@ Harvesting removes an entire resident Tree, including its branches and leaves.
 Pruning is reserved for possible future removal of individual branches or leaves; no pruning API is implemented.
 
 The public entry is `import DB from '@cocreate/db'` and `await DB.init(server, options)`.
-The result exposes `config`, `organizations`, `persistence`, `send` and
-`availableMemory`. In Node, `availableMemory` is the fixed number of host
+The result exposes `config`, `organizations`, `persistence`, `send`, lifecycle
+`close`, and `availableMemory`. In Node, `availableMemory` is the fixed number of host
 available-memory bytes captured when that DB instance starts.
-`db.organizations.get(id)` returns its roots/router context. Each primary Tree
-owns execution, planning and its single persistence port.
+`db.send(payload)` resolves the organization from the payload ID. DB startup roots
+initialize the platform context; DB reads tenant records and persistence API
+records through that context and initializes each tenant internally. Root
+definitions and persistence configuration live at the top level of the internal
+organization object; memory and engine policy remain on DB config. Each primary
+Tree owns execution, planning and its persistence port.
+
+The resolved local path is canonical at `db.config.path`. Organization records do
+not own a path. `organization.db` groups organization-scoped root management and
+payload execution; Tree configuration and dispatch stay internal. DB lifecycle
+`close()` rejects new work, waits for active requests, drains Tree indexing and
+awaits the persistence adapter's `idle()` when it provides one. If an adapter has
+queued work but no `idle()` method, close reports that it cannot confirm storage
+completion.
+
+```js
+const organization = await db.organizations.get(context.organization_id)
+organization._id                 // tenant identity
+organization.roots               // resolved root entry map
+organization.persistence         // tenant persistence API records
+organization.db.root.get()       // root configuration API
+await organization.db.execute(payload) // organization-scoped payload dispatch
+```
 
 ```js
 import DB from '@cocreate/db'
@@ -242,30 +270,18 @@ storage blocker; harvesting memory-only Trees discards their data.
 
 Memory defaults to `{ harvestAt: 75, retainAt: 50, rejectAt: 85, resumeAt: 80 }`. With persistence enabled, `db.send` starts rejecting all incoming CRUD when Telemetry utilization reaches `memory.rejectAt`, returning `success: false` with `error: ['Memory capacity exceeded']`. Rejection remains active until utilization falls to or below `memory.resumeAt`. Between these thresholds, the previous acceptance/rejection state is preserved. This check does not invoke harvesting or depend on reclaimable Trees. Existing operations, indexing, persistence and LFU harvesting continue independently. Memory-only admission is unchanged, and direct organization/standalone Tree APIs retain host-controlled admission. No recovery timer is used.
 
-`await organization.harvest({ uuid, limit })` removes eligible local engines without traversing their branches or leaves. Nested tables remain independent. Later requests hydrate the required indexes and payloads from stored configuration and files. Traffic routing and node protection remain external.
+Eligible Tree engines are persisted and evicted through DB's internal lifecycle. Later requests hydrate the required indexes and payloads from stored roots and files. Traffic routing and node protection remain external.
 
-```js
-const organization = await database.organizations.get(context.organization_id)
-const primaryUuid = created.object[0].parent
-const config = organization.configuration(primaryUuid)
-
-// Standalone engine for the same primary, with the same composed persistence resource.
-const temporary = new Tree()
-temporary.organizationId = context.organization_id
-temporary.persistence = db.persistence
-await temporary.init(config)
-await temporary.execute({ method: 'object.read', filter: { query: { price: 80 } } })
-await temporary.close()
-```
-
-Import the standalone constructor with `import { Tree } from '@cocreate/db'`.
+Import the standalone constructor with `import { Tree } from '@cocreate/db'`; configure
+standalone Trees directly with `Tree.init()` options. Organization Tree configuration
+is an internal routing detail.
 DB sends logical resource identities and the configured storage scope; the
 adapter owns physical paths. Default Disk stores organization configuration in
 `<organization>/config.json`, primary catalogs and index pages in
 `<organization>/<primary>/root.json` and
 `<organization>/<primary>/branch/<uuid>.json`, and documents in
 `<organization>/<primary>/leaf/<hex-encoded-uuid>.json`. Cold leaf reads resolve
-the primary before accessing storage; UUID-only requests without a full route
+the primary before accessing storage; UUID-only requests without a full root path
 may check multiple candidate primaries. There is no separate `trees/`
 directory. Existing files in the earlier layout are not automatically migrated.
 
@@ -303,7 +319,7 @@ CoCreate CRUD → CoCreateDB → CRUD workflow / AST
 
 For successful `object.create`, `object.update`, and `object.delete` requests in adaptive mode, the response follows the in-memory leaf-map mutation. Create assigns or accepts a UUID and adds the leaf; update changes the resident leaf; delete removes it from the resident map and records its pending persistence deletion. A generated-UUID create avoids the supplied-UUID existence lookup. Supplied-UUID create, cold-leaf hydration, and query-based operations may need lookup or matching work before the mutation can be acknowledged.
 
-After the response, the indexer reconciles batched changes and submits changed leaves, branches and Tree configuration to persistence. Indexing continues without awaiting writes; queries use the available index. Adapters coalesce pending file operations and expose their queues for harvesting eligibility. DB owns no persistence queue. Repeated queued changes to one leaf coalesce. No public flush endpoints exist; `tree.close()` finishes indexing and request handoff without waiting for storage. Adapters own I/O errors and shutdown; the host can await CoCreate Disk’s `idle()` when storage completion is needed. Disk-first uses the same acknowledgement and storage lifecycle, then the composer drops eligible Trees. Memory acknowledgement means the mutation was accepted, not that it is already durable. Distributed delivery, retry and recipient management belong to the surrounding application. The DB returns UUID awareness references for that integration.
+After the response, the indexer reconciles batched changes and submits changed leaves, branches and Tree configuration to persistence. Indexing continues without awaiting writes; queries use the available index. Adapters coalesce pending file operations and expose their queues for harvesting eligibility. DB owns no persistence queue. Repeated queued changes to one leaf coalesce. `tree.close()` finishes indexing and request handoff without waiting for storage; `db.close()` drains DB work and waits for adapter `idle()` when available. Adapters own I/O errors and queue shutdown. Disk-first uses the same acknowledgement and storage lifecycle, then the composer drops eligible Trees. Memory acknowledgement means the mutation was accepted, not that it is already durable. Distributed delivery, retry and recipient management belong to the surrounding application. The DB returns UUID awareness references for that integration.
 
 These integration designs are documented in [persistence](specifications/persistence.md) and [CRUD awareness](specifications/awareness.md). External orchestration, complete acquired-leaf hydration, durable ordering and deduplication are not implemented by this engine checkpoint.
 

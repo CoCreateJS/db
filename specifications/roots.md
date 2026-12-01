@@ -1,35 +1,51 @@
 # Roots and configuration
 
-An organization owns its root schema and structural identities. Organization ID
-is an outer scope, not a configured root. The default schema is:
+`organization.roots` is the key for entering an organization’s stored tree. It is one
+flat object keyed by payload root names. Each entry contains only its UUID and,
+when nested, its parent root UUID:
+
+DB startup `config.roots` initializes the platform organization. DB uses that
+platform context to resolve tenant organization records; each resolved context
+then exposes that organization’s own roots at the top level. Memory policy stays
+in DB’s global configuration.
 
 ```js
-{ storage: { database: { array: { object: {}, index: {} } } } }
+{
+    storage: { uuid: 'storage-uuid' },
+    database: { uuid: 'database-uuid', parent: 'storage-uuid' },
+    array: { uuid: 'array-uuid', parent: 'database-uuid' },
+    object: { uuid: 'object-uuid', parent: 'array-uuid' },
+    index: { uuid: 'index-uuid', parent: 'array-uuid' },
+    files: { uuid: 'files-uuid' }
+}
 ```
 
-`organization.roots.get(path)` reads a snapshot. `organization.roots.execute({
-operation: 'set', path, data })` modifies definitions using dot notation and saves
-the organization's configuration. Existing resident engines receive their local
-row definitions. Occupied root definitions cannot be removed or change structural
-status. Undefined removes a key through shared Utils dot-notation semantics.
+An initial definition may omit UUIDs and use root names for parents:
 
-A `$`-prefixed root resolves its name from the corresponding envelope property.
-A string or `{ name }` identifies a named ancestor; `{ uuid }` addresses it directly.
-A structural leaf has configured children. The organization catalog stores
-`config.leaves[uuid] = { root, parent, name }`; a parentless leaf omits parent.
-Ordinary application leaves are not catalogued. `config.top` maps parentless row
-categories to their primary table UUIDs.
+```js
+{
+    storage: {},
+    database: { parent: 'storage' },
+    array: { parent: 'database' },
+    object: { parent: 'array' },
+    index: { parent: 'array' },
+    files: {}
+}
+```
 
-Root discovery uses only this metadata. Named create/upsert requests can establish
-missing ancestors, but reads never create them. Unknown UUID ancestors cannot be
-invented. Ambiguous configured paths fail. Supplied ancestry constraints still
-apply to direct UUID lookup. Structural rename and reparent are unsupported;
-structural deletion with children is rejected.
+DB assigns missing UUIDs, resolves parent names to UUIDs, and stores the
+resolved map as `organization.roots`. Payload root names address entries directly. Their UUIDs identify
+the configured entry points; parent links define which root references the
+payload must provide. DB follows those roots into their Trees to find structural
+branches and ordinary data leaves. Created data is not copied into the root
+configuration.
 
-`organization.configuration(primaryUuid)` returns the local row definitions,
-parent UUID and sizing options without creating a Tree. The organization maps the
-primary UUID to a worker ID in `owners`. The assigned worker owns the actual
-engine and its stored field/type index catalog. Organization roots/configuration do not live on Tree. A config snapshot
-can carry structural addressing to another composer; it does not contain ordinary
-payloads or restore data by itself. Consistent identity provisioning across nodes
-and storage/provider coordination remain external integration work.
+Names are unique within the flat root map. Unknown parents, duplicate UUIDs and
+parent cycles are rejected. A parentless root is an independent entry point.
+
+`organization.db.root.get(name)` returns a root entry; calling it without a name
+returns the full map. Add, replace or remove one entry with
+`organization.db.root.execute({ operation: 'set', path: name, data })`; `data`
+is the complete `{ uuid?, parent? }` entry, and `undefined` removes it. The
+organization context has no nested `config` object. Tree indexes and data remain
+owned by their Trees and persistence resource.

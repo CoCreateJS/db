@@ -6,7 +6,7 @@ import { treeContexts } from '../src/tree/internal.js'
 
 const organizations = new Set()
 const stores = new WeakMap()
-after(async () => { for (const organization of organizations) await organization.close() })
+after(async () => { for (const organization of organizations) await stores.get(organization).close(organization._id) })
 
 export async function createTestTree(options = {}) {
     const { persistence, config, ...treeOptions } = options
@@ -21,7 +21,7 @@ export async function createTestTree(options = {}) {
 // Test-only inspection of the organization router and its independent engines.
 export function inspectOrganization(organization, store = stores.get(organization)) {
     stores.set(organization, store)
-    const tables = () => store.organizations.get(organization.organizationId) ?? new Map()
+    const tables = () => store.organizations.get(organization._id) ?? new Map()
     const engines = () => [...tables().values()]
     const contexts = () => engines().map(tree => treeContexts.get(tree)).filter(Boolean)
     const locate = async id => {
@@ -29,19 +29,26 @@ export function inspectOrganization(organization, store = stores.get(organizatio
         for (const tree of engines()) if (await tree.leaves.get(id)) return tree
     }
     const create = async (root, values, payload) => {
-        const result = await organization.execute({ ...payload, method: `${root}.create`, [root]: values })
+        const result = await organization.db.execute({ ...payload, method: `${root}.create`, [root]: values })
         if (!result.success) throw new Error(result.error.join('; '))
         return result[root]
     }
     const proxy = new Proxy(organization, {
         get(target, property) {
             if (property === 'trees') return tables()
-            if (property === 'pendingPersistenceCount') return store.status(organization.organizationId).pendingPersistenceCount + (target.persistence.queue?.[target.organizationId ?? 'roots']?.size ?? 0)
-            if (property === 'pendingIndexCount') return store.status(organization.organizationId).pendingIndexCount
+            if (property === 'pendingPersistenceCount') return store.status(organization._id).pendingPersistenceCount + (store.options.persistence?.queue?.[organization._id ?? 'roots']?.size ?? 0)
+            if (property === 'pendingIndexCount') return store.status(organization._id).pendingIndexCount
             if (property === 'harvestCandidates') return engines().filter(tree => treeContexts.get(tree)?.canDrop)
-            if (property === 'getTree') return uuid => store.get(organization.organizationId, uuid, organization.configuration(uuid))
+            if (property === 'getTree') return uuid => {
+                const tree = tables().get(uuid)
+                if (!tree) throw new Error(`Tree is not resident: ${uuid}`)
+                return tree
+            }
+            if (property === 'harvest') return options => store.harvest({ organization_id: organization._id, ...options })
+            if (property === 'execute') return payload => organization.db.execute(payload)
+            if (property === 'close') return () => store.close(organization._id)
             if (property === 'config') {
-                const config = organization.config
+                const config = { roots: organization.roots, version: organization.version }
                 config.indexes = engines().flatMap(tree => tree.config.indexes.map(index => ({ ...index, primary: tree.uuid })))
                 config.diskFirst = false
                 return config
@@ -57,23 +64,19 @@ export function inspectOrganization(organization, store = stores.get(organizatio
             if (property === 'getPrimaryBranch') return async payload => {
                 // Route a read without performing query I/O, then inspect its engine.
                 const root = payload.method.split('.')[0]
-                const read = await organization.execute({ ...payload, method: `${root}.read` })
+                const read = await organization.db.execute({ ...payload, method: `${root}.read` })
                 if (!read.success) throw Error(read.error.join('; '))
-                const config = organization.config
                 const candidates = engines().filter(tree => Object.hasOwn(tree.config.roots, root))
-                const tree = candidates.find(tree => {
-                    let id = tree.config.parent
-                    while (id !== undefined) {
-                        const node = config.leaves[id]
-                        const ref = payload[node.root.startsWith('$') ? node.root.slice(1) : node.root]
-                        if (ref && (typeof ref === 'string' ? ref !== node.name : ref.uuid ? ref.uuid !== id : ref.name !== node.name)) return false
-                        id = node.parent
-                    }
-                    return true
-                })
+                const matched = new Set(read[root].map(leaf => leaf.parent))
+                const tree = candidates.find(candidate => matched.has(candidate.uuid)) ?? candidates[0]
+                if (!tree) throw new Error(`No resident Tree handles root ${root}`)
                 return await treeContexts.get(tree).getPrimaryBranch(payload)
             }
-            if (property === 'getLeaves') return async function* (plan) { const tree = await store.get(organization.organizationId, plan.primary, organization.configuration(plan.primary)); yield* treeContexts.get(tree).getLeaves(plan) }
+            if (property === 'getLeaves') return async function* (plan) {
+                const tree = tables().get(plan.primary)
+                if (!tree) throw new Error(`Tree is not resident: ${plan.primary}`)
+                yield* treeContexts.get(tree).getLeaves(plan)
+            }
             if (property === 'planner') return engines().at(-1)?.planner
             if (property === 'branches') return { get: async id => { for (const context of contexts()) { const branch = await context.branches.get(id); if (branch) return branch } } }
             if (property === 'range' || property === 'rangeLeaves') return async function* (...args) { for (const context of contexts()) yield* context[property](...args) }
