@@ -1,8 +1,0 @@
-{
-  "capturedAt": "2026-11-28T17:18:13.928Z",
-  "branch": "dev",
-  "baseCommit": "20897c1a826b33216d4acfd28a68c8689423b073",
-  "dirty": true,
-  "command": "node test/benchmarks/diagnostics/worker-affinity.mjs --workers=2 --total-records=10000",
-  "orchestration": "parent is a load generator only and does not initialize DB; each child initializes its own local DB and owns one organization"
-}
