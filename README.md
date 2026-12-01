@@ -225,36 +225,28 @@ An initialized resource can also be supplied as `options.persistence` or
 There is no separate `disk` property. Provider replacement does not migrate files
 or drain the old provider. Initialization can optionally prompt through Config.
 
-### S3-compatible persistence example
+### Bucket persistence
 
-The Node-only example adapter in `src/bucket/s3.js` uses native `fetch` and AWS Signature
-Version 4. It uses direct object PUTs and the shared Disk write queue. Supply an
-S3 bucket and credentials through options or `AWS_ACCESS_KEY_ID`,
-`AWS_SECRET_ACCESS_KEY`, and optionally `AWS_SESSION_TOKEN`:
+Bucket mirroring belongs to `@cocreate/disk`. Initialize Disk with its local
+directory and Bucket target, then pass that resource to DB:
 
 ```js
 import DB from '@cocreate/db'
-import S3 from './src/bucket/s3.js'
+import Disk from '@cocreate/disk'
 
-const persistence = S3.init({
-    bucket: 'db-version-01',
-    region: 'us-east-1',
-    prefix: 'CoCreateDB/'
+const persistence = await Disk.init({
+    directory: '/var/lib/cocreate/db',
+    bucket: {
+        bucket: 'db-version-01',
+        region: 'us-east-1',
+        prefix: 'CoCreateDB/'
+    }
 })
 const db = await DB.init(server, { prompt: false, persistence })
 ```
 
-For an S3-compatible service, set `endpoint` (path-style addressing is enabled
-by default for custom endpoints). `prefix` scopes all keys and limits `clear()`
-to that adapter namespace. The adapter has been checked against a local HTTP
-mock and `db-version-01` with direct S3 and worker-thread workloads.
-Provide credentials through adapter options or the standard AWS environment
-variables. The adapter contains no embedded AWS credentials.
-
-Run the direct multi-worker S3 workload with `node test/bucket/workers.mjs`.
-It starts 10 Node worker threads by default; each seeds 1,000 objects, then
-simultaneously reads those objects and writes 1,000 new objects under its own
-S3 key prefix. Set `S3_WORKERS` or `S3_OPERATIONS_PER_WORKER` to change the load.
+Disk owns local writes and the downstream Bucket queue. See the Disk package
+documentation for target endpoints, credentials, retries, and mirroring options.
 
 In standalone usage no server is required. The host initializes a complete DB in each worker. Every request executes locally; DB does not inspect process roles or forward requests. Network affinity and distributed delivery belong to the host. The `size` option controls index branch sizing.
 

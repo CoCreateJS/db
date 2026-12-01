@@ -4,7 +4,6 @@ import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import Disk from '@cocreate/disk'
-import S3 from '../../../src/bucket/s3.js'
 import { createRuntime } from '../../../src/runtime.js'
 import { createBenchmarkRecord } from '../../fixtures/lifecycle.mjs'
 import { benchmarkOrganizationId } from '../../fixtures/organizations.mjs'
@@ -120,20 +119,20 @@ function createDiskIOCollector() {
     }
 }
 
-function createS3Fetch(fetch, io) {
+function createBucketFetch(fetch, io) {
     return async (input, init = {}) => {
         const operation = (init.method ?? 'GET').toLowerCase()
         const started = performance.now()
-        io.add({ operation, kind: 's3-object', phase: 'start' })
+        io.add({ operation, kind: 'bucket-object', phase: 'start' })
         try {
             const response = await fetch(input, init)
-            io.add({ operation, kind: 's3-object', phase: 'complete', success: response.ok,
+            io.add({ operation, kind: 'bucket-object', phase: 'complete', success: response.ok,
                 errorCode: response.status === 404 ? 'NotFound' : undefined,
                 elapsedMs: performance.now() - started,
                 bytes: Number(response.headers.get('content-length')) || 0 })
             return response
         } catch (error) {
-            io.add({ operation, kind: 's3-object', phase: 'complete', success: false,
+            io.add({ operation, kind: 'bucket-object', phase: 'complete', success: false,
                 errorCode: error.code ?? error.name, elapsedMs: performance.now() - started, bytes: 0 })
             throw error
         }
@@ -173,10 +172,11 @@ async function runInstance(instance, outputPath, totalRecords, instanceCount, pe
     // Keep only IDs, not response objects, so generated-ID creates can be used
     // by the later read/update/delete phases without retaining the dataset.
     const createdUuids = new Array(recordsPerInstance)
-    const adapter = persistenceKind === 'disabled' ? undefined : persistenceKind === 's3'
-        ? S3.init({ bucket: persistenceBucket, region: persistenceRegion, prefix: persistencePrefix,
-            fetch: createS3Fetch(globalThis.fetch, diskIO), onError(error) { process.stderr.write(`S3 persistence error: ${error.status ?? error.code ?? error.name}\n`) } })
-        : await Disk.init({ directory: persistenceRoot, onIO: event => diskIO.add(event) })
+    const adapter = persistenceKind === 'disabled' ? undefined : await Disk.init({ directory: persistenceRoot,
+        onIO: event => diskIO.add(event),
+        ...(persistenceKind === 's3' ? { bucket: { bucket: persistenceBucket, region: persistenceRegion,
+            prefix: persistencePrefix, fetch: createBucketFetch(globalThis.fetch, diskIO),
+            onError(error) { process.stderr.write(`Bucket persistence error: ${error.status ?? error.code ?? error.name}\n`) } } } : {}) })
     const trackedPersistence = adapter ? createTrackedPersistence(adapter) : undefined
     const db = await createRuntime(undefined, { prompt: false,
         persistence: trackedPersistence?.resource ?? false, mode: 'adaptive', size: 64 })
@@ -348,14 +348,14 @@ async function runInstance(instance, outputPath, totalRecords, instanceCount, pe
             status: diskErrorsAtDiskEnd || diskDrainError ? 'disk-errors' : 'passed',
             persistenceCallsAtCrudEnd,
             operations: perOperation,
-            persistence: persistenceKind === 'disabled' ? 'disabled' : `${persistenceKind} persistence adapter`,
-            persistenceRoot: ['disabled', 's3'].includes(persistenceKind) ? null : persistenceRoot,
+            persistence: persistenceKind === 'disabled' ? 'disabled' : persistenceKind === 's3' ? 'Disk with Bucket mirroring' : `${persistenceKind} Disk adapter`,
+            persistenceRoot: persistenceKind === 'disabled' ? null : persistenceRoot,
             persistenceBucket: persistenceKind === 's3' ? persistenceBucket : null,
             persistencePrefix: persistenceKind === 's3' ? persistencePrefix : null,
             timingBoundary: 'each local db.send CRUD call; no IPC',
             ioCompletionMeaning: persistenceKind === 's3'
-                ? 'S3 requests returned successfully and the adapter idle queue resolved; this is not an independent read-after-write durability audit.'
-                : 'Disk adapter file operations returned successfully and Disk.idle() resolved; this is not an fsync or remote durability guarantee.'
+                ? 'Disk and Bucket queues resolved; this is not an independent remote read-after-write durability audit.'
+                : 'Disk adapter file operations returned successfully and Disk.idle() resolved; this is not an fsync durability guarantee.'
         }
         await writeFile(outputPath, JSON.stringify(result, null, 2))
         await unlink(progressPath).catch(() => {})
@@ -393,25 +393,23 @@ if (process.argv[2] === '--instance') {
         new Set(organizationIds).size !== organizationIds.length)
         throw new Error(`Expected ${instanceCount} unique, non-empty --organization-ids values`)
     const persistenceRegion = stringArgument('persistence-region', 'us-east-1')
-    if (persistenceKind === 's3' && (persistenceRootArgument || persistenceRootsArgument))
-        throw new Error('S3 persistence uses buckets and prefixes, not local persistence roots')
     const persistenceBuckets = persistenceBucketsArgument ? persistenceBucketsArgument.split(',').map(bucket => bucket.trim()) : []
     if (persistenceKind === 's3' && persistenceBuckets.length !== instanceCount)
         throw new Error(`Expected ${instanceCount} comma-separated --persistence-buckets values for S3`)
     if (persistenceRootsArgument && persistenceRootArgument)
         throw new Error('Use either --persistence-root or --persistence-roots, not both')
-    const persistenceRoots = ['disabled', 's3'].includes(persistenceKind) ? [] : persistenceRootsArgument
+    const persistenceRoots = persistenceKind === 'disabled' ? [] : persistenceRootsArgument
         ? persistenceRootsArgument.split(',').map(root => resolve(root))
         : Array(instanceCount).fill(resolve(persistenceRootArgument || defaultPersistenceBase,
             `request-response-crud-${totalRecords}-${instanceCount}x-${stamp}`))
-    if (!['disabled', 's3'].includes(persistenceKind) && persistenceRoots.length !== instanceCount)
+    if (persistenceKind !== 'disabled' && persistenceRoots.length !== instanceCount)
         throw new Error(`Expected ${instanceCount} comma-separated --persistence-roots paths`)
     const uniquePersistenceRoots = [...new Set(persistenceRoots)]
     const persistenceRoot = uniquePersistenceRoots.length === 1 ? uniquePersistenceRoots[0] : null
     const runLabel = `${persistenceKind}-generated-id${operations.length === 1 ? '-create-only' : ''}`
     const resultDirectory = resolve(resultRoot, `request-response-crud-${runLabel}-${totalRecords}-${instanceCount}x-${stamp}`)
     await mkdir(resultDirectory, { recursive: true })
-    if (!['disabled', 's3'].includes(persistenceKind))
+    if (persistenceKind !== 'disabled')
         await Promise.all(persistenceRoots.map(root => mkdir(root, { recursive: true })))
     const persistencePrefixes = persistenceKind === 's3'
         ? persistenceBuckets.map((_, index) => `CoCreateDB/benchmarks/request-response-${stamp}/org-${index + 1}/`)
@@ -423,7 +421,7 @@ if (process.argv[2] === '--instance') {
                 `--total-records=${totalRecords}`, `--instances=${instanceCount}`,
                 `--organization-id=${organizationIds[instance]}`,
                 `--operations=${operations.join(',')}`, `--delete-count=${deleteCount}`,
-                ...(persistenceKind !== 'disabled' && persistenceKind !== 's3' ? [`--persistence-root=${persistenceRoots[instance]}`] : []),
+                ...(persistenceKind !== 'disabled' ? [`--persistence-root=${persistenceRoots[instance]}`] : []),
                 ...(persistenceKind === 's3' ? [`--persistence-bucket=${persistenceBuckets[instance]}`, `--persistence-prefix=${persistencePrefixes[instance]}`, `--persistence-region=${persistenceRegion}`] : []),
                 `--persistence-kind=${persistenceKind}`,
                 ...(operations.length === 1 ? ['--create-only'] : [])], {
@@ -480,9 +478,9 @@ if (process.argv[2] === '--instance') {
         deleteRecordsPerInstance: operations.includes('delete') ? deleteCount : 0,
         totalAcknowledgedRequests: totalRequests,
         failedRequests: 0,
-        persistence: persistenceKind === 'disabled' ? 'disabled' : `${persistenceKind} persistence adapter`,
-        persistenceRoot: ['disabled', 's3'].includes(persistenceKind) ? null : persistenceRoot,
-        persistenceRoots: ['disabled', 's3'].includes(persistenceKind) ? [] : persistenceRoots,
+        persistence: persistenceKind === 'disabled' ? 'disabled' : persistenceKind === 's3' ? 'Disk with Bucket mirroring' : `${persistenceKind} Disk adapter`,
+        persistenceRoot: persistenceKind === 'disabled' ? null : persistenceRoot,
+        persistenceRoots: persistenceKind === 'disabled' ? [] : persistenceRoots,
         persistenceBuckets: persistenceKind === 's3' ? persistenceBuckets : [],
         persistencePrefixes,
         dbRoles: 'none; every process initializes a standalone DB instance',
@@ -527,9 +525,9 @@ if (process.argv[2] === '--instance') {
             return `| ${instance.instance} | ${snapshot.operation} | ${snapshot.requestElapsedMs.toFixed(2)} | ${snapshot.before.indexBacklog} | ${snapshot.before.persistenceBacklog} | ${snapshot.indexDrainMs.toFixed(2)} | ${snapshot.atIndexEnd.persistenceBacklog} | ${inflight} | ${snapshot.diskDrainMs.toFixed(2)} | ${snapshot.after.persistenceBacklog} | ${snapshot.after.diskErrors} |`
         })),
         '',
-        `## ${persistenceKind === 's3' ? 'S3 API' : 'Disk adapter'} I/O at index completion`, '',
+        `## ${persistenceKind === 's3' ? 'Disk and Bucket' : 'Disk adapter'} I/O at index completion`, '',
         ...summary.instances.flatMap(instance => [`### Instance ${instance.instance}`, '', '| Persistence request | Started | Completed | In flight | Successful | Not found | Failed | Total elapsed (ms) | Max (ms) | Bytes |', '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|', ...Object.entries(instance.diskIOAtIndexEnd).map(([key, stats]) => `| ${key} | ${stats.started} | ${stats.completed} | ${stats.inFlight} | ${stats.succeeded} | ${stats.notFound} | ${stats.failed} | ${stats.elapsedMs.toFixed(2)} | ${stats.maxMs.toFixed(2)} | ${stats.bytes} |`), '']),
-        `## ${persistenceKind === 's3' ? 'S3 API' : 'Disk adapter'} I/O after drain`, '',
+        `## ${persistenceKind === 's3' ? 'Disk and Bucket' : 'Disk adapter'} I/O after drain`, '',
         ...summary.instances.flatMap(instance => [`### Instance ${instance.instance}`, '', '| Persistence request | Started | Completed | In flight | Successful | Not found | Failed | Total elapsed (ms) | Max (ms) | Bytes |', '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|', ...Object.entries(instance.diskIOAtDiskEnd).map(([key, stats]) => `| ${key} | ${stats.started} | ${stats.completed} | ${stats.inFlight} | ${stats.succeeded} | ${stats.notFound} | ${stats.failed} | ${stats.elapsedMs.toFixed(2)} | ${stats.maxMs.toFixed(2)} | ${stats.bytes} |`), '']),
         '',
         'DB-to-persistence adapter operation returns at the end of CRUD (mutation returns are admission acknowledgements, not completed storage writes):', '',
@@ -546,7 +544,7 @@ if (process.argv[2] === '--instance') {
             return `| ${operation} | ${value.count} | ${value.meanMs.toFixed(3)} | ${value.p50Ms.toFixed(3)} | ${value.p95Ms.toFixed(3)} | ${value.p99Ms.toFixed(3)} | ${value.minMs.toFixed(3)} | ${value.maxMs.toFixed(3)} | ${value.acknowledgedThroughputOpsPerSecond.toFixed(2)} |`
         }),
         '', `Latency quantiles use a bounded uniform reservoir of at most ${sampleLimit} samples per CRUD per instance; they are approximate. Counts, mean, min, and max are accumulated online. The collector retains no response objects and no full timing history.`,
-        `This fixture drains index and persistence after create, update, and delete phases so each final leaf state reaches its assigned storage before the next mutation phase. Individual CRUD latency excludes fixture construction. ${persistenceKind === 's3' ? 'S3 API timings measure each request until response headers arrive; response body consumption is not included in that I/O latency.' : 'Disk adapter I/O comes from its optional onIO observer.'} Persistence adapter idle waits for adapter work, not a remote durability confirmation.`
+        `This fixture drains index and persistence after create, update, and delete phases so each final leaf state reaches its assigned storage before the next mutation phase. Individual CRUD latency excludes fixture construction. ${persistenceKind === 's3' ? 'Bucket fetch timings measure remote request duration through Disk until response headers arrive; response body consumption is excluded.' : 'Disk adapter I/O comes from its optional onIO observer.'} Persistence adapter idle waits for adapter work, not a remote durability confirmation.`
     ].join('\n')
     await writeFile(resolve(resultDirectory, 'report.md'), report)
     process.stdout.write(`BENCH_RESULT ${JSON.stringify({ ...summary, resultDirectory })}\n`)
