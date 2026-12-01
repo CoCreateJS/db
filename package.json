@@ -45,8 +45,14 @@
   "main": "./src/index.js",
   "browser": "./src/index.js",
   "homepage": "https://CoCreateJS.com/docs/db",
+  "imports": {
+    "#db-persistence": {
+      "node": "./src/persistence/server.js",
+      "browser": "./src/persistence/client.js",
+      "default": "./src/persistence/server.js"
+    }
+  },
   "dependencies": {
-    "@cocreate/disk": "^1.0.0",
     "@cocreate/coson": "^1.0.0",
     "@cocreate/config": "^2.0.2",
     "@cocreate/utils": "^2.0.2"

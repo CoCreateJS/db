@@ -9,7 +9,7 @@ import { availableParallelism, cpus, freemem, totalmem, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { monitorEventLoopDelay } from 'node:perf_hooks'
-import Disk from '@cocreate/disk'
+import Disk from '../src/persistence/server.js'
 import IPC from '@cocreate/cluster/src/send/ipc.js'
 import DB from '../src/index.js'
 import { databaseRuntimes } from '../src/runtime.js'
@@ -165,7 +165,7 @@ if (cluster.isWorker) {
         organizations: [...runtime.trees.organizations.keys()]
     } }))
     host.on('test.rank', message => {
-        for (const tables of runtime.trees.organizations.values()) for (const tree of tables.values())
+        for (const { trees } of runtime.trees.organizations.values()) for (const tree of trees.values())
             tree.weight = message.weights[tree.uuid] ?? 1000
         return { uuid: message.uuid, result: true }
     })

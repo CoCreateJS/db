@@ -1,27 +1,30 @@
 import { after } from 'node:test'
 import { Trees } from '../src/trees/index.js'
 import { createConfiguration } from '../src/runtime.js'
-import { Organization } from '../src/organization.js'
 import { treeContexts } from '../src/trees/tree/context.js'
 
 const organizations = new Set()
 const stores = new WeakMap()
-after(async () => { for (const organization of organizations) await stores.get(organization).close(organization._id) })
+after(async () => { for (const organization of organizations) await stores.get(organization).close(organization.uuid) })
 
 export async function createTestTree(options = {}) {
     const { persistence, config, ...treeOptions } = options
     const store = new Trees({ persistence })
-    const organization = await new Organization(undefined, { persistence, treeOptions,
-        dispatch: command => store.execute(command) }).init(createConfiguration(config ?? treeOptions))
+    const organization = await createOrganization(store, undefined, createConfiguration(config ?? treeOptions), { treeOptions })
     stores.set(organization, store)
     organizations.add(organization)
     return inspectOrganization(organization)
 }
 
+export async function createOrganization(store, uuid, config, options) {
+    const entry = await store.getOrganization(uuid, entry => store.initializeOrganization(entry, config, options))
+    return entry.organization
+}
+
 // Test-only inspection of the organization router and its independent engines.
 export function inspectOrganization(organization, store = stores.get(organization)) {
     stores.set(organization, store)
-    const tables = () => store.organizations.get(organization._id) ?? new Map()
+    const tables = () => store.organizations.get(organization.uuid)?.trees ?? new Map()
     const engines = () => [...tables().values()]
     const contexts = () => engines().map(tree => treeContexts.get(tree)).filter(Boolean)
     const locate = async id => {
@@ -36,17 +39,17 @@ export function inspectOrganization(organization, store = stores.get(organizatio
     const proxy = new Proxy(organization, {
         get(target, property) {
             if (property === 'trees') return tables()
-            if (property === 'pendingPersistenceCount') return store.status(organization._id).pendingPersistenceCount + (store.options.persistence?.queue?.[organization._id ?? 'roots']?.size ?? 0)
-            if (property === 'pendingIndexCount') return store.status(organization._id).pendingIndexCount
+            if (property === 'pendingPersistenceCount') return store.status(organization.uuid).pendingPersistenceCount + (store.options.persistence?.queue?.[organization.uuid ?? 'roots']?.size ?? 0)
+            if (property === 'pendingIndexCount') return store.status(organization.uuid).pendingIndexCount
             if (property === 'harvestCandidates') return engines().filter(tree => treeContexts.get(tree)?.canDrop)
             if (property === 'getTree') return uuid => {
                 const tree = tables().get(uuid)
                 if (!tree) throw new Error(`Tree is not resident: ${uuid}`)
                 return tree
             }
-            if (property === 'harvest') return options => store.harvest({ organization_id: organization._id, ...options })
+            if (property === 'harvest') return options => store.harvest({ organization_id: organization.uuid, ...options })
             if (property === 'execute') return payload => organization.db.execute(payload)
-            if (property === 'close') return () => store.close(organization._id)
+            if (property === 'close') return () => store.close(organization.uuid)
             if (property === 'config') {
                 const config = { roots: organization.roots, version: organization.version }
                 config.indexes = engines().flatMap(tree => tree.config.indexes.map(index => ({ ...index, primary: tree.uuid })))
@@ -94,7 +97,7 @@ export function inspectOrganization(organization, store = stores.get(organizatio
 }
 
 export function inspectTree(tree) {
-    if (tree instanceof Organization) return inspectOrganization(tree)
+    if (stores.has(tree)) return inspectOrganization(tree)
     return new Proxy(tree, {
         get(target, key) {
             const context = treeContexts.get(target)

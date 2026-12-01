@@ -13,7 +13,7 @@ forward requests, assign workers or coordinate other instances. Network affinity
 and distributed delivery belong to the host.
 
 `db.organizations.get(id)` returns the internal organization context, resolving tenant records through the platform organization. `db.send(payload)` uses the payload organization ID to select that context. DB startup roots bootstrap the platform organization; tenant roots and persistence API records are resolved inside DB. Memory thresholds and other engine policy remain DB-wide.
-An internal organization context keeps `_id`, `roots`, resolved `persistence`, and
+The Trees registry keeps one partition per organization UUID. Each partition keeps its resolved roots and resident Trees together. The organization record returned by DB keeps `_id`, `roots`, resolved `persistence`, and
 organization metadata at the top level; it has no nested organization `config` or
 path. Its persistence entries are provider/API configuration. `organization.db`
 groups root management and organization-scoped payload execution. The physical
@@ -135,7 +135,7 @@ emergency protection stay outside DB; the composer only supplies the telemetry
 admission check described above. See [indexes](indexes.md),
 [roots](roots.md), [CRUD](crud.md) and [persistence](persistence.md).
 
-DB initializes CoCreate Disk by default. `basePath` maps to its existing directory
+DB initializes its internal persistence subsystem by default. `basePath` maps to its storage directory
 setting and file layout. `persistence: false` disables storage; an injected
 resource or public `db.persistence` assignment replaces it across existing and
 future Trees. Reads, handoffs, diagnostics and harvesting use this single

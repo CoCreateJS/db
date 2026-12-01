@@ -2,7 +2,6 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import DB, { Tree } from '@cocreate/db'
 import * as api from '@cocreate/db'
-import { Organization } from '../src/organization.js'
 import { treeContexts } from '../src/trees/tree/context.js'
 import { databaseRuntimes } from '../src/runtime.js'
 import { waitForIdle } from './benchmarks/shared/wait-for-index.mjs'
@@ -21,7 +20,7 @@ test('DB.init is the only DB constructor and returns the thin public interface',
         assert.ok(Number.isFinite(db.availableMemory) && db.availableMemory > 0)
         assert.deepEqual(Object.keys(db.organizations), ['get'])
         const tree = await db.organizations.get(payload.organization_id)
-        assert.ok(tree instanceof Organization)
+        assert.equal(Object.getPrototypeOf(tree), Object.prototype)
         assert.equal(typeof tree.db.execute, 'function')
         assert.equal(typeof tree.db.root.get, 'function')
         for (const key of ['execute', 'harvest', 'close', 'treeConfiguration', 'dispatch', 'path', 'persistenceResource'])
@@ -38,7 +37,7 @@ test('DB.init is the only DB constructor and returns the thin public interface',
         assert.ok(primary instanceof Tree)
         assert.equal((await primary.leaves.get(created.object[0].uuid)).value, 1)
         await waitForIdle(databaseRuntimes.get(db))
-        assert.equal(databaseRuntimes.get(db).trees.organizations.get(payload.organization_id).get(primary.uuid), primary)
+        assert.equal(databaseRuntimes.get(db).trees.organizations.get(payload.organization_id).trees.get(primary.uuid), primary)
     } finally { await databaseRuntimes.get(db).close() }
 })
 
@@ -119,14 +118,26 @@ test('each worker context owns an independent local DB through the thin API', as
     } finally { await Promise.all(instances.map(db => databaseRuntimes.get(db).close())) }
 })
 
-test('concurrent organization lookups reuse one router and closing clears its resident Trees', async () => {
+test('concurrent organization lookups reuse one partition and closing releases its Trees', async () => {
     const db = await DB.init({}, { prompt: false, persistence: false })
+    const { trees } = databaseRuntimes.get(db)
     try {
-        const trees = await Promise.all(Array.from({ length: 32 }, () => db.organizations.get('same-org')))
-        assert.equal(new Set(trees).size, 1)
-        await databaseRuntimes.get(db).trees.close('same-org')
-        assert.equal(databaseRuntimes.get(db).trees.organizations.has('same-org'), false)
-    } finally { await databaseRuntimes.get(db).close() }
+        const records = await Promise.all(Array.from({ length: 32 }, () => db.organizations.get('same-org')))
+        assert.equal(new Set(records).size, 1)
+        const partition = trees.organizations.get('same-org')
+        assert.equal(partition.organization, records[0])
+        assert.equal(partition.trees.size, 0)
+
+        const result = await db.send({ ...payload, organization_id: 'same-org', method: 'object.create', object: {} })
+        assert.equal(result.success, true, result.error?.join('; '))
+        assert.ok(partition.trees.has(result.object[0].parent))
+        await trees.close('same-org')
+        assert.equal(trees.organizations.has('same-org'), false)
+        assert.equal(partition.trees.size, 0)
+        const stale = await records[0].db.execute({ ...payload, method: 'object.create', object: {} })
+        assert.equal(stale.success, false)
+        assert.match(stale.error[0], /Trees are closed/)
+    } finally { await db.close() }
 })
 
 test('Tree read ports and standalone close work as detached function references', async () => {

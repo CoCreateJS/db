@@ -49,7 +49,7 @@ test('rejection uses rejectAt for all CRUD, independently of queue state or harv
         f.hold()
         assert.equal((await db.send(request('update', { uuid: first.uuid, value: 3 }))).success, true)
         await waitForIndex(runtime)
-        const primary = [...runtime.trees.organizations.get('capacity').keys()][0]
+        const primary = [...runtime.trees.organizations.get('capacity').trees.keys()][0]
         assert.ok(persistence.queue[primary])
         f.sample(75)
         assert.equal((await db.send(request('create', { value: 'queued' }))).success, true, 'no eligible Tree is required below rejectAt')
@@ -88,21 +88,21 @@ test('background LFU remains independent and skips active Trees while CRUD is re
     try {
         for (const id of ['busy', 'cold', 'hot']) assert.equal((await db.send(request('create', { value: id }, id))).success, true)
         await waitForIdle(runtime)
-        protectedTree = [...runtime.trees.organizations.get('busy').values()][0]
+        protectedTree = [...runtime.trees.organizations.get('busy').trees.values()][0]
         protectedTree.weight = 0
         protectedTree.active++
-        const cold = [...runtime.trees.organizations.get('cold').values()][0]
+        const cold = [...runtime.trees.organizations.get('cold').trees.values()][0]
         cold.weight = 5
-        const hot = [...runtime.trees.organizations.get('hot').values()][0]
+        const hot = [...runtime.trees.organizations.get('hot').trees.values()][0]
         hot.weight = 100
         f.sample(95)
         const created = await db.send(request('create', { value: 'incoming' }, 'incoming'))
         assert.equal(created.success, false)
         assert.equal(runtime.trees.organizations.has('incoming'), false, 'rejection precedes organization routing')
-        await waitForCondition(() => runtime.trees.organizations.get('cold').size === 0)
-        assert.equal(runtime.trees.organizations.get('busy').get(protectedTree.uuid), protectedTree)
+        await waitForCondition(() => runtime.trees.organizations.get('cold').trees.size === 0)
+        assert.equal(runtime.trees.organizations.get('busy').trees.get(protectedTree.uuid), protectedTree)
         await runtime.trees.harvestQueue
-        assert.equal(runtime.trees.organizations.get('hot').size, 0)
+        assert.equal(runtime.trees.organizations.get('hot').trees.size, 0)
         assert.equal(runtime.memory.treesHarvested, 2)
         assert.equal(runtime.trees.scheduled, false, 'harvesting finishes when only protected Trees remain')
     } finally { if (protectedTree) protectedTree.active--; await f.close() }
@@ -119,7 +119,7 @@ test('custom reject/resume hysteresis follows telemetry crossings independently 
         f.sample(92)
         f.sample(91.9) // Crossing rejectAt is remembered even without a request at that instant.
         // Pin the Tree while its independent work is in progress.
-        const tree = [...runtime.trees.organizations.get('capacity').values()][0]
+        const tree = [...runtime.trees.organizations.get('capacity').trees.values()][0]
         tree.active++
         try {
             assert.equal((await db.send(request('create', { value: 'high' }))).success, false)
@@ -144,7 +144,7 @@ test('memory-only admission and LFU harvesting retain their existing behavior un
         const created = await db.send(request('create', { value: 1 }))
         assert.equal(created.success, true)
         await waitForIndex(runtime)
-        const tree = [...runtime.trees.organizations.get('capacity').values()][0]
+        const tree = [...runtime.trees.organizations.get('capacity').trees.values()][0]
         tree.active++
         try { assert.equal((await db.send(request('create', { value: 2 }))).success, true) }
         finally { tree.active-- }
@@ -159,7 +159,7 @@ test('an admitted CRUD operation, indexing and persistence complete during rejec
     try {
         const leaf = (await db.send(request('create', { value: 1 }))).object[0]
         await waitForIdle(runtime)
-        const tree = [...runtime.trees.organizations.get('capacity').values()][0]
+        const tree = [...runtime.trees.organizations.get('capacity').trees.values()][0]
         const execute = tree.execute
         let entered
         const started = new Promise(resolve => { entered = resolve })

@@ -22,7 +22,7 @@ test('organization data uses separate trees and persistence directories', async 
     const organizationTree = await db.organizations.get(id)
     assert.notEqual(platformTree, organizationTree)
     assert.equal(Object.hasOwn(result.object[0], 'organization_id'), false)
-    assert.equal(Object.hasOwn(platformTree.config, 'leaves'), false)
+    assert.equal(Object.hasOwn(platformTree, 'config'), false)
     assert.ok(Object.hasOwn(organizationTree.roots, 'storage'))
     await waitForIdle(db)
     const directories = await db.persistence.execute({ operation: 'list', kind: 'directory' })

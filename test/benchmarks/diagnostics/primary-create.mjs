@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import Disk from '@cocreate/disk'
+import Disk from '../../../src/persistence/server.js'
 import { createBenchmarkRecord, lifecycleRoot, benchmarkFixtureHash } from '../../fixtures/lifecycle.mjs'
 import { waitForIdle } from '../shared/wait-for-index.mjs'
 

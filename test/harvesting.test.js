@@ -26,14 +26,14 @@ test('LFU selects live eligible Trees globally with UUID tie-breaking and no sta
         persistence.queue.queued = { size: 1 }
         store.status = () => { throw Error('Selection must not allocate diagnostic snapshots') }
         assert.deepEqual(await store.harvest({ limit: 1 }), { count: 1 })
-        assert.equal(store.organizations.get('two').has('d'), false)
+        assert.equal(store.organizations.get('two').trees.has('d'), false)
         assert.deepEqual(await store.harvest({ limit: 1 }), { count: 1 })
-        assert.equal(store.organizations.get('one').has('a'), false)
+        assert.equal(store.organizations.get('one').trees.has('a'), false)
         assert.deepEqual(await store.harvest({ limit: 1 }), { count: 1 })
-        assert.equal(store.organizations.get('one').has('b'), false)
-        assert.equal(store.organizations.get('one').has('c'), true)
-        assert.equal(store.organizations.get('one').has('queued'), true)
-        assert.equal(store.organizations.get('two').has('active'), true)
+        assert.equal(store.organizations.get('one').trees.has('b'), false)
+        assert.equal(store.organizations.get('one').trees.has('c'), true)
+        assert.equal(store.organizations.get('one').trees.has('queued'), true)
+        assert.equal(store.organizations.get('two').trees.has('active'), true)
     } finally { await store.close() }
 })
 
@@ -45,14 +45,14 @@ test('scoped, targeted and limited harvesting retain their eligibility boundarie
         await add('two', 'other', 0)
         assert.deepEqual(await store.harvest({ organization_id: 'one', limit: 0 }), { count: 0 })
         assert.deepEqual(await store.harvest({ organization_id: 'one', limit: 1 }), { count: 1 })
-        assert.equal(store.organizations.get('one').has('cold'), false)
-        assert.equal(store.organizations.get('two').has('other'), true)
+        assert.equal(store.organizations.get('one').trees.has('cold'), false)
+        assert.equal(store.organizations.get('two').trees.has('other'), true)
         persistence.queue.hot = { size: 1 }
         assert.deepEqual(await store.harvest({ organization_id: 'one', uuid: 'hot' }), { count: 0 })
         delete persistence.queue.hot
         assert.deepEqual(await store.harvest({ organization_id: 'one', uuid: 'hot', limit: 5 }), { count: 1 })
         assert.deepEqual(await store.harvest({ organization_id: 'one' }), { count: 0 })
-        assert.equal(store.organizations.get('two').has('other'), true)
+        assert.equal(store.organizations.get('two').trees.has('other'), true)
         await assert.rejects(store.harvest({ limit: -1 }), /non-negative integer/)
     } finally { await store.close() }
 })
@@ -68,6 +68,6 @@ test('unlimited harvesting scans each Tree once and never traverses its leaves',
         }
         assert.deepEqual(await store.harvest(), { count: 100 })
         assert.equal(checks, 100)
-        assert.equal(store.organizations.get('one').size, 0)
+        assert.equal(store.organizations.get('one').trees.size, 0)
     } finally { await store.close() }
 })

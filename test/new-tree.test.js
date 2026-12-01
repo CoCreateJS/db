@@ -1,4 +1,4 @@
-import { createStorage } from '../../disk/src/core.js'
+import { createStorage } from '../src/persistence/core.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { waitForIdle, waitForCondition } from './benchmarks/shared/wait-for-index.mjs'

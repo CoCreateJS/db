@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createRuntime } from '../src/runtime.js'
 import { treeContexts } from '../src/trees/tree/context.js'
 import { MemoryDisk, leafPath } from '../test-support/memory-disk.mjs'
-import { createStorage } from '../../disk/src/core.js'
+import { createStorage } from '../src/persistence/core.js'
 import { waitForIndex, waitForIdle, waitForCondition } from './benchmarks/shared/wait-for-index.mjs'
 
 const scope = { organization_id: 'queue-org', storage: 'main', database: 'app', array: 'items' }
@@ -168,7 +168,7 @@ test('a persistence failure leaves storage pending without blocking indexed read
 })
 
 
-test('Persistence receives leaf, branch and config data even without a Disk adapter', async () => {
+test('Persistence receives leaf, branch and config data without the local backend', async () => {
     const received = []
     const persistence = createStorage(async request => {
         if (request.operation === 'read') return undefined

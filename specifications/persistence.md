@@ -1,9 +1,10 @@
 # Persistence
 
-DB exposes one `persistence` resource. It owns storage reads, writes, deletes,
-queue state, execution, consolidation, retries and errors. There is no separate
-DB or Tree `disk` property, secondary source, provider-specific read fallback,
-or DB-owned storage queue.
+DB exposes one replaceable `persistence` resource and owns its default
+persistence lifecycle in `src/persistence/`. The subsystem owns local storage
+reads, writes, deletes, queue state, leaf-log consolidation, retries, optional
+Bucket staging and errors. There is no separate Tree `disk` property or
+provider-specific read fallback. Custom resources can still replace the default.
 
 ## Initialization and replacement
 
@@ -21,23 +22,23 @@ db.persistence = {
 const memory = await DB.init({}, { prompt: false, persistence: false })
 ```
 
-With no supplied resource, DB initializes `@cocreate/disk`. Its conditional package
-entry selects Node filesystem or browser OPFS. Node's
+With no supplied resource, DB initializes its internal persistence subsystem.
+Its conditional entry selects the Node filesystem or browser OPFS backend. Node's
 default directory remains `~/.cocreate/db`; browser storage defaults to
 `CoCreateDB`. The configured `path` (or `basePath`/`directory`) supplies the storage
-scope; explicit options take precedence. Default Disk also receives this scope as
-its initialization directory.
+scope; explicit options take precedence. The built-in backend also receives this
+scope as its initialization directory.
 The existing `directory` setting remains supported. Explicit option values take
-precedence over configuration. `concurrency` and `onError` are passed to default
-Disk initialization. An injected adapter already owns its directory/configuration.
+precedence over configuration. `concurrency` and `onError` are passed to the
+built-in backend. An injected adapter already owns its directory/configuration.
 
 `options.persistence` supplies a replacement; otherwise DB uses
-`server.persistence`, then default Disk. `persistence: false`, either in options
+`server.persistence`, then the built-in subsystem. `persistence: false`, either in options
 or configuration, disables initialization and storage. Explicit options take
 precedence; configuration disabling overrides host defaults. Disabled ports
 expose a no-op implementation with an empty queue and normal read/has responses.
 
-Assigning `db.persistence` updates current organization contexts, resident Trees
+Assigning `db.persistence` changes the resource used for organization roots and updates resident Trees
 and future Trees. Setting it to `false` disables storage. Replacing a resource
 does not migrate existing files, cancel the old resource's queue, or drain it.
 Developers can wrap/retain the previous implementation to compose those policies.
@@ -45,7 +46,7 @@ Invalid adapters are rejected before replacement. A compatible adapter exposes
 `execute(request)` and `queue`.
 
 Standalone `new Tree()` remains platform-independent and memory-only until its
-composer assigns `tree.persistence`. It does not initialize Disk itself.
+composer assigns `tree.persistence`. It does not initialize a backend itself.
 
 Existing retention settings (`diskFirst`, `setDiskFirst`, `disk-first`,
 `disk-cache`) retain their names and behavior; they operate on this one resource.
@@ -69,23 +70,24 @@ disk-first when persistence is enabled, and adaptive when disabled.
 
 DB supplies logical identities and the configured storage scope. It does not
 build directories, filenames, UUID encodings or extensions. Providers choose
-their physical layout. Default Disk stores one `<organization>/config.json`,
+their physical layout. The built-in filesystem backend stores one `<organization>/config.json`,
 `<organization>/<primary>/root.json`,
 `<organization>/<primary>/branch/<uuid>.json` and
 `<organization>/<primary>/leaf/<hex-encoded-uuid>.json` under that scope. Organization IDs
-are encoded by Disk. Each primary branch record is addressed by its primary UUID and stores root
+are encoded by the filesystem backend. Each primary branch record is addressed by its primary UUID and stores root
 branch references. Index branches use their own UUIDs. There is no
 `trees/` directory. These distinct payloads are preserved rather than merged
 into the organization root map or provider API records. `primary` groups a
 Tree's work; organization persistence uses the organization ID. This layout change does not migrate
 existing files from the previous layout.
 
-All file reads use the same representation as Disk: serialized contents or
+All file reads use the same representation as the built-in backend: serialized contents or
 `undefined` for a miss. Leaf files encode `{ object: leaf }`; branches and
 configurations encode their stored structures. No plain-document secondary read
 contract exists. Memory hits avoid persistence. Cold reads hydrate only the
 selected files; hydration does not echo writes to the same provider or reindex.
-Unavailable reads are misses; returned document identity and scope are validated.
+An explicit not-found result is a miss. Other read failures surface to the caller.
+Returned document identity and scope are validated.
 
 ## Handoff and queue
 
@@ -117,20 +119,20 @@ execute concurrently. Error reporting and retries remain adapter-owned.
 
 ## Staged durability and ownership
 
-The default Disk adapter has two local write queues. Configuration, root, and
+The built-in local adapter has two write queues. Configuration, root, and
 index/branch writes use the priority queue. Leaf writes use the lower-priority
 queue and start only when no priority write is waiting or active. Harvest may
 snapshot a primary's queued leaves into its length-indexed `leaves.log`; reads
-can resolve those entries by byte offset while Disk later materializes them as
+can resolve those entries by byte offset while the adapter later materializes them as
 individual leaf files. Log materialization and ordinary leaf-file writes share
 the lower-priority stage. The log is removed after its entries are materialized.
 
-Remote persistence is downstream of local Disk durability. The optional Bucket
-composer observes successful local writes/deletes, coalesces them in its own
+Remote persistence is downstream of local write completion. The Bucket stage
+observes successful local writes/deletes, coalesces them in its own
 queue, and attempts remote work after its debounce. When an incoming item's
 server or worker owner differs from the current owner, DB's ownership/election
 path must issue `cancel` for that organization's primary, kind, and UUID before
-the new owner submits its write. This lets queued Disk and remote work be removed
+the new owner submits its write. This lets queued local and remote work be removed
 before either stage starts. Cancellation does not roll back a completed local
 write or abort an operation already in flight. Persistence remains last and must
 not delay the memory response or index reconciliation.
@@ -140,7 +142,7 @@ not delay the memory response or index reconciliation.
 Harvest selection checks active operations and pending indexing, choosing the
 lowest-weight candidate for pressure-driven cleanup. If storage is pending, DB
 sends `operation: 'harvest', kind: 'branch', uuid: primary` through persistence
-and awaits that maintenance request. Default Disk waits for relevant root/branch
+and awaits that maintenance request. The built-in adapter waits for relevant root/branch
 writes and saves pending leaves together in a primary-local `leaves.log` before
 clearing their queue entries. Other adapters may leave this request as a no-op;
 their existing queue state still protects the Tree.
@@ -155,27 +157,27 @@ after their index removal and handoff, independently of persistence backlog.
 Diagnostics use `pendingPersistenceCount`; there is no `pendingDiskCount` alias.
 
 `tree.close()` finishes indexing and request handoff without waiting for storage.
-The host owns provider shutdown; default Disk exposes optional `idle()` for host
-coordination/tests. DB never calls it. `tree.persist()` delegates to a provider's
-optional `persist()` method; it does not impose a storage policy.
+`db.close()` finishes active requests and Tree indexing, then waits for the adapter's
+`idle()` when available. With the built-in adapter this includes pending local and
+Bucket work. `tree.persist()` delegates to a provider's optional `persist()` method.
 
 DB's ownership/election path chooses the writer from the incoming server/worker
 identity and issues the scoped `cancel` request when that ownership changes. An
 adapter may compose Disk and remote stores behind this one boundary while
 preserving the queue ordering, coalescing, and cancellation contract.
 
-Implementation status: Disk and the optional Bucket composer expose the required
-queue cancellation behavior, but the current DB send path does not yet issue
+Implementation status: the internal local adapter and Bucket stage expose the
+required queue cancellation behavior, but the current DB send path does not issue
 cancellation from server/worker ownership changes. That wiring is required before
 the election portion of this contract is complete.
 
 Cold leaf reads resolve their primary from organization roots before calling the
 adapter. UUID-only requests without a complete root path may probe multiple candidate
-primaries; each request includes an actual primary UUID. Supplied UUID creation
-checks other configured primaries for duplicates; generated UUIDs skip those
-checks. Disk maintains no separate ownership locator. UUID strings are unchanged.
+primaries; each request includes an actual primary UUID. Creation checks supplied
+UUIDs against identities already known in the current worker without reading
+persistence. The adapter maintains no separate ownership locator. UUID strings are unchanged.
 
-Default Disk prioritizes configuration/root/branch files over individual leaf
+The built-in adapter prioritizes configuration/root/branch files over individual leaf
 files. Reads use queued state, then the primary's length-indexed leaf log, then
 leaf files. Harvest writes the log before DB drops the Tree; later materialization
 can continue independently of the Tree, and `idle()` includes this work. Deleted

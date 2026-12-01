@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process'
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import Disk from '@cocreate/disk'
+import Disk from '../../../src/persistence/server.js'
 import { createRuntime } from '../../../src/runtime.js'
 import { createBenchmarkRecord } from '../../fixtures/lifecycle.mjs'
 import { benchmarkOrganizationId } from '../../fixtures/organizations.mjs'
@@ -348,14 +348,14 @@ async function runInstance(instance, outputPath, totalRecords, instanceCount, pe
             status: diskErrorsAtDiskEnd || diskDrainError ? 'disk-errors' : 'passed',
             persistenceCallsAtCrudEnd,
             operations: perOperation,
-            persistence: persistenceKind === 'disabled' ? 'disabled' : persistenceKind === 's3' ? 'Disk with Bucket mirroring' : `${persistenceKind} Disk adapter`,
+            persistence: persistenceKind === 'disabled' ? 'disabled' : persistenceKind === 's3' ? 'Local persistence with Bucket mirroring' : `${persistenceKind} local persistence`,
             persistenceRoot: persistenceKind === 'disabled' ? null : persistenceRoot,
             persistenceBucket: persistenceKind === 's3' ? persistenceBucket : null,
             persistencePrefix: persistenceKind === 's3' ? persistencePrefix : null,
             timingBoundary: 'each local db.send CRUD call; no IPC',
             ioCompletionMeaning: persistenceKind === 's3'
                 ? 'Disk and Bucket queues resolved; this is not an independent remote read-after-write durability audit.'
-                : 'Disk adapter file operations returned successfully and Disk.idle() resolved; this is not an fsync durability guarantee.'
+                : 'Local persistence file operations returned successfully and idle() resolved; this is not an fsync durability guarantee.'
         }
         await writeFile(outputPath, JSON.stringify(result, null, 2))
         await unlink(progressPath).catch(() => {})
@@ -478,7 +478,7 @@ if (process.argv[2] === '--instance') {
         deleteRecordsPerInstance: operations.includes('delete') ? deleteCount : 0,
         totalAcknowledgedRequests: totalRequests,
         failedRequests: 0,
-        persistence: persistenceKind === 'disabled' ? 'disabled' : persistenceKind === 's3' ? 'Disk with Bucket mirroring' : `${persistenceKind} Disk adapter`,
+        persistence: persistenceKind === 'disabled' ? 'disabled' : persistenceKind === 's3' ? 'Local persistence with Bucket mirroring' : `${persistenceKind} local persistence`,
         persistenceRoot: persistenceKind === 'disabled' ? null : persistenceRoot,
         persistenceRoots: persistenceKind === 'disabled' ? [] : persistenceRoots,
         persistenceBuckets: persistenceKind === 's3' ? persistenceBuckets : [],
@@ -525,9 +525,9 @@ if (process.argv[2] === '--instance') {
             return `| ${instance.instance} | ${snapshot.operation} | ${snapshot.requestElapsedMs.toFixed(2)} | ${snapshot.before.indexBacklog} | ${snapshot.before.persistenceBacklog} | ${snapshot.indexDrainMs.toFixed(2)} | ${snapshot.atIndexEnd.persistenceBacklog} | ${inflight} | ${snapshot.diskDrainMs.toFixed(2)} | ${snapshot.after.persistenceBacklog} | ${snapshot.after.diskErrors} |`
         })),
         '',
-        `## ${persistenceKind === 's3' ? 'Disk and Bucket' : 'Disk adapter'} I/O at index completion`, '',
+        `## ${persistenceKind === 's3' ? 'Local persistence and Bucket' : 'Local persistence'} I/O at index completion`, '',
         ...summary.instances.flatMap(instance => [`### Instance ${instance.instance}`, '', '| Persistence request | Started | Completed | In flight | Successful | Not found | Failed | Total elapsed (ms) | Max (ms) | Bytes |', '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|', ...Object.entries(instance.diskIOAtIndexEnd).map(([key, stats]) => `| ${key} | ${stats.started} | ${stats.completed} | ${stats.inFlight} | ${stats.succeeded} | ${stats.notFound} | ${stats.failed} | ${stats.elapsedMs.toFixed(2)} | ${stats.maxMs.toFixed(2)} | ${stats.bytes} |`), '']),
-        `## ${persistenceKind === 's3' ? 'Disk and Bucket' : 'Disk adapter'} I/O after drain`, '',
+        `## ${persistenceKind === 's3' ? 'Local persistence and Bucket' : 'Local persistence'} I/O after drain`, '',
         ...summary.instances.flatMap(instance => [`### Instance ${instance.instance}`, '', '| Persistence request | Started | Completed | In flight | Successful | Not found | Failed | Total elapsed (ms) | Max (ms) | Bytes |', '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|', ...Object.entries(instance.diskIOAtDiskEnd).map(([key, stats]) => `| ${key} | ${stats.started} | ${stats.completed} | ${stats.inFlight} | ${stats.succeeded} | ${stats.notFound} | ${stats.failed} | ${stats.elapsedMs.toFixed(2)} | ${stats.maxMs.toFixed(2)} | ${stats.bytes} |`), '']),
         '',
         'DB-to-persistence adapter operation returns at the end of CRUD (mutation returns are admission acknowledgements, not completed storage writes):', '',
@@ -544,7 +544,7 @@ if (process.argv[2] === '--instance') {
             return `| ${operation} | ${value.count} | ${value.meanMs.toFixed(3)} | ${value.p50Ms.toFixed(3)} | ${value.p95Ms.toFixed(3)} | ${value.p99Ms.toFixed(3)} | ${value.minMs.toFixed(3)} | ${value.maxMs.toFixed(3)} | ${value.acknowledgedThroughputOpsPerSecond.toFixed(2)} |`
         }),
         '', `Latency quantiles use a bounded uniform reservoir of at most ${sampleLimit} samples per CRUD per instance; they are approximate. Counts, mean, min, and max are accumulated online. The collector retains no response objects and no full timing history.`,
-        `This fixture drains index and persistence after create, update, and delete phases so each final leaf state reaches its assigned storage before the next mutation phase. Individual CRUD latency excludes fixture construction. ${persistenceKind === 's3' ? 'Bucket fetch timings measure remote request duration through Disk until response headers arrive; response body consumption is excluded.' : 'Disk adapter I/O comes from its optional onIO observer.'} Persistence adapter idle waits for adapter work, not a remote durability confirmation.`
+        `This fixture drains index and persistence after create, update, and delete phases so each final leaf state reaches its assigned storage before the next mutation phase. Individual CRUD latency excludes fixture construction. ${persistenceKind === 's3' ? 'Bucket fetch timings measure remote request duration through local persistence until response headers arrive; response body consumption is excluded.' : 'Filesystem I/O comes from its optional onIO observer.'} Persistence adapter idle waits for adapter work, not a remote durability confirmation.`
     ].join('\n')
     await writeFile(resolve(resultDirectory, 'report.md'), report)
     process.stdout.write(`BENCH_RESULT ${JSON.stringify({ ...summary, resultDirectory })}\n`)

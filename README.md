@@ -2,7 +2,7 @@
 
 **A client-server database engine for building distributed databases, built around living leaves, automatic indexing and configurable roots.**
 
-CoCreateDB keeps its working set in memory and uses one replaceable persistence resource, backed by CoCreate Disk by default, for storage, recovery and pressure relief. Objects retain their identity as they are queried and updated, while index entries reference the objects directly. The engine provides a common CRUD interface for data and structural leaves without requiring an external database provider or network connection. One package entry composes the same engine in both environments and can use `@cocreate/disk` for server filesystem or browser Origin Private File System (OPFS) operations.
+CoCreateDB keeps its working set in memory and uses one replaceable persistence resource, backed by its built-in filesystem or browser Origin Private File System (OPFS) adapter, for storage, recovery and pressure relief. Objects retain their identity as they are queried and updated, while index entries reference the objects directly. The engine provides a common CRUD interface for data and structural leaves without requiring an external database provider or network connection.
 
 CoCreateDB runs as a local database in both browser clients and Node.js servers. CoCreate CRUD and communication layers can connect those database instances into a distributed application. Each instance owns its local Hot/Warm state; the client and server can therefore perform local database work without treating the browser as only a remote UI or cache.
 
@@ -23,12 +23,12 @@ CoCreateDB runs as a local database in both browser clients and Node.js servers.
 
 ## Client-server database model
 
-Application code imports the same `@cocreate/db` entry in both environments. The entry composes Tree, CRUD, query planning and one `persistence` resource. By default DB initializes `@cocreate/disk`; custom providers use the same `execute(request)` and `queue` contract. Set `persistence: false` for memory-only operation.
+Application code imports the same `@cocreate/db` entry in both environments. The entry composes Tree, CRUD, query planning and one `persistence` resource. By default DB initializes its internal persistence subsystem; custom providers use the same `execute(request)` and `queue` contract. Set `persistence: false` for memory-only operation.
 
 | Runtime | Storage and default | Processing model |
 | --- | --- | --- |
-| Browser client | CoCreate Disk using OPFS by default | Disk-first with persistence; adaptive when disabled |
-| Node server | CoCreate Disk using the filesystem by default | Adaptive by default; existing disk-first and disk-cache settings use persistence |
+| Browser client | Built-in persistence using OPFS by default | Disk-first with persistence; adaptive when disabled |
+| Node server | Built-in persistence using the filesystem by default | Adaptive by default; existing disk-first and disk-cache settings use persistence |
 | Node worker | Owns its DB instance and local Trees | Executes CRUD, planning, indexing, writes and harvesting directly |
 
 The DB engine supplies local CRUD, UUID identity, roots, indexes and residency. Client-server transport, awareness, recipient selection, synchronization and remote acquisition belong to the surrounding CoCreate CRUD, Socket, IPC, Mesh and Workflow layers. They can use the DB instances to build a distributed database, but importing this package alone does not establish connections or replicate changes automatically. See [runtime integration](#runtime-integration) and [the architecture specification](specifications/architecture.md).
@@ -211,7 +211,7 @@ await organization.db.execute(payload) // organization-scoped payload dispatch
 ```js
 import DB from '@cocreate/db'
 
-// Default Disk provider, initialized by DB; Node uses this base directory.
+// Default local persistence, initialized by DB; Node uses this base directory.
 const db = await DB.init(server, { prompt: false, basePath: '/var/lib/cocreate/db' })
 const original = db.persistence
 // Retain and extend the default implementation.
@@ -225,32 +225,31 @@ An initialized resource can also be supplied as `options.persistence` or
 There is no separate `disk` property. Provider replacement does not migrate files
 or drain the old provider. Initialization can optionally prompt through Config.
 
-### Bucket persistence
+### Bucket persistence (Node)
 
-Bucket mirroring belongs to `@cocreate/disk`. Initialize Disk with its local
-directory and Bucket target, then pass that resource to DB:
+The built-in persistence subsystem can mirror local writes to S3-compatible
+Bucket targets. Configure it when initializing DB:
 
 ```js
 import DB from '@cocreate/db'
-import Disk from '@cocreate/disk'
-
-const persistence = await Disk.init({
-    directory: '/var/lib/cocreate/db',
+const db = await DB.init(server, {
+    prompt: false,
+    basePath: '/var/lib/cocreate/db',
     bucket: {
-        bucket: 'db-version-01',
+        url: 'https://db-version-01.s3.us-east-1.amazonaws.com',
         region: 'us-east-1',
         prefix: 'CoCreateDB/'
     }
 })
-const db = await DB.init(server, { prompt: false, persistence })
 ```
 
-Disk owns local writes and the downstream Bucket queue. See the Disk package
-documentation for target endpoints, credentials, retries, and mirroring options.
+For Node DB instances, the local filesystem adapter runs first; the separate
+Bucket queue follows completed local writes. Targets can be resolved per
+organization. Browser OPFS currently uses only the local persistence stage.
 
 In standalone usage no server is required. The host initializes a complete DB in each worker. Every request executes locally; DB does not inspect process roles or forward requests. Network affinity and distributed delivery belong to the host. The `size` option controls index branch sizing.
 
-Local state defaults to `mode: 'adaptive'` with memory acknowledgement. Default Disk initialization uses `basePath` (or the existing `directory` setting); Tree adds each organization's directory. `mode: 'disk-cache'` clears the DB-managed base on startup.
+Local state defaults to `mode: 'adaptive'` with memory acknowledgement. Built-in persistence initialization uses `basePath` (or the existing `directory` setting); Tree adds each organization's directory. `mode: 'disk-cache'` clears the DB-managed base on startup.
 
 In Node, each DB instance captures host `MemAvailable` once at startup as its
 fixed `availableMemory` baseline. Telemetry's node-wide `memory.max` is converted
@@ -268,7 +267,7 @@ Import the standalone constructor with `import { Tree } from '@cocreate/db'`; co
 standalone Trees directly with `Tree.init()` options. Organization Tree configuration
 is an internal routing detail.
 DB sends logical resource identities and the configured storage scope; the
-adapter owns physical paths. Default Disk stores organization configuration in
+adapter owns physical paths. The built-in filesystem backend stores organization configuration in
 `<organization>/config.json`, primary branch records and index branches in
 `<organization>/<primary>/root.json` and
 `<organization>/<primary>/branch/<uuid>.json`, and documents in
@@ -277,13 +276,13 @@ the primary before accessing storage; UUID-only requests without a full root pat
 may check multiple candidate primaries. There is no separate `trees/`
 directory. Existing files in the earlier layout are not automatically migrated.
 
-Each DB instance manages its own Trees and queues on its process's JavaScript thread. Separate worker processes provide parallelism across instances; DB adds no IPC execution layer. The host controls worker initialization and organization affinity. Disk layout and shared-disk strategies are handled separately.
+Each DB instance manages its own Trees and queues on its process's JavaScript thread. Separate worker processes provide parallelism across instances; DB adds no IPC execution layer. The host controls worker initialization and organization affinity. Physical filesystem layout and shared-disk strategies are handled by the persistence backend.
 
 ### Browser storage
 
-The shared package entry selects the platform implementation of CoCreate Disk.
+The shared package entry selects DB's internal platform persistence adapter.
 The default directory remains `~/.cocreate/db` on Node and `CoCreateDB` in OPFS.
-The configured `path` or `basePath` maps to Disk's storage scope; the existing `directory` option also works.
+The configured `path` or `basePath` maps to the adapter's storage scope; the existing `directory` option also works.
 Browser default persistence requires OPFS in a secure context. Use
 `persistence: false` when storage is not desired or available. Injected providers
 own their own initialization and configuration.
@@ -352,10 +351,9 @@ See the [specifications index](specifications/README.md) for detailed engine con
 src/
 ├── index.js          Public DB.init and Tree exports
 ├── runtime.js        Server composition, organization selection and node memory policy
-├── organization.js   Instance-local roots and addressing
-├── persistence.js    Unified persistence boundary and logical file layout
+├── persistence/     Lifecycle, local adapters, leaf log and Bucket stage
 └── trees/
-    ├── index.js     Tree collection and lifecycle
+    ├── index.js     Organization roots, Tree collections and lifecycle
     ├── manager.js    Own leaves, queue, index maintenance and hydration
     ├── planner.js    Stateless query planning
     ├── query.js      Index algebra, ordering and selection
@@ -369,7 +367,7 @@ src/
 
 ## Current limitations
 
-Broader data-type support, atomic batches, production authorization, distributed storage coordination and external workflow integration require further development. Document-dependent predicates and container sorting can require payload evaluation; covered queries use indexes before page hydration. Root constraints are not a substitute for authorization. DB initializes Disk by default; an injected persistence resource owns its own directory and initialization. Memory acknowledgement does not establish local durability; other backing stores and archival policies require external integration. Detached persistence requires external error handling, ordering and shutdown policies.
+Broader data-type support, atomic batches, production authorization, distributed storage coordination and external workflow integration require further development. Document-dependent predicates and container sorting can require payload evaluation; covered queries use indexes before page hydration. Root constraints are not a substitute for authorization. DB initializes its internal persistence subsystem by default; an injected persistence resource owns its own directory and initialization. Memory acknowledgement does not establish local durability; other backing stores and archival policies require external integration. Detached persistence requires external error handling, ordering and shutdown policies.
 
 ## CoCreateJS
 
@@ -392,9 +390,9 @@ sorting use shared Utils as a fallback. Reads restore only required index paths
 and payloads and do not schedule indexing. Active operations protect their
 primary Trees from harvesting until completion.
 
-Default Disk gives configuration and branch writes priority over leaf files.
+The built-in local adapter gives configuration and branch writes priority over leaf files.
 Harvesting may ask persistence to store a selected primary's pending leaves in
 `leaves.log`; DB removes the Tree only after its queue protection clears and its
-operation/index checks still pass. Disk reads from that log until its background
+operation/index checks still pass. The adapter reads from that log until its background
 writer finishes the individual files. CRUD acknowledgement does not await this
 maintenance. See [persistence](specifications/persistence.md).

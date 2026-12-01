@@ -1,4 +1,4 @@
-import { createStorage } from '../../disk/src/core.js'
+import { createStorage } from '../src/persistence/core.js'
 
 export const leafPath = (uuid, organizationId) => `${organizationId === undefined ? '' : `${encodeURIComponent(organizationId).replaceAll('.', '%2E')}/`}leaf/${Buffer.from(uuid).toString('hex')}.json`
 

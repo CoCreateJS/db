@@ -15,8 +15,9 @@ await tree.execute(payload)
 await tree.close()
 ```
 
-DB initializes `@cocreate/disk` by default, preserving its filesystem/OPFS
-implementation and directory defaults. `basePath` maps to `directory`.
+DB initializes its internal persistence adapter by default, preserving the
+filesystem/OPFS implementations and directory defaults. `basePath` maps to
+the adapter's storage directory.
 `persistence: false` selects memory-only operation. A standalone Tree remains
 memory-only until its composer assigns persistence. In Node, `db.availableMemory`
 is captured once from the host when the DB starts. Memory thresholds are

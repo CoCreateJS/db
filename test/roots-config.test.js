@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Organization } from '../src/organization.js'
+import { createOrganization } from '../test-support/tree.mjs'
 import { Trees } from '../src/trees/index.js'
-import { emptyPersistence } from '../src/persistence.js'
+import { emptyPersistence } from '../src/persistence/index.js'
 import { MemoryDisk } from '../test-support/memory-disk.mjs'
 
 const unresolved = () => ({
@@ -13,9 +13,7 @@ const unresolved = () => ({
 })
 
 test('organization resolves flat root names to stable UUID and parent references', async () => {
-    const organization = await new Organization('roots-contract', {
-        dispatch: async () => ({ trees: [] })
-    }).init({ roots: unresolved() })
+    const organization = await createOrganization(new Trees(), 'roots-contract', { roots: unresolved() })
 
     const roots = organization.roots
     assert.deepEqual(Object.keys(roots), ['storage', 'database', 'apis', 'files'])
@@ -29,22 +27,20 @@ test('organization resolves flat root names to stable UUID and parent references
 })
 
 test('organization rejects unknown and cyclic root parents', async () => {
-    const organization = new Organization('invalid-roots', { dispatch: async () => ({ trees: [] }) })
-    await assert.rejects(organization.init({ roots: { database: { parent: 'missing' } } }), /Unknown parent root/)
-    await assert.rejects(organization.init({ roots: { storage: { database: {} } } }), /Root storage must contain only uuid and parent/)
-    await assert.rejects(organization.init({ roots: {
+    const trees = new Trees()
+    const initialize = roots => createOrganization(trees, 'invalid-roots', { roots })
+    await assert.rejects(initialize({ database: { parent: 'missing' } }), /Unknown parent root/)
+    await assert.rejects(initialize({ storage: { database: {} } }), /Root storage must contain only uuid and parent/)
+    await assert.rejects(initialize({
         storage: { parent: 'database' },
         database: { parent: 'storage' }
-    } }), /Cyclic root configuration/)
+    }), /Cyclic root configuration/)
 })
 
 test('flat root entries preserve named parent creation and CRUD resolution', async () => {
     const organizationId = 'flat-root-crud'
     const trees = new Trees({ persistence: emptyPersistence })
-    const organization = await new Organization(organizationId, {
-        persistence: emptyPersistence,
-        dispatch: command => trees.execute({ ...command, organization_id: organizationId })
-    }).init({ roots: {
+    const organization = await createOrganization(trees, organizationId, { roots: {
         storage: {},
         database: { parent: 'storage' },
         array: { parent: 'database' },
@@ -79,7 +75,7 @@ test('flat root entries preserve named parent creation and CRUD resolution', asy
         assert.equal(event.success, true, event.error?.join('; '))
         assert.ok(organization.roots.event.uuid)
     } finally {
-        await trees.execute({ operation: 'close', organization_id: organizationId })
+        await trees.close(organizationId)
     }
 })
 
@@ -92,10 +88,7 @@ test('persisted roots re-enter structural branches without a separate leaf catal
     }
     const start = async () => {
         const trees = new Trees({ persistence })
-        const organization = await new Organization(organizationId, {
-            persistence,
-            dispatch: command => trees.execute({ ...command, organization_id: organizationId })
-        }).init({ roots })
+        const organization = await createOrganization(trees, organizationId, { roots })
         return { organization, trees }
     }
 

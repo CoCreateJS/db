@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createRuntime } from '../src/runtime.js'
-import { createStorage } from '../../disk/src/core.js'
+import { createStorage } from '../src/persistence/core.js'
 import { Leaves } from '../src/trees/tree/leaves.js'
 import { waitForIndex } from './benchmarks/shared/wait-for-index.mjs'
 

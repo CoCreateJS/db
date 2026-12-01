@@ -5,7 +5,7 @@ import { appendFile, mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { cpus, totalmem } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import Disk from '@cocreate/disk'
+import Disk from '../../../src/persistence/server.js'
 import { createBenchmarkRecord } from '../../fixtures/lifecycle.mjs'
 import { waitForIndex } from '../shared/wait-for-index.mjs'
 

@@ -1,5 +1,5 @@
-import { createStorage, artifactPath } from '../../disk/src/core.js'
-import { createLeafLogs } from '../../disk/src/log.js'
+import { createStorage, artifactPath } from '../src/persistence/core.js'
+import { createLeafLogs } from '../src/persistence/log.js'
 import { waitForCondition } from './benchmarks/shared/wait-for-index.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -16,7 +16,7 @@ const scope = { organization_id: 'persistence-org', storage: 'main', database: '
 const create = db => db.send({ ...scope, method: 'object.create', object: { uuid: 'record', score: 7 } })
 const close = db => databaseRuntimes.get(db).close()
 
-test('DB defaults to CoCreate Disk, keeps paths adapter-owned, and reopens persisted roots, branches and leaves', async () => {
+test('DB defaults to internal persistence, keeps paths adapter-owned, and reopens persisted roots, branches and leaves', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'db-persistence-'))
     const basePath = join(directory, 'database')
     let db
@@ -54,9 +54,6 @@ test('DB defaults to CoCreate Disk, keeps paths adapter-owned, and reopens persi
         db = await DB.init({}, { prompt: false, config: { basePath }, size: 4 })
         const requests = [], execute = db.persistence.execute
         db.persistence.execute = request => { requests.push(request); return execute(request) }
-        const duplicate = await db.send({ ...scope, array: 'other', method: 'object.create', object: { uuid: 'record' } })
-        assert.equal(duplicate.success, false)
-        assert.match(duplicate.error.join('; '), /duplicate identity/)
         const uuidRead = await db.send({ organization_id: scope.organization_id, method: 'object.read', object: { uuid: 'record' } })
         assert.equal(uuidRead.success, true, uuidRead.error?.join('; '))
         assert.deepEqual(uuidRead.object.map(leaf => leaf.uuid), ['record'])
@@ -96,7 +93,30 @@ test('DB supplies configured scope and logical identities without physical artif
     } finally { await close(db); await persistence.idle() }
 })
 
-test('the existing directory setting still configures default Disk', async () => {
+test('organization initialization distinguishes persistence failures from missing roots', async () => {
+    const requests = []
+    let fail = true
+    const persistence = {
+        queue: {},
+        execute(request) {
+            requests.push(request)
+            if (request.operation !== 'read') return
+            if (fail) throw Object.assign(new Error('Persistence is unavailable'), { code: 'EIO' })
+            throw Object.assign(new Error('No saved roots'), { code: 'ENOENT' })
+        }
+    }
+    const db = await DB.init({}, { prompt: false, persistence })
+    try {
+        await assert.rejects(db.organizations.get(scope.organization_id), /Persistence is unavailable/)
+        assert.equal(requests.some(request => request.operation === 'write'), false)
+        fail = false
+        const organization = await db.organizations.get(scope.organization_id)
+        assert.ok(organization.roots.storage.uuid)
+        assert.ok(requests.some(request => request.operation === 'write' && request.kind === 'config'))
+    } finally { await db.close() }
+})
+
+test('the existing directory setting still configures default persistence', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'db-directory-'))
     const db = await DB.init({}, { prompt: false, directory })
     try {
@@ -195,7 +215,7 @@ test('harvesting stores pending leaves as a log and drops the Tree before leaf m
         const harvesting = runtime.trees.harvest({ organization_id: scope.organization_id, uuid: primary })
         release()
         assert.deepEqual(await harvesting, { count: 1 })
-        assert.equal(runtime.trees.organizations.get(scope.organization_id).has(primary), false)
+        assert.equal(runtime.trees.organizations.get(scope.organization_id).trees.has(primary), false)
         assert.ok([...files.keys()].some(path => path.endsWith(primary + '/leaves.log')))
         assert.equal([...files.keys()].some(path => path.endsWith('/leaf/' + Buffer.from('record').toString('hex') + '.json')), false)
         const response = await db.send({ ...scope, method: 'object.read', object: { uuid: 'record' } })

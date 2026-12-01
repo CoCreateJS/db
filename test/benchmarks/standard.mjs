@@ -5,7 +5,7 @@ import { availableParallelism, cpus, freemem, release as osRelease, tmpdir, tota
 import { EventEmitter } from 'node:events'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import Disk from '@cocreate/disk'
+import Disk from '../../src/persistence/server.js'
 import { nodeMemory } from './shared/node-memory.mjs'
 import DB from '@cocreate/db'
 import { defaultConfiguration, databaseRuntimes } from '../../src/runtime.js'
@@ -459,7 +459,7 @@ async function runOne(size, runIndex, outputFile, { samples, warmups, sustainMs,
                 ? await readdir(databaseDirectory, { recursive: true, withFileTypes: true })
                 : []
             result.persistenceDrain = {
-                adapter: '@cocreate/disk',
+                adapter: '../../src/persistence/server.js',
                 queueEmpty: true,
                 remainingQueueGroups: Object.keys(persistence?.queue ?? {}).length,
                 filesOnDiskAfterDrain: diskFiles.filter(entry => entry.isFile()).length
