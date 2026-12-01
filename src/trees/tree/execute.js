@@ -1,6 +1,6 @@
 import { applyUpdate, queryData, searchData, sortData } from '@cocreate/utils'
-import { updateLeaf } from './leaf.js'
-import { treeContexts } from './internal.js'
+import { updateLeaf } from './leaves.js'
+import { treeContexts } from './context.js'
 
 const methods = new Set(['create', 'read', 'update', 'delete'])
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -42,7 +42,7 @@ export default async function execute(request = {}) {
     delete response.awareness
     const awareness = new Set()
     const [root, operation] = String(request.method ?? '').split('.')
-    const activity = tree.operation(request, root)
+    const activity = tree.operation()
     const output = []
     if (root) response[root] = output
     const result = (success, error) => ({
@@ -66,14 +66,14 @@ export default async function execute(request = {}) {
                     supplied.add(value.uuid)
                 }
             }
-            const leaves = values.length
-                ? await tree.createLeaves(root, values)
-                : []
-            for (const leaf of leaves) {
+            if (!values.length) {
+                tree.getPrimaryBranch(request)
+                return result(true)
+            }
+            for (const leaf of await tree.createLeaves(root, values)) {
                 output.push(leaf)
                 addAwareness(leaf, awareness, true)
             }
-            if (!values.length) await tree.getPrimaryBranch(request)
             return result(true)
         }
 
@@ -83,7 +83,7 @@ export default async function execute(request = {}) {
         }
         const refs = values.map(value => ({ value, ref: identity(root, value) })).filter(item => item.ref)
         const directUuidOnly = refs.length > 0 && refs.every(item => Boolean(item.ref.uuid))
-        const scope = directUuidOnly ? undefined : await tree.getPrimaryBranch(request)
+        const scope = directUuidOnly ? undefined : tree.getPrimaryBranch(request)
         if (scope?.missing) return result(true)
         const filterQuery = filter?.query ?? {}
         const start = filter?.startingIndex ?? filter?.index ?? 0
@@ -173,7 +173,7 @@ export default async function execute(request = {}) {
 async function find(tree, { root, request, scope, uuid, query = {}, predicates, filter = { limit: 0 }, activity, visit, stop = () => false }) {
     if (uuid) {
         const leaf = await tree.leaves.get(uuid)
-        if (!leaf || !await tree.matchesRoot(root, leaf)) return 0
+        if (!leaf || !tree.matchesRoot(root, leaf)) return 0
         for (const predicate of predicates ?? [query]) if (!queryData(leaf, predicate)) return 0
         if (!searchData(leaf, filter.search)) return 0
         await visit(leaf)

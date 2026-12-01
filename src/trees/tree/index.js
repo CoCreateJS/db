@@ -1,11 +1,10 @@
 import execute from './execute.js'
-import planner from './planner.js'
-import { treeContexts } from './internal.js'
-import { LeafTier } from './leaves.js'
-import { LocalTier } from './local-core.js'
-import { createManager } from './manager.js'
-import { updateLeaf } from './leaf.js'
-import { executePersistence, emptyPersistence, queuedPersistence } from '../persistence.js'
+import planner from '../planner.js'
+import { treeContexts } from './context.js'
+import { Leaves, updateLeaf } from './leaves.js'
+import { BranchStorage } from './branches.js'
+import { createManager } from '../manager.js'
+import { executePersistence, emptyPersistence, queuedPersistence } from '../../persistence.js'
 
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 /**
@@ -63,7 +62,7 @@ export class Tree {
             leaves: new Map(),
             tree: new Map()
         }
-        if (this.#persistence && !this.#database.local) this.#attachStorage()
+        if (this.#persistence) this.#attachStorage()
         this.#manager = await createManager({
             db: this.#database,
             owner: this,
@@ -127,12 +126,12 @@ export class Tree {
     }
 
     #attachStorage() {
-        const local = new LocalTier(executePersistence.bind(null, this), undefined, {
+        const local = new BranchStorage(executePersistence.bind(null, this), undefined, {
             referenceLeaf: id => this.#database.leaves.reference(id) ?? this.#database.deleted?.get(id),
             resolveLeaf: async id => await this.#database.leaves.get(id) ?? this.#database.deleted?.get(id)
         })
         const previous = this.#database.leaves
-        const leaves = new LeafTier(local)
+        const leaves = new Leaves(local)
         leaves.restore = previous.restore
         leaves.belongs = previous.belongs
         leaves.deleted = this.#database.deleted
@@ -156,11 +155,11 @@ export class Tree {
     get config() { return structuredClone({ ...this.#database.config, size: this.#size, leafSize: this.#leafSize, diskFirst: this.#diskFirst }) }
 
     /** Resolve the index-bearing branch for the configured root in a CRUD payload. */
-    async #getPrimaryBranch(payload = {}) {
+    #getPrimaryBranch(payload = {}) {
         const target = String(payload.method ?? '').split('.')[0]
         if (!target) throw new Error('A CRUD method is required to resolve the primary branch')
         if (!Object.hasOwn(this.#database.config.roots, target)) throw new Error(`Root is not configured: ${target}`)
-        return { target, parent: { uuid: this.uuid }, missing: false, fields: this.#manager.primaryIndexes() }
+        return { target, parent: { uuid: this.uuid }, missing: false, fields: this.#manager.getRootBranchRefs() }
     }
 
     /** Resolve a branch UUID across the configured field/type indexes. */
@@ -179,7 +178,7 @@ export class Tree {
     async *#range(key, type, { min, max, branchUuid } = {}) {
         const index = this.#database.tree.get(key)?.get(type)
         if (!index) return
-        const branch = branchUuid ? await index.findUuid(branchUuid) : index.root
+        const branch = branchUuid ? await index.findUuid(branchUuid) : index.rootBranch
         if (!branch) return
         yield* index.scan(min, max, branch)
     }

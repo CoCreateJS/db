@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import DB from '@cocreate/db'
 import { databaseRuntimes } from '../src/runtime.js'
-import { treeContexts } from '../src/tree/internal.js'
+import { treeContexts } from '../src/trees/tree/context.js'
 import { MemoryDisk } from '../test-support/memory-disk.mjs'
 import { waitForCondition, waitForIdle } from './benchmarks/shared/wait-for-index.mjs'
 

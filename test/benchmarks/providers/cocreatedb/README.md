@@ -5,8 +5,8 @@ request/response run. Older result artifacts were cleared to establish this
 starting point.
 
 - [Current benchmark result catalog](results/README.md)
-- [Markdown report](results/request-response-crud-local-disk-generated-id-100000-2x-2026-12-01T03-37-35-108Z/report.md)
-- [Raw JSON](results/request-response-crud-local-disk-generated-id-100000-2x-2026-12-01T03-37-35-108Z/result.json)
+- [Markdown report](results/request-response-crud-local-disk-generated-id-100000-2x-2026-12-01T16-23-50-624Z/report.md)
+- [Raw JSON](results/request-response-crud-local-disk-generated-id-100000-2x-2026-12-01T16-23-50-624Z/result.json)
 - [Request/response benchmark fixture](../../diagnostics/request-response.mjs)
 
 This run uses two standalone DB processes and two fixed organization IDs, with

@@ -205,7 +205,7 @@ async function orchestrate(size, uuidMode) {
         sourceRevision: gitRevision(), sourceWorkingTreeDirty: execFileSync('git', ['status', '--porcelain'], { cwd: repo, encoding: 'utf8' }).trim().length > 0,
         sourceHashes: {}, results: []
     }
-    for (const file of ['src/index.js', 'src/runtime.js', 'src/tree/execute.js', 'src/tree/planner.js', 'src/tree/index.js', 'src/tree/manager.js', 'src/tree/leaf.js', 'test/fixtures/lifecycle.mjs', 'test/benchmarks/diagnostics/create-acknowledgement.mjs']) {
+    for (const file of ['src/index.js', 'src/runtime.js', 'src/trees/tree/execute.js', 'src/trees/planner.js', 'src/trees/tree/index.js', 'src/trees/manager.js', 'src/trees/tree/leaves.js', 'test/fixtures/lifecycle.mjs', 'test/benchmarks/diagnostics/create-acknowledgement.mjs']) {
         manifest.sourceHashes[file] = createHash('sha256').update(await readFile(join(repo, file))).digest('hex')
     }
     for (let runIndex = 1; runIndex <= runs; runIndex++) {

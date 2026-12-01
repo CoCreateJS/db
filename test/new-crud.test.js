@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { waitForIdle, waitForCondition } from './benchmarks/shared/wait-for-index.mjs'
-import planQuery from '../src/tree/planner.js'
+import planQuery from '../src/trees/planner.js'
 import { createTestTree, inspectTree } from '../test-support/tree.mjs'
 
 const path = { organization_id: 'crud-org', storage: 'test', database: 'app', array: 'items' }
@@ -150,4 +150,24 @@ test('CRUD delegates timestamp reconciliation to Utils and indexes only the appl
         uuid: 'reconciled-leaf',
         _id: id
     })
+})
+
+test('dotted rename applies to leaf data and rejects immutable destinations', async () => {
+    const tree = await createTestTree()
+    const created = await tree.execute({ ...path, method: 'object.create', object: { before: 'value' } })
+    assert.equal(created.success, true, created.error?.join(', '))
+    const { uuid } = created.object[0]
+
+    const renamed = await tree.execute({
+        ...path, method: 'object.update', object: { uuid, $update: { '$rename.before': 'after' } }
+    })
+    assert.equal(renamed.success, true, renamed.error?.join(', '))
+    assert.equal(renamed.object[0].after, 'value')
+    assert.equal(Object.hasOwn(renamed.object[0], 'before'), false)
+
+    const invalid = await tree.execute({
+        ...path, method: 'object.update', object: { uuid, $update: { '$rename.after': 'parent' } }
+    })
+    assert.equal(invalid.success, false)
+    assert.match(invalid.error[0], /immutable identity/)
 })

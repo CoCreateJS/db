@@ -1,6 +1,6 @@
 import { emptyPersistence } from './persistence.js'
-import planner from './tree/planner.js'
-import { Trees } from './trees.js'
+import planner from './trees/planner.js'
+import { Trees } from './trees/index.js'
 import { Organization, executeOrganization, updateOrganizationPersistence } from './organization.js'
 
 const modes = new Set(['adaptive', 'disk-first', 'disk-cache'])

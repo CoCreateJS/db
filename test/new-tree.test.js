@@ -4,9 +4,9 @@ import assert from 'node:assert/strict'
 import { waitForIdle, waitForCondition } from './benchmarks/shared/wait-for-index.mjs'
 import { Tree } from '../src/index.js'
 import { createConfiguration } from '../src/runtime.js'
-import planQuery from '../src/tree/planner.js'
+import planQuery from '../src/trees/planner.js'
 import { createTestTree, inspectTree } from '../test-support/tree.mjs'
-import { Tree as IndexTree } from '../src/tree/btree.js'
+import { Branches } from '../src/trees/tree/branches.js'
 import { MemoryDisk } from '../test-support/memory-disk.mjs'
 
 const envelope = { organization_id: 'org', storage: 'test', database: 'app', array: 'items' }
@@ -44,12 +44,12 @@ test('indexed reads do not wait for queued creates and omit them until the index
     await tree.createLeaf('object', { value: 'existing' }, envelope)
     await waitForIdle(tree)
 
-    const insertMany = IndexTree.prototype.insertMany
+    const insertMany = Branches.prototype.insertMany
     let startIndexing
     let releaseIndexing
     const started = new Promise(resolve => { startIndexing = resolve })
     const gate = new Promise(resolve => { releaseIndexing = resolve })
-    IndexTree.prototype.insertMany = async function(entries) {
+    Branches.prototype.insertMany = async function(entries) {
         if (this.key === 'value') {
             startIndexing()
             await gate
@@ -73,14 +73,14 @@ test('indexed reads do not wait for queued creates and omit them until the index
         assert.deepEqual(indexed.map(leaf => leaf.uuid), [queued.uuid])
     } finally {
         releaseIndexing()
-        IndexTree.prototype.insertMany = insertMany
+        Branches.prototype.insertMany = insertMany
     }
 })
 
 test('queued changes coalesce by leaf and batch entries for the same index tree', async () => {
     const batches = []
-    const insertMany = IndexTree.prototype.insertMany
-    IndexTree.prototype.insertMany = async function(entries) {
+    const insertMany = Branches.prototype.insertMany
+    Branches.prototype.insertMany = async function(entries) {
         batches.push({ key: this.key, length: entries.length })
         return await insertMany.call(this, entries)
     }
@@ -100,7 +100,7 @@ test('queued changes coalesce by leaf and batch entries for the same index tree'
         for await (const entry of tree.range('group', 'string', { min: 'merged', max: 'merged' })) currentEntries.push(entry)
         assert.equal(currentEntries.length, leaves.length)
     } finally {
-        IndexTree.prototype.insertMany = insertMany
+        Branches.prototype.insertMany = insertMany
     }
 })
 

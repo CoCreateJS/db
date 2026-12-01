@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createRuntime } from '../src/runtime.js'
-import { treeContexts } from '../src/tree/internal.js'
+import { treeContexts } from '../src/trees/tree/context.js'
 import { MemoryDisk, leafPath } from '../test-support/memory-disk.mjs'
 import { createStorage } from '../../disk/src/core.js'
 import { waitForIndex, waitForIdle, waitForCondition } from './benchmarks/shared/wait-for-index.mjs'

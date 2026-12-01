@@ -73,8 +73,8 @@ their physical layout. Default Disk stores one `<organization>/config.json`,
 `<organization>/<primary>/root.json`,
 `<organization>/<primary>/branch/<uuid>.json` and
 `<organization>/<primary>/leaf/<hex-encoded-uuid>.json` under that scope. Organization IDs
-are encoded by Disk. Primary index catalogs are branch records addressed by
-their existing primary UUID; index pages use their own branch UUIDs. There is no
+are encoded by Disk. Each primary branch record is addressed by its primary UUID and stores root
+branch references. Index branches use their own UUIDs. There is no
 `trees/` directory. These distinct payloads are preserved rather than merged
 into the organization root map or provider API records. `primary` groups a
 Tree's work; organization persistence uses the organization ID. This layout change does not migrate

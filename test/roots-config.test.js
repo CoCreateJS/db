@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Organization } from '../src/organization.js'
-import { Trees } from '../src/trees.js'
+import { Trees } from '../src/trees/index.js'
 import { emptyPersistence } from '../src/persistence.js'
 import { MemoryDisk } from '../test-support/memory-disk.mjs'
 

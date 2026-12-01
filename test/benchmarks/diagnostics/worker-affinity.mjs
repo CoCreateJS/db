@@ -380,7 +380,7 @@ const terminateWorkers = async () => {
     }))
 }
 const sourceHash = createHash('sha256')
-for (const file of ['src/runtime.js', 'src/organization.js', 'src/trees.js', 'src/persistence.js', 'src/tree/index.js', 'src/tree/manager.js', 'src/tree/execute.js', 'src/tree/leaves.js', 'src/tree/btree.js', 'test-support/worker-affinity-db.mjs', 'test/benchmarks/diagnostics/worker-affinity.mjs', '../disk/src/core.js', '../disk/src/log.js', '../disk/src/server.js', '../disk/src/client.js', 'test/benchmarks/shared/remove-fixture.mjs'])
+for (const file of ['src/runtime.js', 'src/organization.js', 'src/trees/index.js', 'src/persistence.js', 'src/trees/tree/index.js', 'src/trees/manager.js', 'src/trees/tree/execute.js', 'src/trees/tree/leaves.js', 'src/trees/tree/branches.js', 'test-support/worker-affinity-db.mjs', 'test/benchmarks/diagnostics/worker-affinity.mjs', '../disk/src/core.js', '../disk/src/log.js', '../disk/src/server.js', '../disk/src/client.js', 'test/benchmarks/shared/remove-fixture.mjs'])
     sourceHash.update(readFileSync(resolve(repoRoot, file)))
 const runContext = {
     sourceFingerprint: sourceHash.digest('hex'), idMode, persistenceMode, workerHeapMb: heapMb ?? null,

@@ -156,7 +156,10 @@ export default async function* getLeaves(plan, operation) {
         const selected = cursor ? { exact: true } : await evaluate(plan.expression)
         const ids = cursor ? undefined : selected.ids ?? await all()
         if (!cursor && !ids.size) return
-        const sortCovered = plan.sort.every(({ key }) => !plan.fields.some(field => path(field.key).startsWith(`${path(key)}.`)))
+        const sortCovered = plan.sort.every(({ key }) => {
+            const prefix = path(key) + '.'
+            return !plan.fields.some(field => path(field.key).startsWith(prefix))
+        })
         const residual = !selected.exact || plan.search !== undefined
         plan.exact = selected.exact
         plan.matched = 0
@@ -165,7 +168,7 @@ export default async function* getLeaves(plan, operation) {
             const leaves = []
             for (const uuid of ids) {
                 if (!await inScope(uuid)) continue
-                const leaf = await this.getLeaf(uuid, operation)
+                const leaf = await this.getLeaf(uuid)
                 if (leaf && !this.deleted.has(uuid) && queryData(leaf, plan.query) && searchData(leaf, plan.search)) leaves.push(leaf)
             }
             sortData(leaves, [...plan.sort, { key: 'uuid', direction: 'asc' }])
@@ -178,7 +181,9 @@ export default async function* getLeaves(plan, operation) {
             const rows = new Map([...ids].map(uuid => [uuid, { uuid }]))
             for (const { key } of plan.sort) {
                 if (key === 'uuid') continue
-                for (const source of plan.fields.filter(field => path(field.key) === path(key))) {
+                const sortPath = path(key)
+                for (const source of plan.fields) {
+                    if (path(source.key) !== sortPath) continue
                     const index = this.readIndex(source.key, source.type)
                     for await (const entry of index.scan()) {
                         const row = rows.get(entry.uuid)
@@ -199,12 +204,12 @@ export default async function* getLeaves(plan, operation) {
             const pending = this.pendingIndex.has({ uuid })
             let leaf
             if (residual || pending) {
-                leaf = await this.getLeaf(uuid, operation)
+                leaf = await this.getLeaf(uuid)
                 if (!leaf || this.deleted.has(uuid) || !queryData(leaf, plan.query) || !searchData(leaf, plan.search)) continue
             }
             plan.matched++
             if (plan.matched <= plan.start) continue
-            leaf ??= await this.getLeaf(uuid, operation)
+            leaf ??= await this.getLeaf(uuid)
             if (!leaf || this.deleted.has(uuid)) continue
             yield leaf
             if (++returned >= plan.limit) break

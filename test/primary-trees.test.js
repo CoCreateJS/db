@@ -4,7 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import DB from '../src/index.js'
 import { databaseRuntimes } from '../src/runtime.js'
-import { treeContexts } from '../src/tree/internal.js'
+import { treeContexts } from '../src/trees/tree/context.js'
 import { MemoryDisk } from '../test-support/memory-disk.mjs'
 import { waitForIdle, waitForCondition } from './benchmarks/shared/wait-for-index.mjs'
 

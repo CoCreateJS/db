@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createRuntime } from '../src/runtime.js'
 import { createStorage } from '../../disk/src/core.js'
-import { LeafTier } from '../src/tree/leaves.js'
+import { Leaves } from '../src/trees/tree/leaves.js'
 import { waitForIndex } from './benchmarks/shared/wait-for-index.mjs'
 
 const scope = { organization_id: 'handoff', storage: 'main', database: 'app', array: 'items' }
@@ -46,7 +46,7 @@ test('leaf hydration started before removal cannot restore a deleted leaf after 
         if (first) { first = false; start(); await hold }
         return snapshot
     })
-    const leaves = new LeafTier({ persistence: request => adapter.execute({ ...request, primary: 'table', path: 'leaf.json' }) })
+    const leaves = new Leaves({ persistence: request => adapter.execute({ ...request, primary: 'table', path: 'leaf.json' }) })
     leaves.belongs = () => true
     leaves.deleted = new Map()
     const read = leaves.get('deleted')

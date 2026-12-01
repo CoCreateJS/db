@@ -108,7 +108,7 @@ local DB instance. Disk namespace selection remains the adapter/composer
 responsibility; shared-disk coordination is outside this change. The UUID layout under an encoded organization is:
 
 - `config.json`: organization roots, structural identities and top primary IDs.
-- `branch/<primary UUID>.json`: that primary branch's definitions and index catalog.
+- `branch/<primary UUID>.json`: that primary branch's definitions and root branch references.
 - `branch/<index UUID>.json`: index pages.
 - `leaf/<hex encoded leaf UUID>.json`: payloads.
 

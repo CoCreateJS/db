@@ -1,8 +1,8 @@
 import { after } from 'node:test'
-import { Trees } from '../src/trees.js'
+import { Trees } from '../src/trees/index.js'
 import { createConfiguration } from '../src/runtime.js'
 import { Organization } from '../src/organization.js'
-import { treeContexts } from '../src/tree/internal.js'
+import { treeContexts } from '../src/trees/tree/context.js'
 
 const organizations = new Set()
 const stores = new WeakMap()

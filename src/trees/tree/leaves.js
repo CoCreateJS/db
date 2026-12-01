@@ -1,5 +1,5 @@
 import {getValueFromObject, uuid, createUpdate} from '@cocreate/utils'
-const TIER=Symbol('leafTier')
+const LEAF_REFERENCE = Symbol('leafReference')
 const RESTORE=Symbol('restoreIndexes')
 const INDEX=Symbol('index'), ATTACH=Symbol('attach'), STRUCTURAL=Symbol('structural'), DEFER=Symbol('defer'), SNAPSHOT=Symbol('snapshot')
 const scalar=v=>v===null||['string','number','boolean'].includes(typeof v)
@@ -120,7 +120,10 @@ Object.defineProperties(prototype,{
     getUuid:{value(){return this.uuid}},
     getData:{value:async function(){const object=await this.toMemory();if(object!==this)return await object.getData();return {object:Object.fromEntries(Object.entries(this))}}},
     getFile:{value:async function(){return {uuid:this.getUuid(),content:JSON.stringify(await this.getData())}}},
-    toMemory:{value:async function(){const r=this[TIER];return r?.object===this?await r.tier.hydrate(r):this}},
+    toMemory:{value:async function(){
+        const reference = this[LEAF_REFERENCE]
+        return reference?.object === this ? await reference.leaves.hydrate(reference) : this
+    }},
     getIndex:{value:async function(key){
         const current=await this.toMemory();if(current!==this)return await current.getIndex(key)
         if (this[RESTORE]) await this[RESTORE](key === undefined ? undefined : [key])
@@ -269,16 +272,17 @@ export async function updateLeaf(object,patch){
     if(targets)return await updateScalarLeaf(object,patch,targets)
     await object.getIndex()
     const identity = { uuid: object.uuid, _id: object._id, parent: object.parent, root: object.root, name: object.name }
-    for(const [key,value] of Object.entries(patch)){
-        const operator=key.startsWith('$')?(key.includes('.')?key.slice(0,key.indexOf('.')):key):undefined
-        const paths=operator
-            ? key.includes('.')?[key.slice(key.indexOf('.')+1)]:value&&typeof value==='object'?Object.keys(value):[]
-            :[key]
-        if(operator==='$rename')for(const path of paths){
-            const target=key.includes('.')?value:value?.[path]
-            if(typeof target==='string')paths.push(target)
+    for (const [key, value] of Object.entries(patch)) {
+        const dot = key.indexOf('.')
+        const operator = key.startsWith('$') ? (dot < 0 ? key : key.slice(0, dot)) : undefined
+        const paths = !operator ? [key]
+            : dot >= 0 ? [key.slice(dot + 1)]
+            : value && typeof value === 'object' ? Object.keys(value) : []
+        if (operator === '$rename') {
+            const destinations = dot >= 0 ? [value] : paths.map(path => value[path])
+            for (const destination of destinations) if (typeof destination === 'string') paths.push(destination)
         }
-        for(const path of paths){
+        for (const path of paths) {
             const first=path.replace(/\[(\d+)\]/g,'.$1').split('.')[0]
             if(['uuid','_id','parent','root'].includes(first))throw Error('immutable identity')
             if(object[STRUCTURAL]&&first==='name')throw Error('Root rename not supported yet')
@@ -323,8 +327,76 @@ export async function updateLeaf(object,patch){
 
 export function restoreLeafIndex(object,index){const target=object[INDEX];for(const key of Object.keys(target))delete target[key];Object.assign(target,index)}
 
-export function bindLeafTier(object,ref){Object.defineProperty(object,TIER,{value:ref})}
+function bindLeafReference(object, reference) { Object.defineProperty(object, LEAF_REFERENCE, { value: reference }) }
 
 export function bindIndexRestore(object, restore) { Object.defineProperty(object, RESTORE, { value: restore }) }
 
 export function attachIndexEntry(object, entry) { object[INDEX][entry.key] = entry }
+
+const residentHas = (leaves, id) => Map.prototype.has.call(leaves, id)
+
+export class Leaves extends Map {
+    constructor(local) {
+        super()
+        this.local = local
+        this.persistence = local.persistence
+        this.refs = new WeakMap()
+        this.reads = 0
+    }
+
+    set(id, object) {
+        super.set(id, object)
+        if (object.root === 'object') {
+            let record = this.refs.get(object)
+            if (!record) {
+                record = { id, object, leaves: this }
+                this.refs.set(object, record)
+                bindLeafReference(object, record)
+            }
+            record.object = object
+        }
+        return this
+    }
+
+    async has(id) {
+        if (typeof id !== 'string') return false
+        if (this.deleted?.has(id)) return false
+        if (super.has(id)) return true
+        return this.persistence({ operation: 'has', kind: 'leaf', uuid: id })
+    }
+
+    async get(id) {
+        if (typeof id !== 'string' || !id) return undefined
+        if (this.deleted?.has(id)) return undefined
+        let object = super.get(id)
+        if (!object) {
+            let source
+            try { source = await this.persistence({ operation: 'read', kind: 'leaf', uuid: id }) }
+            catch (error) { if (error.code === 'ENOENT' || error.name === 'NotFoundError') return undefined; throw error }
+            if (this.deleted?.has(id)) return undefined
+            if (source === undefined || source === null) return undefined
+            if (residentHas(this, id)) return super.get(id)
+            const data = JSON.parse(source)
+            if (data.object.uuid !== id) throw new Error(`Persistence returned a mismatched leaf UUID: ${id}`)
+            if (!this.belongs(data.object)) return undefined
+            object = (this.restore?.(data, id)) ?? createLeaf(data.object, data.object.root !== 'object')
+            if (!residentHas(this, id)) this.set(id, object)
+            this.reads++
+            object = super.get(id) ?? object
+        }
+        return object
+    }
+
+    reference(id) { return super.get(id) }
+
+    delete(id) {
+        if (typeof id !== 'string' || !id) return super.delete(id)
+        const object = super.get(id), record = object && this.refs.get(object)
+        if (record) { record.object = null }
+        return super.delete(id)
+    }
+
+    hydrate(record) { return record.object ?? this.get(record.id) }
+}
+
+export default Leaves

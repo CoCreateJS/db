@@ -12,7 +12,7 @@ import { MemoryDisk } from '../../../test-support/memory-disk.mjs'
 import { createBenchmarkRecord, lifecycleRoot } from '../../fixtures/lifecycle.mjs'
 import { waitForIndex } from '../shared/wait-for-index.mjs'
 const sourceFingerprint = createHash('sha256')
-for (const path of ['src/persistence.js', 'src/organization.js', 'src/runtime.js', 'src/trees.js', 'src/tree/index.js', 'src/tree/manager.js', 'src/tree/leaves.js'])
+for (const path of ['src/persistence.js', 'src/organization.js', 'src/runtime.js', 'src/trees/index.js', 'src/trees/tree/index.js', 'src/trees/manager.js', 'src/trees/tree/leaves.js'])
     sourceFingerprint.update(readFileSync(new URL('../../../' + path, import.meta.url)))
 sourceFingerprint.update(readFileSync(new URL('../../../../disk/src/core.js', import.meta.url)))
 const fingerprint = sourceFingerprint.digest('hex')

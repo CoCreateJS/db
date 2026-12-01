@@ -269,7 +269,7 @@ standalone Trees directly with `Tree.init()` options. Organization Tree configur
 is an internal routing detail.
 DB sends logical resource identities and the configured storage scope; the
 adapter owns physical paths. Default Disk stores organization configuration in
-`<organization>/config.json`, primary catalogs and index pages in
+`<organization>/config.json`, primary branch records and index branches in
 `<organization>/<primary>/root.json` and
 `<organization>/<primary>/branch/<uuid>.json`, and documents in
 `<organization>/<primary>/leaf/<hex-encoded-uuid>.json`. Cold leaf reads resolve
@@ -353,18 +353,18 @@ src/
 ├── index.js          Public DB.init and Tree exports
 ├── runtime.js        Server composition, organization selection and node memory policy
 ├── organization.js   Instance-local roots and addressing
-├── trees.js          Instance-local Trees and harvesting
 ├── persistence.js    Unified persistence boundary and logical file layout
-└── tree/
-    ├── index.js      One primary's standalone Tree and persistence port
+└── trees/
+    ├── index.js     Tree collection and lifecycle
     ├── manager.js    Own leaves, queue, index maintenance and hydration
-    ├── execute.js    Stateless CRUD processing
     ├── planner.js    Stateless query planning
     ├── query.js      Index algebra, ordering and selection
-    ├── leaf.js       Living leaves and index entries
-    ├── btree.js      Index branches
-    ├── leaves.js     Own leaf cache and writes
-    └── local-core.js Index-node storage
+    └── tree/
+        ├── index.js    One primary's standalone Tree and persistence port
+        ├── execute.js  CRUD on the selected Tree
+        ├── context.js   Private context keyed by Tree
+        ├── branches.js  Index branches, traversal, hydration and persistence handoff
+        └── leaves.js    Living leaves, index entries and leaf residency
 ```
 
 ## Current limitations

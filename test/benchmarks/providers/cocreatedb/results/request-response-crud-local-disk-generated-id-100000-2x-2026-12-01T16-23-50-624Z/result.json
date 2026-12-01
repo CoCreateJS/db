@@ -20,76 +20,76 @@
   "deleteRecordsPerInstance": 50000,
   "totalAcknowledgedRequests": 400000,
   "failedRequests": 0,
-  "persistence": "local-disk persistence adapter",
-  "persistenceRoot": "/home/ubuntu/.cocreate/db/benchmarks/CoCreateDB/request-response-crud-100000-2x-2026-12-01T03-37-35-108Z",
+  "persistence": "local-disk Disk adapter",
+  "persistenceRoot": "/home/ubuntu/.cocreate/db/benchmarks/CoCreateDB/request-response-crud-100000-2x-2026-12-01T16-23-50-624Z",
   "persistenceRoots": [
-    "/home/ubuntu/.cocreate/db/benchmarks/CoCreateDB/request-response-crud-100000-2x-2026-12-01T03-37-35-108Z",
-    "/home/ubuntu/.cocreate/db/benchmarks/CoCreateDB/request-response-crud-100000-2x-2026-12-01T03-37-35-108Z"
+    "/home/ubuntu/.cocreate/db/benchmarks/CoCreateDB/request-response-crud-100000-2x-2026-12-01T16-23-50-624Z",
+    "/home/ubuntu/.cocreate/db/benchmarks/CoCreateDB/request-response-crud-100000-2x-2026-12-01T16-23-50-624Z"
   ],
   "persistenceBuckets": [],
   "persistencePrefixes": [],
   "dbRoles": "none; every process initializes a standalone DB instance",
   "communication": "no IPC in the request path; parent only starts processes and reads summaries after exit",
   "timingBoundary": "each local db.send CRUD call; create fixture construction excluded",
-  "crudElapsedMs": 86535.42908900001,
-  "indexDrainMs": 11698.242503000023,
-  "diskDrainMs": 74609.346415,
-  "elapsedThroughDiskMs": 172620.822357,
-  "requestResponseDurationMs": 63092.700217001984,
-  "aggregateThroughputOpsPerSecond": 6339.877650254847,
-  "wallThroughputOpsPerSecond": 4622.384198137016,
+  "crudElapsedMs": 117012.40362,
+  "indexDrainMs": 16357.290946999998,
+  "diskDrainMs": 91443.64082499995,
+  "elapsedThroughDiskMs": 223253.400162,
+  "requestResponseDurationMs": 87170.60083500268,
+  "aggregateThroughputOpsPerSecond": 4588.7030279523215,
+  "wallThroughputOpsPerSecond": 3418.441016723386,
   "operations": {
     "create": {
       "count": 100000,
-      "meanMs": 0.37210523895999986,
-      "p50Ms": 0.31391699999949196,
-      "p95Ms": 0.3986689999983355,
-      "p99Ms": 1.7965589999998883,
-      "minMs": 0.19763400000010733,
-      "maxMs": 50.21765199999936,
+      "meanMs": 0.3758680136900009,
+      "p50Ms": 0.3142070000012609,
+      "p95Ms": 0.3942090000000462,
+      "p99Ms": 2.40461200000027,
+      "minMs": 0.17458399999986796,
+      "maxMs": 52.38745499999999,
       "quantileMethod": "uniform reservoir sample; approximate",
       "quantileSampleCount": 4096,
-      "requestResponseDurationMs": 37210.523895999984,
-      "acknowledgedThroughputOpsPerSecond": 5327.594666576866
+      "requestResponseDurationMs": 37586.80136900009,
+      "acknowledgedThroughputOpsPerSecond": 5291.865509783234
     },
     "read": {
       "count": 100000,
-      "meanMs": 0.25673693156000793,
-      "p50Ms": 0.23182499999529682,
-      "p95Ms": 0.27187599999888334,
-      "p99Ms": 0.8088969999953406,
-      "minMs": 0.13844300000346266,
-      "maxMs": 16.56124099999579,
+      "meanMs": 0.4008595800799974,
+      "p50Ms": 0.22747499999240972,
+      "p95Ms": 2.312550000002375,
+      "p99Ms": 2.427821999997832,
+      "minMs": 0.13783300000068266,
+      "maxMs": 11.393467000001692,
       "quantileMethod": "uniform reservoir sample; approximate",
       "quantileSampleCount": 4096,
-      "requestResponseDurationMs": 25673.693156000794,
-      "acknowledgedThroughputOpsPerSecond": 7783.45500997134
+      "requestResponseDurationMs": 40085.95800799974,
+      "acknowledgedThroughputOpsPerSecond": 4977.772096693118
     },
     "update": {
       "count": 100000,
-      "meanMs": 0.3600455514799792,
-      "p50Ms": 0.3051560000021709,
-      "p95Ms": 0.37514800000644755,
-      "p99Ms": 2.2833899999968708,
-      "minMs": 0.18299400000250898,
-      "maxMs": 22.234072000006563,
+      "meanMs": 0.5274051676700183,
+      "p50Ms": 0.29688599999644794,
+      "p95Ms": 2.425063999995473,
+      "p99Ms": 3.2796509999898262,
+      "minMs": 0.19997499999590218,
+      "maxMs": 49.02516400000604,
       "quantileMethod": "uniform reservoir sample; approximate",
       "quantileSampleCount": 4096,
-      "requestResponseDurationMs": 36004.55514799792,
-      "acknowledgedThroughputOpsPerSecond": 5536.722965132965
+      "requestResponseDurationMs": 52740.51676700183,
+      "acknowledgedThroughputOpsPerSecond": 3752.3032205170975
     },
     "delete": {
       "count": 100000,
-      "meanMs": 0.27215664530004724,
-      "p50Ms": 0.2492449999845121,
-      "p95Ms": 0.2953470000065863,
-      "p99Ms": 0.7169360000116285,
-      "minMs": 0.14783299999544397,
-      "maxMs": 10.210562000022037,
+      "meanMs": 0.4210932850799873,
+      "p50Ms": 0.24507599999196827,
+      "p95Ms": 2.321779999998398,
+      "p99Ms": 2.6205170000030193,
+      "minMs": 0.15113399998517707,
+      "maxMs": 21.51159400001052,
       "quantileMethod": "uniform reservoir sample; approximate",
       "quantileSampleCount": 4096,
-      "requestResponseDurationMs": 27215.664530004724,
-      "acknowledgedThroughputOpsPerSecond": 7319.34788784293
+      "requestResponseDurationMs": 42109.328507998725,
+      "acknowledgedThroughputOpsPerSecond": 4643.80479690365
     }
   },
   "instances": [
@@ -99,14 +99,14 @@
       "records": 50000,
       "totalAcknowledgedRequests": 200000,
       "failedRequests": 0,
-      "crudElapsedMs": 86535.42908900001,
-      "crudThroughputOpsPerSecond": 2311.192099068508,
+      "crudElapsedMs": 117012.40362,
+      "crudThroughputOpsPerSecond": 1709.220508361693,
       "indexBacklogAtCrudEnd": 19280,
       "persistenceBacklogAtCrudEnd": 46897,
       "diskQueueGroupsAtCrudEnd": 1,
-      "indexDrainMs": 11621.628200000014,
+      "indexDrainMs": 14708.426257999985,
       "indexBacklogAtIndexEnd": 0,
-      "persistenceBacklogAtIndexEnd": 75985,
+      "persistenceBacklogAtIndexEnd": 75992,
       "diskQueueGroupsAtIndexEnd": 1,
       "diskIOAtIndexEnd": {
         "read.config": {
@@ -116,8 +116,8 @@
           "succeeded": 0,
           "failed": 0,
           "notFound": 1,
-          "elapsedMs": 2.2637890000000027,
-          "maxMs": 2.2637890000000027,
+          "elapsedMs": 0.854298,
+          "maxMs": 0.854298,
           "bytes": 0
         },
         "read.branch": {
@@ -127,8 +127,8 @@
           "succeeded": 0,
           "failed": 0,
           "notFound": 4,
-          "elapsedMs": 15.482542999999993,
-          "maxMs": 9.040115000000014,
+          "elapsedMs": 22.04155700000001,
+          "maxMs": 13.444781000000006,
           "bytes": 0
         },
         "write.config": {
@@ -138,20 +138,20 @@
           "succeeded": 1,
           "failed": 0,
           "notFound": 0,
-          "elapsedMs": 2526.133183,
-          "maxMs": 2526.133183,
+          "elapsedMs": 2540.7052169999997,
+          "maxMs": 2540.7052169999997,
           "bytes": 453
         },
         "write.branch": {
           "started": 28118,
-          "completed": 28112,
-          "inFlight": 6,
-          "succeeded": 28112,
+          "completed": 28106,
+          "inFlight": 12,
+          "succeeded": 28106,
           "failed": 0,
           "notFound": 0,
-          "elapsedMs": 925474.1972179958,
-          "maxMs": 8563.567752,
-          "bytes": 50716042
+          "elapsedMs": 1166215.5352830025,
+          "maxMs": 8772.24257,
+          "bytes": 50703503
         },
         "read.file": {
           "started": 4,
@@ -160,8 +160,8 @@
           "succeeded": 0,
           "failed": 0,
           "notFound": 4,
-          "elapsedMs": 12.72930500000075,
-          "maxMs": 4.922726000004332,
+          "elapsedMs": 14.008496000002197,
+          "maxMs": 4.509188999996695,
           "bytes": 0
         },
         "write.leaf": {
@@ -171,23 +171,23 @@
           "succeeded": 100003,
           "failed": 0,
           "notFound": 0,
-          "elapsedMs": 817531.7294949978,
-          "maxMs": 522.3123179999966,
+          "elapsedMs": 939546.5663990036,
+          "maxMs": 786.6577140000009,
           "bytes": 52334933
         },
         "delete.branch": {
-          "started": 2058,
-          "completed": 2050,
-          "inFlight": 8,
-          "succeeded": 2050,
+          "started": 2045,
+          "completed": 2043,
+          "inFlight": 2,
+          "succeeded": 2043,
           "failed": 0,
           "notFound": 0,
-          "elapsedMs": 414812.44228599995,
-          "maxMs": 2040.8709539999982,
+          "elapsedMs": 667102.010072,
+          "maxMs": 2982.7983959999983,
           "bytes": 0
         }
       },
-      "diskDrainMs": 74413.97951,
+      "diskDrainMs": 91443.64082499995,
       "diskQueueGroupsAtDiskEnd": 0,
       "persistenceBacklogAtDiskEnd": 0,
       "diskErrorsAtDiskEnd": 0,
@@ -200,8 +200,8 @@
           "succeeded": 0,
           "failed": 0,
           "notFound": 1,
-          "elapsedMs": 2.2637890000000027,
-          "maxMs": 2.2637890000000027,
+          "elapsedMs": 0.854298,
+          "maxMs": 0.854298,
           "bytes": 0
         },
         "read.branch": {
@@ -211,8 +211,8 @@
           "succeeded": 0,
           "failed": 0,
           "notFound": 4,
-          "elapsedMs": 15.482542999999993,
-          "maxMs": 9.040115000000014,
+          "elapsedMs": 22.04155700000001,
+          "maxMs": 13.444781000000006,
           "bytes": 0
         },
         "write.config": {
@@ -222,8 +222,8 @@
           "succeeded": 1,
           "failed": 0,
           "notFound": 0,
-          "elapsedMs": 2526.133183,
-          "maxMs": 2526.133183,
+          "elapsedMs": 2540.7052169999997,
+          "maxMs": 2540.7052169999997,
           "bytes": 453
         },
         "write.branch": {
@@ -233,8 +233,8 @@
           "succeeded": 28136,
           "failed": 0,
           "notFound": 0,
-          "elapsedMs": 926627.4765599957,
-          "maxMs": 8563.567752,
+          "elapsedMs": 1172824.199819002,
+          "maxMs": 8772.24257,
           "bytes": 50726050
         },
         "read.file": {
@@ -244,8 +244,8 @@
           "succeeded": 0,
           "failed": 0,
           "notFound": 4,
-          "elapsedMs": 12.72930500000075,
-          "maxMs": 4.922726000004332,
+          "elapsedMs": 14.008496000002197,
+          "maxMs": 4.509188999996695,
           "bytes": 0
         },
         "write.leaf": {
@@ -255,8 +255,8 @@
           "succeeded": 100003,
           "failed": 0,
           "notFound": 0,
-          "elapsedMs": 817531.7294949978,
-          "maxMs": 522.3123179999966,
+          "elapsedMs": 939546.5663990036,
+          "maxMs": 786.6577140000009,
           "bytes": 52334933
         },
         "delete.branch": {
@@ -266,8 +266,8 @@
           "succeeded": 28017,
           "failed": 0,
           "notFound": 0,
-          "elapsedMs": 447024.75651200255,
-          "maxMs": 2040.8709539999982,
+          "elapsedMs": 710614.8250780038,
+          "maxMs": 2982.7983959999983,
           "bytes": 0
         },
         "delete.leaf": {
@@ -277,15 +277,15 @@
           "succeeded": 50000,
           "failed": 0,
           "notFound": 0,
-          "elapsedMs": 60804.02987500292,
-          "maxMs": 143.0142620000115,
+          "elapsedMs": 101153.98462499902,
+          "maxMs": 126.57464199999231,
           "bytes": 0
         }
       },
       "phaseSnapshots": [
         {
           "operation": "create",
-          "requestElapsedMs": 28233.112255,
+          "requestElapsedMs": 28775.808618000003,
           "before": {
             "indexBacklog": 19280,
             "persistenceBacklog": 46849,
@@ -298,8 +298,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 1,
-                "elapsedMs": 2.2637890000000027,
-                "maxMs": 2.2637890000000027,
+                "elapsedMs": 0.854298,
+                "maxMs": 0.854298,
                 "bytes": 0
               },
               "read.branch": {
@@ -309,8 +309,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 4,
-                "elapsedMs": 15.482542999999993,
-                "maxMs": 9.040115000000014,
+                "elapsedMs": 22.04155700000001,
+                "maxMs": 13.444781000000006,
                 "bytes": 0
               },
               "write.config": {
@@ -320,8 +320,8 @@
                 "succeeded": 1,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 2526.133183,
-                "maxMs": 2526.133183,
+                "elapsedMs": 2540.7052169999997,
+                "maxMs": 2540.7052169999997,
                 "bytes": 453
               },
               "write.branch": {
@@ -331,16 +331,16 @@
                 "succeeded": 99,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 394205.04620500014,
-                "maxMs": 8563.567752,
+                "elapsedMs": 423672.607817,
+                "maxMs": 8772.24257,
                 "bytes": 162264
               }
             }
           },
-          "indexDrainMs": 5450.163680999998,
+          "indexDrainMs": 6233.405615000003,
           "atIndexEnd": {
             "indexBacklog": 0,
-            "persistenceBacklog": 76291,
+            "persistenceBacklog": 76294,
             "diskQueueGroups": 4,
             "diskIO": {
               "read.config": {
@@ -350,8 +350,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 1,
-                "elapsedMs": 2.2637890000000027,
-                "maxMs": 2.2637890000000027,
+                "elapsedMs": 0.854298,
+                "maxMs": 0.854298,
                 "bytes": 0
               },
               "read.branch": {
@@ -361,8 +361,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 4,
-                "elapsedMs": 15.482542999999993,
-                "maxMs": 9.040115000000014,
+                "elapsedMs": 22.04155700000001,
+                "maxMs": 13.444781000000006,
                 "bytes": 0
               },
               "write.config": {
@@ -372,24 +372,24 @@
                 "succeeded": 1,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 2526.133183,
-                "maxMs": 2526.133183,
+                "elapsedMs": 2540.7052169999997,
+                "maxMs": 2540.7052169999997,
                 "bytes": 453
               },
               "write.branch": {
-                "started": 197,
-                "completed": 181,
+                "started": 194,
+                "completed": 178,
                 "inFlight": 16,
-                "succeeded": 181,
+                "succeeded": 178,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 490246.1662410003,
-                "maxMs": 8563.567752,
-                "bytes": 331008
+                "elapsedMs": 530007.1436170003,
+                "maxMs": 8772.24257,
+                "bytes": 321317
               }
             }
           },
-          "diskDrainMs": 29378.959962,
+          "diskDrainMs": 36544.569245,
           "after": {
             "persistenceBacklog": 0,
             "diskQueueGroups": 0,
@@ -402,8 +402,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 1,
-                "elapsedMs": 2.2637890000000027,
-                "maxMs": 2.2637890000000027,
+                "elapsedMs": 0.854298,
+                "maxMs": 0.854298,
                 "bytes": 0
               },
               "read.branch": {
@@ -413,8 +413,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 4,
-                "elapsedMs": 15.482542999999993,
-                "maxMs": 9.040115000000014,
+                "elapsedMs": 22.04155700000001,
+                "maxMs": 13.444781000000006,
                 "bytes": 0
               },
               "write.config": {
@@ -424,8 +424,8 @@
                 "succeeded": 1,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 2526.133183,
-                "maxMs": 2526.133183,
+                "elapsedMs": 2540.7052169999997,
+                "maxMs": 2540.7052169999997,
                 "bytes": 453
               },
               "write.branch": {
@@ -435,8 +435,8 @@
                 "succeeded": 26469,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 629324.7341159967,
-                "maxMs": 8563.567752,
+                "elapsedMs": 716128.374265001,
+                "maxMs": 8772.24257,
                 "bytes": 47889737
               },
               "read.file": {
@@ -446,8 +446,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 4,
-                "elapsedMs": 12.72930500000075,
-                "maxMs": 4.922726000004332,
+                "elapsedMs": 14.008496000002197,
+                "maxMs": 4.509188999996695,
                 "bytes": 0
               },
               "write.leaf": {
@@ -457,8 +457,8 @@
                 "succeeded": 50003,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 286230.00342699746,
-                "maxMs": 52.426542000001064,
+                "elapsedMs": 359519.0367230022,
+                "maxMs": 69.6578029999946,
                 "bytes": 26167639
               }
             }
@@ -466,7 +466,7 @@
         },
         {
           "operation": "update",
-          "requestElapsedMs": 21946.986162999994,
+          "requestElapsedMs": 30720.671665999995,
           "before": {
             "indexBacklog": 19280,
             "persistenceBacklog": 32464,
@@ -479,8 +479,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 1,
-                "elapsedMs": 2.2637890000000027,
-                "maxMs": 2.2637890000000027,
+                "elapsedMs": 0.854298,
+                "maxMs": 0.854298,
                 "bytes": 0
               },
               "read.branch": {
@@ -490,8 +490,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 4,
-                "elapsedMs": 15.482542999999993,
-                "maxMs": 9.040115000000014,
+                "elapsedMs": 22.04155700000001,
+                "maxMs": 13.444781000000006,
                 "bytes": 0
               },
               "write.config": {
@@ -501,8 +501,8 @@
                 "succeeded": 1,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 2526.133183,
-                "maxMs": 2526.133183,
+                "elapsedMs": 2540.7052169999997,
+                "maxMs": 2540.7052169999997,
                 "bytes": 453
               },
               "write.branch": {
@@ -512,8 +512,8 @@
                 "succeeded": 26553,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 828319.0116169965,
-                "maxMs": 8563.567752,
+                "elapsedMs": 1037666.5950860012,
+                "maxMs": 8772.24257,
                 "bytes": 48039421
               },
               "read.file": {
@@ -523,8 +523,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 4,
-                "elapsedMs": 12.72930500000075,
-                "maxMs": 4.922726000004332,
+                "elapsedMs": 14.008496000002197,
+                "maxMs": 4.509188999996695,
                 "bytes": 0
               },
               "write.leaf": {
@@ -534,8 +534,8 @@
                 "succeeded": 50003,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 286230.00342699746,
-                "maxMs": 52.426542000001064,
+                "elapsedMs": 359519.0367230022,
+                "maxMs": 69.6578029999946,
                 "bytes": 26167639
               },
               "delete.branch": {
@@ -545,13 +545,13 @@
                 "succeeded": 97,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 71384.01489499993,
-                "maxMs": 2040.8709539999982,
+                "elapsedMs": 121717.34524399995,
+                "maxMs": 2982.7983959999983,
                 "bytes": 0
               }
             }
           },
-          "indexDrainMs": 1726.0643710000004,
+          "indexDrainMs": 1954.971067999999,
           "atIndexEnd": {
             "indexBacklog": 0,
             "persistenceBacklog": 52820,
@@ -564,8 +564,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 1,
-                "elapsedMs": 2.2637890000000027,
-                "maxMs": 2.2637890000000027,
+                "elapsedMs": 0.854298,
+                "maxMs": 0.854298,
                 "bytes": 0
               },
               "read.branch": {
@@ -575,8 +575,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 4,
-                "elapsedMs": 15.482542999999993,
-                "maxMs": 9.040115000000014,
+                "elapsedMs": 22.04155700000001,
+                "maxMs": 13.444781000000006,
                 "bytes": 0
               },
               "write.config": {
@@ -586,8 +586,8 @@
                 "succeeded": 1,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 2526.133183,
-                "maxMs": 2526.133183,
+                "elapsedMs": 2540.7052169999997,
+                "maxMs": 2540.7052169999997,
                 "bytes": 453
               },
               "write.branch": {
@@ -597,8 +597,8 @@
                 "succeeded": 26618,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 852417.5253239964,
-                "maxMs": 8563.567752,
+                "elapsedMs": 1062342.2533970014,
+                "maxMs": 8772.24257,
                 "bytes": 48150518
               },
               "read.file": {
@@ -608,8 +608,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 4,
-                "elapsedMs": 12.72930500000075,
-                "maxMs": 4.922726000004332,
+                "elapsedMs": 14.008496000002197,
+                "maxMs": 4.509188999996695,
                 "bytes": 0
               },
               "write.leaf": {
@@ -619,8 +619,8 @@
                 "succeeded": 50003,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 286230.00342699746,
-                "maxMs": 52.426542000001064,
+                "elapsedMs": 359519.0367230022,
+                "maxMs": 69.6578029999946,
                 "bytes": 26167639
               },
               "delete.branch": {
@@ -630,13 +630,13 @@
                 "succeeded": 161,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 75794.00920200003,
-                "maxMs": 2040.8709539999982,
+                "elapsedMs": 128615.16106399999,
+                "maxMs": 2982.7983959999983,
                 "bytes": 0
               }
             }
           },
-          "diskDrainMs": 34829.49138899999,
+          "diskDrainMs": 40000.586309999984,
           "after": {
             "persistenceBacklog": 0,
             "diskQueueGroups": 0,
@@ -649,8 +649,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 1,
-                "elapsedMs": 2.2637890000000027,
-                "maxMs": 2.2637890000000027,
+                "elapsedMs": 0.854298,
+                "maxMs": 0.854298,
                 "bytes": 0
               },
               "read.branch": {
@@ -660,8 +660,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 4,
-                "elapsedMs": 15.482542999999993,
-                "maxMs": 9.040115000000014,
+                "elapsedMs": 22.04155700000001,
+                "maxMs": 13.444781000000006,
                 "bytes": 0
               },
               "write.config": {
@@ -671,8 +671,8 @@
                 "succeeded": 1,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 2526.133183,
-                "maxMs": 2526.133183,
+                "elapsedMs": 2540.7052169999997,
+                "maxMs": 2540.7052169999997,
                 "bytes": 453
               },
               "write.branch": {
@@ -682,8 +682,8 @@
                 "succeeded": 28039,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 860193.9701299955,
-                "maxMs": 8563.567752,
+                "elapsedMs": 1075389.0069730026,
+                "maxMs": 8772.24257,
                 "bytes": 50425234
               },
               "read.file": {
@@ -693,8 +693,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 4,
-                "elapsedMs": 12.72930500000075,
-                "maxMs": 4.922726000004332,
+                "elapsedMs": 14.008496000002197,
+                "maxMs": 4.509188999996695,
                 "bytes": 0
               },
               "write.leaf": {
@@ -704,8 +704,8 @@
                 "succeeded": 100003,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 817531.7294949978,
-                "maxMs": 522.3123179999966,
+                "elapsedMs": 939546.5663990036,
+                "maxMs": 786.6577140000009,
                 "bytes": 52334933
               },
               "delete.branch": {
@@ -715,8 +715,8 @@
                 "succeeded": 1560,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 77307.84777600032,
-                "maxMs": 2040.8709539999982,
+                "elapsedMs": 131955.9407480001,
+                "maxMs": 2982.7983959999983,
                 "bytes": 0
               }
             }
@@ -724,7 +724,7 @@
         },
         {
           "operation": "delete",
-          "requestElapsedMs": 22703.30849200001,
+          "requestElapsedMs": 36998.492436,
           "before": {
             "indexBacklog": 19280,
             "persistenceBacklog": 46897,
@@ -737,8 +737,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 1,
-                "elapsedMs": 2.2637890000000027,
-                "maxMs": 2.2637890000000027,
+                "elapsedMs": 0.854298,
+                "maxMs": 0.854298,
                 "bytes": 0
               },
               "read.branch": {
@@ -748,8 +748,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 4,
-                "elapsedMs": 15.482542999999993,
-                "maxMs": 9.040115000000014,
+                "elapsedMs": 22.04155700000001,
+                "maxMs": 13.444781000000006,
                 "bytes": 0
               },
               "write.config": {
@@ -759,8 +759,8 @@
                 "succeeded": 1,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 2526.133183,
-                "maxMs": 2526.133183,
+                "elapsedMs": 2540.7052169999997,
+                "maxMs": 2540.7052169999997,
                 "bytes": 453
               },
               "write.branch": {
@@ -770,8 +770,8 @@
                 "succeeded": 28039,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 860193.9701299955,
-                "maxMs": 8563.567752,
+                "elapsedMs": 1075389.0069730026,
+                "maxMs": 8772.24257,
                 "bytes": 50425234
               },
               "read.file": {
@@ -781,8 +781,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 4,
-                "elapsedMs": 12.72930500000075,
-                "maxMs": 4.922726000004332,
+                "elapsedMs": 14.008496000002197,
+                "maxMs": 4.509188999996695,
                 "bytes": 0
               },
               "write.leaf": {
@@ -792,8 +792,8 @@
                 "succeeded": 100003,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 817531.7294949978,
-                "maxMs": 522.3123179999966,
+                "elapsedMs": 939546.5663990036,
+                "maxMs": 786.6577140000009,
                 "bytes": 52334933
               },
               "delete.branch": {
@@ -803,16 +803,16 @@
                 "succeeded": 2008,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 406101.1319259997,
-                "maxMs": 2040.8709539999982,
+                "elapsedMs": 653690.532173,
+                "maxMs": 2982.7983959999983,
                 "bytes": 0
               }
             }
           },
-          "indexDrainMs": 4445.400148000015,
+          "indexDrainMs": 6520.049574999983,
           "atIndexEnd": {
             "indexBacklog": 0,
-            "persistenceBacklog": 75985,
+            "persistenceBacklog": 75992,
             "diskQueueGroups": 1,
             "diskIO": {
               "read.config": {
@@ -822,8 +822,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 1,
-                "elapsedMs": 2.2637890000000027,
-                "maxMs": 2.2637890000000027,
+                "elapsedMs": 0.854298,
+                "maxMs": 0.854298,
                 "bytes": 0
               },
               "read.branch": {
@@ -833,8 +833,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 4,
-                "elapsedMs": 15.482542999999993,
-                "maxMs": 9.040115000000014,
+                "elapsedMs": 22.04155700000001,
+                "maxMs": 13.444781000000006,
                 "bytes": 0
               },
               "write.config": {
@@ -844,20 +844,20 @@
                 "succeeded": 1,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 2526.133183,
-                "maxMs": 2526.133183,
+                "elapsedMs": 2540.7052169999997,
+                "maxMs": 2540.7052169999997,
                 "bytes": 453
               },
               "write.branch": {
                 "started": 28118,
-                "completed": 28112,
-                "inFlight": 6,
-                "succeeded": 28112,
+                "completed": 28106,
+                "inFlight": 12,
+                "succeeded": 28106,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 925474.1972179958,
-                "maxMs": 8563.567752,
-                "bytes": 50716042
+                "elapsedMs": 1166215.5352830025,
+                "maxMs": 8772.24257,
+                "bytes": 50703503
               },
               "read.file": {
                 "started": 4,
@@ -866,8 +866,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 4,
-                "elapsedMs": 12.72930500000075,
-                "maxMs": 4.922726000004332,
+                "elapsedMs": 14.008496000002197,
+                "maxMs": 4.509188999996695,
                 "bytes": 0
               },
               "write.leaf": {
@@ -877,24 +877,24 @@
                 "succeeded": 100003,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 817531.7294949978,
-                "maxMs": 522.3123179999966,
+                "elapsedMs": 939546.5663990036,
+                "maxMs": 786.6577140000009,
                 "bytes": 52334933
               },
               "delete.branch": {
-                "started": 2058,
-                "completed": 2050,
-                "inFlight": 8,
-                "succeeded": 2050,
+                "started": 2045,
+                "completed": 2043,
+                "inFlight": 2,
+                "succeeded": 2043,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 414812.44228599995,
-                "maxMs": 2040.8709539999982,
+                "elapsedMs": 667102.010072,
+                "maxMs": 2982.7983959999983,
                 "bytes": 0
               }
             }
           },
-          "diskDrainMs": 10205.528159000009,
+          "diskDrainMs": 14898.485269999976,
           "after": {
             "persistenceBacklog": 0,
             "diskQueueGroups": 0,
@@ -907,8 +907,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 1,
-                "elapsedMs": 2.2637890000000027,
-                "maxMs": 2.2637890000000027,
+                "elapsedMs": 0.854298,
+                "maxMs": 0.854298,
                 "bytes": 0
               },
               "read.branch": {
@@ -918,8 +918,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 4,
-                "elapsedMs": 15.482542999999993,
-                "maxMs": 9.040115000000014,
+                "elapsedMs": 22.04155700000001,
+                "maxMs": 13.444781000000006,
                 "bytes": 0
               },
               "write.config": {
@@ -929,8 +929,8 @@
                 "succeeded": 1,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 2526.133183,
-                "maxMs": 2526.133183,
+                "elapsedMs": 2540.7052169999997,
+                "maxMs": 2540.7052169999997,
                 "bytes": 453
               },
               "write.branch": {
@@ -940,8 +940,8 @@
                 "succeeded": 28136,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 926627.4765599957,
-                "maxMs": 8563.567752,
+                "elapsedMs": 1172824.199819002,
+                "maxMs": 8772.24257,
                 "bytes": 50726050
               },
               "read.file": {
@@ -951,8 +951,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 4,
-                "elapsedMs": 12.72930500000075,
-                "maxMs": 4.922726000004332,
+                "elapsedMs": 14.008496000002197,
+                "maxMs": 4.509188999996695,
                 "bytes": 0
               },
               "write.leaf": {
@@ -962,8 +962,8 @@
                 "succeeded": 100003,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 817531.7294949978,
-                "maxMs": 522.3123179999966,
+                "elapsedMs": 939546.5663990036,
+                "maxMs": 786.6577140000009,
                 "bytes": 52334933
               },
               "delete.branch": {
@@ -973,8 +973,8 @@
                 "succeeded": 28017,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 447024.75651200255,
-                "maxMs": 2040.8709539999982,
+                "elapsedMs": 710614.8250780038,
+                "maxMs": 2982.7983959999983,
                 "bytes": 0
               },
               "delete.leaf": {
@@ -984,8 +984,8 @@
                 "succeeded": 50000,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 60804.02987500292,
-                "maxMs": 143.0142620000115,
+                "elapsedMs": 101153.98462499902,
+                "maxMs": 126.57464199999231,
                 "bytes": 0
               }
             }
@@ -993,118 +993,118 @@
         }
       ],
       "operationLoopMs": {
-        "create": 28233.112255,
-        "read": 13652.022179,
-        "update": 21946.986162999994,
-        "delete": 22703.30849200001
+        "create": 28775.808618000003,
+        "read": 20517.430899999992,
+        "update": 30720.671665999995,
+        "delete": 36998.492436
       },
-      "elapsedThroughDiskMs": 172620.822357,
+      "elapsedThroughDiskMs": 223253.400162,
       "status": "passed",
       "persistenceCallsAtCrudEnd": {
         "read.config": {
           "calls": 1,
           "returned": 1,
           "failed": 1,
-          "elapsedMs": 5.9324080000000095,
-          "maxMs": 5.9324080000000095
+          "elapsedMs": 2.1798270000000173,
+          "maxMs": 2.1798270000000173
         },
         "write.config": {
           "calls": 1,
           "returned": 1,
           "failed": 0,
-          "elapsedMs": 0.37099800000001437,
-          "maxMs": 0.37099800000001437
+          "elapsedMs": 0.3669879999999921,
+          "maxMs": 0.3669879999999921
         },
         "read.branch": {
           "calls": 4,
           "returned": 4,
           "failed": 4,
-          "elapsedMs": 15.942651999999981,
-          "maxMs": 9.233629000000008
+          "elapsedMs": 24.541462000000024,
+          "maxMs": 13.559123999999997
         },
         "write.leaf": {
           "calls": 100003,
           "returned": 100003,
           "failed": 0,
-          "elapsedMs": 3013.637937999217,
-          "maxMs": 25.094021000000794
+          "elapsedMs": 3514.2567800000334,
+          "maxMs": 73.2514009999868
         },
         "write.branch": {
-          "calls": 54226,
-          "returned": 54226,
+          "calls": 54228,
+          "returned": 54228,
           "failed": 0,
-          "elapsedMs": 1074.3292960011875,
-          "maxMs": 53.4168920000011
+          "elapsedMs": 1208.5775799998269,
+          "maxMs": 37.83263199999783
         },
         "delete.branch": {
           "calls": 28017,
           "returned": 28017,
           "failed": 0,
-          "elapsedMs": 476.1073939998605,
-          "maxMs": 43.53955099999439
+          "elapsedMs": 700.895060997369,
+          "maxMs": 43.13485699999728
         },
         "delete.leaf": {
           "calls": 50000,
           "returned": 50000,
           "failed": 0,
-          "elapsedMs": 1253.2058229992108,
-          "maxMs": 11.033454000018537
+          "elapsedMs": 1846.346543001302,
+          "maxMs": 38.14823400002206
         }
       },
-      "persistence": "local-disk persistence adapter",
-      "persistenceRoot": "/home/ubuntu/.cocreate/db/benchmarks/CoCreateDB/request-response-crud-100000-2x-2026-12-01T03-37-35-108Z",
+      "persistence": "local-disk Disk adapter",
+      "persistenceRoot": "/home/ubuntu/.cocreate/db/benchmarks/CoCreateDB/request-response-crud-100000-2x-2026-12-01T16-23-50-624Z",
       "persistenceBucket": null,
       "persistencePrefix": null,
       "timingBoundary": "each local db.send CRUD call; no IPC",
-      "ioCompletionMeaning": "Disk adapter file operations returned successfully and Disk.idle() resolved; this is not an fsync or remote durability guarantee.",
+      "ioCompletionMeaning": "Disk adapter file operations returned successfully and Disk.idle() resolved; this is not an fsync durability guarantee.",
       "operations": {
         "create": {
           "count": 50000,
-          "meanMs": 0.36880654328000606,
-          "p50Ms": 0.3132470000000467,
-          "p95Ms": 0.39809799999966344,
-          "p99Ms": 2.321189999998751,
-          "minMs": 0.19763400000010733,
-          "maxMs": 50.21765199999936,
+          "meanMs": 0.3779385542400007,
+          "p50Ms": 0.31511700000010023,
+          "p95Ms": 0.4119689999988623,
+          "p99Ms": 2.4262130000006437,
+          "minMs": 0.19808399999965332,
+          "maxMs": 52.38745499999999,
           "quantileMethod": "uniform reservoir sample; approximate",
           "quantileSampleCount": 2048,
-          "requestResponseDurationMs": 18440.327164000304
+          "requestResponseDurationMs": 18896.927712000037
         },
         "read": {
           "count": 50000,
-          "meanMs": 0.25695529779998877,
-          "p50Ms": 0.2322849999909522,
-          "p95Ms": 0.275606000010157,
-          "p99Ms": 0.9334999999991851,
-          "minMs": 0.13944300000730436,
-          "maxMs": 16.56124099999579,
+          "meanMs": 0.4017861728399858,
+          "p50Ms": 0.2272649999940768,
+          "p95Ms": 2.3207499999989523,
+          "p99Ms": 2.4417729999986477,
+          "minMs": 0.1384330000000773,
+          "maxMs": 11.393467000001692,
           "quantileMethod": "uniform reservoir sample; approximate",
           "quantileSampleCount": 2048,
-          "requestResponseDurationMs": 12847.764889999438
+          "requestResponseDurationMs": 20089.30864199929
         },
         "update": {
           "count": 50000,
-          "meanMs": 0.36122450275999496,
-          "p50Ms": 0.30468700001074467,
-          "p95Ms": 0.3732579999923473,
-          "p99Ms": 2.337560999993002,
-          "minMs": 0.18306399999710266,
-          "maxMs": 20.0873939999874,
+          "meanMs": 0.5330059652600208,
+          "p50Ms": 0.297286000000895,
+          "p95Ms": 2.4287719999992987,
+          "p99Ms": 3.2630409999983385,
+          "minMs": 0.2123849999916274,
+          "maxMs": 49.02516400000604,
           "quantileMethod": "uniform reservoir sample; approximate",
           "quantileSampleCount": 2048,
-          "requestResponseDurationMs": 18061.225137999747
+          "requestResponseDurationMs": 26650.298263001037
         },
         "delete": {
           "count": 50000,
-          "meanMs": 0.2732483864200389,
-          "p50Ms": 0.25051600000006147,
-          "p95Ms": 0.29511599999386817,
-          "p99Ms": 0.724675000004936,
-          "minMs": 0.14783299999544397,
-          "maxMs": 9.838283999997657,
+          "meanMs": 0.4306813243600464,
+          "p50Ms": 0.24665499999537133,
+          "p95Ms": 2.331841000006534,
+          "p99Ms": 2.788340999977663,
+          "minMs": 0.15566399999079295,
+          "maxMs": 17.72126500000013,
           "quantileMethod": "uniform reservoir sample; approximate",
           "quantileSampleCount": 2048,
-          "requestResponseDurationMs": 13662.419321001944
+          "requestResponseDurationMs": 21534.06621800232
         }
       }
     },
@@ -1114,14 +1114,14 @@
       "records": 50000,
       "totalAcknowledgedRequests": 200000,
       "failedRequests": 0,
-      "crudElapsedMs": 85744.96530800001,
-      "crudThroughputOpsPerSecond": 2332.4984654386462,
+      "crudElapsedMs": 115531.85337899998,
+      "crudThroughputOpsPerSecond": 1731.124310313831,
       "indexBacklogAtCrudEnd": 19280,
       "persistenceBacklogAtCrudEnd": 46897,
       "diskQueueGroupsAtCrudEnd": 1,
-      "indexDrainMs": 11698.242503000023,
+      "indexDrainMs": 16357.290946999998,
       "indexBacklogAtIndexEnd": 0,
-      "persistenceBacklogAtIndexEnd": 75993,
+      "persistenceBacklogAtIndexEnd": 75997,
       "diskQueueGroupsAtIndexEnd": 1,
       "diskIOAtIndexEnd": {
         "read.config": {
@@ -1131,8 +1131,8 @@
           "succeeded": 0,
           "failed": 0,
           "notFound": 1,
-          "elapsedMs": 1.4701310000000092,
-          "maxMs": 1.4701310000000092,
+          "elapsedMs": 0.7169549999999845,
+          "maxMs": 0.7169549999999845,
           "bytes": 0
         },
         "read.branch": {
@@ -1142,8 +1142,8 @@
           "succeeded": 0,
           "failed": 0,
           "notFound": 4,
-          "elapsedMs": 15.158725999999973,
-          "maxMs": 9.187538000000018,
+          "elapsedMs": 20.539507000000015,
+          "maxMs": 10.817245000000014,
           "bytes": 0
         },
         "write.config": {
@@ -1153,20 +1153,20 @@
           "succeeded": 1,
           "failed": 0,
           "notFound": 0,
-          "elapsedMs": 2479.8879669999997,
-          "maxMs": 2479.8879669999997,
+          "elapsedMs": 2989.553034,
+          "maxMs": 2989.553034,
           "bytes": 453
         },
         "write.branch": {
           "started": 28118,
-          "completed": 28102,
-          "inFlight": 16,
-          "succeeded": 28102,
+          "completed": 28105,
+          "inFlight": 13,
+          "succeeded": 28105,
           "failed": 0,
           "notFound": 0,
-          "elapsedMs": 953342.5872040067,
-          "maxMs": 8660.970519999999,
-          "bytes": 50696451
+          "elapsedMs": 1210466.504390013,
+          "maxMs": 8724.402713,
+          "bytes": 50706691
         },
         "read.file": {
           "started": 4,
@@ -1175,8 +1175,8 @@
           "succeeded": 0,
           "failed": 0,
           "notFound": 4,
-          "elapsedMs": 6.542122000006202,
-          "maxMs": 2.266738999998779,
+          "elapsedMs": 12.24445900000137,
+          "maxMs": 5.213184000000183,
           "bytes": 0
         },
         "write.leaf": {
@@ -1186,23 +1186,23 @@
           "succeeded": 100003,
           "failed": 0,
           "notFound": 0,
-          "elapsedMs": 807674.4052600039,
-          "maxMs": 530.7916910000058,
+          "elapsedMs": 909754.8278179972,
+          "maxMs": 108.22529000000213,
           "bytes": 52334933
         },
         "delete.branch": {
-          "started": 2042,
-          "completed": 2042,
-          "inFlight": 0,
-          "succeeded": 2042,
+          "started": 2041,
+          "completed": 2038,
+          "inFlight": 3,
+          "succeeded": 2038,
           "failed": 0,
           "notFound": 0,
-          "elapsedMs": 440314.0872260008,
-          "maxMs": 2303.073253999988,
+          "elapsedMs": 623251.8686070013,
+          "maxMs": 2917.0420779999986,
           "bytes": 0
         }
       },
-      "diskDrainMs": 74609.346415,
+      "diskDrainMs": 89497.69880399999,
       "diskQueueGroupsAtDiskEnd": 0,
       "persistenceBacklogAtDiskEnd": 0,
       "diskErrorsAtDiskEnd": 0,
@@ -1215,8 +1215,8 @@
           "succeeded": 0,
           "failed": 0,
           "notFound": 1,
-          "elapsedMs": 1.4701310000000092,
-          "maxMs": 1.4701310000000092,
+          "elapsedMs": 0.7169549999999845,
+          "maxMs": 0.7169549999999845,
           "bytes": 0
         },
         "read.branch": {
@@ -1226,8 +1226,8 @@
           "succeeded": 0,
           "failed": 0,
           "notFound": 4,
-          "elapsedMs": 15.158725999999973,
-          "maxMs": 9.187538000000018,
+          "elapsedMs": 20.539507000000015,
+          "maxMs": 10.817245000000014,
           "bytes": 0
         },
         "write.config": {
@@ -1237,8 +1237,8 @@
           "succeeded": 1,
           "failed": 0,
           "notFound": 0,
-          "elapsedMs": 2479.8879669999997,
-          "maxMs": 2479.8879669999997,
+          "elapsedMs": 2989.553034,
+          "maxMs": 2989.553034,
           "bytes": 453
         },
         "write.branch": {
@@ -1248,9 +1248,9 @@
           "succeeded": 28136,
           "failed": 0,
           "notFound": 0,
-          "elapsedMs": 960107.1157390068,
-          "maxMs": 8660.970519999999,
-          "bytes": 50726050
+          "elapsedMs": 1216832.184614012,
+          "maxMs": 8724.402713,
+          "bytes": 50731891
         },
         "read.file": {
           "started": 4,
@@ -1259,8 +1259,8 @@
           "succeeded": 0,
           "failed": 0,
           "notFound": 4,
-          "elapsedMs": 6.542122000006202,
-          "maxMs": 2.266738999998779,
+          "elapsedMs": 12.24445900000137,
+          "maxMs": 5.213184000000183,
           "bytes": 0
         },
         "write.leaf": {
@@ -1270,8 +1270,8 @@
           "succeeded": 100003,
           "failed": 0,
           "notFound": 0,
-          "elapsedMs": 807674.4052600039,
-          "maxMs": 530.7916910000058,
+          "elapsedMs": 909754.8278179972,
+          "maxMs": 108.22529000000213,
           "bytes": 52334933
         },
         "delete.branch": {
@@ -1281,8 +1281,8 @@
           "succeeded": 28017,
           "failed": 0,
           "notFound": 0,
-          "elapsedMs": 472727.1536410063,
-          "maxMs": 2303.073253999988,
+          "elapsedMs": 662482.261553998,
+          "maxMs": 2917.0420779999986,
           "bytes": 0
         },
         "delete.leaf": {
@@ -1292,18 +1292,18 @@
           "succeeded": 50000,
           "failed": 0,
           "notFound": 0,
-          "elapsedMs": 62157.235784003395,
-          "maxMs": 133.00806000002194,
+          "elapsedMs": 115892.84851299872,
+          "maxMs": 103.83215100000962,
           "bytes": 0
         }
       },
       "phaseSnapshots": [
         {
           "operation": "create",
-          "requestElapsedMs": 28624.151501,
+          "requestElapsedMs": 28881.784281,
           "before": {
             "indexBacklog": 19280,
-            "persistenceBacklog": 46847,
+            "persistenceBacklog": 46849,
             "diskQueueGroups": 4,
             "diskIO": {
               "read.config": {
@@ -1313,8 +1313,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 1,
-                "elapsedMs": 1.4701310000000092,
-                "maxMs": 1.4701310000000092,
+                "elapsedMs": 0.7169549999999845,
+                "maxMs": 0.7169549999999845,
                 "bytes": 0
               },
               "read.branch": {
@@ -1324,8 +1324,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 4,
-                "elapsedMs": 15.158725999999973,
-                "maxMs": 9.187538000000018,
+                "elapsedMs": 20.539507000000015,
+                "maxMs": 10.817245000000014,
                 "bytes": 0
               },
               "write.config": {
@@ -1335,24 +1335,24 @@
                 "succeeded": 1,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 2479.8879669999997,
-                "maxMs": 2479.8879669999997,
+                "elapsedMs": 2989.553034,
+                "maxMs": 2989.553034,
                 "bytes": 453
               },
               "write.branch": {
                 "started": 115,
-                "completed": 101,
-                "inFlight": 14,
-                "succeeded": 101,
+                "completed": 99,
+                "inFlight": 16,
+                "succeeded": 99,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 428178.3250050001,
-                "maxMs": 8660.970519999999,
-                "bytes": 165216
+                "elapsedMs": 418881.4840519999,
+                "maxMs": 8724.402713,
+                "bytes": 162264
               }
             }
           },
-          "indexDrainMs": 5339.788766999998,
+          "indexDrainMs": 6360.1962500000045,
           "atIndexEnd": {
             "indexBacklog": 0,
             "persistenceBacklog": 76291,
@@ -1365,8 +1365,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 1,
-                "elapsedMs": 1.4701310000000092,
-                "maxMs": 1.4701310000000092,
+                "elapsedMs": 0.7169549999999845,
+                "maxMs": 0.7169549999999845,
                 "bytes": 0
               },
               "read.branch": {
@@ -1376,8 +1376,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 4,
-                "elapsedMs": 15.158725999999973,
-                "maxMs": 9.187538000000018,
+                "elapsedMs": 20.539507000000015,
+                "maxMs": 10.817245000000014,
                 "bytes": 0
               },
               "write.config": {
@@ -1387,8 +1387,8 @@
                 "succeeded": 1,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 2479.8879669999997,
-                "maxMs": 2479.8879669999997,
+                "elapsedMs": 2989.553034,
+                "maxMs": 2989.553034,
                 "bytes": 453
               },
               "write.branch": {
@@ -1398,13 +1398,13 @@
                 "succeeded": 181,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 516963.9030580002,
-                "maxMs": 8660.970519999999,
+                "elapsedMs": 530866.9467739998,
+                "maxMs": 8724.402713,
                 "bytes": 331008
               }
             }
           },
-          "diskDrainMs": 29403.417652999997,
+          "diskDrainMs": 36159.991619,
           "after": {
             "persistenceBacklog": 0,
             "diskQueueGroups": 0,
@@ -1417,8 +1417,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 1,
-                "elapsedMs": 1.4701310000000092,
-                "maxMs": 1.4701310000000092,
+                "elapsedMs": 0.7169549999999845,
+                "maxMs": 0.7169549999999845,
                 "bytes": 0
               },
               "read.branch": {
@@ -1428,8 +1428,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 4,
-                "elapsedMs": 15.158725999999973,
-                "maxMs": 9.187538000000018,
+                "elapsedMs": 20.539507000000015,
+                "maxMs": 10.817245000000014,
                 "bytes": 0
               },
               "write.config": {
@@ -1439,8 +1439,8 @@
                 "succeeded": 1,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 2479.8879669999997,
-                "maxMs": 2479.8879669999997,
+                "elapsedMs": 2989.553034,
+                "maxMs": 2989.553034,
                 "bytes": 453
               },
               "write.branch": {
@@ -1450,8 +1450,8 @@
                 "succeeded": 26469,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 663941.4560740056,
-                "maxMs": 8660.970519999999,
+                "elapsedMs": 711189.2472410103,
+                "maxMs": 8724.402713,
                 "bytes": 47889737
               },
               "read.file": {
@@ -1461,8 +1461,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 4,
-                "elapsedMs": 6.542122000006202,
-                "maxMs": 2.266738999998779,
+                "elapsedMs": 12.24445900000137,
+                "maxMs": 5.213184000000183,
                 "bytes": 0
               },
               "write.leaf": {
@@ -1472,8 +1472,8 @@
                 "succeeded": 50003,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 277086.9870389992,
-                "maxMs": 255.22767800000292,
+                "elapsedMs": 357943.06918300263,
+                "maxMs": 62.331183000002056,
                 "bytes": 26167639
               }
             }
@@ -1481,10 +1481,10 @@
         },
         {
           "operation": "update",
-          "requestElapsedMs": 21695.202313999995,
+          "requestElapsedMs": 32166.895114999992,
           "before": {
             "indexBacklog": 19280,
-            "persistenceBacklog": 32464,
+            "persistenceBacklog": 32465,
             "diskQueueGroups": 1,
             "diskIO": {
               "read.config": {
@@ -1494,8 +1494,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 1,
-                "elapsedMs": 1.4701310000000092,
-                "maxMs": 1.4701310000000092,
+                "elapsedMs": 0.7169549999999845,
+                "maxMs": 0.7169549999999845,
                 "bytes": 0
               },
               "read.branch": {
@@ -1505,8 +1505,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 4,
-                "elapsedMs": 15.158725999999973,
-                "maxMs": 9.187538000000018,
+                "elapsedMs": 20.539507000000015,
+                "maxMs": 10.817245000000014,
                 "bytes": 0
               },
               "write.config": {
@@ -1516,8 +1516,8 @@
                 "succeeded": 1,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 2479.8879669999997,
-                "maxMs": 2479.8879669999997,
+                "elapsedMs": 2989.553034,
+                "maxMs": 2989.553034,
                 "bytes": 453
               },
               "write.branch": {
@@ -1527,9 +1527,9 @@
                 "succeeded": 26553,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 869175.3823100061,
-                "maxMs": 8660.970519999999,
-                "bytes": 48039421
+                "elapsedMs": 1056602.7441170104,
+                "maxMs": 8724.402713,
+                "bytes": 48046625
               },
               "read.file": {
                 "started": 4,
@@ -1538,8 +1538,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 4,
-                "elapsedMs": 6.542122000006202,
-                "maxMs": 2.266738999998779,
+                "elapsedMs": 12.24445900000137,
+                "maxMs": 5.213184000000183,
                 "bytes": 0
               },
               "write.leaf": {
@@ -1549,8 +1549,8 @@
                 "succeeded": 50003,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 277086.9870389992,
-                "maxMs": 255.22767800000292,
+                "elapsedMs": 357943.06918300263,
+                "maxMs": 62.331183000002056,
                 "bytes": 26167639
               },
               "delete.branch": {
@@ -1560,16 +1560,16 @@
                 "succeeded": 97,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 93472.57621900008,
-                "maxMs": 2303.073253999988,
+                "elapsedMs": 120279.76103900006,
+                "maxMs": 2917.0420779999986,
                 "bytes": 0
               }
             }
           },
-          "indexDrainMs": 2016.5837400000019,
+          "indexDrainMs": 3870.9298199999903,
           "atIndexEnd": {
             "indexBacklog": 0,
-            "persistenceBacklog": 52688,
+            "persistenceBacklog": 52820,
             "diskQueueGroups": 1,
             "diskIO": {
               "read.config": {
@@ -1579,8 +1579,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 1,
-                "elapsedMs": 1.4701310000000092,
-                "maxMs": 1.4701310000000092,
+                "elapsedMs": 0.7169549999999845,
+                "maxMs": 0.7169549999999845,
                 "bytes": 0
               },
               "read.branch": {
@@ -1590,8 +1590,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 4,
-                "elapsedMs": 15.158725999999973,
-                "maxMs": 9.187538000000018,
+                "elapsedMs": 20.539507000000015,
+                "maxMs": 10.817245000000014,
                 "bytes": 0
               },
               "write.config": {
@@ -1601,20 +1601,20 @@
                 "succeeded": 1,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 2479.8879669999997,
-                "maxMs": 2479.8879669999997,
+                "elapsedMs": 2989.553034,
+                "maxMs": 2989.553034,
                 "bytes": 453
               },
               "write.branch": {
-                "started": 26698,
-                "completed": 26686,
-                "inFlight": 12,
-                "succeeded": 26686,
+                "started": 26634,
+                "completed": 26618,
+                "inFlight": 16,
+                "succeeded": 26618,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 889027.3676190062,
-                "maxMs": 8660.970519999999,
-                "bytes": 48258950
+                "elapsedMs": 1112281.0590340102,
+                "maxMs": 8724.402713,
+                "bytes": 48150701
               },
               "read.file": {
                 "started": 4,
@@ -1623,8 +1623,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 4,
-                "elapsedMs": 6.542122000006202,
-                "maxMs": 2.266738999998779,
+                "elapsedMs": 12.24445900000137,
+                "maxMs": 5.213184000000183,
                 "bytes": 0
               },
               "write.leaf": {
@@ -1634,24 +1634,24 @@
                 "succeeded": 50003,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 277086.9870389992,
-                "maxMs": 255.22767800000292,
+                "elapsedMs": 357943.06918300263,
+                "maxMs": 62.331183000002056,
                 "bytes": 26167639
               },
               "delete.branch": {
-                "started": 229,
-                "completed": 225,
-                "inFlight": 4,
-                "succeeded": 225,
+                "started": 161,
+                "completed": 161,
+                "inFlight": 0,
+                "succeeded": 161,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 107320.58667,
-                "maxMs": 2303.073253999988,
+                "elapsedMs": 129394.86558800003,
+                "maxMs": 2917.0420779999986,
                 "bytes": 0
               }
             }
           },
-          "diskDrainMs": 34703.431287,
+          "diskDrainMs": 38017.914078999995,
           "after": {
             "persistenceBacklog": 0,
             "diskQueueGroups": 0,
@@ -1664,8 +1664,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 1,
-                "elapsedMs": 1.4701310000000092,
-                "maxMs": 1.4701310000000092,
+                "elapsedMs": 0.7169549999999845,
+                "maxMs": 0.7169549999999845,
                 "bytes": 0
               },
               "read.branch": {
@@ -1675,8 +1675,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 4,
-                "elapsedMs": 15.158725999999973,
-                "maxMs": 9.187538000000018,
+                "elapsedMs": 20.539507000000015,
+                "maxMs": 10.817245000000014,
                 "bytes": 0
               },
               "write.config": {
@@ -1686,8 +1686,8 @@
                 "succeeded": 1,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 2479.8879669999997,
-                "maxMs": 2479.8879669999997,
+                "elapsedMs": 2989.553034,
+                "maxMs": 2989.553034,
                 "bytes": 453
               },
               "write.branch": {
@@ -1697,9 +1697,9 @@
                 "succeeded": 28039,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 895433.1280460065,
-                "maxMs": 8660.970519999999,
-                "bytes": 50425234
+                "elapsedMs": 1123929.3872290126,
+                "maxMs": 8724.402713,
+                "bytes": 50425417
               },
               "read.file": {
                 "started": 4,
@@ -1708,8 +1708,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 4,
-                "elapsedMs": 6.542122000006202,
-                "maxMs": 2.266738999998779,
+                "elapsedMs": 12.24445900000137,
+                "maxMs": 5.213184000000183,
                 "bytes": 0
               },
               "write.leaf": {
@@ -1719,8 +1719,8 @@
                 "succeeded": 100003,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 807674.4052600039,
-                "maxMs": 530.7916910000058,
+                "elapsedMs": 909754.8278179972,
+                "maxMs": 108.22529000000213,
                 "bytes": 52334933
               },
               "delete.branch": {
@@ -1730,8 +1730,8 @@
                 "succeeded": 1560,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 108783.48277900006,
-                "maxMs": 2303.073253999988,
+                "elapsedMs": 132756.2039720008,
+                "maxMs": 2917.0420779999986,
                 "bytes": 0
               }
             }
@@ -1739,7 +1739,7 @@
         },
         {
           "operation": "delete",
-          "requestElapsedMs": 22264.86773300002,
+          "requestElapsedMs": 33959.14637999999,
           "before": {
             "indexBacklog": 19280,
             "persistenceBacklog": 46897,
@@ -1752,8 +1752,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 1,
-                "elapsedMs": 1.4701310000000092,
-                "maxMs": 1.4701310000000092,
+                "elapsedMs": 0.7169549999999845,
+                "maxMs": 0.7169549999999845,
                 "bytes": 0
               },
               "read.branch": {
@@ -1763,8 +1763,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 4,
-                "elapsedMs": 15.158725999999973,
-                "maxMs": 9.187538000000018,
+                "elapsedMs": 20.539507000000015,
+                "maxMs": 10.817245000000014,
                 "bytes": 0
               },
               "write.config": {
@@ -1774,20 +1774,20 @@
                 "succeeded": 1,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 2479.8879669999997,
-                "maxMs": 2479.8879669999997,
+                "elapsedMs": 2989.553034,
+                "maxMs": 2989.553034,
                 "bytes": 453
               },
               "write.branch": {
-                "started": 28039,
+                "started": 28041,
                 "completed": 28039,
-                "inFlight": 0,
+                "inFlight": 2,
                 "succeeded": 28039,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 895433.1280460065,
-                "maxMs": 8660.970519999999,
-                "bytes": 50425234
+                "elapsedMs": 1123929.3872290126,
+                "maxMs": 8724.402713,
+                "bytes": 50425417
               },
               "read.file": {
                 "started": 4,
@@ -1796,8 +1796,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 4,
-                "elapsedMs": 6.542122000006202,
-                "maxMs": 2.266738999998779,
+                "elapsedMs": 12.24445900000137,
+                "maxMs": 5.213184000000183,
                 "bytes": 0
               },
               "write.leaf": {
@@ -1807,27 +1807,27 @@
                 "succeeded": 100003,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 807674.4052600039,
-                "maxMs": 530.7916910000058,
+                "elapsedMs": 909754.8278179972,
+                "maxMs": 108.22529000000213,
                 "bytes": 52334933
               },
               "delete.branch": {
-                "started": 2024,
+                "started": 2022,
                 "completed": 2008,
-                "inFlight": 16,
+                "inFlight": 14,
                 "succeeded": 2008,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 431578.9335930008,
-                "maxMs": 2303.073253999988,
+                "elapsedMs": 613189.3584840015,
+                "maxMs": 2917.0420779999986,
                 "bytes": 0
               }
             }
           },
-          "indexDrainMs": 4341.869996000023,
+          "indexDrainMs": 6126.164877000003,
           "atIndexEnd": {
             "indexBacklog": 0,
-            "persistenceBacklog": 75993,
+            "persistenceBacklog": 75997,
             "diskQueueGroups": 1,
             "diskIO": {
               "read.config": {
@@ -1837,8 +1837,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 1,
-                "elapsedMs": 1.4701310000000092,
-                "maxMs": 1.4701310000000092,
+                "elapsedMs": 0.7169549999999845,
+                "maxMs": 0.7169549999999845,
                 "bytes": 0
               },
               "read.branch": {
@@ -1848,8 +1848,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 4,
-                "elapsedMs": 15.158725999999973,
-                "maxMs": 9.187538000000018,
+                "elapsedMs": 20.539507000000015,
+                "maxMs": 10.817245000000014,
                 "bytes": 0
               },
               "write.config": {
@@ -1859,20 +1859,20 @@
                 "succeeded": 1,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 2479.8879669999997,
-                "maxMs": 2479.8879669999997,
+                "elapsedMs": 2989.553034,
+                "maxMs": 2989.553034,
                 "bytes": 453
               },
               "write.branch": {
                 "started": 28118,
-                "completed": 28102,
-                "inFlight": 16,
-                "succeeded": 28102,
+                "completed": 28105,
+                "inFlight": 13,
+                "succeeded": 28105,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 953342.5872040067,
-                "maxMs": 8660.970519999999,
-                "bytes": 50696451
+                "elapsedMs": 1210466.504390013,
+                "maxMs": 8724.402713,
+                "bytes": 50706691
               },
               "read.file": {
                 "started": 4,
@@ -1881,8 +1881,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 4,
-                "elapsedMs": 6.542122000006202,
-                "maxMs": 2.266738999998779,
+                "elapsedMs": 12.24445900000137,
+                "maxMs": 5.213184000000183,
                 "bytes": 0
               },
               "write.leaf": {
@@ -1892,24 +1892,24 @@
                 "succeeded": 100003,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 807674.4052600039,
-                "maxMs": 530.7916910000058,
+                "elapsedMs": 909754.8278179972,
+                "maxMs": 108.22529000000213,
                 "bytes": 52334933
               },
               "delete.branch": {
-                "started": 2042,
-                "completed": 2042,
-                "inFlight": 0,
-                "succeeded": 2042,
+                "started": 2041,
+                "completed": 2038,
+                "inFlight": 3,
+                "succeeded": 2038,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 440314.0872260008,
-                "maxMs": 2303.073253999988,
+                "elapsedMs": 623251.8686070013,
+                "maxMs": 2917.0420779999986,
                 "bytes": 0
               }
             }
           },
-          "diskDrainMs": 10502.497475000011,
+          "diskDrainMs": 15319.793105999997,
           "after": {
             "persistenceBacklog": 0,
             "diskQueueGroups": 0,
@@ -1922,8 +1922,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 1,
-                "elapsedMs": 1.4701310000000092,
-                "maxMs": 1.4701310000000092,
+                "elapsedMs": 0.7169549999999845,
+                "maxMs": 0.7169549999999845,
                 "bytes": 0
               },
               "read.branch": {
@@ -1933,8 +1933,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 4,
-                "elapsedMs": 15.158725999999973,
-                "maxMs": 9.187538000000018,
+                "elapsedMs": 20.539507000000015,
+                "maxMs": 10.817245000000014,
                 "bytes": 0
               },
               "write.config": {
@@ -1944,8 +1944,8 @@
                 "succeeded": 1,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 2479.8879669999997,
-                "maxMs": 2479.8879669999997,
+                "elapsedMs": 2989.553034,
+                "maxMs": 2989.553034,
                 "bytes": 453
               },
               "write.branch": {
@@ -1955,9 +1955,9 @@
                 "succeeded": 28136,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 960107.1157390068,
-                "maxMs": 8660.970519999999,
-                "bytes": 50726050
+                "elapsedMs": 1216832.184614012,
+                "maxMs": 8724.402713,
+                "bytes": 50731891
               },
               "read.file": {
                 "started": 4,
@@ -1966,8 +1966,8 @@
                 "succeeded": 0,
                 "failed": 0,
                 "notFound": 4,
-                "elapsedMs": 6.542122000006202,
-                "maxMs": 2.266738999998779,
+                "elapsedMs": 12.24445900000137,
+                "maxMs": 5.213184000000183,
                 "bytes": 0
               },
               "write.leaf": {
@@ -1977,8 +1977,8 @@
                 "succeeded": 100003,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 807674.4052600039,
-                "maxMs": 530.7916910000058,
+                "elapsedMs": 909754.8278179972,
+                "maxMs": 108.22529000000213,
                 "bytes": 52334933
               },
               "delete.branch": {
@@ -1988,8 +1988,8 @@
                 "succeeded": 28017,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 472727.1536410063,
-                "maxMs": 2303.073253999988,
+                "elapsedMs": 662482.261553998,
+                "maxMs": 2917.0420779999986,
                 "bytes": 0
               },
               "delete.leaf": {
@@ -1999,8 +1999,8 @@
                 "succeeded": 50000,
                 "failed": 0,
                 "notFound": 0,
-                "elapsedMs": 62157.235784003395,
-                "maxMs": 133.00806000002194,
+                "elapsedMs": 115892.84851299872,
+                "maxMs": 103.83215100000962,
                 "bytes": 0
               }
             }
@@ -2008,118 +2008,118 @@
         }
       ],
       "operationLoopMs": {
-        "create": 28624.151501,
-        "read": 13160.743760000005,
-        "update": 21695.202313999995,
-        "delete": 22264.86773300002
+        "create": 28881.784281,
+        "read": 20524.027602999995,
+        "update": 32166.895114999992,
+        "delete": 33959.14637999999
       },
-      "elapsedThroughDiskMs": 172117.610939,
+      "elapsedThroughDiskMs": 221591.00852499998,
       "status": "passed",
       "persistenceCallsAtCrudEnd": {
         "read.config": {
           "calls": 1,
           "returned": 1,
           "failed": 1,
-          "elapsedMs": 4.869775000000004,
-          "maxMs": 4.869775000000004
+          "elapsedMs": 1.9818030000000135,
+          "maxMs": 1.9818030000000135
         },
         "write.config": {
           "calls": 1,
           "returned": 1,
           "failed": 0,
-          "elapsedMs": 1.9684530000000109,
-          "maxMs": 1.9684530000000109
+          "elapsedMs": 0.4079089999999894,
+          "maxMs": 0.4079089999999894
         },
         "read.branch": {
           "calls": 4,
           "returned": 4,
           "failed": 4,
-          "elapsedMs": 15.64067700000001,
-          "maxMs": 9.335840999999988
+          "elapsedMs": 20.953413000000012,
+          "maxMs": 10.930687000000006
         },
         "write.leaf": {
           "calls": 100003,
           "returned": 100003,
           "failed": 0,
-          "elapsedMs": 2986.646345001413,
-          "maxMs": 31.929384999999456
+          "elapsedMs": 4307.1236490011115,
+          "maxMs": 39.23456999999962
         },
         "write.branch": {
-          "calls": 54226,
-          "returned": 54226,
+          "calls": 54246,
+          "returned": 54246,
           "failed": 0,
-          "elapsedMs": 1064.294653998612,
-          "maxMs": 48.64582199999859
+          "elapsedMs": 1243.3067519999784,
+          "maxMs": 64.95823199999722
         },
         "delete.branch": {
           "calls": 28017,
           "returned": 28017,
           "failed": 0,
-          "elapsedMs": 451.6499980002991,
-          "maxMs": 23.957437999997637
+          "elapsedMs": 599.0021499973082,
+          "maxMs": 15.39972200000193
         },
         "delete.leaf": {
           "calls": 50000,
           "returned": 50000,
           "failed": 0,
-          "elapsedMs": 1286.4197579986358,
-          "maxMs": 32.422065000020666
+          "elapsedMs": 1771.8179539958946,
+          "maxMs": 34.26775900000939
         }
       },
-      "persistence": "local-disk persistence adapter",
-      "persistenceRoot": "/home/ubuntu/.cocreate/db/benchmarks/CoCreateDB/request-response-crud-100000-2x-2026-12-01T03-37-35-108Z",
+      "persistence": "local-disk Disk adapter",
+      "persistenceRoot": "/home/ubuntu/.cocreate/db/benchmarks/CoCreateDB/request-response-crud-100000-2x-2026-12-01T16-23-50-624Z",
       "persistenceBucket": null,
       "persistencePrefix": null,
       "timingBoundary": "each local db.send CRUD call; no IPC",
-      "ioCompletionMeaning": "Disk adapter file operations returned successfully and Disk.idle() resolved; this is not an fsync or remote durability guarantee.",
+      "ioCompletionMeaning": "Disk adapter file operations returned successfully and Disk.idle() resolved; this is not an fsync durability guarantee.",
       "operations": {
         "create": {
           "count": 50000,
-          "meanMs": 0.37540393463999355,
-          "p50Ms": 0.3150470000000496,
-          "p95Ms": 0.39955900000001066,
-          "p99Ms": 1.4976729999980307,
-          "minMs": 0.20202500000232249,
-          "maxMs": 43.97536699999998,
+          "meanMs": 0.373797473140001,
+          "p50Ms": 0.31343699999706587,
+          "p95Ms": 0.38603800000055344,
+          "p99Ms": 2.318119999999908,
+          "minMs": 0.17458399999986796,
+          "maxMs": 49.06631399999969,
           "quantileMethod": "uniform reservoir sample; approximate",
           "quantileSampleCount": 2048,
-          "requestResponseDurationMs": 18770.196731999677
+          "requestResponseDurationMs": 18689.87365700005
         },
         "read": {
           "count": 50000,
-          "meanMs": 0.2565185653200271,
-          "p50Ms": 0.23127499999827705,
-          "p95Ms": 0.26939599998877384,
-          "p99Ms": 0.5381019999986165,
-          "minMs": 0.13844300000346266,
-          "maxMs": 9.136368999999831,
+          "meanMs": 0.399932987320009,
+          "p50Ms": 0.22758500000054482,
+          "p95Ms": 2.301820000007865,
+          "p99Ms": 2.412161999993259,
+          "minMs": 0.13783300000068266,
+          "maxMs": 11.23066299999482,
           "quantileMethod": "uniform reservoir sample; approximate",
           "quantileSampleCount": 2048,
-          "requestResponseDurationMs": 12825.928266001356
+          "requestResponseDurationMs": 19996.64936600045
         },
         "update": {
           "count": 50000,
-          "meanMs": 0.3588666001999634,
-          "p50Ms": 0.3057470000057947,
-          "p95Ms": 0.37731899999198504,
-          "p99Ms": 1.6839270000054967,
-          "minMs": 0.18299400000250898,
-          "maxMs": 22.234072000006563,
+          "meanMs": 0.5218043700800158,
+          "p50Ms": 0.2967860000062501,
+          "p95Ms": 2.419572999991942,
+          "p99Ms": 3.2796509999898262,
+          "minMs": 0.19997499999590218,
+          "maxMs": 25.489323000001605,
           "quantileMethod": "uniform reservoir sample; approximate",
           "quantileSampleCount": 2048,
-          "requestResponseDurationMs": 17943.33000999817
+          "requestResponseDurationMs": 26090.21850400079
         },
         "delete": {
           "count": 50000,
-          "meanMs": 0.2710649041800556,
-          "p50Ms": 0.24804500001482666,
-          "p95Ms": 0.29579599999124184,
-          "p99Ms": 0.6946649999881629,
-          "minMs": 0.1478730000089854,
-          "maxMs": 10.210562000022037,
+          "meanMs": 0.4115052457999281,
+          "p50Ms": 0.2429859999974724,
+          "p95Ms": 2.309030000003986,
+          "p99Ms": 2.488603999983752,
+          "minMs": 0.15113399998517707,
+          "maxMs": 21.51159400001052,
           "quantileMethod": "uniform reservoir sample; approximate",
           "quantileSampleCount": 2048,
-          "requestResponseDurationMs": 13553.24520900278
+          "requestResponseDurationMs": 20575.262289996404
         }
       }
     }

@@ -1,7 +1,7 @@
 import { waitForIndex } from '../shared/wait-for-index.mjs'
 import assert from 'node:assert/strict'
 import {queryData} from '@cocreate/utils'
-import {Tree} from '../../../src/tree/index.js'
+import {Tree} from '../../../src/trees/tree/index.js'
 for(const size of [1000,10000,100000]){
  const tree=new Tree(64)
  for(let value=0;value<size;value++)await tree.insert({value,uuid:String(value).padStart(8,'0'),object:{rank:value}})

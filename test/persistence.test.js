@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import DB from '../src/index.js'
 import { databaseRuntimes } from '../src/runtime.js'
-import { treeContexts } from '../src/tree/internal.js'
+import { treeContexts } from '../src/trees/tree/context.js'
 import { MemoryDisk, leafPath } from '../test-support/memory-disk.mjs'
 import { waitForIdle } from './benchmarks/shared/wait-for-index.mjs'
 

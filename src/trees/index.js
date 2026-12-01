@@ -1,6 +1,6 @@
-import { persistenceRequest } from './persistence.js'
+import { persistenceRequest } from '../persistence.js'
 import { Tree } from './tree/index.js'
-import { treeContexts } from './tree/internal.js'
+import { treeContexts } from './tree/context.js'
 
 /** Instance-local Trees, indexing, storage queues and harvesting. */
 export class Trees {

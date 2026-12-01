@@ -136,7 +136,7 @@ function indexResidency() {
     const fields = {}
     for (const tree of fieldTrees) {
         const totals = fields[tree.key] ??= { leaves: 0, warm: 0, zeroViewLeaves: 0, entries: 0, warmEntries: 0 }
-        for (const leaf of leaves(tree.root)) {
+        for (const leaf of leaves(tree.rootBranch)) {
             if (!leaf.length) continue
             totals.leaves++
             totals.entries += leaf.length
@@ -358,7 +358,7 @@ try {
     for (const tree of fieldTrees) {
         if (databaseMode === 'disk-first') break
         if (!keysToProbe.includes(tree.key)) continue
-        const leaf = Array.from(leaves(tree.root)).find(index => index.onDisk && index.length)
+        const leaf = Array.from(leaves(tree.rootBranch)).find(index => index.onDisk && index.length)
         if (!leaf) continue
         phase = 'probe'
         const reads = db.local.reads

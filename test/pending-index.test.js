@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { emptyPersistence } from '../src/persistence.js'
-import { createManager } from '../src/tree/manager.js'
+import { createManager } from '../src/trees/manager.js'
 import { createConfiguration } from '../src/runtime.js'
-import { Tree as IndexTree } from '../src/tree/btree.js'
+import { Branches } from '../src/trees/tree/branches.js'
 import { waitForIdle } from './benchmarks/shared/wait-for-index.mjs'
 
 async function setup() {
@@ -44,12 +44,12 @@ test('each primary Tree owns flat pending index records that coalesce fields, an
 
 test('a new change while indexing remains queued and visible in the serializable pending records', async () => {
     const { db, manager, parent, leaves, resource } = await setup()
-    const insertMany = IndexTree.prototype.insertMany
+    const insertMany = Branches.prototype.insertMany
     let release, entered
     const blocked = new Promise(resolve => { release = resolve })
     const started = new Promise(resolve => { entered = resolve })
     let pause = true
-    IndexTree.prototype.insertMany = async function(entries) {
+    Branches.prototype.insertMany = async function(entries) {
         if (pause) { pause = false; entered(); await blocked }
         return insertMany.call(this, entries)
     }
@@ -69,19 +69,19 @@ test('a new change while indexing remains queued and visible in the serializable
         assert.equal(entries.find(entry => entry.uuid === leaf.uuid).value, 3)
     } finally {
         release()
-        IndexTree.prototype.insertMany = insertMany
+        Branches.prototype.insertMany = insertMany
         await manager.close()
     }
 })
 
 test('deleting an in-flight leaf retains its cleanup references until the delete batch completes', async () => {
     const { db, manager, parent, leaves, resource } = await setup()
-    const insertMany = IndexTree.prototype.insertMany
+    const insertMany = Branches.prototype.insertMany
     let release, entered
     const blocked = new Promise(resolve => { release = resolve })
     const started = new Promise(resolve => { entered = resolve })
     let pause = true
-    IndexTree.prototype.insertMany = async function(entries) {
+    Branches.prototype.insertMany = async function(entries) {
         if (pause) { pause = false; entered(); await blocked }
         return insertMany.call(this, entries)
     }
@@ -100,7 +100,7 @@ test('deleting an in-flight leaf retains its cleanup references until the delete
         for await (const entry of db.tree.get('status').get('string').scan()) assert.notEqual(entry.uuid, leaf.uuid)
     } finally {
         release()
-        IndexTree.prototype.insertMany = insertMany
+        Branches.prototype.insertMany = insertMany
         await manager.close()
     }
 })

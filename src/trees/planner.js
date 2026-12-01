@@ -25,10 +25,18 @@ function expression(query, fields) {
         }
         if (key === '$where') return { kind: 'residual' }
         if (key.startsWith('$')) return { kind: 'none' }
-        const sources = fields.filter(field => path(field.key) === path(key))
-        const container = fields.some(field => path(field.key).startsWith(`${path(key)}.`))
-        if (container || !indexedCondition(condition)) return { kind: 'residual' }
-        return { kind: 'field', key: path(key), condition, sources, estimate: sources.reduce((sum, field) => sum + (field.count ?? Infinity), 0) / (scalar(condition) ? typeof condition === 'boolean' ? 2 : 16 : 1) }
+        if (!indexedCondition(condition)) return { kind: 'residual' }
+        const fieldPath = path(key)
+        const prefix = fieldPath + '.'
+        const sources = []
+        for (const field of fields) {
+            const indexedPath = path(field.key)
+            if (indexedPath.startsWith(prefix)) return { kind: 'residual' }
+            if (indexedPath === fieldPath) sources.push(field)
+        }
+        const count = sources.reduce((sum, field) => sum + (field.count ?? Infinity), 0)
+        const estimate = !scalar(condition) ? count : count / (typeof condition === 'boolean' ? 2 : 16)
+        return { kind: 'field', key: fieldPath, condition, sources, estimate }
     }))
 }
 

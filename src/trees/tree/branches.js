@@ -1,4 +1,6 @@
 import { uuid } from '@cocreate/utils'
+import { restoreIndexEntry } from './leaves.js'
+
 const UUID = Symbol('indexUuid')
 const compare = (a,b) => a < b ? -1 : a > b ? 1 : 0
 export const order = (a,b) => compare(a.value,b.value) || compare(a.uuid,b.uuid)
@@ -107,13 +109,13 @@ function lookupEntry(node, value, uuid) {
     return entry?.uuid === uuid ? entry : undefined
 }
 const firstOf=p=>({value:p.firstValue,uuid:p.firstUuid})
-export class Tree {
-    constructor(size=1024,local=null,key=null,leafSize=size,rootUuid){if(size<2||leafSize<2)throw Error('index size');this.size=size;this.leafSize=leafSize;this.local=local;this.key=key;this.rootUuid=rootUuid;this.root=new Branch(null,this,rootUuid?{uuid:rootUuid}:undefined);this.initialized=!rootUuid}
+export class Branches {
+    constructor(size=1024,local=null,key=null,leafSize=size,rootBranchUuid){if(size<2||leafSize<2)throw Error('index size');this.size=size;this.leafSize=leafSize;this.local=local;this.key=key;this.rootBranchUuid=rootBranchUuid;this.rootBranch=new Branch(null,this,rootBranchUuid?{uuid:rootBranchUuid}:undefined);this.initialized=!rootBranchUuid}
     async initialize() {
         if (this.initialized) return this
         this.initializing ??= (async () => {
-            const data = await this.local.readByUuid(this.rootUuid)
-            this.root.restore(data)
+            const data = await this.local.readByUuid(this.rootBranchUuid)
+            this.rootBranch.restore(data)
             this.initialized = true
             return this
         })().finally(() => { this.initializing = undefined })
@@ -132,23 +134,23 @@ export class Tree {
         await node.restore(data)
         return node
     }
-    async findUuid(id,node=this.root){
+    async findUuid(id,node=this.rootBranch){
         if(node.uuid===id)return node
         await node.toMemory()
         if(!node.branches)return undefined
         for(let i=0;i<node.branches.length;i++){
             const ref=node.branches[i]
-            if(ref.uuid===id){const found=await this.resolveChild(node,i);return found}
+            if (ref.uuid === id) return this.resolveChild(node, i)
             if(ref instanceof Branch&&ref.branches){const found=await this.findUuid(id,ref);if(found)return found}
         }
     }
-    async findUuidDeep(id,node=this.root){
+    async findUuidDeep(id,node=this.rootBranch){
         if(node.uuid===id)return await node.toMemory()
         node=await node.toMemory()
         if(!node.branches)return undefined
         for(let i=0;i<node.branches.length;i++){
             const ref=node.branches[i]
-            if(ref.uuid===id){const found=await this.resolveChild(node,i);return found}
+            if (ref.uuid === id) return this.resolveChild(node, i)
             const child=await this.resolveChild(node,i)
             const found=await this.findUuidDeep(id,child)
             if(found)return found
@@ -168,7 +170,7 @@ export class Tree {
         await node.restore(data)
         return node
     }
-    async locate(entry,node=this.root){await this.initialize();await node.toMemory();while(node.branches){const at=Math.min(lower(node.branches,entry,(p,e)=>order(lastOf(p),e)),node.branches.length-1);node=await this.resolveChild(node,at)}return node.toMemory()}
+    async locate(entry,node=this.rootBranch){await this.initialize();await node.toMemory();while(node.branches){const at=Math.min(lower(node.branches,entry,(p,e)=>order(lastOf(p),e)),node.branches.length-1);node=await this.resolveChild(node,at)}return node.toMemory()}
     async lookup(value, uuid) {
         return lookupEntry(await this.locate({ value, uuid }), value, uuid)
     }
@@ -176,7 +178,7 @@ export class Tree {
         const node = this.locateResident({ value, uuid })
         return node?.entries ? lookupEntry(node, value, uuid) : undefined
     }
-    locateResident(entry,node=this.root){
+    locateResident(entry,node=this.rootBranch){
         if(!this.initialized||node.onDisk)return
         while(node.branches){
             if(!node.branches.length)return node
@@ -202,7 +204,7 @@ export class Tree {
         if(added){for(let branch=node;branch;branch=branch.parent)branch.length++;this.refreshInserted(node)}
         else this.refresh(node)
     }
-    insert(entry,start=this.root){
+    insert(entry,start=this.rootBranch){
         const node=this.locateResident(entry,start)
         if(node)return this.insertAt(node,entry)
         return this.locate(entry,start).then(node=>this.insertAt(node,entry))
@@ -244,7 +246,7 @@ export class Tree {
             for(const [,entries] of right.entries)for(const entry of entries)entry.index=right
         }
         node.refresh();right.refresh()
-        if(!node.parent){const root=new Branch(null,this);delete root.entries;root.branches=[node,right];root.length=node.length+right.length;node.parent=right.parent=root;node.parentUuid=right.parentUuid=root.uuid;this.root=root}
+        if(!node.parent){const rootBranch=new Branch(null,this);delete rootBranch.entries;rootBranch.branches=[node,right];rootBranch.length=node.length+right.length;node.parent=right.parent=rootBranch;node.parentUuid=right.parentUuid=rootBranch.uuid;this.rootBranch=rootBranch}
         else {right.parent.branches.splice(right.parent.branches.indexOf(node)+1,0,right);right.parentUuid=right.parent.uuid}
     }
     async remove(entry){
@@ -253,22 +255,69 @@ export class Tree {
         group[1].splice(j,1);if(!group[1].length)node.entries.splice(i,1);entry.index=null
         let p=node
         while(p){p.refresh();const parent=p.parent;if(!p.length&&parent){parent.branches.splice(parent.branches.indexOf(p),1);await this.local?.discard(p);p.parent=null;p.parentUuid=null}p=parent}
-        while(this.root.branches?.length===1){const old=this.root;this.root=await this.resolveChild(old,0);this.root.parent=null;this.root.parentUuid=null;await this.local?.discard(old)}
-        if(!this.root.length){await this.local?.discard(this.root);this.root=new Branch(null,this)}
+        while(this.rootBranch.branches?.length===1){const old=this.rootBranch;this.rootBranch=await this.resolveChild(old,0);this.rootBranch.parent=null;this.rootBranch.parentUuid=null;await this.local?.discard(old)}
+        if(!this.rootBranch.length){await this.local?.discard(this.rootBranch);this.rootBranch=new Branch(null,this)}
     }
     async move(entry,value,write){
         let start=entry.index;const target={value,uuid:entry.uuid}
         await start.toMemory()
         while(start.parent&&(order(target,firstOf(start))<0||order(target,lastOf(start))>0))start=start.parent
-        await this.remove(entry);await write();if(!start.length||(!start.parent&&start!==this.root))start=this.root
+        await this.remove(entry);await write();if(!start.length||(!start.parent&&start!==this.rootBranch))start=this.rootBranch
         await this.insert(entry,start)
     }
-    async *scan(min,max,node=this.root){
+    async *scan(min,max,node=this.rootBranch){
         await this.initialize()
         await node.toMemory()
         if(!node.length)return
         if(min!==undefined&&compare(node.lastValue,min)<0||max!==undefined&&compare(node.firstValue,max)>0)return
         if(node.branches){const i=min===undefined?0:lower(node.branches,min,(p,v)=>compare(p.lastValue,v));for(let j=i;j<node.branches.length;j++){const ref=node.branches[j];if(max!==undefined&&compare(ref.firstValue,max)>0)break;yield* this.scan(min,max,await this.resolveChild(node,j))}}
         else {const i=min===undefined?0:lower(node.entries,min,(g,v)=>compare(g[0],v));for(let j=i;j<node.entries.length;j++){const [value,entries]=node.entries[j];if(max!==undefined&&compare(value,max)>0)break;yield* entries}}
+    }
+}
+
+export class BranchStorage {
+    constructor(persistence, resolve, { resolveLeaf, referenceLeaf } = {}) {
+        this.persistence = persistence
+        this.resolve = resolve
+        this.referenceLeaf = referenceLeaf
+        this.resolveLeaf = resolveLeaf
+        this.resident = new Set()
+        this.dirty = new Set()
+        this.pendingDiscards = new Set()
+        this.reads = 0
+    }
+
+    add(index) { this.pendingDiscards.delete(index.uuid); this.resident.add(index) }
+    remove(index) { this.resident.delete(index) }
+
+    restore(id, index, value) {
+        if (this.resolveLeaf) return restoreIndexEntry(this.referenceLeaf(id), index, value, id)
+        return this.resolve(id, index.tree.key)
+    }
+
+    takeChanges() {
+        const changes = Object.create(null)
+        for (const uuid of this.pendingDiscards) changes[uuid] = { operation: 'delete' }
+        for (const index of this.dirty) if (this.resident.has(index))
+            changes[index.uuid] = { operation: 'write', data: index.getFile().content }
+        this.pendingDiscards.clear()
+        this.dirty.clear()
+        return changes
+    }
+
+    read(index) { return this.readByUuid(index.uuid) }
+
+    async readByUuid(id) {
+        if (this.pendingDiscards.has(id)) return undefined
+        const content = await this.persistence({ operation: 'read', kind: 'branch', uuid: id })
+        this.reads++
+        return JSON.parse(content)
+    }
+
+    discard(index) {
+        this.remove(index)
+        this.dirty.delete(index)
+        this.pendingDiscards.add(index.uuid)
+        index.onDisk = false
     }
 }
