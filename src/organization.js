@@ -54,7 +54,6 @@ function rootSchema(roots) {
     const schema = Object.create(null)
     for (const [name, entry] of Object.entries(roots)) {
         const parentName = entry.parent === undefined ? undefined : namesByUuid.get(entry.parent)
-        if (entry.parent !== undefined && !parentName) throw new Error(`Unknown parent root for ${name}: ${entry.parent}`)
         const parent = parentName === undefined ? schema : nodes[parentName]
         parent[name] = nodes[name]
     }
@@ -307,11 +306,6 @@ export class Organization {
                 const ids = inputs.filter(value => value.uuid).map(value => value.uuid)
                 const existing = ids.length ? await this.#dispatch({ operation: 'lookup', uuids: ids }) : []
                 if (existing.some(leaf => operation === 'create' || !primaries.includes(leaf.primary))) throw new Error('duplicate identity')
-                if (ids.length) for (const { primary } of await this.#allTreeEntries()) {
-                    if (primaries.includes(primary)) continue
-                    for (const id of ids) if (await executePersistence(this, { operation: 'has', kind: 'leaf', uuid: id, primary }, this.#persistenceResource, this.#path))
-                        throw new Error('duplicate identity')
-                }
             }
             let response
             if (primaries.length === 1) {

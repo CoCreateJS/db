@@ -29,7 +29,7 @@ export class LocalTier {
         return changes
     }
 
-    async read(index) { return await this.readByUuid(index.uuid) }
+    read(index) { return this.readByUuid(index.uuid) }
 
     async readByUuid(id) {
         if (this.pendingDiscards.has(id)) return undefined
@@ -38,7 +38,7 @@ export class LocalTier {
         return JSON.parse(content)
     }
 
-    async discard(index) {
+    discard(index) {
         this.remove(index)
         this.dirty.delete(index)
         this.pendingDiscards.add(index.uuid)

@@ -121,7 +121,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
     }
     const handler={queue:queueIndex}
     async function drain(limit = Infinity) {
-        return await serializeIndex(async () => {
+        return serializeIndex(async () => {
         if (indexError) throw indexError
         const batch=[]
         for (const id in pendingChanges) {
@@ -228,8 +228,8 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         storeChanges(undefined, branches, config)
     }
 
-    async function visitRange(key, valueType, { min, max, branchUuid, mutating = false } = {}, visit) {
-        return await visitRanges(key, valueType, [{ min, max, branchUuid }], visit)
+    async function visitRange(key, valueType, { min, max, branchUuid } = {}, visit) {
+        return visitRanges(key, valueType, [{ min, max, branchUuid }], visit)
     }
 
     async function visitRanges(key, valueType, ranges, visit) {
@@ -314,9 +314,9 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
     }
     if (db.leaves) { db.leaves.restore = data => restoreLeaf(data.object); db.leaves.belongs = belongs; db.leaves.deleted = deleted }
 
-    async function getLeaf(id, operation) {
+    async function getLeaf(id) {
         if (typeof id !== 'string' || !id || deleted.has(id)) return undefined
-        const leaf = await db.leaves.get(id, operation)
+        const leaf = await db.leaves.get(id)
         return deleted.has(id) ? undefined : leaf
     }
     function hasKnownLeaf(id) {
@@ -332,7 +332,8 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         if (typeof id !== 'string' || !id || deleted.has(id)) return false
         if (hasKnownLeaf(id)) return true
         // A miss in a partial index/queue cannot establish organization-wide absence.
-        return await db.leaves.has(id)
+        const exists = await db.leaves.has(id)
+        return exists && !deleted.has(id)
     }
     db.getLeaf = getLeaf
     db.readIndex = readIndex
@@ -370,7 +371,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
             }
             return result
         },
-        matchesRoot: (envelope, target, leaf) => belongs(leaf) && leaf.root === target,
+        matchesRoot: (target, leaf) => belongs(leaf) && leaf.root === target,
         visitRange, visitRanges, visitLeaves, getLeaves: getLeaves.bind(db), remove,
         async hasRoot(root) {
             for (const leaf of Map.prototype.values.call(db.leaves)) if (leaf.root === root) return true

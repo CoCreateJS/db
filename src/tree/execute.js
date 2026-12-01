@@ -73,7 +73,7 @@ export default async function execute(request = {}) {
                 output.push(leaf)
                 addAwareness(leaf, awareness, true)
             }
-            if (!values.length) await tree.getPrimaryBranch(request, activity)
+            if (!values.length) await tree.getPrimaryBranch(request)
             return result(true)
         }
 
@@ -83,7 +83,7 @@ export default async function execute(request = {}) {
         }
         const refs = values.map(value => ({ value, ref: identity(root, value) })).filter(item => item.ref)
         const directUuidOnly = refs.length > 0 && refs.every(item => Boolean(item.ref.uuid))
-        const scope = directUuidOnly ? undefined : await tree.getPrimaryBranch(request, activity)
+        const scope = directUuidOnly ? undefined : await tree.getPrimaryBranch(request)
         if (scope?.missing) return result(true)
         const filterQuery = filter?.query ?? {}
         const start = filter?.startingIndex ?? filter?.index ?? 0
@@ -172,8 +172,8 @@ export default async function execute(request = {}) {
 /** UUID requests stay direct; planned queries arrive fully selected and paginated. */
 async function find(tree, { root, request, scope, uuid, query = {}, predicates, filter = { limit: 0 }, activity, visit, stop = () => false }) {
     if (uuid) {
-        const leaf = await tree.leaves.get(uuid, activity)
-        if (!leaf || !await tree.matchesRoot(request, root, leaf, activity)) return 0
+        const leaf = await tree.leaves.get(uuid)
+        if (!leaf || !await tree.matchesRoot(root, leaf)) return 0
         for (const predicate of predicates ?? [query]) if (!queryData(leaf, predicate)) return 0
         if (!searchData(leaf, filter.search)) return 0
         await visit(leaf)

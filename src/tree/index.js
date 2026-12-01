@@ -76,7 +76,7 @@ export class Tree {
                 const activity = this.#manager.operation()
                 try { return await this.#manager.getLeaf(uuid) } finally { await activity.release() }
             },
-            has: async uuid => Boolean(await this.leaves.get(uuid))
+            has: uuid => this.#manager.hasLeaf(uuid)
         })
         this.close = this.#manager.close
         const tree = this
@@ -184,7 +184,6 @@ export class Tree {
         yield* index.scan(min, max, branch)
     }
 
-    /** Stream full leaves represented by an index range. */
     /** Read-only range stream. Use visitRange when the callback may mutate leaves. */
     async *#rangeLeaves(key, type, range = {}) {
         for await (const entry of this.#range(key, type, range)) {
@@ -196,19 +195,19 @@ export class Tree {
     async #updateLeaf(uuid, patch) {
         const leaf = await this.#database.leaves.get(uuid)
         if (!leaf) return undefined
-        return await updateLeaf(leaf, patch)
+        return updateLeaf(leaf, patch)
     }
 
     async #removeLeaf(uuid) {
         const leaf = await this.#database.leaves.get(uuid)
         if (!leaf) return false
-        return await this.#manager.remove(leaf)
+        return this.#manager.remove(leaf)
     }
 
     async persist() {
         if (!this.#persistence) return { success: false, skipped: true }
         if (typeof this.#persistence.persist !== 'function') return { success: true, skipped: true }
-        return await this.#persistence.persist()
+        return this.#persistence.persist()
     }
 
 }

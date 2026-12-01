@@ -43,14 +43,16 @@ export function defaultConfiguration() {
 
 export function createConfiguration(config = {}) {
     const defaults = defaultConfiguration()
-    const source = isRecord(config) ? config : {}
-    const roots = source.roots ?? defaults.roots
-    if (!isRecord(roots)) throw new TypeError('roots must be an ordinary object')
+    if (!isRecord(config)) throw new TypeError('DB configuration must be an object')
+    const roots = config.roots === undefined ? defaults.roots : config.roots
+    if (!isRecord(roots)) throw new TypeError('roots must be an object')
+    const indexes = config.indexes ?? []
+    if (!Array.isArray(indexes)) throw new TypeError('indexes must be an array')
     return {
-        ...source,
-        version: source.version ?? defaults.version,
+        ...config,
+        version: config.version ?? defaults.version,
         roots: structuredClone(roots),
-        indexes: structuredClone(source.indexes ?? [])
+        indexes: structuredClone(indexes)
     }
 }
 
@@ -167,6 +169,11 @@ class DB {
             uuid = record.uuid
         } else if (typeof uuid !== 'string' || !uuid) {
             throw new TypeError('organization_id UUID is required to select a database')
+        }
+
+        if (!host) {
+            const cached = this.#organizations.get(uuid)
+            if (cached) return await cached
         }
 
         const platform = uuid === this.#platformOrganizationUuid

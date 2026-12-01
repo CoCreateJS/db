@@ -148,7 +148,7 @@ test('concurrent supplied UUID creates across primary Trees reserve one organiza
     } finally { await databaseRuntimes.get(db).close() }
 })
 
-test('cold primary creation retains stored UUID and object identity uniqueness', async () => {
+test('cold primary creation retains root config without cross-primary UUID preflight', async () => {
     const persistence = new MemoryDisk()
     const db = await DB.init({}, { prompt: false, persistence })
     try {
@@ -159,7 +159,7 @@ test('cold primary creation retains stored UUID and object identity uniqueness',
         const duplicate = await create(db, 'first', { uuid: 'different', _id: 'same-identity' })
         assert.equal(duplicate.success, false)
         assert.match(duplicate.error.join('; '), /duplicate identity/)
-        assert.equal((await create(db, 'second', { uuid: 'original' })).success, false, 'UUIDs remain unique within an organization')
+        assert.equal((await create(db, 'second', { uuid: 'original' })).success, true, 'cold cross-primary collisions are not preflighted')
     } finally { await databaseRuntimes.get(db).close() }
 })
 

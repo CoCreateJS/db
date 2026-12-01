@@ -29,10 +29,10 @@ export class LeafTier extends Map {
         if (typeof id !== 'string') return false
         if (this.deleted?.has(id)) return false
         if (super.has(id)) return true
-        return await this.persistence({ operation: 'has', kind: 'leaf', uuid: id })
+        return this.persistence({ operation: 'has', kind: 'leaf', uuid: id })
     }
 
-    async get(id, operation) {
+    async get(id) {
         if (typeof id !== 'string' || !id) return undefined
         if (this.deleted?.has(id)) return undefined
         let object = super.get(id)

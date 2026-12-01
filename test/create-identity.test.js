@@ -9,8 +9,6 @@ import { MemoryDisk } from '../test-support/memory-disk.mjs'
 import { waitForIndex, waitForIdle } from './benchmarks/shared/wait-for-index.mjs'
 
 const scope = { organization_id: 'identity-org', storage: 'main', database: 'app', array: 'items' }
-const tick = () => new Promise(resolve => setImmediate(resolve))
-
 test('generated UUID creates and null-UUID upserts make no persistence existence requests', async () => {
     const persistence = new MemoryDisk(), tree = new Tree()
     const execute = persistence.execute.bind(persistence)
@@ -80,32 +78,25 @@ test('resident leaves, resident UUID index entries and queued writes protect sup
     } finally { await manager.close() }
 })
 
-test('an external UUID existence check is awaited, while generated creation proceeds independently', async () => {
+test('supplied UUID creates do not read persistence to check existence', async () => {
     const persistence = new MemoryDisk()
     const access = persistence.access.bind(persistence)
-    let entered, release, complete = false
-    const started = new Promise(resolve => { entered = resolve })
-    const hold = new Promise(resolve => { release = resolve })
     persistence.access = async request => {
-        if (request.kind === 'leaf' && request.operation === 'has') { entered(); await hold }
+        if (request.kind === 'leaf' && request.operation === 'has') throw Error('Create must not check persistence')
         return access(request)
     }
     const db = await DB.init({}, { prompt: false, persistence })
     const runtime = databaseRuntimes.get(db)
     try {
-        const supplied = db.send({ ...scope, method: 'object.create', object: { uuid: 'external' } }).then(result => { complete = true; return result })
-        await started
-        await tick()
-        assert.equal(complete, false)
+        const supplied = await db.send({ ...scope, method: 'object.create', object: { uuid: 'external' } })
         const generated = await db.send({ ...scope, method: 'object.create', object: { value: 'generated' } })
+        assert.equal(supplied.success, true, supplied.error?.join('; '))
         assert.equal(generated.success, true, generated.error?.join('; '))
-        assert.equal(complete, false)
-        release()
-        assert.equal((await supplied).success, true)
-    } finally { release(); await runtime.close(); await persistence.idle() }
+        assert.equal(persistence.events.includes('leaf-has'), false)
+    } finally { await runtime.close(); await persistence.idle() }
 })
 
-test('a cold duplicate UUID in another primary still checks storage and is rejected', async () => {
+test('a cold duplicate UUID in another primary is not preflighted against storage', async () => {
     const persistence = new MemoryDisk(), db = await DB.init({}, { prompt: false, persistence })
     const runtime = databaseRuntimes.get(db)
     try {
@@ -115,8 +106,8 @@ test('a cold duplicate UUID in another primary still checks storage and is rejec
         await databaseRuntimes.get(db).trees.harvest({ organization_id: scope.organization_id })
         persistence.events.length = 0
         const duplicate = await db.send({ ...scope, array: 'other', method: 'object.create', object: { uuid: 'cold-duplicate', _id: 'second' } })
-        assert.equal(duplicate.success, false)
-        assert.ok(persistence.events.includes('leaf-has'))
+        assert.equal(duplicate.success, true, duplicate.error?.join('; '))
+        assert.equal(persistence.events.includes('leaf-has'), false)
     } finally { await runtime.close(); await persistence.idle() }
 })
 

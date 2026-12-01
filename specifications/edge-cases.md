@@ -2,7 +2,7 @@
 
 | Scenario | Current behavior or requirement |
 | --- | --- |
-| Duplicate UUID | Reject unrelated overwrite in one engine; cross-node collision policy planned. |
+| Duplicate UUID | Reject identities already known in the current engine; cold or cross-node collision handling is deferred. |
 | Same name under distinct parents | Root name lookup is parent-qualified. |
 | Dynamic root | Resolve from envelope without using its value as UUID. |
 | Missing named ancestor | Read does not create; create/upsert may create. |

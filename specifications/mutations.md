@@ -2,7 +2,7 @@
 
 ## Current
 
-In adaptive mode, each successful create, update or delete applies its mutation to the resident leaves Map before returning its memory acknowledgement. Generated-UUID create skips existence lookup; a supplied UUID must be checked. Update and delete may first need to hydrate a cold leaf or resolve a query. Those are pre-mutation lookup costs, not post-ack durability work.
+In adaptive mode, each successful create, update or delete applies its mutation to the resident leaves Map before returning its memory acknowledgement. Create does not query persistence to check whether a supplied UUID exists. UUIDs are expected to be unique; collisions discovered locally retain the existing duplicate error behavior. Update and delete may first need to hydrate a cold leaf or resolve a query. Those are pre-mutation lookup costs, not post-ack durability work.
 
 After acknowledgement, indexing reconciles the derived indexes and submits serialized file operations to Persistence. The attached resource owns its queue and exposes pending/in-flight membership. DB submits each request immediately and keeps no storage completion promises or callbacks. Deleted leaves are released per completed index batch after request handoff, independently of either adapter backlog. Adapters handle pending-version coalescing and cancellation. When ownership moves to another server or worker, the DB ownership/election path must cancel the old owner's queued work for that item; the new owner then supplies the winning write. Disk preserves ordering for one file; writes to different files may complete independently. Active operations, indexing and the persistence resource protect the owning Tree. No public flush endpoints exist; `tree.close()` finishes indexing and handoff, without waiting for adapter I/O.
 
@@ -25,11 +25,11 @@ Transform accepted mutation intent when conflict handling requires it; do not ad
 
 ## Creation identity preflight
 
-The public create path captures caller-supplied UUIDs before assigning generated
-ones. Only supplied UUIDs participate in the awaited batch existence preflight.
-Omitted and null UUIDs are generated internally and skip that preflight, including
-lower-level creation and upsert. No caller flag can mark an arbitrary supplied
-UUID as trusted through the public CRUD interface.
+The public create path preserves caller-supplied UUIDs and generates an ID only
+when one is omitted or null. It does not perform an existence preflight against
+local persistence. A supplied ID already known in the current worker can still
+produce the existing duplicate error; distributed collision resolution is a
+separate lifecycle concern.
 
 Supplied UUID checks first use resident leaves, the owning primary's latest
 queued leaf operation, and positive membership in an already-resident root
@@ -38,10 +38,7 @@ an ID; a queued delete reports it removed after index cleanup. Pending index
 removal still protects deleted identities. Routing also checks resident identities
 across the organization's Trees and reserves concurrent supplied-ID creates.
 
-A miss in a cached/partial index is not proof that the ID is absent elsewhere in
-organization persistence. Unknown supplied UUIDs still use the adapter's `has`
-operation; default Disk answers its own queued state before filesystem access.
-Stored, cold duplicates remain protected, including duplicates in another primary.
+A miss in a cached or partial index does not trigger a storage existence read.
 Known `_id` duplicates are rejected from the existing identity map before a cold
 `_id` index traversal. Cold reads and old-index lookup for updates/deletes remain
 request-dependent acquisition; writes/deletes after indexing remain detached.
