@@ -9,11 +9,11 @@ const roots = () => ({
     object: { parent: 'array' }, index: { parent: 'array' }
 })
 
-test('DB resolves tenant roots from the platform organization using payload organization_id', async () => {
+test('DB resolves tenant roots from the platform organization using payload organizationId', async () => {
     const persistence = new MemoryDisk()
     const platformId = 'platform'
     const tenantId = 'tenant-1'
-    const db = await createRuntime({ organization_id: platformId }, { persistence })
+    const db = await createRuntime({ organizationId: platformId }, { persistence })
     try {
         const platform = await db.organizations.get(platformId)
         assert.ok(platform.roots.storage.uuid)
@@ -26,7 +26,7 @@ test('DB resolves tenant roots from the platform organization using payload orga
         assert.equal(typeof platform.db.root.get, 'function')
 
         const platformWrite = await db.send({
-            organization_id: platformId, storage: 'production', database: 'app', array: 'organizations',
+            organizationId: platformId, storage: 'production', database: 'app', array: 'organizations',
             method: 'object.create', object: { _id: tenantId, name: 'Tenant',
                 host: [{ name: 'tenant.example.com', storage: 'development', database: 'site' }], roots: roots() }
         })
@@ -34,7 +34,7 @@ test('DB resolves tenant roots from the platform organization using payload orga
         await waitForIdle(db)
 
         const created = await db.send({
-            organization_id: tenantId, storage: 'production', database: 'app', array: 'products',
+            organizationId: tenantId, storage: 'production', database: 'app', array: 'products',
             method: 'object.create', object: { value: 'resolved' }
         })
         assert.equal(created.success, true, created.error?.join('; '))
@@ -46,24 +46,24 @@ test('DB resolves tenant roots from the platform organization using payload orga
         assert.equal('config' in organization, false)
         await waitForIdle(db)
         const platformRecord = await db.send({
-            organization_id: platformId, storage: 'production', database: 'app', array: 'organizations',
+            organizationId: platformId, storage: 'production', database: 'app', array: 'organizations',
             method: 'object.read', filter: { query: { _id: tenantId }, limit: 1 }
         })
         assert.ok(platformRecord.object[0]?.roots?.object?.uuid, 'resolved roots are saved to the platform organization record')
 
         const missing = await db.send({
-            organization_id: 'unknown-tenant', storage: 'production', database: 'app', array: 'products',
+            organizationId: 'unknown-tenant', storage: 'production', database: 'app', array: 'products',
             method: 'object.read', filter: { query: {} }
         })
         assert.equal(missing.success, false)
         assert.match(missing.error.join('; '), /Organization not found/)
         assert.equal((await db.send({
-            organization_id: tenantId, storage: 'production', database: 'app', array: 'products',
+            organizationId: tenantId, storage: 'production', database: 'app', array: 'products',
             method: 'object.read', object: { uuid: created.object[0].uuid }
         })).object[0].value, 'resolved')
 
         const hosted = await db.send({
-            organization_id: tenantId, host: 'tenant.example.com', array: 'hosted',
+            organizationId: tenantId, host: 'tenant.example.com', array: 'hosted',
             method: 'object.create', object: { value: 'host-routed' }
         })
         assert.equal(hosted.success, true, hosted.error?.join('; '))
@@ -83,7 +83,7 @@ test('DB resolves optional persistence API records inside the organization conte
     const platformId = 'platform-persistence'
     try {
         const saved = await seed.send({
-            organization_id: tenantId, storage: 'production', database: tenantId, array: 'apis',
+            organizationId: tenantId, storage: 'production', database: tenantId, array: 'apis',
             method: 'object.create', object: { name: 'archive', type: 'persistence', enabled: true, endpoint: 's3://example' }
         })
         assert.equal(saved.success, true, saved.error?.join('; '))
@@ -93,16 +93,16 @@ test('DB resolves optional persistence API records inside the organization conte
         await persistence.idle()
     }
 
-    const db = await createRuntime({ organization_id: platformId }, { persistence })
+    const db = await createRuntime({ organizationId: platformId }, { persistence })
     try {
         const platformWrite = await db.send({
-            organization_id: platformId, storage: 'production', database: 'app', array: 'organizations',
+            organizationId: platformId, storage: 'production', database: 'app', array: 'organizations',
             method: 'object.create', object: { _id: tenantId, roots: rootsConfig }
         })
         assert.equal(platformWrite.success, true, platformWrite.error?.join('; '))
         await waitForIdle(db)
         const tenantRead = await db.send({
-            organization_id: tenantId, storage: 'production', database: tenantId, array: 'products',
+            organizationId: tenantId, storage: 'production', database: tenantId, array: 'products',
             method: 'object.read', filter: { query: {} }
         })
         assert.equal(tenantRead.success, true, tenantRead.error?.join('; '))

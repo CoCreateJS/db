@@ -197,7 +197,7 @@ class DB {
     }
 
     async #getOrganization(selector) {
-        let uuid = typeof selector === 'string' ? selector : selector?.organization_id ?? selector?.uuid
+        let uuid = typeof selector === 'string' ? selector : selector?.organizationId ?? selector?.uuid
         const host = isRecord(selector) ? selector.host : undefined
         let record
         if (host && this.#platformOrganizationUuid) {
@@ -206,7 +206,7 @@ class DB {
                 throw new Error(`Organization not found for host: ${host}`)
             uuid = record.uuid
         } else if (typeof uuid !== 'string' || !uuid) {
-            throw new TypeError('organization_id UUID is required to select a database')
+            throw new TypeError('organizationId UUID is required to select a database')
         }
 
         if (typeof uuid !== 'string' || !uuid)
@@ -235,7 +235,7 @@ class DB {
             guard: operation => this.#track(operation)
         })
         if (record) for (const [key, value] of Object.entries(record)) {
-            if (['roots', 'persistence', '_id', 'organization_id', 'uuid'].includes(key) || key in organization) continue
+            if (['roots', 'persistence', '_id', 'organizationId', 'uuid'].includes(key) || key in organization) continue
             organization[key] = structuredClone(value)
         }
         if (platform && this.#server.host && organization.host === undefined)
@@ -246,7 +246,7 @@ class DB {
         if (record && JSON.stringify(record.roots) !== JSON.stringify(organization.roots)) {
             const platformOrganization = await this.#getOrganization(this.#platformOrganizationUuid)
             const updated = await this.trees.executeRequest(platformOrganization, {
-                method: 'object.update', organization_id: platformOrganization.uuid,
+                method: 'object.update', organizationId: platformOrganization.uuid,
                 ...this.#platformScope(), array: 'organizations',
                 object: { uuid, roots: organization.roots }
             })
@@ -262,7 +262,7 @@ class DB {
             ? { host: { $elemMatch: { name: { $regex: hostnamePattern, $options: 'i' } } } }
             : { uuid }
         const result = await this.trees.executeRequest(platform, {
-            method: 'object.read', organization_id: platform.uuid,
+            method: 'object.read', organizationId: platform.uuid,
             ...this.#platformScope(), array: 'organizations',
             filter: { query, limit: 1 }
         })
@@ -283,7 +283,7 @@ class DB {
         const { roots, uuid } = entry
         if (!roots.object || !roots.array) return []
         const response = await this.trees.executeRequest(entry, {
-            method: 'object.read', organization_id: uuid,
+            method: 'object.read', organizationId: uuid,
             database: uuid, array: 'apis', object: [],
             filter: { query: { type: 'persistence', enabled: true } }
         })
@@ -339,8 +339,8 @@ class DB {
             if (this.#persistence && this.memory.rejecting)
                 throw capacityError(this.memory.nodeUsedPercent, this.initialConfig.memory.rejectAt)
             const object = request?.object
-            let organizationId = request?.organization_id ?? object?.organization_id ??
-                (Array.isArray(object) ? object.find(item => item?.organization_id)?.organization_id : undefined)
+            let organizationId = request?.organizationId ?? object?.organizationId ??
+                (Array.isArray(object) ? object.find(item => item?.organizationId)?.organizationId : undefined)
             if (!request.host && organizationId === this.#platformOrganizationUuid && this.#server.host)
                 request = { ...request, host: this.#server.host }
             const host = request.host
@@ -349,16 +349,16 @@ class DB {
                 organizationId = this.#platformOrganizationUuid
             }
             if (!organizationId && !host)
-                throw new TypeError('organization_id UUID or host is required to select a database')
+                throw new TypeError('organizationId UUID or host is required to select a database')
 
             const isConfiguredPlatformHost = organizationId === this.#platformOrganizationUuid &&
                 host && matchesHostname(host, this.#server.host)
             const selector = host && !isConfiguredPlatformHost
-                ? { ...(organizationId ? { organization_id: organizationId } : {}), host }
+                ? { ...(organizationId ? { organizationId: organizationId } : {}), host }
                 : organizationId ?? { host }
             const entry = await this.#getOrganization(selector)
             const { organization } = entry
-            request = { ...request, organization_id: organization.uuid }
+            request = { ...request, organizationId: organization.uuid }
             if (request?.host && Array.isArray(organization.host)) {
                 const mapping = organization.host.find(entry => matchesHostname(entry?.name, request.host))
                 if (mapping) {

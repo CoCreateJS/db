@@ -49,7 +49,7 @@ The examples below use the development source. Once this implementation is publi
 ```js
 import DB from '@cocreate/db'
 
-const database = await DB.init({ organization_id: 'example' }, {
+const database = await DB.init({ organizationId: 'example' }, {
     prompt: false,
     config: { roots: {
         storage: {},
@@ -60,7 +60,7 @@ const database = await DB.init({ organization_id: 'example' }, {
     } }
 })
 const context = {
-    organization_id: 'example',
+    organizationId: 'example',
     storage: 'production',
     database: 'application',
     array: 'products'
@@ -144,7 +144,7 @@ const organizationConfig = {
 }
 ```
 
-Before executing CRUD, DB assigns UUIDs to roots, resolves parent names to parent UUIDs, and writes the resolved map back to the caller’s organization config. A root without a parent is a primary root. The DB composer uses each request's `organization_id` to select or create an organization context. Organization is not a configured root; the Tree carries `tree.organizationId`, and its Disk paths are rooted under that ID.
+Before executing CRUD, DB assigns UUIDs to roots, resolves parent names to parent UUIDs, and writes the resolved map back to the caller’s organization config. A root without a parent is a primary root. The DB composer uses each request's `organizationId` to select or create an organization context. Organization is not a configured root; the Tree carries `tree.organizationId`, and its Disk paths are rooted under that ID.
 
 ```js
 const database = await DB.init({}, {
@@ -161,7 +161,7 @@ const database = await DB.init({}, {
 Create and upsert can establish missing structural ancestors; reads do not create them. Root names in the payload resolve directly through the flat root map, and DB follows parent references through the Trees to reach the requested data. The resolved root map is a top-level property of the internal organization context:
 
 ```js
-const organization = await database.organizations.get(context.organization_id)
+const organization = await database.organizations.get(context.organizationId)
 const roots = organization.roots
 ```
 
@@ -200,7 +200,7 @@ queued work but no `idle()` method, close reports that it cannot confirm storage
 completion.
 
 ```js
-const organization = await db.organizations.get(context.organization_id)
+const organization = await db.organizations.get(context.organizationId)
 organization._id                 // tenant identity
 organization.roots               // resolved root entry map
 organization.persistence         // tenant persistence API records

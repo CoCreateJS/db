@@ -54,7 +54,7 @@ try {
         const end = Math.min(records, offset + batchSize)
         const prepareStart = performance.now()
         const object = Array.from({ length: end - offset }, (_, index) =>
-            createResidencyRecord(offset + index, records, root.organization_id))
+            createResidencyRecord(offset + index, records, root.organizationId))
         preparationMs += performance.now() - prepareStart
 
         const requestStart = performance.now()

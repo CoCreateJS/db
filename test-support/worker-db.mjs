@@ -242,15 +242,15 @@ if (cluster.isWorker) {
         const organizationIds = Array.from({ length: organizationCount }, (_, index) => organizationCount === 1
             ? 'worker-org' : (index + 1).toString(16).padStart(24, '0'))
         const groups = Array.from({ length: groupCount }, (_, group) => ({ ...scope,
-            organization_id: organizationIds[group % organizationCount],
+            organizationId: organizationIds[group % organizationCount],
             array: `table-${Math.floor(group / organizationCount)}` }))
         const arraysPerOrganization = groupCount / organizationCount
         const values = groups.map(() => [])
         const fixtureGenerationStart = performance.now()
         const makeRecord = (rank, group) => systemMode
-            ? { ...createSystemRecord({ rank, organizationId: groups[group].organization_id, arrayIndex: group,
+            ? { ...createSystemRecord({ rank, organizationId: groups[group].organizationId, arrayIndex: group,
                 arrayName: groups[group].array, totalRecords: count }), table: group }
-            : { ...createBenchmarkRecord(rank, count, groups[group].organization_id), table: group }
+            : { ...createBenchmarkRecord(rank, count, groups[group].organizationId), table: group }
         if (process.env.DB_RANDOMIZE_ARRAYS === '1' && arraysPerOrganization > 1) {
             const recordsPerOrganization = count / organizationCount
             const recordsPerArray = count / groupCount
@@ -535,9 +535,9 @@ if (cluster.isWorker) {
                         const group = n % groupCount
                         const fixtureStart = performance.now()
                         const record = systemMode
-                            ? createSystemRecord({ rank: count + n, organizationId: groups[group].organization_id,
+                            ? createSystemRecord({ rank: count + n, organizationId: groups[group].organizationId,
                                 arrayIndex: group, arrayName: groups[group].array, totalRecords: count + mixedDurationMs * mixedConcurrency })
-                            : { ...createBenchmarkRecord(count + n, count + mixedDurationMs * mixedConcurrency, groups[group].organization_id), table: group }
+                            : { ...createBenchmarkRecord(count + n, count + mixedDurationMs * mixedConcurrency, groups[group].organizationId), table: group }
                         mixedFixtureGenerationMs += performance.now() - fixtureStart
                         target = { ...groups[group], object: record }
                     } else {
@@ -665,11 +665,11 @@ if (cluster.isWorker) {
         const owner = owners.get(parents[0])
         const fromWorker = await request(owner, 'test.client', { request: { ...groups[0], method: 'object.read', object: { uuid: values[0][0].uuid } } })
         assert.equal(fromWorker.object[0].uuid, values[0][0].uuid, 'worker ingress routes through coordinator back to owner')
-        const bare = await db.send({ organization_id: groups[1].organization_id, method: 'object.read', object: { uuid: values[1][0].uuid } })
+        const bare = await db.send({ organizationId: groups[1].organizationId, method: 'object.read', object: { uuid: values[1][0].uuid } })
         assert.equal(bare.object[0].uuid, values[1][0].uuid)
         const wrong = await db.send({ ...groups[1], method: 'object.read', object: { uuid: values[0][0].uuid } })
         assert.equal(wrong.object.length, 0)
-        const otherOrg = await db.send({ ...groups[0], organization_id: 'other-org', method: 'object.create', object: { uuid: values[0][0].uuid, value: 'isolated' } })
+        const otherOrg = await db.send({ ...groups[0], organizationId: 'other-org', method: 'object.create', object: { uuid: values[0][0].uuid, value: 'isolated' } })
         assert.equal(otherOrg.success, true, otherOrg.error?.join('; '))
         await idle()
         const changed = await db.send({ ...groups[0], method: 'object.update', object: { uuid: values[0][0].uuid, table: 99 } })
@@ -681,7 +681,7 @@ if (cluster.isWorker) {
         await idle()
         assert.equal((await db.send({ ...groups[0], method: 'object.read', object: { uuid: values[0][0].uuid } })).object.length, 0)
 
-        assert.deepEqual(await ownerships[organizationIds.indexOf(groups[1].organization_id)].prune({ uuid: parents[1] }), { count: 1 })
+        assert.deepEqual(await ownerships[organizationIds.indexOf(groups[1].organizationId)].prune({ uuid: parents[1] }), { count: 1 })
         assert.equal((await db.send({ ...groups[1], method: 'object.read', filter: { query: { table: 1 }, limit: 3 } })).object.length, 3)
 
         // Each worker ranks its own engines. The coordinator retains placement.
@@ -710,7 +710,7 @@ if (cluster.isWorker) {
         const blocked = await request(owner, 'test.inspect')
         assert.equal(blocked.trees.find(tree => tree.uuid === parents[0]).pendingIndexCount, 0)
         assert.ok(blocked.trees.find(tree => tree.uuid === parents[0]).pendingPersistenceCount > 0)
-        const protectedResult = await request(owner, 'db.tree', { tree: { operation: 'prune', organization_id: scope.organization_id, uuid: parents[0] } })
+        const protectedResult = await request(owner, 'db.tree', { tree: { operation: 'prune', organizationId: scope.organizationId, uuid: parents[0] } })
         assert.equal(protectedResult.count, 0)
         const pressureSample = (usedPercent, timestamp) => {
             const available = db.availableMemory * (1 - usedPercent / 100)
@@ -735,7 +735,7 @@ if (cluster.isWorker) {
             organizations: organizationCount, arrays: groupCount, arraysPerOrganization, recordsPerGroup: count / groupCount,
             node: process.version, initializationMs, routingSeedMs: fixtureReady - start, acknowledgementMs, createAndIndexMs, createAndStorageMs, pendingPersistenceAtIndexReady,
             primaryTreeCount: runtime.trees.organizations.size, ownerAssignments: [...owners], allWorkerTreeCounts,
-            dataOwners: parents.map((uuid, group) => ({ uuid, organization_id: groups[group].organization_id, workerId: owners.get(uuid) })),
+            dataOwners: parents.map((uuid, group) => ({ uuid, organizationId: groups[group].organizationId, workerId: owners.get(uuid) })),
             workerTreeCounts: dataWorkerCounts, pendingIndexCount: (await runtime.status()).pendingIndexCount, pendingPersistenceCount: (await runtime.status()).pendingPersistenceCount,
             primaryMemory, workerMemory: inspections.map(worker => ({ pid: worker.pid, ...worker.memory })),
             cpuSampling: { intervalMs: 1000, primary: primaryCpu, workers: workerCpu }, diagnostics }

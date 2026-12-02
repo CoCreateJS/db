@@ -62,7 +62,7 @@ disk-first when persistence is enabled, and adaptive when disabled.
     kind: 'leaf',             // leaf, branch, config; directory for clear
     primary: primaryUuid,
     uuid: resourceUuid,
-    organization_id,
+    organizationId,
     path: configuredPath,     // optional storage scope, never an artifact filename
     data: serializedFile     // writes only
 }

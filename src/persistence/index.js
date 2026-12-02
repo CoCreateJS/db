@@ -9,7 +9,7 @@ export function persistenceRequest(context, { operation, kind, uuid, primary, da
     const organization = context.organizationId ?? context.uuid
     return { operation, kind, path, uuid: uuid ?? context.uuid ?? organization,
         primary: primary ?? context.uuid ?? organization ?? 'roots', data,
-        ...(organization === undefined ? {} : { organization_id: organization }) }
+        ...(organization === undefined ? {} : { organizationId: organization }) }
 }
 
 const resourceOf = (context, resource) => resource ?? context.persistence

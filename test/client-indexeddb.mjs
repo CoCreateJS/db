@@ -9,7 +9,7 @@ const equal = (actual, expected) => {
 const namespace = `DB.test.${crypto.randomUUID()}`
 const config = { roots: { object: {}, files: { uuid: 'files-root' } } }
 const prefix = encodeURIComponent(namespace)
-const scope = { organization_id: 'first', method: 'object.read' }
+const scope = { organizationId: 'first', method: 'object.read' }
 let db
 
 async function ok(payload) {
@@ -27,10 +27,10 @@ async function run() {
     equal(ids.every(uuid => typeof uuid === 'string' && uuid.length > 0), true)
     equal(new Set(ids).size, 4)
     equal((await ok({ object: { uuid: 'middle' } })).object[0].score, 85)
-    equal((await ok({ object: { uuid: 'middle' }, organization_id: 'second' })).object, [])
-    await ok({ method: 'object.create', object: { uuid: 'middle', score: 50 }, organization_id: 'second' })
+    equal((await ok({ object: { uuid: 'middle' }, organizationId: 'second' })).object, [])
+    await ok({ method: 'object.create', object: { uuid: 'middle', score: 50 }, organizationId: 'second' })
     await ok({ method: 'files.create', files: { uuid: 'middle', score: 100 } })
-    await ok({ method: 'files.create', files: { uuid: 'middle', score: 30 }, organization_id: 'second' })
+    await ok({ method: 'files.create', files: { uuid: 'middle', score: 30 }, organizationId: 'second' })
     equal((await ok({ method: 'files.read', files: { uuid: 'middle' } })).files[0].score, 100)
 
     const legendDb = await request(indexedDB.open(`${prefix}:first:config`))
@@ -113,7 +113,7 @@ async function run() {
     db = await ClientDB.init({ namespace, config })
     equal((await read(bounds, { sort: [{ key: 'score', direction: 'asc' }] })).object.map(leaf => leaf.score), [80, 90])
     equal((await ok({ method: 'files.read', files: { uuid: 'middle' } })).files[0].score, 100)
-    equal((await ok({ object: { uuid: 'middle' }, organization_id: 'second' })).object[0].score, 50)
+    equal((await ok({ object: { uuid: 'middle' }, organizationId: 'second' })).object[0].score, 50)
 }
 
 try {

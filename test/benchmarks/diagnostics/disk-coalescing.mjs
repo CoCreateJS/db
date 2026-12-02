@@ -98,13 +98,13 @@ async function child() {
     try {
         await phase('bulkCreate', records, async () => {
             for (let offset = 0; offset < records; offset += 1000) {
-                const object = Array.from({ length: Math.min(1000, records - offset) }, (_, i) => createBenchmarkRecord(offset + i, records, scope.organization_id))
+                const object = Array.from({ length: Math.min(1000, records - offset) }, (_, i) => createBenchmarkRecord(offset + i, records, scope.organizationId))
                 const response = await send({ method: 'object.create', object })
                 primary ??= response.object[0].parent
             }
         })
         const samples = Array.from({ length: mutations }, (_, i) => {
-            const record = createBenchmarkRecord(records + i, records + mutations, scope.organization_id)
+            const record = createBenchmarkRecord(records + i, records + mutations, scope.organizationId)
             record.group = 'crud-sample'
             return record
         })
@@ -119,7 +119,7 @@ async function child() {
         await phase('singleDelete', mutations, async () => {
             for (const object of samples) await send({ method: 'object.delete', object: { uuid: object.uuid } })
         })
-        assert.deepEqual(await db.trees.harvest({ organization_id: scope.organization_id, uuid: primary }), { count: 1 })
+        assert.deepEqual(await db.trees.harvest({ organizationId: scope.organizationId, uuid: primary }), { count: 1 })
         const restored = await send({ method: 'object.read', filter: { query: { group: 'group-3' }, limit: 0 } })
         assert.equal(restored.object.length, Math.floor((records + 6) / 10))
         assert.equal((await send({ method: 'object.read', object: { uuid: benchmarkUuid(records) } })).object.length, 0)

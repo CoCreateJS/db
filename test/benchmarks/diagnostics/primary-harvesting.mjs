@@ -134,7 +134,7 @@ try {
             hash.update(JSON.stringify(values))
             row.fixtureGenerationMs = (row.fixtureGenerationMs ?? 0) + performance.now() - generation
             const before = performance.now()
-            const response = checked(await db.send({ organization_id: organizationId, method: `${target}.create`, [target]: values }))
+            const response = checked(await db.send({ organizationId: organizationId, method: `${target}.create`, [target]: values }))
             row.acknowledgementMs = (row.acknowledgementMs ?? 0) + performance.now() - before
             assert.equal(response[target].length, size)
             acknowledged += size
@@ -202,11 +202,11 @@ try {
     phaseName = 'read validation'
     for (const row of result.primaryTrees) {
         const firstUuid = benchmarkUuid(row.index * recordsPerTree)
-        const direct = checked(await db.send({ organization_id: organizationId, method: `${row.name}.read`, [row.name]: { uuid: firstUuid } }))
+        const direct = checked(await db.send({ organizationId: organizationId, method: `${row.name}.read`, [row.name]: { uuid: firstUuid } }))
         assert.equal(direct[row.name].length, 1)
-        const indexed = checked(await db.send({ organization_id: organizationId, method: `${row.name}.read`, filter: { query: { group: 'group-3' }, limit: 100 } }))
+        const indexed = checked(await db.send({ organizationId: organizationId, method: `${row.name}.read`, filter: { query: { group: 'group-3' }, limit: 100 } }))
         assert.equal(indexed[row.name].length, 100)
-        assert.ok(indexed[row.name].every(leaf => leaf.organization_id === organizationId && leaf.group === 'group-3'))
+        assert.ok(indexed[row.name].every(leaf => leaf.organizationId === organizationId && leaf.group === 'group-3'))
         row.uuidRead = 'passed'
         row.indexedRead = 'passed'
     }

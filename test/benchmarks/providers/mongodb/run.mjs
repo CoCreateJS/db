@@ -116,7 +116,7 @@ const indexDefinitions = [
     [{ rank: 1 }, { name: 'rank' }],
     [{ group: 1, active: 1, uuid: 1 }, { name: 'group_active_uuid' }],
     [{ bulkDelete: 1 }, { name: 'bulk_delete' }],
-    [{ organization_id: 1 }, { name: 'organization_id' }],
+    [{ organizationId: 1 }, { name: 'organizationId' }],
     [{ createdAt: 1 }, { name: 'created_at' }],
     [{ 'profile.score': 1 }, { name: 'profile_score' }],
     [{ 'profile.location.region': 1 }, { name: 'profile_location_region' }],
@@ -240,7 +240,7 @@ async function runOne(size, runIndex, outputFile, settings) {
             const records = []
             const end = Math.min(size, offset + chunkSize)
             for (let rank = offset; rank < end; rank++) {
-                const record = createBenchmarkRecord(rank, size, root.organization_id)
+                const record = createBenchmarkRecord(rank, size, root.organizationId)
                 if (!firstRecord) fixtureHash.update(',')
                 fixtureHash.update(JSON.stringify(record))
                 firstRecord = false
@@ -302,7 +302,7 @@ async function runOne(size, runIndex, outputFile, settings) {
             () => find(query.query, query.sort), documents => verifyIds(documents, query.expected, query.key), settings)
 
         let createRank = size + 1000 + runIndex * (settings.warmups + settings.samples + 100)
-        result.operations.singleCreate = await measure(() => collection.insertOne(createBenchmarkRecord(createRank++, size, root.organization_id)), value => assert.equal(value.insertedId != null, true), settings)
+        result.operations.singleCreate = await measure(() => collection.insertOne(createBenchmarkRecord(createRank++, size, root.organizationId)), value => assert.equal(value.insertedId != null, true), settings)
 
         let updateRank = Math.floor(size / 4)
         result.operations.singleKeyUpdate = await measure((stage, index) => collection.updateOne(
@@ -320,7 +320,7 @@ async function runOne(size, runIndex, outputFile, settings) {
         const deleteIds = []
         const deleteRecords = []
         for (let index = 0; index < settings.warmups + settings.samples + 1; index++) {
-            const record = createBenchmarkRecord(deleteOffset + index, size, root.organization_id)
+            const record = createBenchmarkRecord(deleteOffset + index, size, root.organizationId)
             deleteIds.push(record.uuid)
             deleteRecords.push(record)
         }

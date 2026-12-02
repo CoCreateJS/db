@@ -38,7 +38,7 @@ A Hot resident UUID resolves through an expected constant-time Map lookup, subje
 
 ## 3. Configurable logical structure
 
-Roots define leaf categories, not physical directories. A default hierarchy is `$organization_id → storage → database → array → object/index`. The hierarchy is configurable; any `$`-prefixed root obtains its name from the corresponding request property. No particular tenant model is hardcoded into the engine.
+Roots define leaf categories, not physical directories. A default hierarchy is `$organizationId → storage → database → array → object/index`. The hierarchy is configurable; any `$`-prefixed root obtains its name from the corresponding request property. No particular tenant model is hardcoded into the engine.
 
 Each structural leaf records its root, name and immediate parent UUID. Configuration preserves these structural identities:
 
@@ -46,12 +46,12 @@ Each structural leaf records its root, name and immediate parent UUID. Configura
 {
     version: '1.0.0',
     roots: {
-        $organization_id: {
+        $organizationId: {
             storage: { database: { array: { object: {}, index: {} } } }
         }
     },
     leaves: {
-        uuid1: { root: '$organization_id', name: 'organization-a' },
+        uuid1: { root: '$organizationId', name: 'organization-a' },
         uuid2: { root: 'storage', parent: 'uuid1', name: 'production' }
     }
 }

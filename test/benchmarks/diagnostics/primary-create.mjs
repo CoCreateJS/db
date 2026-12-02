@@ -27,7 +27,7 @@ const start = performance.now()
 let acknowledgementMs = 0
 try {
     for (let offset = 0; offset < 10000; offset += 1000) {
-        const object = Array.from({ length: 1000 }, (_, i) => createBenchmarkRecord(offset + i, 10000, envelope.organization_id))
+        const object = Array.from({ length: 1000 }, (_, i) => createBenchmarkRecord(offset + i, 10000, envelope.organizationId))
         const before = performance.now()
         const result = await db.send({ ...envelope, method: 'object.create', object })
         acknowledgementMs += performance.now() - before

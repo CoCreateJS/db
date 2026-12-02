@@ -46,7 +46,7 @@ test('node pressure starts at 75%, removes the locally lowest-weight table, and 
             const before = runtime.trees.status().trees
             const result = await harvest(options)
             const remaining = new Set(runtime.trees.status().trees.map(tree => tree.uuid))
-            for (const tree of before) if (!remaining.has(tree.uuid)) removals.push({ organization: tree.organization_id, uuid: tree.uuid })
+            for (const tree of before) if (!remaining.has(tree.uuid)) removals.push({ organization: tree.organizationId, uuid: tree.uuid })
             if (result.count) sample(50)
             return result
         }

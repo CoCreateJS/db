@@ -5,7 +5,7 @@ import { waitForIdle } from '../test/benchmarks/shared/wait-for-index.mjs'
 import { MemoryDisk } from './memory-disk.mjs'
 
 const value = process.argv[2]
-const scope = { organization_id: 'shared-org', storage: 'main', database: 'app', array: 'items' }
+const scope = { organizationId: 'shared-org', storage: 'main', database: 'app', array: 'items' }
 const db = await DB.init({ isPrimary: false, isWorker: true,
     send() { throw Error('DB must execute without transport') }
 }, { prompt: false, persistence: new MemoryDisk() })

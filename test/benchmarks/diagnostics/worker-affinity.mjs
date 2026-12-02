@@ -31,10 +31,10 @@ let bootstrapConfig
 if (configPath) {
     const configModule = await import(`${pathToFileURL(resolve(configPath)).href}?benchmark=${Date.now()}`)
     const source = configModule.default ?? configModule.config ?? configModule
-    bootstrapConfig = { organizationId: source.uuid ?? source.organization_id,
+    bootstrapConfig = { organizationId: source.uuid ?? source.organizationId,
         path: source.db?.path, roots: source.db?.roots }
     if (!bootstrapConfig.organizationId || !bootstrapConfig.path || !bootstrapConfig.roots)
-        throw Error('--config-path must export uuid/organization_id and db.path and db.roots')
+        throw Error('--config-path must export uuid/organizationId and db.path and db.roots')
 }
 const idMode = process.argv.find(value => value.startsWith('--id-mode='))?.slice(10) ?? process.env.BENCH_ID_MODE ?? 'generated'
 if (!['supplied', 'generated'].includes(idMode)) throw Error('--id-mode must be supplied or generated')
@@ -538,7 +538,7 @@ try {
     assert.equal(new Set(workers.map(worker => worker.organizationId)).size, workerCount, 'each worker must have a distinct organization')
     result.initializationMs = Date.now() - new Date(result.startedAt).getTime()
     const roots = new Map(workers.map(worker => [worker.workerId, {
-        organization_id: worker.organizationId, storage: 'bench', database: 'app', array: configuredArrayName
+        organizationId: worker.organizationId, storage: 'bench', database: 'app', array: configuredArrayName
     }]))
     const workerResults = new Map(workers.map(worker => [worker.workerId, {
         workerId: worker.workerId, organizationId: worker.organizationId, pid: worker.pid,

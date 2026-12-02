@@ -126,7 +126,7 @@ async function childRun() {
                 op.requestsStarted++
                 op.recordsSubmitted += count
                 acknowledgementCalls++
-                const response = await db.send({ organization_id: organizationId, method: `${name}.create`, [name]: records[i].slice(offset, offset + count) })
+                const response = await db.send({ organizationId: organizationId, method: `${name}.create`, [name]: records[i].slice(offset, offset + count) })
                 const ackMs = performance.now() - before
                 acknowledgementCallMs += ackMs
                 op.acknowledgementMs.push(ackMs)

@@ -1,22 +1,22 @@
 import { createHash } from 'node:crypto'
 
 export const lifecycleRoot = (size = 1) => ({
-    organization_id: size.toString(16).padStart(24, '0'),
+    organizationId: size.toString(16).padStart(24, '0'),
     storage: 'bench',
     database: 'app',
     array: 'records'
 })
 
 export function createLifecycleFixture(size) {
-    const organization_id = lifecycleRoot(size).organization_id
-    return Array.from({ length: size }, (_, rank) => createLifecycleRecord(rank, organization_id))
+    const organizationId = lifecycleRoot(size).organizationId
+    return Array.from({ length: size }, (_, rank) => createLifecycleRecord(rank, organizationId))
 }
 
-export function createLifecycleRecord(rank, organization_id = lifecycleRoot(rank).organization_id) {
+export function createLifecycleRecord(rank, organizationId = lifecycleRoot(rank).organizationId) {
     return {
         uuid: rank.toString(16).padStart(32, '0'),
         _id: `item-${String(rank).padStart(6, '0')}`,
-        organization_id,
+        organizationId,
         rank,
         group: `group-${rank % 10}`,
         profile: { team: `team-${rank % 20}`, score: rank % 100 },
@@ -27,13 +27,13 @@ export function createLifecycleRecord(rank, organization_id = lifecycleRoot(rank
 
 export const benchmarkUuid = rank => rank.toString(16).padStart(32, '0')
 
-export function createBenchmarkRecord(rank, size, organization_id = lifecycleRoot(size).organization_id, options = {}) {
+export function createBenchmarkRecord(rank, size, organizationId = lifecycleRoot(size).organizationId, options = {}) {
     return {
         ...(options.includeIdentity === false ? {} : {
             uuid: benchmarkUuid(rank),
             _id: `item-${String(rank).padStart(7, '0')}`
         }),
-        organization_id,
+        organizationId,
         rank,
         group: `group-${rank % 10}`,
         active: rank % 2 === 0,
@@ -50,9 +50,9 @@ export function createBenchmarkRecord(rank, size, organization_id = lifecycleRoo
     }
 }
 
-export function* benchmarkRecords(size, organization_id = lifecycleRoot(size).organization_id) {
+export function* benchmarkRecords(size, organizationId = lifecycleRoot(size).organizationId) {
     for (let rank = 0; rank < size; rank++)
-        yield createBenchmarkRecord(rank, size, organization_id)
+        yield createBenchmarkRecord(rank, size, organizationId)
 }
 
 export function benchmarkFixtureHash(size) {

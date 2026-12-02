@@ -3,7 +3,7 @@ import DB, { Tree } from '@cocreate/db'
 export async function example(server = {}, options = {}) {
     const db = await DB.init(server, options)
     const payload = {
-        organization_id: 'example', storage: 'main', database: 'app', array: 'contacts',
+        organizationId: 'example', storage: 'main', database: 'app', array: 'contacts',
         method: 'object.create', object: { name: 'Example' }
     }
     const response = await db.execute(payload)

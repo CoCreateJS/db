@@ -38,7 +38,7 @@ export function createPersistence(disk, options = {}) {
         if (typeof source === 'function') return source(request)
         if (Array.isArray(source)) return source
         if (source && typeof source === 'object')
-            return source[request.organization_id] ?? source.default ?? []
+            return source[request.organizationId] ?? source.default ?? []
         return []
     }
     function clientFor(target) {
@@ -200,7 +200,7 @@ export function createPersistence(disk, options = {}) {
         get bucketStatus() {
             return { pending: pending.size, inFlight: inFlight.size, active,
                 byOrganization: [...pending.values()].reduce((counts, item) => {
-                    const id = item.request.organization_id ?? 'default'
+                    const id = item.request.organizationId ?? 'default'
                     counts[id] = (counts[id] ?? 0) + 1
                     return counts
                 }, Object.create(null)) }

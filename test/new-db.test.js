@@ -13,8 +13,8 @@ import { createConfiguration } from '../src/runtime.js'
 import { inspectTree } from '../test-support/tree.mjs'
 import { leafPath, MemoryDisk } from '../test-support/memory-disk.mjs'
 
-const envelope = { organization_id: 'index-org', storage: 'test', database: 'app', array: 'items' }
-const treeFor = async index => inspectTree(await testOrganization(index, envelope.organization_id))
+const envelope = { organizationId: 'index-org', storage: 'test', database: 'app', array: 'items' }
+const treeFor = async index => inspectTree(await testOrganization(index, envelope.organizationId))
 const createDatabase = async (options = {}) => {
     const { server = {}, ...dbOptions } = options
     return await createRuntime(server, { persistence: false, ...dbOptions })
@@ -29,8 +29,8 @@ test('DB composes Tree, Query Planner, and CRUD and delegates requests', async (
     const read = await index.send({ ...envelope, method: 'object.read', object: { uuid: created.object[0].uuid } })
     assert.equal(read.success, true, read.error?.join('; '))
     assert.equal(read.object[0].label, 'from-index')
-    const tree = inspectTree(await testOrganization(index, envelope.organization_id))
-    assert.equal(tree.organizationId, envelope.organization_id)
+    const tree = inspectTree(await testOrganization(index, envelope.organizationId))
+    assert.equal(tree.organizationId, envelope.organizationId)
     assert.equal(typeof index.planner, 'function')
     await index.close()
 })
@@ -52,10 +52,10 @@ test('DB composes organization Trees from its supplied defaults rather than stor
     }
     const persistence = new MemoryDisk(stored)
     persistence.files.delete('config.json')
-    persistence.files.set(`${envelope.organization_id}/config.json`, JSON.stringify(stored))
+    persistence.files.set(`${envelope.organizationId}/config.json`, JSON.stringify(stored))
     const index = await createDatabase({ persistence })
 
-    await testOrganization(index, envelope.organization_id)
+    await testOrganization(index, envelope.organizationId)
     assert.equal((await treeFor(index)).config.version, '1.0.0')
     await index.close()
 })
@@ -63,7 +63,7 @@ test('DB composes organization Trees from its supplied defaults rather than stor
 test('DB composes a custom execution function onto each selected primary Tree', async () => {
     const index = await createDatabase()
     const created = await index.send({ ...envelope, method: 'object.create', object: { value: 1 } })
-    const organization = await testOrganization(index, envelope.organization_id)
+    const organization = await testOrganization(index, envelope.organizationId)
     const tree = await organization.getTree(created.object[0].parent)
     const request = { ...envelope, method: 'object.read' }
     tree.execute = async value => { assert.equal(value, request); return { success: true } }
@@ -81,7 +81,7 @@ test('DB executes locally regardless of Server process role and unregisters tele
             assert.deepEqual(server.eventNames(), ['telemetry'])
             const response = await db.send({ ...envelope, method: 'object.create', object: { value: 'local' } })
             assert.equal(response.success, true)
-            const tree = await db.trees.get(envelope.organization_id, response.object[0].parent)
+            const tree = await db.trees.get(envelope.organizationId, response.object[0].parent)
             assert.equal((await tree.leaves.get(response.object[0].uuid)).value, 'local')
         } finally { await db.close() }
         assert.deepEqual(server.eventNames(), [])
@@ -251,7 +251,7 @@ test('update and delete acknowledge their map mutation before local persistence 
     await leafWriteStarted
     releaseLeafWrite()
     await waitForIdle(index)
-    assert.equal(JSON.parse(persistence.files.get(leafPath(uuid, envelope.organization_id))).object.value, 'after')
+    assert.equal(JSON.parse(persistence.files.get(leafPath(uuid, envelope.organizationId))).object.value, 'after')
 
     let releaseLeafDelete
     let beginLeafDelete
@@ -288,7 +288,7 @@ test('UUID reads hydrate serialized files through the single persistence interfa
     const seed = await index.send({ ...envelope, method: 'object.create', object: { value: 'local' } })
     const leaf = { uuid: 'external-leaf', root: 'object', value: 'from-persistence', parent: seed.object[0].parent }
     await waitForIdle(index)
-    persistence.files.set(leafPath(leaf.uuid, envelope.organization_id), JSON.stringify({ object: leaf }))
+    persistence.files.set(leafPath(leaf.uuid, envelope.organizationId), JSON.stringify({ object: leaf }))
     requests.length = 0
     const first = await index.send({ ...envelope, method: 'object.read', object: { uuid: leaf.uuid } })
     assert.equal(first.success, true, first.error?.join('; '))
@@ -323,7 +323,7 @@ test('Tree sends serialized changes once to persistence after indexing', async (
     assert.equal(leafOperations().length, 1)
     assert.equal(leafOperations()[0].operation, 'write')
     assert.equal(leafOperations()[0].kind, 'leaf')
-    assert.equal(leafOperations()[0].organization_id, envelope.organization_id)
+    assert.equal(leafOperations()[0].organizationId, envelope.organizationId)
     assert.equal(JSON.parse(leafOperations()[0].data).object.value, 'persist-me', 'Persistence receives serialized file data')
     const branchOperations = () => sent.filter(operation => operation.kind === 'branch')
     assert.ok(branchOperations().some(operation => operation.operation === 'write' && typeof operation.data === 'string'),
@@ -341,7 +341,7 @@ test('Tree sends serialized changes once to persistence after indexing', async (
     assert.equal(leafOperations()[1].operation, 'write')
     assert.equal(JSON.parse(leafOperations()[1].data).object.value, 'updated')
 
-    const flushed = await (await (await testOrganization(index, envelope.organization_id)).getTree(leaf.parent)).persist()
+    const flushed = await (await (await testOrganization(index, envelope.organizationId)).getTree(leaf.parent)).persist()
     assert.equal(flushed.success, true)
     assert.equal(flushed.count, sent.length)
 

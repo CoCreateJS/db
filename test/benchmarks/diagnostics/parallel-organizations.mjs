@@ -47,20 +47,20 @@ try {
     sample()
     telemetry = setInterval(sample, 100)
     const states = await Promise.all(Array.from({ length: organizationCount }, (_, index) => index + 1).map(async number => {
-        const root = { ...lifecycleRoot(size), organization_id: number.toString(16).padStart(24, '0') }
-        return { root, tree: { get pendingIndexCount() { return db.trees.status(root.organization_id).pendingIndexCount } }, number }
+        const root = { ...lifecycleRoot(size), organizationId: number.toString(16).padStart(24, '0') }
+        return { root, tree: { get pendingIndexCount() { return db.trees.status(root.organizationId).pendingIndexCount } }, number }
     }))
     result.memory = { idle: process.memoryUsage() }
     const start = performance.now()
     progress = setInterval(() => console.log(`BENCH_PROGRESS elapsedMs=${Math.round(performance.now() - start)} ${states.map(state => `org${state.number}Pending=${state.tree.pendingIndexCount}`).join(' ')} rssMiB=${Math.round(process.memoryUsage().rss / 1048576)}`), 10000)
     await Promise.all(states.map(async state => {
         const { root, tree, number } = state
-        const stats = { organization_id: root.organization_id, records: size, acknowledgementMs: 0, fixtureGenerationMs: 0 }
+        const stats = { organizationId: root.organizationId, records: size, acknowledgementMs: 0, fixtureGenerationMs: 0 }
         result.organizations.push(stats)
         const hash = createHash('sha256')
         for (let offset = 0; offset < size; offset += 1000) {
             const generation = performance.now()
-            const values = Array.from({ length: Math.min(1000, size - offset) }, (_, i) => createBenchmarkRecord(offset + i, size, root.organization_id))
+            const values = Array.from({ length: Math.min(1000, size - offset) }, (_, i) => createBenchmarkRecord(offset + i, size, root.organizationId))
             hash.update(JSON.stringify(values))
             stats.fixtureGenerationMs += performance.now() - generation
             const before = performance.now()
@@ -90,17 +90,17 @@ try {
     result.pendingBeforeReadChecks = db.pendingIndexCount
     if (process.env.BENCH_HARVEST_BEFORE_READS === '1') {
         result.harvestedBeforeReads = []
-        for (const { root } of states) result.harvestedBeforeReads.push(await db.trees.harvest({ organization_id: root.organization_id }))
+        for (const { root } of states) result.harvestedBeforeReads.push(await db.trees.harvest({ organizationId: root.organizationId }))
     }
     for (const { root } of states) {
         const read = checked(await db.send({ ...root, method: 'object.read', object: { uuid: benchmarkUuid(0) } }))
         assert.equal(read.object.length, 1)
-        assert.equal(read.object[0].organization_id, root.organization_id)
+        assert.equal(read.object[0].organizationId, root.organizationId)
         const indexed = checked(await db.send({ ...root, method: 'object.read', filter: { query: { group: 'group-3' }, limit: 100 } }))
         assert.equal(indexed.object.length, Math.min(100, Math.floor((size + 6) / 10)))
-        assert.ok(indexed.object.every(leaf => leaf.organization_id === root.organization_id && leaf.group === 'group-3'))
-        const files = await readdir(join(directory, root.organization_id, 'leaves'))
-        const stats = result.organizations.find(stats => stats.organization_id === root.organization_id)
+        assert.ok(indexed.object.every(leaf => leaf.organizationId === root.organizationId && leaf.group === 'group-3'))
+        const files = await readdir(join(directory, root.organizationId, 'leaves'))
+        const stats = result.organizations.find(stats => stats.organizationId === root.organizationId)
         stats.leafFiles = files.filter(file => file.endsWith('.json')).length
         assert.ok(stats.leafFiles >= size)
     }
@@ -136,7 +136,7 @@ try {
     if (db) await db.close().catch(error => { result.closeError = error.message })
     result.completedAt = new Date().toISOString()
     await writeFile(join(output, 'result.json'), JSON.stringify(result, null, 2) + '\n')
-    await writeFile(join(output, 'report.md'), `# Parallel organization benchmark\n\nStatus: ${result.status}. One process, ${organizationCount} concurrent organization Trees, ${size.toLocaleString()} records each.\n\n| Organization | Acknowledged at (s) | Remaining index drain (s) | Create + index (s) |\n| --- | ---: | ---: | ---: |\n${result.organizations.map(row => `| ${row.organization_id} | ${(row.allAcknowledgedAtMs / 1000).toFixed(2)} | ${(row.remainingIndexDrainMs / 1000).toFixed(2)} | ${(row.createAndIndexMs / 1000).toFixed(2)} |`).join('\n')}\n\nCombined create/index wall time: ${(result.createAndIndexMs / 1000).toFixed(2)} s. Throughput: ${result.recordsPerSecond?.toFixed(0)} records/s. Peak process RSS: ${(result.memory?.peakRssBytes / 1048576).toFixed(1)} MiB.\n\nPer-organization timings overlap and must not be summed. Telemetry, persistence writes and indexing share the process. This diagnostic does not include the standard sustained workloads. Correctness checks: ${JSON.stringify(result.correctness ?? result.failure)}.\n`)
+    await writeFile(join(output, 'report.md'), `# Parallel organization benchmark\n\nStatus: ${result.status}. One process, ${organizationCount} concurrent organization Trees, ${size.toLocaleString()} records each.\n\n| Organization | Acknowledged at (s) | Remaining index drain (s) | Create + index (s) |\n| --- | ---: | ---: | ---: |\n${result.organizations.map(row => `| ${row.organizationId} | ${(row.allAcknowledgedAtMs / 1000).toFixed(2)} | ${(row.remainingIndexDrainMs / 1000).toFixed(2)} | ${(row.createAndIndexMs / 1000).toFixed(2)} |`).join('\n')}\n\nCombined create/index wall time: ${(result.createAndIndexMs / 1000).toFixed(2)} s. Throughput: ${result.recordsPerSecond?.toFixed(0)} records/s. Peak process RSS: ${(result.memory?.peakRssBytes / 1048576).toFixed(1)} MiB.\n\nPer-organization timings overlap and must not be summed. Telemetry, persistence writes and indexing share the process. This diagnostic does not include the standard sustained workloads. Correctness checks: ${JSON.stringify(result.correctness ?? result.failure)}.\n`)
     await rm(directory, { recursive: true, force: true })
 }
 console.log(JSON.stringify({ status: result.status, createAndIndexMs: result.createAndIndexMs, recordsPerSecond: result.recordsPerSecond, output, failure: result.failure }))

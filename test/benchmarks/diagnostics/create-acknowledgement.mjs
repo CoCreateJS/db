@@ -33,7 +33,7 @@ async function runOne(size, runIndex, outputFile, uuidMode) {
     const samples = 40
     const generatedUuid = uuidMode === 'generated'
     const makeRecord = rank => {
-        const record = createBenchmarkRecord(rank, size, root.organization_id)
+        const record = createBenchmarkRecord(rank, size, root.organizationId)
         if (generatedUuid) delete record.uuid
         return record
     }

@@ -63,12 +63,12 @@ for (const size of sizes) {
     const seed = await createRuntime()
     const seedResponse = await seed.send({ ...root, method: 'object.create', object: { uuid: 'seed-only', rank: -1 } })
     assert.equal(seedResponse.success, true)
-    const config = { roots: JSON.parse(JSON.stringify((await seed.organizations.get(root.organization_id)).roots)) }
+    const config = { roots: JSON.parse(JSON.stringify((await seed.organizations.get(root.organizationId)).roots)) }
     const restored = process.env.BENCH_MODE === 'restored'
     const initStart = performance.now()
     const db = await createRuntime(undefined, restored ? { config } : { config: {} })
     const initMs = performance.now() - initStart
-    const beforeConfig = { roots: JSON.parse(JSON.stringify((await db.organizations.get(root.organization_id)).roots)) }
+    const beforeConfig = { roots: JSON.parse(JSON.stringify((await db.organizations.get(root.organizationId)).roots)) }
     assert.equal(Object.keys(beforeConfig.roots).length, Object.keys(config.roots).length)
     if (restored) assert.deepEqual(beforeConfig.roots, config.roots)
     assert.equal((await db.send({ method: 'object.read', object: { uuid: 'seed-only' } })).object.length, 0)
@@ -82,7 +82,7 @@ for (const size of sizes) {
         const createStart = performance.now()
         assertCount(await send('create', { object: documents }), size, 'object.create batch')
         const createBatchMs = performance.now() - createStart
-        const afterConfig = { roots: JSON.parse(JSON.stringify((await db.organizations.get(root.organization_id)).roots)) }
+        const afterConfig = { roots: JSON.parse(JSON.stringify((await db.organizations.get(root.organizationId)).roots)) }
         assert.equal(Object.keys(afterConfig.roots).length, Object.keys(config.roots).length)
         if (restored) {
             assert.deepEqual(afterConfig.roots, config.roots)
@@ -114,7 +114,7 @@ for (const size of sizes) {
         for (const { uuid } of documents.slice(0, deleteCount))
             assertCount(await send('read', { object: { uuid } }), 0, 'deleted UUID read')
 
-        const fresh = createLifecycleRecord(size, root.organization_id)
+        const fresh = createLifecycleRecord(size, root.organizationId)
         const freshCreateStart = performance.now()
         assertCount(await send('create', { object: fresh }), 1, 'post-create object.create')
         const freshCreateMs = performance.now() - freshCreateStart

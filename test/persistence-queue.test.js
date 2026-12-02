@@ -6,7 +6,7 @@ import { MemoryDisk, leafPath } from '../test-support/memory-disk.mjs'
 import { createStorage } from '../src/persistence/core.js'
 import { waitForIndex, waitForIdle, waitForCondition } from './benchmarks/shared/wait-for-index.mjs'
 
-const scope = { organization_id: 'queue-org', storage: 'main', database: 'app', array: 'items' }
+const scope = { organizationId: 'queue-org', storage: 'main', database: 'app', array: 'items' }
 const create = (db, object) => db.send({ ...scope, method: 'object.create', object })
 const read = (db, query) => db.send({ ...scope, method: 'object.read', filter: { query, limit: 0 } })
 const gate = () => {
@@ -33,7 +33,7 @@ test('blocked persistence does not block indexing/searchability, and queue group
         const indexed = await read(db, { score: { $gte: 0 } })
         assert.equal(indexed.object.length, 1100)
         const primary = response.object[0].parent
-        const tree = await db.trees.get(scope.organization_id, primary)
+        const tree = await db.trees.get(scope.organizationId, primary)
         const context = treeContexts.get(tree)
         const snapshot = JSON.parse(JSON.stringify(persistence.queue))
         assert.ok(Object.hasOwn(snapshot, primary))
@@ -43,10 +43,10 @@ test('blocked persistence does not block indexing/searchability, and queue group
         const operation = snapshot[primary].leaves[response.object[0].uuid]
         assert.equal(operation.operation, 'write')
         assert.equal(JSON.parse(operation.data).object.score, 0)
-        assert.deepEqual(await db.trees.harvest({ organization_id: scope.organization_id, uuid: primary }), { count: 0 })
+        assert.deepEqual(await db.trees.harvest({ organizationId: scope.organizationId, uuid: primary }), { count: 0 })
         hold.release()
         await waitForIdle(db)
-        assert.deepEqual(await db.trees.harvest({ organization_id: scope.organization_id, uuid: primary }), { count: 1 })
+        assert.deepEqual(await db.trees.harvest({ organizationId: scope.organizationId, uuid: primary }), { count: 1 })
         assert.equal((await read(db, { score: 1099 })).object.length, 1, 'stored indexes hydrate correctly after completion')
     } finally { hold.release(); await db.close().catch(() => {}) }
 })
@@ -55,7 +55,7 @@ test('new updates coalesce separately from an in-flight write and the latest byt
     const persistence = new MemoryDisk(), hold = gate(), writes = []
     const execute = persistence.access.bind(persistence)
     persistence.access = async request => {
-        if (request.operation === 'write' && request.path === leafPath('live', scope.organization_id)) {
+        if (request.operation === 'write' && request.path === leafPath('live', scope.organizationId)) {
             writes.push(request.data)
             if (writes.length === 1) { hold.enter(); await hold.blocked }
         }
@@ -75,7 +75,7 @@ test('new updates coalesce separately from an in-flight write and the latest byt
         await waitForIdle(db)
         assert.deepEqual(writes.map(data => JSON.parse(data).object.score), [0, 2])
         assert.equal(JSON.parse(persistence.readLeaf('live')).object.score, 2)
-        await db.trees.harvest({ organization_id: scope.organization_id })
+        await db.trees.harvest({ organizationId: scope.organizationId })
         assert.equal((await read(db, { score: 0 })).object.length, 0)
         assert.equal((await read(db, { score: 1 })).object.length, 0)
         assert.equal((await read(db, { score: 2 })).object[0].uuid, 'live')
@@ -87,7 +87,7 @@ test('delete during an in-flight write remains the final intent and UUID reuse p
     const execute = persistence.access.bind(persistence)
     let first = true
     persistence.access = async request => {
-        if (first && request.operation === 'write' && request.path === leafPath('gone', scope.organization_id)) {
+        if (first && request.operation === 'write' && request.path === leafPath('gone', scope.organizationId)) {
             first = false; hold.enter(); await hold.blocked
         }
         return await execute(request)
@@ -147,7 +147,7 @@ test('a persistence failure leaves storage pending without blocking indexed read
     const persistence = new MemoryDisk(), fail = gate()
     const execute = persistence.access.bind(persistence)
     persistence.access = async request => {
-        if (request.operation === 'write' && request.path === leafPath('failed', scope.organization_id)) {
+        if (request.operation === 'write' && request.path === leafPath('failed', scope.organizationId)) {
             fail.enter(); throw new Error('test persistence failure')
         }
         return await execute(request)
@@ -160,7 +160,7 @@ test('a persistence failure leaves storage pending without blocking indexed read
         await waitForIndex(db)
         assert.equal((await read(db, { score: 4 })).object.length, 1)
         assert.ok(db.pendingPersistenceCount > 0)
-        assert.deepEqual(await db.trees.harvest({ organization_id: scope.organization_id, uuid: created.object[0].parent }), { count: 0 })
+        assert.deepEqual(await db.trees.harvest({ organizationId: scope.organizationId, uuid: created.object[0].parent }), { count: 0 })
         const closing = db.close()
         fail.release()
         await assert.rejects(closing, /test persistence failure/)
@@ -187,7 +187,7 @@ test('Persistence receives leaf, branch and config data without the local backen
         assert.ok(changes.some(request => request.kind === 'branch' && JSON.parse(request.data).entries))
         assert.ok(changes.some(request => request.kind === 'branch' && JSON.parse(request.data).indexes?.length))
         assert.equal(Object.keys(persistence.queue).length, 0)
-        const tree = await db.trees.get(scope.organization_id, primary)
+        const tree = await db.trees.get(scope.organizationId, primary)
         assert.equal(treeContexts.get(tree).canDrop, true, 'an absent Disk adds no storage blocker')
     } finally { await db.close() }
 })
@@ -209,7 +209,7 @@ test('queued or failed deletes suppress older stored leaves through the same per
         await waitForIndex(db)
         assert.ok(persistence.hasLeaf('external-delete'))
         assert.equal((await db.send({ ...scope, method: 'object.read', object: { uuid: 'external-delete' } })).object.length, 0)
-        assert.deepEqual(await db.trees.harvest({ organization_id: scope.organization_id, uuid: primary }), { count: 0 })
+        assert.deepEqual(await db.trees.harvest({ organizationId: scope.organizationId, uuid: primary }), { count: 0 })
         const closing = db.close()
         hold.release()
         await assert.rejects(closing, /persistence unavailable/)

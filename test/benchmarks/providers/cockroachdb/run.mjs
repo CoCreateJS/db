@@ -135,10 +135,10 @@ const indexDefinitions = [
 ]
 const expectedIds = (size, predicate, limit = 100) => getExpectedUuids(size, predicate, limit)
 const verifyDocuments = (documents, expected, label) => assert.deepEqual(documents.map(document => document.uuid), expected, `${label} UUIDs`)
-const recordValues = record => [record.uuid, record._id, record.organization_id, record.group, record.active,
+const recordValues = record => [record.uuid, record._id, record.organizationId, record.group, record.active,
     record.rank, record.profile.team, record.bulkDelete, record.revision, JSON.stringify(record)]
 async function insertRecords(pool, records) {
-    const fields = ['uuid', 'application_id', 'organization_id', 'group_name', 'active', 'rank', 'team', 'bulk_delete', 'revision', 'document']
+    const fields = ['uuid', 'application_id', 'organizationId', 'group_name', 'active', 'rank', 'team', 'bulk_delete', 'revision', 'document']
     const params = []
     const tuples = records.map(record => {
         const offset = params.length
@@ -195,7 +195,7 @@ async function runOne(size, runIndex, outputFile, settings) {
         await pool.query(`CREATE TABLE documents (
             uuid STRING PRIMARY KEY,
             application_id STRING NOT NULL,
-            organization_id STRING NOT NULL,
+            organizationId STRING NOT NULL,
             group_name STRING NOT NULL,
             active BOOL NOT NULL,
             rank INT8 NOT NULL,
@@ -212,7 +212,7 @@ async function runOne(size, runIndex, outputFile, settings) {
         result.clientMemory = { idle: process.memoryUsage() }
 
         const seed = {
-            uuid: `seed-${runIndex}-${size}`, _id: `seed-${runIndex}-${size}`, organization_id: lifecycleRoot(size).organization_id,
+            uuid: `seed-${runIndex}-${size}`, _id: `seed-${runIndex}-${size}`, organizationId: lifecycleRoot(size).organizationId,
             rank: -1, group: 'seed', active: false, createdAt: '2020-01-01T00:00:00.000Z',
             profile: { team: 'seed', score: 0, location: { region: 'seed', verified: false } },
             tags: [], payload: 'seed', bulkDelete: false, revision: 0
@@ -229,7 +229,7 @@ async function runOne(size, runIndex, outputFile, settings) {
             const records = []
             const end = Math.min(size, offset + 1000)
             for (let rank = offset; rank < end; rank++) {
-                const record = createBenchmarkRecord(rank, size, lifecycleRoot(size).organization_id)
+                const record = createBenchmarkRecord(rank, size, lifecycleRoot(size).organizationId)
                 if (!firstRecord) fixtureHash.update(',')
                 fixtureHash.update(JSON.stringify(record)); firstRecord = false
                 records.push(record)
@@ -283,7 +283,7 @@ async function runOne(size, runIndex, outputFile, settings) {
 
         let createRank = size + 1000 + runIndex * (settings.warmups + settings.samples + 100)
         result.operations.singleCreate = await measure(async () => {
-            const record = createBenchmarkRecord(createRank++, size, lifecycleRoot(size).organization_id)
+            const record = createBenchmarkRecord(createRank++, size, lifecycleRoot(size).organizationId)
             return insertRecords(pool, [record])
         }, value => assert.equal(value.rowCount, 1), settings)
 
@@ -307,7 +307,7 @@ async function runOne(size, runIndex, outputFile, settings) {
         const deleteIds = []
         const deleteRecords = []
         for (let index = 0; index < settings.warmups + settings.samples + 1; index++) {
-            const record = createBenchmarkRecord(deleteStart + index, size, lifecycleRoot(size).organization_id)
+            const record = createBenchmarkRecord(deleteStart + index, size, lifecycleRoot(size).organizationId)
             deleteIds.push(record.uuid); deleteRecords.push(record)
         }
         await insertRecords(pool, deleteRecords)

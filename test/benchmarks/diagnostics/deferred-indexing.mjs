@@ -101,7 +101,7 @@ async function createPhase() {
     for (let offset = 0; offset < size; offset += chunkSize) {
         const end = Math.min(size, offset + chunkSize)
         const records = Array.from({ length: end - offset }, (_, i) => {
-            const record = createResidencyRecord(offset + i, size, root.organization_id)
+            const record = createResidencyRecord(offset + i, size, root.organizationId)
             delete record.uuid
             return record
         })

@@ -12,7 +12,7 @@ import { treeContexts } from '../src/trees/tree/context.js'
 import { MemoryDisk, leafPath } from '../test-support/memory-disk.mjs'
 import { waitForIdle } from './benchmarks/shared/wait-for-index.mjs'
 
-const scope = { organization_id: 'persistence-org', storage: 'main', database: 'app', array: 'items' }
+const scope = { organizationId: 'persistence-org', storage: 'main', database: 'app', array: 'items' }
 const create = db => db.send({ ...scope, method: 'object.create', object: { uuid: 'record', score: 7 } })
 const close = db => databaseRuntimes.get(db).close()
 
@@ -29,7 +29,7 @@ test('rebuilds missing and empty field index roots from the persisted catalog', 
         object: Array.from({ length: 9 }, (_, pid) => ({ worker2: { pid, status: 'stopped' } }))
     })
     assert.equal(created.success, true, created.error?.join('; '))
-    const primary = join(basePath, scope.organization_id, created.object[0].parent)
+    const primary = join(basePath, scope.organizationId, created.object[0].parent)
     await db.close()
     db = undefined
     const metaPath = join(primary, 'root.json')
@@ -80,9 +80,9 @@ test('DB defaults to internal persistence, keeps paths adapter-owned, and reopen
         assert.equal(typeof db.persistence.execute, 'function')
         assert.equal('disk' in db, false)
         const runtime = databaseRuntimes.get(db)
-        const org = await db.organizations.get(scope.organization_id)
+        const org = await db.organizations.get(scope.organizationId)
         const primary = created.object[0].parent
-        const tree = await runtime.trees.get(scope.organization_id, primary)
+        const tree = await runtime.trees.get(scope.organizationId, primary)
         assert.equal(tree.persistence, db.persistence)
         assert.equal('persistenceResource' in org, false)
         assert.deepEqual(org.persistence, [])
@@ -90,25 +90,25 @@ test('DB defaults to internal persistence, keeps paths adapter-owned, and reopen
         assert.equal('disk' in org, false)
         assert.equal('pendingDiskCount' in runtime, false)
         await waitForIdle(runtime)
-        const stored = JSON.parse(await readFile(join(basePath, scope.organization_id, primary, 'leaf', Buffer.from('record').toString('hex') + '.json'), 'utf8'))
+        const stored = JSON.parse(await readFile(join(basePath, scope.organizationId, primary, 'leaf', Buffer.from('record').toString('hex') + '.json'), 'utf8'))
         assert.equal(stored.object.score, 7)
-        const storedConfig = JSON.parse(await readFile(join(basePath, scope.organization_id, 'config.json'), 'utf8'))
+        const storedConfig = JSON.parse(await readFile(join(basePath, scope.organizationId, 'config.json'), 'utf8'))
         assert.ok(storedConfig.roots.storage.uuid)
         assert.equal(Object.hasOwn(storedConfig, 'top'), false)
         assert.equal(Object.hasOwn(storedConfig, 'leaves'), false)
-        const catalog = JSON.parse(await readFile(join(basePath, scope.organization_id, primary, 'root.json'), 'utf8'))
+        const catalog = JSON.parse(await readFile(join(basePath, scope.organizationId, primary, 'root.json'), 'utf8'))
         assert.ok(catalog.indexes.length)
-        assert.ok(await readFile(join(basePath, scope.organization_id, primary, 'branch', catalog.indexes[0].uuid + '.json'), 'utf8'))
-        assert.ok((await readdir(join(basePath, scope.organization_id))).includes(primary))
+        assert.ok(await readFile(join(basePath, scope.organizationId, primary, 'branch', catalog.indexes[0].uuid + '.json'), 'utf8'))
+        assert.ok((await readdir(join(basePath, scope.organizationId))).includes(primary))
         await close(db)
         await db.persistence.idle()
         db = await DB.init({}, { prompt: false, config: { basePath }, size: 4 })
         const requests = [], execute = db.persistence.execute
         db.persistence.execute = request => { requests.push(request); return execute(request) }
-        const uuidRead = await db.send({ organization_id: scope.organization_id, method: 'object.read', object: { uuid: 'record' } })
+        const uuidRead = await db.send({ organizationId: scope.organizationId, method: 'object.read', object: { uuid: 'record' } })
         assert.equal(uuidRead.success, true, uuidRead.error?.join('; '))
         assert.deepEqual(uuidRead.object.map(leaf => leaf.uuid), ['record'])
-        const organization = await db.organizations.get(scope.organization_id)
+        const organization = await db.organizations.get(scope.organizationId)
         assert.ok(organization.roots.storage.uuid)
         assert.equal('config' in organization, false)
         assert.ok(requests.some(request => request.kind === 'leaf' && request.operation === 'read'))
@@ -134,10 +134,10 @@ test('DB supplies configured scope and logical identities without physical artif
         const primary = created.object[0].parent
         assert.ok(requests.every(request => request.path === 'configured-store'))
         assert.ok(requests.every(request => ['leaf', 'branch', 'config'].includes(request.kind)))
-        assert.ok(requests.some(request => request.kind === 'config' && request.uuid === scope.organization_id))
+        assert.ok(requests.some(request => request.kind === 'config' && request.uuid === scope.organizationId))
         assert.ok(requests.some(request => request.kind === 'branch' && request.uuid === primary && JSON.parse(request.data ?? '{}').indexes?.length))
         assert.ok(requests.some(request => request.kind === 'leaf' && request.uuid === 'record' && request.primary === primary))
-        await databaseRuntimes.get(db).trees.harvest({ organization_id: scope.organization_id })
+        await databaseRuntimes.get(db).trees.harvest({ organizationId: scope.organizationId })
         const read = await db.send({ ...scope, method: 'object.read', filter: { query: { score: 7 } } })
         assert.equal(read.success, true, read.error?.join('; '))
         assert.deepEqual(read.object.map(leaf => leaf.uuid), ['record'])
@@ -158,10 +158,10 @@ test('organization initialization distinguishes persistence failures from missin
     }
     const db = await DB.init({}, { prompt: false, persistence })
     try {
-        await assert.rejects(db.organizations.get(scope.organization_id), /Persistence is unavailable/)
+        await assert.rejects(db.organizations.get(scope.organizationId), /Persistence is unavailable/)
         assert.equal(requests.some(request => request.operation === 'write'), false)
         fail = false
-        const organization = await db.organizations.get(scope.organization_id)
+        const organization = await db.organizations.get(scope.organizationId)
         assert.ok(organization.roots.storage.uuid)
         assert.ok(requests.some(request => request.operation === 'write' && request.kind === 'config'))
     } finally { await db.close() }
@@ -175,7 +175,7 @@ test('the existing directory setting still configures default persistence', asyn
         const created = await create(db)
         assert.equal(created.success, true)
         await waitForIdle(databaseRuntimes.get(db))
-        assert.ok(await readFile(join(directory, scope.organization_id, created.object[0].parent, 'leaf', Buffer.from('record').toString('hex') + '.json'), 'utf8'))
+        assert.ok(await readFile(join(directory, scope.organizationId, created.object[0].parent, 'leaf', Buffer.from('record').toString('hex') + '.json'), 'utf8'))
     } finally { await close(db); await db.persistence.idle(); await rm(directory, { recursive: true, force: true }) }
 })
 
@@ -187,19 +187,19 @@ test('public persistence replacement reaches current and future organizations an
         const created = await create(db)
         assert.equal(created.success, true)
         await waitForIdle(databaseRuntimes.get(db))
-        const tree = await databaseRuntimes.get(db).trees.get(scope.organization_id, created.object[0].parent)
+        const tree = await databaseRuntimes.get(db).trees.get(scope.organizationId, created.object[0].parent)
         const replacement = { queue: original.queue, execute(request) { calls.push(request); return original.execute(request) } }
         db.persistence = replacement
         assert.equal(db.persistence, replacement)
         assert.equal(tree.persistence, replacement)
         const updated = await db.send({ ...scope, method: 'object.update', object: { uuid: 'record', score: 8 } })
         assert.equal(updated.success, true)
-        assert.deepEqual((await db.organizations.get(scope.organization_id)).persistence, [])
-        assert.equal((await db.send({ ...scope, organization_id: 'another-org', method: 'object.create', object: { value: 1 } })).success, true)
+        assert.deepEqual((await db.organizations.get(scope.organizationId)).persistence, [])
+        assert.equal((await db.send({ ...scope, organizationId: 'another-org', method: 'object.create', object: { value: 1 } })).success, true)
         await waitForIdle(databaseRuntimes.get(db))
         assert.ok(calls.some(request => request.operation === 'write' && request.kind === 'leaf'))
         assert.ok(calls.some(request => request.operation === 'write' && request.kind === 'branch'))
-        assert.ok(calls.some(request => request.organization_id === 'another-org'))
+        assert.ok(calls.some(request => request.organizationId === 'another-org'))
         assert.throws(() => { db.persistence = {} }, /execute.*queue/)
         assert.equal(db.persistence, replacement)
         db.persistence = false
@@ -220,7 +220,7 @@ test('explicit disabling overrides host persistence and keeps the in-memory inde
             await waitForIdle(runtime)
             assert.equal(runtime.pendingPersistenceCount, 0)
             assert.equal(Object.keys(db.persistence.queue).length, 0)
-            const tree = await runtime.trees.get(scope.organization_id, created.object[0].parent)
+            const tree = await runtime.trees.get(scope.organizationId, created.object[0].parent)
             assert.equal(tree.persistence, db.persistence)
             assert.equal(treeContexts.get(tree).leafCount, 1)
             assert.equal((await db.send({ ...scope, method: 'object.read', filter: { query: { score: 7 } } })).object.length, 1)
@@ -262,11 +262,11 @@ test('harvesting stores pending leaves as a log and drops the Tree before leaf m
         const primary = created.object[0].parent
         await blocked
         await waitForCondition(() => runtime.pendingIndexCount === 0)
-        const org = await db.organizations.get(scope.organization_id)
-        const harvesting = runtime.trees.harvest({ organization_id: scope.organization_id, uuid: primary })
+        const org = await db.organizations.get(scope.organizationId)
+        const harvesting = runtime.trees.harvest({ organizationId: scope.organizationId, uuid: primary })
         release()
         assert.deepEqual(await harvesting, { count: 1 })
-        assert.equal(runtime.trees.organizations.get(scope.organization_id).trees.has(primary), false)
+        assert.equal(runtime.trees.organizations.get(scope.organizationId).trees.has(primary), false)
         assert.ok([...files.keys()].some(path => path.endsWith(primary + '/leaves.log')))
         assert.equal([...files.keys()].some(path => path.endsWith('/leaf/' + Buffer.from('record').toString('hex') + '.json')), false)
         const response = await db.send({ ...scope, method: 'object.read', object: { uuid: 'record' } })

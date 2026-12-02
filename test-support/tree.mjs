@@ -47,7 +47,7 @@ export function inspectOrganization(organization, store = stores.get(organizatio
                 if (!tree) throw new Error(`Tree is not resident: ${uuid}`)
                 return tree
             }
-            if (property === 'harvest') return options => store.harvest({ organization_id: organization.uuid, ...options })
+            if (property === 'harvest') return options => store.harvest({ organizationId: organization.uuid, ...options })
             if (property === 'execute') return payload => organization.db.execute(payload)
             if (property === 'close') return () => store.close(organization.uuid)
             if (property === 'config') {

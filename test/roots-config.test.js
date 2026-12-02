@@ -50,7 +50,7 @@ test('flat root entries preserve named parent creation and CRUD resolution', asy
 
     try {
         const envelope = {
-            organization_id: organizationId,
+            organizationId: organizationId,
             storage: 'production',
             database: 'app',
             array: 'products',
@@ -69,7 +69,7 @@ test('flat root entries preserve named parent creation and CRUD resolution', asy
 
         await organization.db.root.execute({ operation: 'set', path: 'event', data: { parent: organization.roots.array.uuid } })
         const event = await organization.db.execute({
-            organization_id: organizationId, storage: 'production', database: 'app', array: 'products',
+            organizationId: organizationId, storage: 'production', database: 'app', array: 'products',
             method: 'event.create', event: { name: 'created-through-new-root' }
         })
         assert.equal(event.success, true, event.error?.join('; '))
@@ -94,7 +94,7 @@ test('persisted roots re-enter structural branches without a separate leaf catal
 
     let { organization, trees } = await start()
     const created = await organization.db.execute({
-        organization_id: organizationId, storage: 'main', database: 'app', array: 'items',
+        organizationId: organizationId, storage: 'main', database: 'app', array: 'items',
         method: 'object.create', object: { uuid: 'cold-item', value: 42 }
     })
     assert.equal(created.success, true, created.error?.join('; '))
@@ -103,7 +103,7 @@ test('persisted roots re-enter structural branches without a separate leaf catal
     await persistence.idle()
 
     ;({ organization, trees } = await start())
-    const read = await organization.db.execute({ organization_id: organizationId, method: 'object.read', object: { uuid: 'cold-item' } })
+    const read = await organization.db.execute({ organizationId: organizationId, method: 'object.read', object: { uuid: 'cold-item' } })
     assert.equal(read.success, true, read.error?.join('; '))
     assert.equal(read.object[0].value, 42)
     assert.deepEqual(Object.fromEntries(Object.entries(organization.roots).map(([name, root]) => [name, root.uuid])), rootUuids)

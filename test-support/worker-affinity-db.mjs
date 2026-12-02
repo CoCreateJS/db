@@ -158,10 +158,10 @@ const db = await DB.init(host, { prompt: false, persistence: persistence ?? fals
     } } })
 const runtime = databaseRuntimes.get(db)
 const sendEnvelope = request => {
-    if (request?.organization_id !== organizationId)
-        throw new Error(`Worker ${workerId} must send organization_id ${organizationId} on every DB envelope`)
-    if (Array.isArray(request.object) && request.object.some(object => object?.organization_id !== organizationId))
-        throw new Error(`Worker ${workerId} create records must carry organization_id ${organizationId}`)
+    if (request?.organizationId !== organizationId)
+        throw new Error(`Worker ${workerId} must send organizationId ${organizationId} on every DB envelope`)
+    if (Array.isArray(request.object) && request.object.some(object => object?.organizationId !== organizationId))
+        throw new Error(`Worker ${workerId} create records must carry organizationId ${organizationId}`)
     return db.send(request)
 }
 const createOperations = new IdempotentOperationLedger(64)
@@ -197,8 +197,8 @@ process.send({ event: 'ready', workerId, organizationId, pid: process.pid, memor
 process.on('message', async message => {
     try {
         if (message.type === 'createBatch') {
-            if (message.root?.organization_id !== organizationId)
-                throw new Error(`Worker ${workerId} is pinned to ${organizationId}, not ${message.root?.organization_id}`)
+            if (message.root?.organizationId !== organizationId)
+                throw new Error(`Worker ${workerId} is pinned to ${organizationId}, not ${message.root?.organizationId}`)
             const operationId = message.operationId
             const value = await createOperations.execute(operationId, async () => {
                 const batchUuidInputs = { supplied: 0, generated: 0 }
@@ -234,8 +234,8 @@ process.on('message', async message => {
             return send(message, createOperations.status(message.operationId))
         }
         if (message.type === 'crud') {
-            if (message.request.organization_id !== organizationId)
-                throw new Error(`Worker ${workerId} does not own organization ${message.request.organization_id}`)
+            if (message.request.organizationId !== organizationId)
+                throw new Error(`Worker ${workerId} does not own organization ${message.request.organizationId}`)
             let uuidInput, objectIdInput
             if (message.request.method === 'object.create') {
                 if (idMode === 'generated') {
@@ -281,12 +281,12 @@ process.on('message', async message => {
         }
         if (message.type === 'validate') {
             const original = await sendEnvelope({ ...message.root, method: 'object.read', object: { uuid: originalUuid } })
-            if (!original.success || original.object.length !== 1 || original.object[0].organization_id !== organizationId)
+            if (!original.success || original.object.length !== 1 || original.object[0].organizationId !== organizationId)
                 throw new Error('Worker-local UUID read failed')
             const indexed = await sendEnvelope({ ...message.root, method: 'object.read', filter: { query: { group: 'group-3' }, limit: 100 } })
             const expected = Math.min(100, Math.floor((recordCount + 6) / 10))
             if (!indexed.success || indexed.object.length !== expected ||
-                indexed.object.some(record => record.organization_id !== organizationId || record.group !== 'group-3'))
+                indexed.object.some(record => record.organizationId !== organizationId || record.group !== 'group-3'))
                 throw new Error('Worker-local indexed read failed')
             const sample = await sendEnvelope({ ...message.root, method: 'object.read', object: { uuid: sampleUuid } })
             const shouldExist = message.deleted !== true

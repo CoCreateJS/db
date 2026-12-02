@@ -60,7 +60,7 @@ try {
     const batchSize = 250
     for (let offset = 0; offset < size; offset += batchSize) {
         const end = Math.min(size, offset + batchSize)
-        const records = Array.from({ length: end - offset }, (_, i) => createResidencyRecord(offset + i, size, root.organization_id))
+        const records = Array.from({ length: end - offset }, (_, i) => createResidencyRecord(offset + i, size, root.organizationId))
         const response = await send('create', { object: records })
         assert.equal(response.success, true, JSON.stringify(response.error))
         assert.equal(response.object.length, records.length)

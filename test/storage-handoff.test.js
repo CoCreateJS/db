@@ -5,7 +5,7 @@ import { createStorage } from '../src/persistence/core.js'
 import { Leaves } from '../src/trees/tree/leaves.js'
 import { waitForIndex } from './benchmarks/shared/wait-for-index.mjs'
 
-const scope = { organization_id: 'handoff', storage: 'main', database: 'app', array: 'items' }
+const scope = { organizationId: 'handoff', storage: 'main', database: 'app', array: 'items' }
 
 test('unavailable and rejecting optional consumers do not change memory CRUD or DB close', async () => {
     const report = console.error, errors = []

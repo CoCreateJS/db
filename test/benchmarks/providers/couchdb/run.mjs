@@ -305,7 +305,7 @@ async function runOne(size, runIndex, outputFile, settings) {
             const records = []
             const end = Math.min(size, offset + 1000)
             for (let rank = offset; rank < end; rank++) {
-                const record = createBenchmarkRecord(rank, size, lifecycleRoot(size).organization_id)
+                const record = createBenchmarkRecord(rank, size, lifecycleRoot(size).organizationId)
                 if (!firstRecord) fixtureHash.update(',')
                 fixtureHash.update(JSON.stringify(record)); firstRecord = false
                 records.push(databaseDoc(record))
@@ -377,7 +377,7 @@ async function runOne(size, runIndex, outputFile, settings) {
 
         let createRank = size + 1000 + runIndex * (settings.warmups + settings.samples + 100)
         result.operations.singleCreate = await measure(async () => {
-            const record = createBenchmarkRecord(createRank++, size, lifecycleRoot(size).organization_id)
+            const record = createBenchmarkRecord(createRank++, size, lifecycleRoot(size).organizationId)
             const response = await request(dbPath(database, `/${record.uuid}`), { method: 'PUT', body: databaseDoc(record) })
             return response.json
         }, response => assert.ok(response.rev), settings)
@@ -406,7 +406,7 @@ async function runOne(size, runIndex, outputFile, settings) {
         const deleteOffset = size + 5000 + runIndex * (settings.warmups + settings.samples + 100)
         const deleteIds = []
         for (let i = 0; i < settings.warmups + settings.samples + 1; i++) {
-            const record = createBenchmarkRecord(deleteOffset + i, size, lifecycleRoot(size).organization_id)
+            const record = createBenchmarkRecord(deleteOffset + i, size, lifecycleRoot(size).organizationId)
             deleteIds.push(record.uuid)
             await request(dbPath(database, `/${record.uuid}`), { method: 'PUT', body: databaseDoc(record) })
         }

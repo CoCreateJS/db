@@ -101,7 +101,7 @@ async function startRedis(directory) {
 const schema = [
     '$.uuid', 'AS', 'uuid', 'TAG',
     '$._id', 'AS', 'objectId', 'TAG',
-    '$.organization_id', 'AS', 'organization', 'TAG',
+    '$.organizationId', 'AS', 'organization', 'TAG',
     '$.group', 'AS', 'group', 'TAG',
     '$.profile.team', 'AS', 'team', 'TAG',
     '$.rank', 'AS', 'rank', 'NUMERIC', 'SORTABLE',
@@ -212,7 +212,7 @@ async function runOne(size, runIndex, mode, outputFile, settings) {
         for (let offset = 0; offset < size; offset += chunkSize) {
             const commands = []
             for (let rank = offset; rank < Math.min(size, offset + chunkSize); rank++) {
-                const record = createBenchmarkRecord(rank, size, root.organization_id)
+                const record = createBenchmarkRecord(rank, size, root.organizationId)
                 if (!first) hash.update(','); first = false; hash.update(JSON.stringify(record))
                 commands.push(command(client, mode, record.uuid, record))
             }
@@ -260,7 +260,7 @@ async function runOne(size, runIndex, mode, outputFile, settings) {
 
         let createRank = size + 1000 + runIndex * (settings.warmups + settings.samples + 100)
         result.operations.singleCreate = await measure(async () => {
-            const record = createBenchmarkRecord(createRank++, size, root.organization_id)
+            const record = createBenchmarkRecord(createRank++, size, root.organizationId)
             return command(client, mode, record.uuid, record)
         }, value => assert.equal(value, mode === 'string' ? 'OK' : 'OK'), settings)
         let updateRank = 0

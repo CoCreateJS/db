@@ -6,7 +6,7 @@ Import the browser engine from `@cocreate/db/client`. It uses IndexedDB for loca
 import ClientDB from '@cocreate/db/client'
 
 const db = await ClientDB.init()
-const scope = { organization_id: 'example', storage: 'dev', database: 'app', array: 'contacts' }
+const scope = { organizationId: 'example', storage: 'dev', database: 'app', array: 'contacts' }
 await db.execute({ ...scope, method: 'db.object.create', object: { score: 85 } })
 const page = await db.execute({
     ...scope,

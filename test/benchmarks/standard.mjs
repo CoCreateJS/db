@@ -182,7 +182,7 @@ async function runOne(size, runIndex, outputFile, { samples, warmups, sustainMs,
         server.id = `benchmark-${runIndex}`
         server.isPrimary = true
         server.isWorker = true
-        server.organization_id = root.organization_id
+        server.organizationId = root.organizationId
         db = await DB.init(server, { prompt: false, persistence,
             config: { roots: defaultConfiguration().roots, memory: memoryPolicy }, size: 64 })
         assert.deepEqual(Object.keys(db).sort(), ['availableMemory', 'close', 'config', 'execute', 'getOrganization', 'organizations', 'persistence', 'send'])
@@ -209,7 +209,7 @@ async function runOne(size, runIndex, outputFile, { samples, warmups, sustainMs,
         const readyStart = performance.now()
         assertResponse(await send({ ...root, method: 'object.read', object: { uuid: 'readiness-probe' } }), 'database readiness')
         result.readiness = { readyMs: performance.now() - readyStart, ready: true }
-        tree = await db.organizations.get(root.organization_id)
+        tree = await db.organizations.get(root.organizationId)
         assert.equal(typeof tree.db.execute, 'function')
         result.memory = { idle: idleMemory }
 
@@ -221,7 +221,7 @@ async function runOne(size, runIndex, outputFile, { samples, warmups, sustainMs,
         }
         const firstCreateStart = performance.now()
         const firstCreate = assertResponse(await send({ ...root, method: 'object.create', object: seed }), 'first object create')
-        tree = await runtime.trees.get(root.organization_id, firstCreate.object[0].parent)
+        tree = await runtime.trees.get(root.organizationId, firstCreate.object[0].parent)
         assert.equal(typeof tree.planner, 'function')
         result.firstObjectCreateMs = performance.now() - firstCreateStart
         assert.equal(firstCreate.object.length, 1)
@@ -241,7 +241,7 @@ async function runOne(size, runIndex, outputFile, { samples, warmups, sustainMs,
             const end = Math.min(size, offset + chunkSize)
             const generationStart = performance.now()
             for (let rank = offset; rank < end; rank++) {
-                const object = createBenchmarkRecord(rank, size, root.organization_id)
+                const object = createBenchmarkRecord(rank, size, root.organizationId)
                 if (!firstRecord) hash.update(',')
                 hash.update(JSON.stringify(object))
                 firstRecord = false
@@ -334,7 +334,7 @@ async function runOne(size, runIndex, outputFile, { samples, warmups, sustainMs,
         let createRank = createOffset
         result.operations.singleCreate = await measure(async (stage, i) => {
             const rank = stage === 'first' ? createRank++ : createRank++
-            return send({ ...root, method: 'object.create', object: createBenchmarkRecord(rank, size, root.organization_id) })
+            return send({ ...root, method: 'object.create', object: createBenchmarkRecord(rank, size, root.organizationId) })
         }, response => { assertResponse(response, 'single create'); assert.equal(response.object.length, 1) }, { warmups, samples })
         phase('single-create-done')
 
@@ -366,7 +366,7 @@ async function runOne(size, runIndex, outputFile, { samples, warmups, sustainMs,
         const deleteIds = []
         const deletePrep = []
         for (let i = 0; i < warmups + samples + 1; i++) {
-            const record = createBenchmarkRecord(deleteOffset + i, size, root.organization_id)
+            const record = createBenchmarkRecord(deleteOffset + i, size, root.organizationId)
             deleteIds.push(record.uuid)
             deletePrep.push(record)
         }
@@ -406,7 +406,7 @@ async function runOne(size, runIndex, outputFile, { samples, warmups, sustainMs,
         // Direct Tree API checks use a separate record after timed workloads;
         // the canonical fixture and measured operations stay unchanged.
         const direct = request => tree.execute({ ...root, ...request })
-        const probe = createBenchmarkRecord(size + 10000000, size, root.organization_id)
+        const probe = createBenchmarkRecord(size + 10000000, size, root.organizationId)
         const createdDirect = assertResponse(await direct({ method: 'object.create', object: probe }), 'direct Tree create')
         const probeUuid = createdDirect.object[0].uuid
         const updatedDirect = assertResponse(await direct({ method: 'object.update', object: { uuid: probeUuid, '$inc.revision': 1 } }), 'direct Tree update')

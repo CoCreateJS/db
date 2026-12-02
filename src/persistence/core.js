@@ -13,11 +13,11 @@ function validateShape({ operation, kind, uuid } = {}) {
 }
 
 /** Validate the shared request contract and return its validated relative path. */
-export function validateRequest({ operation, kind, path, uuid, organization_id } = {}) {
+export function validateRequest({ operation, kind, path, uuid, organizationId } = {}) {
     const { directoryOperation } = validateShape({ operation, kind, uuid })
     if (operation === 'clear') return undefined
     if (directoryOperation || kind === 'file') return relativePath(path, operation === 'list')
-    const organization = organization_id === undefined ? '' : `${encodeComponent(organization_id)}/`
+    const organization = organizationId === undefined ? '' : `${encodeComponent(organizationId)}/`
     if (kind === 'config') return `${organization}config.json`
     const id = kind === 'leaf' ? encodeUuid(uuid) : encodeComponent(uuid)
     return `${organization}${kind}/${id}.json`
@@ -25,12 +25,12 @@ export function validateRequest({ operation, kind, path, uuid, organization_id }
 
 /** Filesystem layout; logical resources always carry their primary owner. */
 export function artifactPath(request) {
-    const { operation, kind, uuid, organization_id } = request
+    const { operation, kind, uuid, organizationId } = request
     if (kind !== 'leaf' && kind !== 'branch') return validateRequest(request)
     validateShape(request)
     if (operation === 'clear') return undefined
     if (typeof request.primary !== 'string' || !request.primary) throw new TypeError('Disk leaf and branch requests require primary')
-    const organization = organization_id === undefined ? '' : `${encodeComponent(organization_id)}/`
+    const organization = organizationId === undefined ? '' : `${encodeComponent(organizationId)}/`
     const primary = `${organization}${encodeComponent(request.primary)}/`
     if (kind === 'branch' && uuid === request.primary) return `${primary}root.json`
     const id = kind === 'leaf' ? encodeUuid(uuid) : encodeComponent(uuid)
@@ -163,7 +163,7 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
         if (harvesting.has(key)) return await harvesting.get(key)
         const matches = job => groupKey(job.request) === key
         const priority = job => job.request.kind !== 'leaf' && (matches(job) ||
-            job.request.kind === 'config' && job.request.organization_id === request.organization_id && job.request.path === request.path)
+            job.request.kind === 'config' && job.request.organizationId === request.organizationId && job.request.path === request.path)
         const task = Promise.resolve().then(async () => {
             // Existing log materialization and leaf writes finish before taking a snapshot.
             const busy = () => {

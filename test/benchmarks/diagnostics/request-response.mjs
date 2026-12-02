@@ -166,7 +166,7 @@ async function runInstance(instance, outputPath, totalRecords, instanceCount, pe
     if (!Number.isSafeInteger(deleteCount) || deleteCount < 0 || deleteCount > recordsPerInstance)
         throw new Error('--delete-count must be an integer between zero and records per instance')
     const organizationId = stringArgument('organization-id', benchmarkOrganizationId(instance))
-    const root = { organization_id: organizationId, storage: 'bench', database: 'app', array: 'records' }
+    const root = { organizationId: organizationId, storage: 'bench', database: 'app', array: 'records' }
     const collectors = Object.fromEntries(operations.map(operation => [operation, createCollector()]))
     const diskIO = createDiskIOCollector()
     // Keep only IDs, not response objects, so generated-ID creates can be used

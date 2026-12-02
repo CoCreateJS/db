@@ -4,7 +4,7 @@ import { waitForIdle, waitForCondition } from './benchmarks/shared/wait-for-inde
 import planQuery from '../src/trees/planner.js'
 import { createTestTree, inspectTree } from '../test-support/tree.mjs'
 
-const path = { organization_id: 'crud-org', storage: 'test', database: 'app', array: 'items' }
+const path = { organizationId: 'crud-org', storage: 'test', database: 'app', array: 'items' }
 
 test('dotted updates create worker objects and remove obsolete parent index entries', async () => {
     const tree = await createTestTree()

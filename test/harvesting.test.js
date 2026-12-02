@@ -43,15 +43,15 @@ test('scoped, targeted and limited harvesting retain their eligibility boundarie
         await add('one', 'hot', 20)
         await add('one', 'cold', 10)
         await add('two', 'other', 0)
-        assert.deepEqual(await store.harvest({ organization_id: 'one', limit: 0 }), { count: 0 })
-        assert.deepEqual(await store.harvest({ organization_id: 'one', limit: 1 }), { count: 1 })
+        assert.deepEqual(await store.harvest({ organizationId: 'one', limit: 0 }), { count: 0 })
+        assert.deepEqual(await store.harvest({ organizationId: 'one', limit: 1 }), { count: 1 })
         assert.equal(store.organizations.get('one').trees.has('cold'), false)
         assert.equal(store.organizations.get('two').trees.has('other'), true)
         persistence.queue.hot = { size: 1 }
-        assert.deepEqual(await store.harvest({ organization_id: 'one', uuid: 'hot' }), { count: 0 })
+        assert.deepEqual(await store.harvest({ organizationId: 'one', uuid: 'hot' }), { count: 0 })
         delete persistence.queue.hot
-        assert.deepEqual(await store.harvest({ organization_id: 'one', uuid: 'hot', limit: 5 }), { count: 1 })
-        assert.deepEqual(await store.harvest({ organization_id: 'one' }), { count: 0 })
+        assert.deepEqual(await store.harvest({ organizationId: 'one', uuid: 'hot', limit: 5 }), { count: 1 })
+        assert.deepEqual(await store.harvest({ organizationId: 'one' }), { count: 0 })
         assert.equal(store.organizations.get('two').trees.has('other'), true)
         await assert.rejects(store.harvest({ limit: -1 }), /non-negative integer/)
     } finally { await store.close() }

@@ -9,7 +9,7 @@ import { createTestTree, inspectTree } from '../test-support/tree.mjs'
 import { Branches } from '../src/trees/tree/branches.js'
 import { MemoryDisk } from '../test-support/memory-disk.mjs'
 
-const envelope = { organization_id: 'org', storage: 'test', database: 'app', array: 'items' }
+const envelope = { organizationId: 'org', storage: 'test', database: 'app', array: 'items' }
 
 test('Tree initializes through init and exposes no manual flush endpoints', async () => {
     const tree = inspectTree(new Tree())

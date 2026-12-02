@@ -8,7 +8,7 @@ import { treeContexts } from '../src/trees/tree/context.js'
 import { MemoryDisk } from '../test-support/memory-disk.mjs'
 import { waitForIndex, waitForIdle } from './benchmarks/shared/wait-for-index.mjs'
 
-const scope = { organization_id: 'identity-org', storage: 'main', database: 'app', array: 'items' }
+const scope = { organizationId: 'identity-org', storage: 'main', database: 'app', array: 'items' }
 test('generated UUID creates and null-UUID upserts make no persistence existence requests', async () => {
     const persistence = new MemoryDisk(), tree = new Tree()
     const execute = persistence.execute.bind(persistence)
@@ -103,7 +103,7 @@ test('a cold duplicate UUID in another primary is not preflighted against storag
         const created = await db.send({ ...scope, method: 'object.create', object: { uuid: 'cold-duplicate', _id: 'first' } })
         assert.equal(created.success, true)
         await waitForIdle(runtime)
-        await databaseRuntimes.get(db).trees.harvest({ organization_id: scope.organization_id })
+        await databaseRuntimes.get(db).trees.harvest({ organizationId: scope.organizationId })
         persistence.events.length = 0
         const duplicate = await db.send({ ...scope, array: 'other', method: 'object.create', object: { uuid: 'cold-duplicate', _id: 'second' } })
         assert.equal(duplicate.success, true, duplicate.error?.join('; '))

@@ -14,7 +14,7 @@ export function createSystemRecord({ rank, organizationId, arrayIndex, arrayName
     return {
         uuid: systemUuid(rank),
         _id: `item-${String(rank).padStart(9, '0')}`,
-        organization_id: organizationId,
+        organizationId: organizationId,
         rank,
         arrayIndex,
         arrayName,

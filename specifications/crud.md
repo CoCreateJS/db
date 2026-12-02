@@ -2,7 +2,7 @@
 
 ## Current request contract
 
-`db.execute(request)` accepts `db.<root>.<create|read|update|delete>` and the legacy names without `db.`. A response keeps the request's method name and stores result records under the root name, such as `object`. DB adds `timeStamp` when the request does not provide one. Supply `organization_id`, `host`, or both to select the organization context. A host-only request resolves the organization through the platform organization records; when both are supplied, they must identify the same organization. If the platform organization ID is supplied without a host, DB uses its configured server host when available.
+`db.execute(request)` accepts `db.<root>.<create|read|update|delete>` and the legacy names without `db.`. A response keeps the request's method name and stores result records under the root name, such as `object`. DB adds `timeStamp` when the request does not provide one. Supply `organizationId`, `host`, or both to select the organization context. A host-only request resolves the organization through the platform organization records; when both are supplied, they must identify the same organization. If the platform organization ID is supplied without a host, DB uses its configured server host when available.
 
 When the host supports `server.on()`, DB registers `$startsWith('db.')` during initialization and removes it on close. The handler executes requests and returns the result. It skips response envelopes and does not broadcast. Applying an already accepted peer mutation is a separate operation.
 
@@ -18,7 +18,7 @@ Server modules can call `db.getOrganization({ host })` or `db.getOrganization({ 
 
 Responses preserve envelope properties and return `success`, an `awareness` array of UUID references, and an array under the target root. The DB owns reference calculation only; it does not store recipient registrations or deliver messages. Caller-supplied `awareness` is discarded. Failures include `error` messages. No transactional rollback is promised for a multi-object request.
 
-Each returned leaf contributes its UUID. A filtered request also contributes the UUID of the resolved parent branch, including when the filter returns no leaves. This parent is selected by the CRUD root: for example, an object query refers to its containing array, while an array query refers to its containing database. Create, update and delete results contribute the parent branch UUID of each affected leaf so branch-aware recipients can receive mutations. A direct UUID read contributes the leaf UUID without its parent branch. References are deduplicated, and `organization_id` remains a separate top-level scope.
+Each returned leaf contributes its UUID. A filtered request also contributes the UUID of the resolved parent branch, including when the filter returns no leaves. This parent is selected by the CRUD root: for example, an object query refers to its containing array, while an array query refers to its containing database. Create, update and delete results contribute the parent branch UUID of each affected leaf so branch-aware recipients can receive mutations. A direct UUID read contributes the leaf UUID without its parent branch. References are deduplicated, and `organizationId` remains a separate top-level scope.
 
 - Create: returns created leaves; filters are rejected. Missing named ancestors may be created.
 - Read: returns local matching leaves; missing targets may return an empty successful array.

@@ -73,7 +73,7 @@ The distinction is not whether competitors can store UUIDv7 values; many can. It
 
 ## 4. CoCreateDB data model
 
-CoCreateDB separates logical values from their physical representation. The caller supplies `organization_id` as the top-level tenancy context; storage, database, array, object and key identify logical roots and paths. An array corresponds broadly to a document collection; a key corresponds to a property or nested path.
+CoCreateDB separates logical values from their physical representation. The caller supplies `organizationId` as the top-level tenancy context; storage, database, array, object and key identify logical roots and paths. An array corresponds broadly to a document collection; a key corresponds to a property or nested path.
 
 | Layer | Logical representation | Persistence representation |
 |---|---|---|
@@ -105,7 +105,7 @@ Here `videoBytes` represents a supported binary value, not a filename or a refer
 ### 4.2 Physical representation
 
 ```text
-<organization_id>/
+<organizationId>/
   index.json
   data/
     <uuid>
@@ -171,7 +171,7 @@ CoCreateDB separates leaf identity and logical traversal from physical placement
 The persistence boundary is a programmable function or workflow. Its logical operations are create, read, update and delete of a UUID leaf in authorized organization context. The following is illustrative, not a finalized public signature:
 
 ```js
-persistence({ organization_id, method, uuid, content })
+persistence({ organizationId, method, uuid, content })
 ```
 
 The workflow decides where and how to perform the operation; CoCreateDB does not impose a provider topology or require a separate storage mode for each provider. Local filesystems, removable media, network storage and cloud object storage can coexist.

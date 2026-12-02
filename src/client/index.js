@@ -191,9 +191,9 @@ export async function init({ config, roots = { storage: {}, database: {}, array:
     async function executeRequest(payload = {}, ingest = false) {
         if (closing) return failure(payload, new Error('DB is closing'))
         const task = (async () => {
-            const { organization_id, method, storage, database, array } = payload
+            const { organizationId, method, storage, database, array } = payload
             const [root, operation, extra] = String(method ?? '').replace(/^db\./, '').split('.')
-            if (typeof organization_id !== 'string' || !organization_id) throw new TypeError('organization_id is required')
+            if (typeof organizationId !== 'string' || !organizationId) throw new TypeError('organizationId is required')
             if ([storage, database].some(name => name != null && (typeof name !== 'string' || !name.trim())))
                 throw new TypeError('storage and database must be logical names')
             if (!root || !operations.has(operation) || extra !== undefined) throw new Error(`Unsupported client method: ${method}`)
@@ -211,7 +211,7 @@ export async function init({ config, roots = { storage: {}, database: {}, array:
             if (operation === 'update' && !ingest && !values.length && !filter && payload[root] === undefined)
                 throw new Error(`${root}.update requires an identity or filter`)
             if (values.some(value => !isRecord(value))) throw new TypeError(`${root} must contain objects`)
-            const partition = await organization(organization_id)
+            const partition = await organization(organizationId)
             const treeUuid = partition.config.roots[root]?.uuid
             if (!treeUuid) throw new Error(`Root is not configured: ${root}`)
             const scope = root === 'storage' ? [] : root === 'database' ? [storage] :

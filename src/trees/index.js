@@ -156,7 +156,7 @@ export class Trees {
             if (organizationId !== undefined && id !== organizationId) continue
             for (const tree of entry.trees.values()) {
                 const context = treeContexts.get(tree)
-                trees.push({ organization_id: id, uuid: tree.uuid, weight: tree.weight, active: tree.active,
+                trees.push({ organizationId: id, uuid: tree.uuid, weight: tree.weight, active: tree.active,
                     pendingIndexCount: context?.pendingIndexCount ?? 0, pendingPersistenceCount: context?.pendingPersistenceCount ?? 0, canDrop: context?.canDrop ?? false,
                     leafCount: context?.leafCount ?? 0 })
             }
@@ -190,7 +190,7 @@ export class Trees {
         return true
     }
 
-    async harvest({ organization_id, uuid, limit = Infinity, pressure = false } = {}) {
+    async harvest({ organizationId, uuid, limit = Infinity, pressure = false } = {}) {
         if (limit !== Infinity && (!Number.isInteger(limit) || limit < 0)) throw new TypeError('Harvesting limit must be a non-negative integer')
         let count = 0
         const remove = async tree => {
@@ -200,13 +200,13 @@ export class Trees {
         }
         if (limit === Infinity && uuid === undefined) {
             for (const [id, { trees }] of this.organizations) {
-                if (organization_id !== undefined && id !== organization_id) continue
+                if (organizationId !== undefined && id !== organizationId) continue
                 for (const tree of trees.values()) await remove(tree)
             }
         } else {
             const attempted = new Set()
             while (count < limit) {
-                const tree = uuid === undefined ? this.#lowestWeight(organization_id, attempted) : this.organizations.get(organization_id)?.trees.get(uuid)
+                const tree = uuid === undefined ? this.#lowestWeight(organizationId, attempted) : this.organizations.get(organizationId)?.trees.get(uuid)
                 if (!tree) break
                 attempted.add(tree)
                 await remove(tree)
