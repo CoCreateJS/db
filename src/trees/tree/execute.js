@@ -19,6 +19,11 @@ async function update(object, input, global = {}) {
 function inputs(value, root) {
     if (value === undefined) return []
     const result = Array.isArray(value) ? value : [value]
+    if (root === 'object') {
+        const records = result.filter(item => typeof item !== 'string')
+        if (records.some(item => !isRecord(item))) throw new TypeError(`${root} must contain objects`)
+        return records
+    }
     if (result.some(item => !isRecord(item))) throw new TypeError(`${root} must contain objects`)
     return result
 }
@@ -63,6 +68,8 @@ export default async function execute(request = {}) {
         const values = inputs(request[root], root)
         const filter = request.filter?.isFilter === false ? undefined : request.filter
         if (operation === 'create' && filter) throw new Error('Filters are not supported for create')
+        if (root === 'object' && operation === 'update' && !values.length && !request.$update)
+            return result(true)
 
         if (operation === 'create') {
             const supplied = new Set()
@@ -84,7 +91,8 @@ export default async function execute(request = {}) {
         }
 
         if (!filter && !values.length) {
-            if (operation === 'update' && !request.upsert) throw new Error(`${root}.update requires identity or filter`)
+            if (operation === 'update' && !request.upsert && request[root] === undefined)
+                throw new Error(`${root}.update requires identity or filter`)
             return result(true)
         }
         const refs = values.map(value => ({ value, ref: identity(root, value) })).filter(item => item.ref)
