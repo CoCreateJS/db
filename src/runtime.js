@@ -212,7 +212,10 @@ class DB {
         if (typeof uuid !== 'string' || !uuid)
             throw new Error(`Organization ${uuid ?? host} does not define a UUID`)
         const ready = this.trees.organizations.get(uuid)?.ready
-        if (ready) return ready
+        if (ready) return ready.then(entry => {
+            if (Array.isArray(record?.host)) entry.organization.host = structuredClone(record.host)
+            return entry
+        })
         const platform = uuid === this.#platformOrganizationUuid
         return this.trees.getOrganization(uuid, async entry => {
             if (!platform && this.#platformOrganizationUuid && !record) {

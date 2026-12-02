@@ -168,7 +168,7 @@ function failure(payload, error) {
 }
 
 /** Browser replica. config.roots selects a Tree within each logical scope. */
-export async function init({ config, roots = { storage: {}, database: {}, array: {}, index: {}, object: {} }, namespace = 'CoCreateDB.client' } = {}) {
+export async function init({ config, roots = { storage: {}, database: {}, array: {}, index: {}, object: {} }, namespace = 'DB.client' } = {}) {
     if (!globalThis.indexedDB) throw new Error('IndexedDB is unavailable')
     if (typeof namespace !== 'string' || !namespace) throw new TypeError('namespace must be a nonempty string')
     const definitions = rootDefinitions(config?.roots === undefined ? roots : config.roots)

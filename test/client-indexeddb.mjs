@@ -6,7 +6,7 @@ const equal = (actual, expected) => {
     if (JSON.stringify(actual) !== JSON.stringify(expected))
         throw new Error(`Expected ${JSON.stringify(expected)}, received ${JSON.stringify(actual)}`)
 }
-const namespace = `CoCreateDB.test.${crypto.randomUUID()}`
+const namespace = `DB.test.${crypto.randomUUID()}`
 const config = { roots: { object: {}, files: { uuid: 'files-root' } } }
 const prefix = encodeURIComponent(namespace)
 const scope = { organization_id: 'first', method: 'object.read' }
