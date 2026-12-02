@@ -183,3 +183,12 @@ leaf files. Harvest writes the log before DB drops the Tree; later materializati
 can continue independently of the Tree, and `idle()` includes this work. Deleted
 log entries mask older files. Restart lookup and materialization are lazy per
 primary. No log layout or materialization scheduling is owned by DB.
+
+## Missing field index roots
+
+When a saved field index root is missing or empty, DB can rebuild it from the
+primary Tree's root catalog. Recovery requires a readable catalog, all listed
+objects, and matching catalog and field entry counts. DB writes the rebuilt
+branches before publishing the replacement root reference. The adapter must
+support `idle()` for that ordering. A missing catalog, missing child branch, or
+invalid nonempty JSON still surfaces a read error.

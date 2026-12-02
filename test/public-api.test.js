@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { EventEmitter } from 'node:events'
 import DB, { Tree } from '@cocreate/db'
 import * as api from '@cocreate/db'
 import { treeContexts } from '../src/trees/tree/context.js'
@@ -9,17 +10,60 @@ import { MemoryDisk } from '../test-support/memory-disk.mjs'
 
 const payload = { organization_id: 'public-org', storage: 'test', database: 'app', array: 'items' }
 
+test('DB transport execution sends the namespaced result', async () => {
+    const delivered = []
+    const db = await DB.init({ send: async result => delivered.push(result) }, { prompt: false, persistence: false })
+    try {
+        const request = { ...payload, uuid: 'request', response: true, object: { uuid: 'transport-record' } }
+        const result = await db.execute({ ...request, method: 'db.object.create' }, { send: true })
+        assert.equal(result.success, true, result.error?.join('; '))
+        assert.equal(result.method, 'db.object.create')
+        assert.equal(result.uuid, 'request')
+        assert.equal('response' in result, false)
+        assert.deepEqual(delivered, [result])
+        const local = await db.execute({ ...payload, method: 'object.read', object: { uuid: 'transport-record' } })
+        assert.equal(local.object.length, 1)
+        assert.deepEqual(delivered, [result])
+        assert.equal((await db.execute({ ...request, method: 'object.read' }, { send: true })).success, false)
+    } finally { await db.close() }
+})
+
+test('DB registers a single namespaced request listener and detaches it on close', async () => {
+    const server = new EventEmitter()
+    const db = await DB.init(server, { prompt: false, persistence: false })
+    const event = "$startsWith('db.')"
+    try {
+        assert.equal(server.listenerCount(event), 1)
+        const [receive] = server.listeners(event)
+        const create = await receive({ ...payload, method: 'db.object.create', object: { uuid: 'namespaced', value: 1 } })
+        assert.equal(create.success, true, create.error?.join('; '))
+        assert.equal(create.method, 'db.object.create')
+        assert.equal(create.object[0].value, 1)
+
+        const response = { ...payload, method: 'db.object.update', success: true, object: { uuid: 'namespaced', value: 2 } }
+        assert.equal(await receive(response), response)
+        const read = await db.send({ ...payload, method: 'object.read', object: { uuid: 'namespaced' } })
+        assert.equal(read.method, 'object.read')
+        assert.equal(read.object[0].value, 1)
+    } finally { await db.close() }
+    assert.equal(server.listenerCount(event), 0)
+})
+
 test('DB.init is the only DB constructor and returns the thin public interface', async () => {
     assert.equal(typeof DB, 'object')
     assert.deepEqual(Object.keys(DB), ['init'])
     assert.deepEqual(Object.keys(api).sort(), ['Tree', 'default'])
     const db = await DB.init({}, { prompt: false, persistence: false })
     try {
-        assert.deepEqual(Object.keys(db).sort(), ['availableMemory', 'close', 'config', 'organizations', 'persistence', 'send'])
+        assert.deepEqual(Object.keys(db).sort(), ['availableMemory', 'close', 'config', 'execute', 'getOrganization', 'organizations', 'persistence', 'send'])
         assert.equal(Object.hasOwn(db.config, 'path'), true)
         assert.ok(Number.isFinite(db.availableMemory) && db.availableMemory > 0)
         assert.deepEqual(Object.keys(db.organizations), ['get'])
         const tree = await db.organizations.get(payload.organization_id)
+        assert.equal(await db.getOrganization({ uuid: payload.organization_id }), tree)
+        const missing = await db.getOrganization({})
+        assert.equal(missing.serverOrganization, false)
+        assert.match(missing.error, /organization_id UUID is required/)
         assert.equal(Object.getPrototypeOf(tree), Object.prototype)
         assert.equal(typeof tree.db.execute, 'function')
         assert.equal(typeof tree.db.root.get, 'function')
@@ -100,7 +144,7 @@ test('each worker context owns an independent local DB through the thin API', as
     try {
         const organizations = []
         for (const [value, db] of instances.entries()) {
-            assert.deepEqual(Object.keys(db).sort(), ['availableMemory', 'close', 'config', 'organizations', 'persistence', 'send'])
+            assert.deepEqual(Object.keys(db).sort(), ['availableMemory', 'close', 'config', 'execute', 'getOrganization', 'organizations', 'persistence', 'send'])
             const created = await db.send({ ...payload, method: 'object.create', object: { uuid: 'same-id', value } })
             assert.equal(created.success, true)
             const organization = await db.organizations.get(payload.organization_id)

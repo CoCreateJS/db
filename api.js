@@ -6,7 +6,7 @@ export async function example(server = {}, options = {}) {
         organization_id: 'example', storage: 'main', database: 'app', array: 'contacts',
         method: 'object.create', object: { name: 'Example' }
     }
-    const response = await db.send(payload)
+    const response = await db.execute(payload)
 
     // A standalone Tree composes a separate engine and storage resource.
     const tree = new Tree()

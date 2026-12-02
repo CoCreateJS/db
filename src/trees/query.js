@@ -151,6 +151,15 @@ export default async function* getLeaves(plan, operation) {
         }
     }.bind(this)
     try {
+        const catalog = roots.length === 1 ? roots[0] : undefined
+        const rootCount = catalog?.count
+        // A catalog can index several root types. Its total applies when all entries have the requested type.
+        if (plan.countMatches && !plan.mutating && plan.expression.kind === 'all' &&
+            plan.search === undefined && (rootCount === 0 || catalog?.min === plan.target && catalog?.max === plan.target) &&
+            !this.pendingIndex.size &&
+            !this.deleted.size && Number.isSafeInteger(rootCount)) {
+            plan.count = rootCount
+        }
         const cursor = !plan.mutating && !plan.sort.length && plan.search === undefined && covered(plan.expression) ? stream(plan.expression) : undefined
         const scopeKnown = plan.expression.kind === 'all' || plan.expression.kind === 'not'
         const selected = cursor ? { exact: true } : await evaluate(plan.expression)
@@ -196,7 +205,7 @@ export default async function* getLeaves(plan, operation) {
         let returned = 0
         const seen = new Set()
         for await (const uuid of ordered) {
-            if (seen.has(uuid)) continue
+            if (seen.has(uuid) || this.deleted.has(uuid)) continue
             seen.add(uuid)
             if (!(cursor && scopeKnown) && !await inScope(uuid)) continue
             // Settled, covered predicates have already been evaluated by indexes.
@@ -208,11 +217,11 @@ export default async function* getLeaves(plan, operation) {
                 if (!leaf || this.deleted.has(uuid) || !queryData(leaf, plan.query) || !searchData(leaf, plan.search)) continue
             }
             plan.matched++
-            if (plan.matched <= plan.start) continue
+            if (plan.matched <= plan.start || returned >= plan.limit) continue
             leaf ??= await this.getLeaf(uuid)
             if (!leaf || this.deleted.has(uuid)) continue
             yield leaf
-            if (++returned >= plan.limit) break
+            if (++returned >= plan.limit && (!plan.countMatches || plan.count !== undefined)) break
         }
     } finally { if (ownOperation) await operation.release() }
 }

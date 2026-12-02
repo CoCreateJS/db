@@ -474,11 +474,19 @@ export class Trees {
 
     async executeRequest(entry, payload = {}) {
         const [target, operation] = String(payload.method ?? '').split('.')
-        const empty = () => ({ ...payload, [target]: [], awareness: [], success: true })
+        const filter = payload.filter?.isFilter === false ? undefined : payload.filter
+        const start = filter?.startingIndex ?? filter?.index ?? 0
+        const limit = filter ? filter.limit ?? 50 : 0
+        const empty = () => ({
+            ...payload, [target]: [], awareness: [], success: true,
+            ...(filter ? { filter: { ...filter, startingIndex: start, index: start, limit, count: 0 } } : {})
+        })
         const reserved = []
         try {
             if (entry.closed) throw new Error('Organization Trees are closed')
             if (!['create', 'read', 'update', 'delete'].includes(operation)) throw new Error(`Unsupported CRUD method: ${payload.method}`)
+            if (filter && (!Number.isSafeInteger(start) || start < 0 || !Number.isSafeInteger(limit) || limit < 0)) throw new Error('invalid pagination')
+            if (operation === 'create' && filter) throw new Error('Filters are not supported for create')
             if (operation === 'create' || payload.upsert) {
                 const values = Array.isArray(payload[target]) ? payload[target] : [payload[target]]
                 for (const value of values) if (value?.uuid) {
@@ -510,11 +518,7 @@ export class Trees {
             }
             else {
                 // An organization-wide request combines independent table results.
-                const filter = payload.filter?.isFilter === false ? undefined : payload.filter
                 if (!filter && !inputs.length) return empty()
-                const start = filter?.startingIndex ?? filter?.index ?? 0
-                const limit = filter ? filter.limit ?? 50 : 0
-                if (!Number.isSafeInteger(start) || start < 0 || !Number.isSafeInteger(limit) || limit < 0) throw new Error('invalid pagination')
                 const selected = []
                 const results = await Promise.all(primaries.map(id => this.#run(entry, id, { ...payload,
                     method: `${target}.read`, filter: { ...filter, startingIndex: 0, index: 0, limit: 0 } })))
@@ -524,7 +528,11 @@ export class Trees {
                 }
                 if (filter?.sort?.length) sortData(selected, [...filter.sort, { key: 'uuid', direction: 'asc' }])
                 const page = selected.slice(start, limit ? start + limit : undefined)
-                response = { ...empty(), [target]: [], awareness: [], ...(filter ? { filter: { ...filter, startingIndex: start, index: start + page.length } } : {}) }
+                response = empty()
+                if (filter) {
+                    response.filter.count = selected.length
+                    response.filter.index = start + page.length
+                }
                 for (const leaf of page) {
                     if (operation === 'read') response[target].push(leaf)
                     else {

@@ -1,0 +1,130 @@
+import ClientDB from '../src/client/index.js'
+import { request, transact } from '../src/client/store.js'
+
+const output = document.querySelector('pre')
+const equal = (actual, expected) => {
+    if (JSON.stringify(actual) !== JSON.stringify(expected))
+        throw new Error(`Expected ${JSON.stringify(expected)}, received ${JSON.stringify(actual)}`)
+}
+const namespace = `CoCreateDB.test.${crypto.randomUUID()}`
+const config = { roots: { object: {}, files: { uuid: 'files-root' } } }
+const prefix = encodeURIComponent(namespace)
+const scope = { organization_id: 'first', method: 'object.read' }
+let db
+
+async function ok(payload) {
+    const result = await db.send({ ...scope, ...payload })
+    if (!result.success) throw new Error(result.error.join(', '))
+    return result
+}
+
+async function run() {
+    db = await ClientDB.init({ namespace, config })
+    const create = object => ok({ method: 'object.create', object })
+    const read = (query, page = {}) => ok({ filter: { query, ...page } })
+    const created = await create([{ score: 79 }, { score: 80 }, { uuid: 'middle', score: 85 }, { score: 90 }])
+    const ids = created.object.map(leaf => leaf.uuid)
+    equal(ids.every(uuid => typeof uuid === 'string' && uuid.length > 0), true)
+    equal(new Set(ids).size, 4)
+    equal((await ok({ object: { uuid: 'middle' } })).object[0].score, 85)
+    equal((await ok({ object: { uuid: 'middle' }, organization_id: 'second' })).object, [])
+    await ok({ method: 'object.create', object: { uuid: 'middle', score: 50 }, organization_id: 'second' })
+    await ok({ method: 'files.create', files: { uuid: 'middle', score: 100 } })
+    await ok({ method: 'files.create', files: { uuid: 'middle', score: 30 }, organization_id: 'second' })
+    equal((await ok({ method: 'files.read', files: { uuid: 'middle' } })).files[0].score, 100)
+
+    const legendDb = await request(indexedDB.open(`${prefix}:first:config`))
+    let treeUuid
+    try {
+        equal([...legendDb.objectStoreNames], ['config'])
+        const saved = await transact(legendDb, ['config'], 'readonly', tx =>
+            request(tx.objectStore('config').get('organization')))
+        treeUuid = saved.roots.object.uuid
+        equal(typeof treeUuid, 'string')
+        equal(saved.roots.files.uuid, 'files-root')
+    } finally { legendDb.close() }
+
+    const tree = await request(indexedDB.open(`${prefix}:first:tree:${treeUuid}`))
+    try {
+        equal([...tree.objectStoreNames], ['branches', 'leaves'])
+        const keys = await transact(tree, ['leaves', 'branches'], 'readonly', async tx => ({
+            leaves: await request(tx.objectStore('leaves').getAllKeys()),
+            score: await request(tx.objectStore('branches').getKey(
+                IDBKeyRange.only(['score', 'number', 85, 'middle'])
+            ))
+        }))
+        equal(keys.leaves.includes('middle'), true)
+        equal(keys.score, ['score', 'number', 85, 'middle'])
+    } finally { tree.close() }
+
+    const bounds = { score: { $gte: 80, $lte: 90 } }
+    const get = IDBObjectStore.prototype.get
+    let leafReads = 0
+    IDBObjectStore.prototype.get = function(key) {
+        if (this.name === 'leaves') leafReads++
+        return get.call(this, key)
+    }
+    try {
+        const first = await read({ score: 85 }, { index: 0, limit: 2 })
+        equal(first.object.map(leaf => leaf.score), [85])
+        equal(first.filter.index, 1)
+        equal(first.filter.count, 1)
+        equal(leafReads, 1)
+    } finally { IDBObjectStore.prototype.get = get }
+    equal((await read(bounds, { startingIndex: 2, limit: 2, sort: [{ key: 'score', direction: 'asc' }] })).object.map(leaf => leaf.score), [90])
+    equal((await read({ score: { $gt: 80, $lt: 90 } })).object.map(leaf => leaf.score), [85])
+    equal((await read({ score: { $gt: 85, $lte: 85 } })).object, [])
+
+    await ok({ method: 'object.update', object: { uuid: 'middle', score: 95 } })
+    equal((await read(bounds, { sort: [{ key: 'score', direction: 'asc' }] })).object.map(leaf => leaf.score), [80, 90])
+    equal((await read({ score: 95 })).object.map(leaf => leaf.uuid), ['middle'])
+    await ok({ method: 'object.delete', object: { uuid: 'middle' } })
+    equal((await read({ score: 95 })).object, [])
+
+    const failed = await db.send({ ...scope, method: 'object.create',
+        object: [{ uuid: 'rolled-back', score: 10 }, { uuid: ids[0], score: 200 }] })
+    equal(failed.success, false)
+    equal((await ok({ object: { uuid: 'rolled-back' } })).object, [])
+    equal((await read({ score: 10 })).object, [])
+
+    const contacts = { storage: 'dev', database: 'app', array: 'contacts' }
+    await create([{ uuid: 'one', score: 5 }, { uuid: 'two', score: 5 }])
+    const page = await read({ score: 5 }, { index: 6, limit: 1 })
+    equal([page.filter.startingIndex, page.filter.index, page.filter.count], [6, 6, 2])
+    await ok({ ...contacts, method: 'db.object.create', object: [
+        { uuid: 'replica', score: 9, team: 'b' }, { uuid: 'numeric-string', score: '12', team: 'b' },
+        { uuid: 'other', score: 15, team: 'a' }
+    ] })
+    const query = { query: { score: { $gt: 8 }, team: 'b' }, sort: [{ key: 'team' }, { key: 'score', direction: 'desc' }], index: 1, limit: 1 }
+    const selected = await ok({ ...contacts, method: 'db.object.read', filter: query })
+    equal([selected.object.map(leaf => leaf.uuid), selected.filter.index, selected.filter.count], [['replica'], 2, 2])
+    equal((await ok({ ...contacts, array: 'files', filter: query })).object, [])
+    const updated = await ok({ ...contacts, method: 'db.object.update', object: { uuid: 'replica', $inc: { score: 2 } } })
+    equal(updated.object[0].score, 11)
+    const committed = { ...scope, ...contacts, method: 'db.object.update', success: true,
+        object: [{ ...updated.object[0], score: 19 }], $update: updated.$update }
+    await db.ingest(committed)
+    await db.ingest(committed)
+    equal((await ok({ ...contacts, object: { uuid: 'replica' } })).object[0].score, 19)
+    await db.ingest({ ...committed, method: 'db.object.delete' })
+    equal((await ok({ ...contacts, object: { uuid: 'replica' } })).object, [])
+
+    await db.close()
+    db = await ClientDB.init({ namespace, config })
+    equal((await read(bounds, { sort: [{ key: 'score', direction: 'asc' }] })).object.map(leaf => leaf.score), [80, 90])
+    equal((await ok({ method: 'files.read', files: { uuid: 'middle' } })).files[0].score, 100)
+    equal((await ok({ object: { uuid: 'middle' }, organization_id: 'second' })).object[0].score, 50)
+}
+
+try {
+    await run()
+    output.dataset.result = 'pass'
+    output.textContent = 'PASS: roots, isolated organizations and Trees, CRUD, indexed range pagination, rollback, and reopen'
+} catch (error) {
+    output.dataset.result = 'fail'
+    output.textContent = error.stack ?? error.message
+} finally {
+    await db?.close()
+    for (const { name } of await indexedDB.databases())
+        if (name.startsWith(`${prefix}:`)) await request(indexedDB.deleteDatabase(name))
+}

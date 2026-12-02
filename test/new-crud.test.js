@@ -6,6 +6,35 @@ import { createTestTree, inspectTree } from '../test-support/tree.mjs'
 
 const path = { organization_id: 'crud-org', storage: 'test', database: 'app', array: 'items' }
 
+test('dotted updates create worker objects and remove obsolete parent index entries', async () => {
+    const tree = await createTestTree()
+    const parents = [undefined, null, 'stopped', 42, true, {}]
+    const created = await tree.execute({
+        ...path, method: 'object.create',
+        object: parents.map(worker2 => ({ worker2 }))
+    })
+    assert.equal(created.success, true, created.error?.join('; '))
+    await waitForIdle(tree)
+
+    for (const { uuid } of created.object) {
+        const updated = await tree.execute({
+            ...path, method: 'object.update',
+            object: { uuid, 'worker2.pid': 123, '$set.worker2.status': 'running' }
+        })
+        assert.equal(updated.success, true, updated.error?.join('; '))
+        assert.deepEqual(updated.object[0].worker2, { pid: 123, status: 'running' })
+    }
+    await waitForIdle(tree)
+    const read = await tree.execute({
+        ...path, method: 'object.read',
+        filter: { query: { 'worker2.pid': 123, 'worker2.status': 'running' } }
+    })
+    assert.equal(read.success, true, read.error?.join('; '))
+    assert.equal(read.object.length, parents.length)
+    const { fields } = await tree.getPrimaryBranch({ ...path, method: 'object.read' })
+    assert.ok(fields.filter(field => field.key === 'worker2').every(field => field.count === 0))
+})
+
 test('new CRUD performs full-query matching and mutations through the Tree visitor', async () => {
     const tree = await createTestTree({ size: 4, leafSize: 4 })
     const created = await tree.execute({

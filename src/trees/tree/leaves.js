@@ -38,7 +38,7 @@ export function indexValues(object, prefix = '') {
     return values
 }
 const paths = indexValues
-function scalarUpdateTargets(patch){
+function scalarUpdateTargets(object,patch){
     const targets=[]
     for(const [key,value] of Object.entries(patch)){
         let path=key
@@ -54,6 +54,19 @@ function scalarUpdateTargets(patch){
         if(typeof value==='number'&&!Number.isFinite(value))return
         const parts=path.replace(/\[(\d+)\]/g,'.$1').split('.')
         if(parts.some(part=>!part||['__proto__','constructor','prototype'].includes(part)))return
+        let parent=object
+        for(let i=0;i<parts.length-1;i++){
+            const child=parent[parts[i]]
+            const next=parts[i+1]
+            const needsArray=/^(0|[1-9]\d*)$/.test(next)&&Number(next)<2**32-1
+            if(child===null||typeof child!=='object'||(needsArray&&!Array.isArray(child))||
+                (!Object.hasOwn(child,next)&&!Object.keys(child).length)){
+                // Replacing an indexed parent also changes the parent entry.
+                parts.length=i+1
+                break
+            }
+            parent=child
+        }
         targets.push(parts.map(part=>/^\d+$/.test(part)?`[${part}]`:part).reduce((out,part)=>part[0]==='['?out+part:out?`${out}.${part}`:part,''))
     }
     targets.sort((a,b)=>a.length-b.length)
@@ -209,22 +222,26 @@ export async function reconcileLeaf(object,insert,changedPaths){
         return
     }
     if(!selective)pruneUndefined(object)
-    const after=selective?undefined:paths(object)
+    const after=selective?new Map():paths(object)
+    if(selective)for(const key of changedPaths){
+        const value=get(object,key)
+        if(scalar(value)||(value&&typeof value==='object'&&!Object.keys(value).length))
+            after.set(key,indexValue(value))
+    }
     const keys=selective?changedPaths:new Set(Object.keys(index))
     if(!selective)for(const key of after.keys())keys.add(key)
     for(const key of keys){
         const entry=index[key]
         if(!entry)continue
-        const exists=selective?get(object,key)!==undefined:after.has(key)
-        const value=selective?get(object,key):after.get(key)
+        const exists=after.has(key)
+        const value=after.get(key)
         if(entry?.tree&&(!exists||!Object.is(entry.value,value)))await removeIndexedEntry(entry)
         delete entry[SNAPSHOT]
         if(exists)entry.value=value
         if(!exists)delete index[key]
     }
     for(const key of keys)if(key!=='uuid'&&!index[key]){
-        const exists=selective?get(object,key)!==undefined:after.has(key)
-        if(exists)index[key]=new Entry(object,key)
+        if(after.has(key))index[key]=new Entry(object,key)
     }
     object[ATTACH]=insert
     if(selective){
@@ -268,7 +285,7 @@ async function updateScalarLeaf(object,patch,targets){
 }
 export async function updateLeaf(object,patch){
     if(await object[Symbol.for("cocreate.isLiveLeaf")]?.()===false)throw Error("Leaf not found")
-    const targets=scalarUpdateTargets(patch)
+    const targets=scalarUpdateTargets(object,patch)
     if(targets)return await updateScalarLeaf(object,patch,targets)
     await object.getIndex()
     const identity = { uuid: object.uuid, _id: object._id, parent: object.parent, root: object.root, name: object.name }

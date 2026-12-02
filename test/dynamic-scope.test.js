@@ -3,6 +3,35 @@ import assert from 'node:assert/strict'
 import { waitForIdle, waitForCondition } from './benchmarks/shared/wait-for-index.mjs'
 import DB from '../test-support/database.mjs'
 
+test('configured platform storage scopes host lookups and requests without storage', async () => {
+    const uuid = '019fd11122227a998ab2aabbccddeeff'
+    const host = 'dev.example.org'
+    const db = await DB({ uuid, host }, { config: { storage: 'dev' } })
+    try {
+        const organization_id = uuid
+        const created = await db.send({
+            method: 'object.create', organization_id, array: 'organizations',
+            object: { uuid, host: [{ name: 'dev.Example.org', storage: 'dev', database: 'app' }] }
+        })
+        assert.equal(created.success, true)
+        assert.equal(created.storage, 'dev')
+        assert.equal(created.database, 'app')
+        await waitForIdle(db)
+        const organization = await db.organizations.get({ host })
+        assert.equal(organization.uuid, uuid)
+        assert.equal(organization._id, created.object[0]._id)
+
+        const result = await db.send({
+            method: 'object.read', organization_id, storage: 'production', array: 'organizations',
+            filter: { query: { uuid } }
+        })
+        assert.equal(result.success, true)
+        assert.equal(result.object.length, 0)
+    } finally {
+        await db.close()
+    }
+})
+
 test('organization data uses separate trees and persistence directories', async () => {
     const db = await DB()
     const platform = { organization_id: 'platform', storage: 'main', database: 'app', array: 'organizations' }

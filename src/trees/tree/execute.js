@@ -46,7 +46,13 @@ export default async function execute(request = {}) {
     const output = []
     if (root) response[root] = output
     const result = (success, error) => ({
-        ...(pagination ? { ...response, filter: { ...request.filter, startingIndex: pagination.start, index: pagination.start + output.length } } : response),
+        ...(pagination ? { ...response, filter: {
+            ...request.filter,
+            startingIndex: pagination.start,
+            index: pagination.start + output.length,
+            limit: pagination.limit,
+            count: pagination.count
+        } } : response),
         awareness: [...awareness],
         success,
         ...(error ? { error: [error.message] } : {})
@@ -84,13 +90,13 @@ export default async function execute(request = {}) {
         const refs = values.map(value => ({ value, ref: identity(root, value) })).filter(item => item.ref)
         const directUuidOnly = refs.length > 0 && refs.every(item => Boolean(item.ref.uuid))
         const scope = directUuidOnly ? undefined : tree.getPrimaryBranch(request)
-        if (scope?.missing) return result(true)
         const filterQuery = filter?.query ?? {}
         const start = filter?.startingIndex ?? filter?.index ?? 0
         const requestedLimit = filter?.limit ?? 50
         if (filter && (!Number.isSafeInteger(start) || start < 0 || !Number.isSafeInteger(requestedLimit) || requestedLimit < 0)) throw new Error('invalid pagination')
         const limit = filter ? (requestedLimit === 0 ? Infinity : requestedLimit) : Infinity
-        if (filter) pagination = { start }
+        if (filter) pagination = { start, limit: requestedLimit, count: 0 }
+        if (scope?.missing) return result(true)
         const seen = new Set()
         let matched = 0
         let skipped = 0
@@ -100,6 +106,7 @@ export default async function execute(request = {}) {
             if (seen.has(leaf.uuid)) return
             seen.add(leaf.uuid)
             matched++
+            if (stopped) return
             if (!paginated && skipped++ < start) return
 
             switch (operation) {
@@ -134,24 +141,25 @@ export default async function execute(request = {}) {
                 })
             }
             const leaves = sortData([...candidates.values()].map(item => item.leaf), [...filter.sort, { key: 'uuid', direction: 'asc' }])
-            for (const leaf of leaves) { await operate(leaf, candidates.get(leaf.uuid).input); if (stopped) break }
+            for (const leaf of leaves) await operate(leaf, candidates.get(leaf.uuid).input)
         } else if (refs.length) {
             for (const { ref, value } of refs) {
                 await find(tree, {
                     root, request, scope, uuid: ref.uuid, query: filterQuery, activity,
                     predicates: [...(ref.query ? [ref.query] : []), ...(filter ? [filterQuery] : [])],
                     filter: { ...filter, index: 0, startingIndex: 0, limit: 0 },
-                    visit: leaf => operate(leaf, value), stop: () => stopped
+                    visit: leaf => operate(leaf, value), stop: () => stopped && !filter
                 })
-                if (stopped) break
+                if (stopped && !filter) break
             }
         } else if (filter) {
             const found = await find(tree, {
                 root, request, scope, query: filterQuery, filter, activity,
-                visit: leaf => operate(leaf, values[0] ?? {}, true), stop: () => stopped
+                visit: leaf => operate(leaf, values[0] ?? {}, true), countMatches: true
             })
             matched = Math.max(matched, found)
         }
+        if (pagination) pagination.count = matched
 
         if (operation === 'update' && matched === 0 && request.upsert && values.length === 1) {
             const created = await tree.createLeaf(root, values[0])
@@ -170,7 +178,7 @@ export default async function execute(request = {}) {
 }
 
 /** UUID requests stay direct; planned queries arrive fully selected and paginated. */
-async function find(tree, { root, request, scope, uuid, query = {}, predicates, filter = { limit: 0 }, activity, visit, stop = () => false }) {
+async function find(tree, { root, request, scope, uuid, query = {}, predicates, filter = { limit: 0 }, activity, visit, stop = () => false, countMatches = false }) {
     if (uuid) {
         const leaf = await tree.leaves.get(uuid)
         if (!leaf || !tree.matchesRoot(root, leaf)) return 0
@@ -183,9 +191,10 @@ async function find(tree, { root, request, scope, uuid, query = {}, predicates, 
     const predicate = predicates?.length ? { $and: predicates } : query
     const plan = await tree.planner(scope, predicate, filter)
     plan.mutating = !request.method.endsWith('.read')
+    plan.countMatches = countMatches
     for await (const leaf of tree.getLeaves(plan, activity)) {
         await visit(leaf)
         if (stop()) break
     }
-    return plan.matched ?? 0
+    return plan.count ?? plan.matched ?? 0
 }

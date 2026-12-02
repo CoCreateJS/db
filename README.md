@@ -181,7 +181,7 @@ Harvesting removes an entire resident Tree, including its branches and leaves.
 Pruning is reserved for possible future removal of individual branches or leaves; no pruning API is implemented.
 
 The public entry is `import DB from '@cocreate/db'` and `await DB.init(server, options)`.
-The result exposes `config`, `organizations`, `persistence`, `send`, lifecycle
+The result exposes `config`, `organizations`, `getOrganization`, `persistence`, `execute`, `send`, lifecycle
 `close`, and `availableMemory`. In Node, `availableMemory` is the fixed number of host
 available-memory bytes captured when that DB instance starts.
 `db.send(payload)` resolves the organization from the payload ID. DB startup roots

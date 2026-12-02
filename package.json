@@ -59,6 +59,7 @@
   },
   "exports": {
     ".": "./src/index.js",
-    "./tree": "./src/trees/tree/index.js"
+    "./tree": "./src/trees/tree/index.js",
+    "./client": "./src/client/index.js"
   }
 }

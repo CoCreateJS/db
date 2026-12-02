@@ -60,11 +60,36 @@ test('index algebra and multi-field pagination agree with Utils, hot and cold', 
             assert.deepEqual(ids(result.object), ids(expected(values, filter)), `cold=${cold}; query=${JSON.stringify(query)}`)
             assert.equal(result.filter.startingIndex, 2)
             assert.equal(result.filter.index, 2 + result.object.length)
+            assert.equal(result.filter.count, values.filter(value => queryData(value, query)).length)
+            assert.equal(result.filter.limit, 9)
             assert.equal(tree.pendingIndexCount, 0, 'reads never queue indexing')
         }
         const all = { query: { active: true }, startingIndex: 4, index: 1, limit: 0, sort: [{ key: 'rank', direction: 'desc' }] }
         assert.deepEqual(ids((await read(tree, all)).object), ids(expected(values, all)))
     } finally { await tree.close() }
+})
+
+test('filter counts describe the whole match set for empty pages and bounded mutations', async () => {
+    const { tree, values } = await fixture()
+    const readAll = await read(tree, { limit: 1 })
+    assert.equal(readAll.filter.count, values.length)
+    assert.equal(readAll.object.length, 1)
+    const query = { team: 'blue' }
+    const count = values.filter(value => value.team === 'blue').length
+    const beyond = await read(tree, { query, startingIndex: 1000, limit: 2 })
+    assert.deepEqual(beyond.filter, { query, startingIndex: 1000, index: 1000, limit: 2, count })
+    assert.deepEqual(beyond.object, [])
+    const none = await read(tree, { query: { team: 'unknown' } })
+    assert.equal(none.filter.count, 0)
+    assert.equal(none.filter.limit, 50)
+
+    const update = await tree.execute({ ...scope, method: 'object.update', filter: { query, limit: 2 }, object: { selected: true } })
+    assert.equal(update.success, true, update.error?.join('; '))
+    assert.equal(update.filter.count, count)
+    assert.equal(update.object.length, 2)
+    await waitForIdle(tree)
+    const selected = await read(tree, { query: { selected: true }, limit: 0 })
+    assert.equal(selected.filter.count, 2)
 })
 
 test('cold indexed query hydrates only the requested page and never writes or reindexes', async () => {

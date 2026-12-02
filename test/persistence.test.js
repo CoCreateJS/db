@@ -3,7 +3,7 @@ import { createLeafLogs } from '../src/persistence/log.js'
 import { waitForCondition } from './benchmarks/shared/wait-for-index.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import DB from '../src/index.js'
@@ -15,6 +15,57 @@ import { waitForIdle } from './benchmarks/shared/wait-for-index.mjs'
 const scope = { organization_id: 'persistence-org', storage: 'main', database: 'app', array: 'items' }
 const create = db => db.send({ ...scope, method: 'object.create', object: { uuid: 'record', score: 7 } })
 const close = db => databaseRuntimes.get(db).close()
+
+test('rebuilds missing and empty field index roots from the persisted catalog', async t => {
+    const basePath = await mkdtemp(join(tmpdir(), 'db-index-recovery-'))
+    const open = () => DB.init({}, { prompt: false, basePath, size: 4 })
+    let db = await open()
+    t.after(async () => {
+        await db?.close()
+        await rm(basePath, { recursive: true, force: true })
+    })
+    const created = await db.send({
+        ...scope, method: 'object.create',
+        object: Array.from({ length: 9 }, (_, pid) => ({ worker2: { pid, status: 'stopped' } }))
+    })
+    assert.equal(created.success, true, created.error?.join('; '))
+    const primary = join(basePath, scope.organization_id, created.object[0].parent)
+    await db.close()
+    db = undefined
+    const metaPath = join(primary, 'root.json')
+    const branchPath = ref => join(primary, 'branch', ref.uuid + '.json')
+    const metadata = JSON.parse(await readFile(metaPath, 'utf8'))
+    await rm(branchPath(metadata.indexes.find(ref => ref.key === 'worker2.pid')))
+    await writeFile(branchPath(metadata.indexes.find(ref => ref.key === 'worker2.status')), '')
+
+    db = await open()
+    const update = await db.send({
+        ...scope, method: 'object.update',
+        object: { uuid: created.object[0].uuid, 'worker2.pid': 99, 'worker2.status': 'running' }
+    })
+    assert.equal(update.success, true, update.error?.join('; '))
+    await db.close()
+    db = await open()
+    const read = query => db.send({ ...scope, method: 'object.read', filter: { query } })
+    const running = await read({ 'worker2.pid': 99, 'worker2.status': 'running' })
+    assert.equal(running.success, true, running.error?.join('; '))
+    assert.deepEqual(running.object.map(leaf => leaf.uuid), [created.object[0].uuid])
+    assert.equal((await read({ 'worker2.status': 'stopped' })).object.length, 8)
+    const repaired = JSON.parse(await readFile(metaPath, 'utf8'))
+    for (const key of ['worker2.pid', 'worker2.status'])
+        assert.ok(JSON.parse(await readFile(branchPath(repaired.indexes.find(ref => ref.key === key)), 'utf8')))
+
+    await db.close()
+    db = undefined
+    const pidBranch = branchPath(repaired.indexes.find(ref => ref.key === 'worker2.pid'))
+    await rm(pidBranch)
+    await rm(join(primary, 'leaf', Buffer.from(created.object[1].uuid).toString('hex') + '.json'))
+    db = await open()
+    const incomplete = await read({ 'worker2.pid': 99 })
+    assert.equal(incomplete.success, false)
+    assert.match(incomplete.error[0], /Missing persisted index branch/)
+    await assert.rejects(readFile(pidBranch), { code: 'ENOENT' })
+})
 
 test('DB defaults to internal persistence, keeps paths adapter-owned, and reopens persisted roots, branches and leaves', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'db-persistence-'))

@@ -13,6 +13,8 @@ forward requests, assign workers or coordinate other instances. Network affinity
 and distributed delivery belong to the host.
 
 `db.organizations.get(id)` returns the internal organization context, resolving tenant records through the platform organization. `db.send(payload)` uses the payload organization ID to select that context. DB startup roots bootstrap the platform organization; tenant roots and persistence API records are resolved inside DB. Memory thresholds and other engine policy remain DB-wide.
+
+Runtime configuration can set `db.storage` and `db.database` for platform organization lookups and for requests that omit their scope. These default to `production` and `app`. An explicit request scope or a resolved tenant host mapping takes precedence for ordinary requests.
 The Trees registry keeps one partition per organization UUID. Each partition keeps its resolved roots and resident Trees together. The organization record returned by DB keeps `_id`, `roots`, resolved `persistence`, and
 organization metadata at the top level; it has no nested organization `config` or
 path. Its persistence entries are provider/API configuration. `organization.db`

@@ -185,7 +185,7 @@ async function runOne(size, runIndex, outputFile, { samples, warmups, sustainMs,
         server.organization_id = root.organization_id
         db = await DB.init(server, { prompt: false, persistence,
             config: { roots: defaultConfiguration().roots, memory: memoryPolicy }, size: 64 })
-        assert.deepEqual(Object.keys(db).sort(), ['availableMemory', 'close', 'config', 'organizations', 'persistence', 'send'])
+        assert.deepEqual(Object.keys(db).sort(), ['availableMemory', 'close', 'config', 'execute', 'getOrganization', 'organizations', 'persistence', 'send'])
         runtime = databaseRuntimes.get(db) // Observation and process cleanup only; requests use the public API.
         result.configuration.entryPoint = 'DB.init -> db.send -> tree.execute'
         const emitTelemetry = () => server.emit('telemetry', { data: {

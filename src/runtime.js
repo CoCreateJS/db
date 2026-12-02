@@ -2,9 +2,14 @@ import { emptyPersistence, initPersistence } from './persistence/index.js'
 import planner from './trees/planner.js'
 import { Trees } from './trees/index.js'
 
+const requestPrefix = 'db.'
+const requestEvent = "$startsWith('db.')"
+
 const modes = new Set(['adaptive', 'disk-first', 'disk-cache'])
 const isNode = typeof globalThis.process?.versions?.node === 'string'
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
+const matchesHostname = (name, host) => typeof name === 'string' && typeof host === 'string' &&
+    name.toLowerCase() === host.toLowerCase()
 async function readAvailableMemory() {
     if (!isNode) return undefined
     try {
@@ -95,12 +100,26 @@ export async function init(server = {}, options = {}) {
         config = result?.db
     }
     const runtime = await createRuntime(server, { ...options, config })
+    runtime.listen()
     const db = {
         get config() { return runtime.config },
         get availableMemory() { return runtime.memory.availableMemory },
         organizations: runtime.organizations,
+        async getOrganization(selector) {
+            try { return await runtime.organizations.get(selector) }
+            catch (error) { return { serverOrganization: false, error: error.message } }
+        },
         get persistence() { return runtime.persistence },
         set persistence(resource) { runtime.persistence = resource },
+        async execute(request, { send = false } = {}) {
+            if (!send) return runtime.send(request)
+            const { response, ...data } = request ?? {}
+            const result = typeof data.method === 'string' && data.method.startsWith(requestPrefix)
+                ? await runtime.send(data)
+                : { ...data, success: false, error: ['Expected a db.* method'] }
+            if (typeof server.send === 'function') await server.send(result)
+            return result
+        },
         send: runtime.send.bind(runtime),
         close: runtime.close.bind(runtime)
     }
@@ -111,6 +130,7 @@ export async function init(server = {}, options = {}) {
 class DB {
     #server
     #telemetryListener
+    #requestListener
     #persistence
     #treeOptions
     #timestamps = new Map()
@@ -152,11 +172,28 @@ class DB {
                 this.memory.treesHarvested += result.count
                 this.memory.lastHarvest = result
             } })
-        this.organizations = Object.freeze({ get: selector => this.#track(async () => (await this.#getOrganization(selector)).organization) })
+        this.organizations = Object.freeze({ get: selector => this.#track(async () => {
+            const { organization } = await this.#getOrganization(selector)
+            if (organization.uuid === this.#platformOrganizationUuid && organization._id === undefined) {
+                const record = await this.#readPlatformOrganization({ uuid: organization.uuid })
+                if (record?._id !== undefined) organization._id = record._id
+            }
+            return organization
+        }) })
         if (server.on) {
             this.#telemetryListener = message => this.#onTelemetry(message.data)
             server.on('telemetry', this.#telemetryListener)
         }
+    }
+
+    listen() {
+        if (typeof this.#server.on !== 'function' || this.#requestListener) return
+        this.#requestListener = request => {
+            if (typeof request?.method !== 'string' || !request.method.startsWith(requestPrefix) ||
+                request.response === true || typeof request.success === 'boolean') return request
+            return this.send(request)
+        }
+        this.#server.on(requestEvent, this.#requestListener)
     }
 
     async #getOrganization(selector) {
@@ -207,7 +244,7 @@ class DB {
             const platformOrganization = await this.#getOrganization(this.#platformOrganizationUuid)
             const updated = await this.trees.executeRequest(platformOrganization, {
                 method: 'object.update', organization_id: platformOrganization.uuid,
-                storage: 'production', database: 'app', array: 'organizations',
+                ...this.#platformScope(), array: 'organizations',
                 object: { uuid, roots: organization.roots }
             })
             if (!updated.success) throw new Error(updated.error?.join('; ') || `Unable to save resolved roots for organization ${uuid}`)
@@ -217,18 +254,26 @@ class DB {
 
     async #readPlatformOrganization({ uuid, host } = {}) {
         const platform = await this.#getOrganization(this.#platformOrganizationUuid)
+        const hostnamePattern = host && `^${host.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`
         const query = host
-            ? { host: { $elemMatch: { name: { $in: [host] } } } }
+            ? { host: { $elemMatch: { name: { $regex: hostnamePattern, $options: 'i' } } } }
             : { uuid }
         const result = await this.trees.executeRequest(platform, {
             method: 'object.read', organization_id: platform.uuid,
-            storage: 'production', database: 'app', array: 'organizations',
+            ...this.#platformScope(), array: 'organizations',
             filter: { query, limit: 1 }
         })
         if (!result.success) throw new Error(result.error?.join('; ') || 'Unable to resolve organization from the platform')
         return result.object?.find(organization => host
-            ? organization.host?.some(entry => entry.name === host)
+            ? organization.host?.some(entry => matchesHostname(entry?.name, host))
             : String(organization.uuid) === String(uuid))
+    }
+
+    #platformScope() {
+        return {
+            storage: this.initialConfig.storage ?? 'production',
+            database: this.initialConfig.database ?? 'app'
+        }
     }
 
     async #resolvePersistence(entry) {
@@ -283,29 +328,56 @@ class DB {
 
     async send(request) {
         request ??= {}
+        if (!request.timeStamp)
+            request = { ...request, timeStamp: new Date().toISOString() }
         let release
         try {
             release = this.#beginSend()
             if (this.#persistence && this.memory.rejecting)
                 throw capacityError(this.memory.nodeUsedPercent, this.initialConfig.memory.rejectAt)
             const object = request?.object
-            const organizationId = request?.organization_id ?? object?.organization_id ??
+            let organizationId = request?.organization_id ?? object?.organization_id ??
                 (Array.isArray(object) ? object.find(item => item?.organization_id)?.organization_id : undefined)
-            const entry = await this.#getOrganization(organizationId)
+            if (!request.host && organizationId === this.#platformOrganizationUuid && this.#server.host)
+                request = { ...request, host: this.#server.host }
+            const host = request.host
+            if (!organizationId && host && this.#platformOrganizationUuid &&
+                matchesHostname(host, this.#server.host)) {
+                organizationId = this.#platformOrganizationUuid
+            }
+            if (!organizationId && !host)
+                throw new TypeError('organization_id UUID or host is required to select a database')
+
+            const isConfiguredPlatformHost = organizationId === this.#platformOrganizationUuid &&
+                host && matchesHostname(host, this.#server.host)
+            const selector = host && !isConfiguredPlatformHost
+                ? { ...(organizationId ? { organization_id: organizationId } : {}), host }
+                : organizationId ?? { host }
+            const entry = await this.#getOrganization(selector)
             const { organization } = entry
             request = { ...request, organization_id: organization.uuid }
             if (request?.host && Array.isArray(organization.host)) {
-                const mapping = organization.host.find(entry => entry.name === request.host)
+                const mapping = organization.host.find(entry => matchesHostname(entry?.name, request.host))
                 if (mapping) {
                     request.storage ??= mapping.storage
                     request.database ??= mapping.database
                 }
             }
-            if (this.#platformOrganizationUuid) {
-                request.storage ||= 'production'
-                request.database ||= 'app'
+            if (organization.uuid === this.#platformOrganizationUuid) {
+                const { storage, database } = this.#platformScope()
+                request.storage ??= storage
+                request.database ??= database
             }
-            return await this.trees.executeRequest(entry, request)
+            if (typeof request.storage !== 'string' || !request.storage.trim() ||
+                typeof request.database !== 'string' || !request.database.trim()) {
+                const target = host ? ` for host "${host}"` : ''
+                throw new Error(`Unable to resolve storage and database${target}; provide them explicitly or configure the organization host mapping`)
+            }
+            const method = request.method
+            if (typeof method !== 'string' || !method.startsWith(requestPrefix))
+                return await this.trees.executeRequest(entry, request)
+            const result = await this.trees.executeRequest(entry, { ...request, method: method.slice(requestPrefix.length) })
+            return { ...result, method }
         }
         catch (error) { return { ...request, success: false, error: [error.message],
             errorCode: error.code ?? 'DB_OPERATION_FAILED', retryable: error.retryable === true,
@@ -343,6 +415,10 @@ class DB {
             if (this.#telemetryListener) {
                 this.#server.off('telemetry', this.#telemetryListener)
                 this.#telemetryListener = undefined
+            }
+            if (this.#requestListener) {
+                this.#server.off(requestEvent, this.#requestListener)
+                this.#requestListener = undefined
             }
             await this.trees.close()
             if (typeof this.#persistence?.idle === 'function') await this.#persistence.idle()

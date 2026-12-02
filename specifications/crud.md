@@ -2,9 +2,19 @@
 
 ## Current request contract
 
-`db.send(request)` accepts `<root>.<create|read|update|delete>`. The payload organization ID selects the organization context. The root must be configured. The target property accepts one object or an array. Ancestor references are supplied by envelope names, including dynamic root properties. A UUID can bypass named resolution while respecting supplied constraints. Object `_id` and other root `name` are name identities.
+`db.execute(request)` accepts `db.<root>.<create|read|update|delete>` and the legacy names without `db.`. A response keeps the request's method name and stores result records under the root name, such as `object`. DB adds `timeStamp` when the request does not provide one. Supply `organization_id`, `host`, or both to select the organization context. A host-only request resolves the organization through the platform organization records; when both are supplied, they must identify the same organization. If the platform organization ID is supplied without a host, DB uses its configured server host when available.
+
+When the host supports `server.on()`, DB registers `$startsWith('db.')` during initialization and removes it on close. The handler executes requests and returns the result. It skips response envelopes and does not broadcast. Applying an already accepted peer mutation is a separate operation.
+
+`db.execute(request)` executes locally and returns the result to its caller. Socket calls `db.execute(request, { send: true })` to send the result through `server.send`. This transport mode requires a `db.` method. `db.send` remains a local execution alias.
+
+After organization resolution, a matching organization host entry fills missing `storage` and `database` values. Explicit values take precedence. Platform requests may use the configured DB storage/database defaults (`production`/`app` unless configured otherwise). Tenant requests must provide both scope values directly or resolve them from their host mapping; DB returns an error when either is missing rather than silently selecting the platform default. Host matching is case-insensitive.
+
+The root must be configured. The target property accepts one object or an array. Ancestor references are supplied by envelope names, including dynamic root properties. A UUID can bypass named resolution while respecting supplied constraints. Object `_id` and other root `name` are name identities.
 
 DB owns organization resolution. Its startup roots initialize the platform context, which DB uses to resolve tenant records and their roots. DB then resolves enabled persistence API records inside the organization context. DB initialization options own global engine policy, including memory thresholds; these are not organization settings.
+
+Server modules can call `db.getOrganization({ host })` or `db.getOrganization({ uuid })` directly. It uses the same resolver as `db.organizations.get()` and returns `{ serverOrganization: false, error }` on lookup failure for existing server callers.
 
 Responses preserve envelope properties and return `success`, an `awareness` array of UUID references, and an array under the target root. The DB owns reference calculation only; it does not store recipient registrations or deliver messages. Caller-supplied `awareness` is discarded. Failures include `error` messages. No transactional rollback is promised for a multi-object request.
 
@@ -16,6 +26,10 @@ Each returned leaf contributes its UUID. A filtered request also contributes the
 - Delete: returns removed leaves. Missing matches can yield an empty successful array; structural leaves with children cannot be removed.
 
 Filters use `filter.query`, `startingIndex` (or `index`) and `limit` (default 50; 0 means all). Explicit identities and filter matches are combined. `filter.sort` is an ordered array of `{ key, direction }`, with `asc`/`desc` directions. All sort fields participate before pagination; UUID ascending breaks ties. Search uses Utils `searchData` as a document residual. Responses set `filter.startingIndex` to the applied offset and `filter.index` to offset plus the returned count. Indexed selection and pagination apply to filtered reads, updates and deletes. `filter.isFilter === false` disables filter use. Operator support depends on shared utilities and validated leaf values, not blanket MongoDB compatibility.
+
+DB returns the applied `filter.limit` and `filter.count`. Count is the number of matches before offset and limit, including when the requested page is empty. For an unfiltered request this is the number of records in the requested root. Filtered mutations report the match count before applying the page of changes.
+
+A dotted assignment such as `{ "worker2.pid": 123 }` creates the parent object if it is missing, null, or scalar. If the parent is already an object, the assignment preserves its other fields. A direct assignment to `worker2` replaces the entire value. Timestamp reconciliation still applies to these assignments.
 
 ## External workflows
 

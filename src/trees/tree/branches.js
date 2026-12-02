@@ -2,6 +2,12 @@ import { uuid } from '@cocreate/utils'
 import { restoreIndexEntry } from './leaves.js'
 
 const UUID = Symbol('indexUuid')
+function missingBranch(id, key) {
+    return Object.assign(new Error(`Missing persisted index branch ${id} for "${key}"`), {
+        code: 'DB_INDEX_BRANCH_MISSING'
+    })
+}
+
 const compare = (a,b) => a < b ? -1 : a > b ? 1 : 0
 export const order = (a,b) => compare(a.value,b.value) || compare(a.uuid,b.uuid)
 export function lower(items,value,compare){
@@ -29,6 +35,7 @@ class Branch {
         const resident=await this.tree?.loadUuid?.(this.uuid)
         if(resident&&resident!==this)return resident
         const data = await local.read(this)
+        if (data === undefined) throw missingBranch(this.uuid, this.tree.key)
         if(!this.parent&&data.parent)this.parent=await this.tree.loadUuid(data.parent)
         await this.restore(data)
         const siblings=this.parent?.branches
@@ -115,7 +122,33 @@ export class Branches {
         if (this.initialized) return this
         this.initializing ??= (async () => {
             const data = await this.local.readByUuid(this.rootBranchUuid)
-            this.rootBranch.restore(data)
+            if (data !== undefined) {
+                this.rootBranch.restore(data)
+                this.initialized = true
+                return this
+            }
+            const entries = await this.recoverRoot?.()
+            if (entries === undefined) throw missingBranch(this.rootBranchUuid, this.key)
+            const missingRoot = this.rootBranch
+            this.rootBranch = new Branch(null, this)
+            this.local.remove(missingRoot)
+            try {
+                this.initialized = true
+                for (const [id, value] of entries) {
+                    this.insert(restoreIndexEntry(undefined, this.rootBranch, value, id))
+                }
+                this.initialized = false
+                await this.persistRoot()
+            } catch (error) {
+                this.initialized = false
+                for (const branch of this.local.resident) if (branch.tree === this) {
+                    this.local.remove(branch)
+                    this.local.dirty.delete(branch)
+                }
+                this.rootBranch = missingRoot
+                this.local.add(missingRoot)
+                throw error
+            }
             this.initialized = true
             return this
         })().finally(() => { this.initializing = undefined })
@@ -127,7 +160,7 @@ export class Branches {
         if(ref instanceof Branch)return ref.toMemory()
         if(!ref||typeof ref.uuid!=='string')throw Error('Invalid child index reference')
         const data=await this.local?.readByUuid(ref.uuid)
-        if(!data)throw Error('Missing index '+ref.uuid)
+        if (data === undefined) throw missingBranch(ref.uuid, this.key)
         if(parent.branches[index] instanceof Branch)return parent.branches[index].toMemory()
         const node=new Branch(parent,this,{uuid:ref.uuid})
         parent.branches[index]=node
@@ -170,7 +203,7 @@ export class Branches {
         await node.restore(data)
         return node
     }
-    async locate(entry,node=this.rootBranch){await this.initialize();await node.toMemory();while(node.branches){const at=Math.min(lower(node.branches,entry,(p,e)=>order(lastOf(p),e)),node.branches.length-1);node=await this.resolveChild(node,at)}return node.toMemory()}
+    async locate(entry,node){await this.initialize();node??=this.rootBranch;await node.toMemory();while(node.branches){const at=Math.min(lower(node.branches,entry,(p,e)=>order(lastOf(p),e)),node.branches.length-1);node=await this.resolveChild(node,at)}return node.toMemory()}
     async lookup(value, uuid) {
         return lookupEntry(await this.locate({ value, uuid }), value, uuid)
     }
@@ -204,8 +237,8 @@ export class Branches {
         if(added){for(let branch=node;branch;branch=branch.parent)branch.length++;this.refreshInserted(node)}
         else this.refresh(node)
     }
-    insert(entry,start=this.rootBranch){
-        const node=this.locateResident(entry,start)
+    insert(entry,start){
+        const node=this.locateResident(entry,start??this.rootBranch)
         if(node)return this.insertAt(node,entry)
         return this.locate(entry,start).then(node=>this.insertAt(node,entry))
     }
@@ -265,8 +298,9 @@ export class Branches {
         await this.remove(entry);await write();if(!start.length||(!start.parent&&start!==this.rootBranch))start=this.rootBranch
         await this.insert(entry,start)
     }
-    async *scan(min,max,node=this.rootBranch){
+    async *scan(min,max,node){
         await this.initialize()
+        node??=this.rootBranch
         await node.toMemory()
         if(!node.length)return
         if(min!==undefined&&compare(node.lastValue,min)<0||max!==undefined&&compare(node.firstValue,max)>0)return
@@ -295,13 +329,18 @@ export class BranchStorage {
         return this.resolve(id, index.tree.key)
     }
 
-    takeChanges() {
+    takeChanges(tree) {
         const changes = Object.create(null)
-        for (const uuid of this.pendingDiscards) changes[uuid] = { operation: 'delete' }
-        for (const index of this.dirty) if (this.resident.has(index))
+        if (!tree) {
+            for (const uuid of this.pendingDiscards) changes[uuid] = { operation: 'delete' }
+            this.pendingDiscards.clear()
+        }
+        for (const index of this.dirty) {
+            if (tree && index.tree !== tree) continue
+            this.dirty.delete(index)
+            if (!this.resident.has(index)) continue
             changes[index.uuid] = { operation: 'write', data: index.getFile().content }
-        this.pendingDiscards.clear()
-        this.dirty.clear()
+        }
         return changes
     }
 
@@ -311,7 +350,8 @@ export class BranchStorage {
         if (this.pendingDiscards.has(id)) return undefined
         const content = await this.persistence({ operation: 'read', kind: 'branch', uuid: id })
         this.reads++
-        return JSON.parse(content)
+        if (content == null || typeof content === 'string' && !content.trim()) return undefined
+        return JSON.parse(content) ?? undefined
     }
 
     discard(index) {
