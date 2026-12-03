@@ -50,15 +50,15 @@ async function phase(name, count, fn) {
 }
 try {
     await phase('bulkCreate', records, async () => { for (let i = 0; i < records; i += 1000)
-        await send({ method: 'object.create', object: Array.from({ length: Math.min(1000, records-i) }, (_, j) => createBenchmarkRecord(i+j, records, scope.organizationId)) }) })
+        await send({ execute: 'object.create', object: Array.from({ length: Math.min(1000, records-i) }, (_, j) => createBenchmarkRecord(i+j, records, scope.organizationId)) }) })
     const added = Array.from({ length: samples }, (_, i) => createBenchmarkRecord(records+i, records+samples, scope.organizationId))
-    await phase('singleCreate', samples, async () => { for (const object of added) await send({ method: 'object.create', object }) })
-    await phase('singleRead', samples, async () => { for (const { uuid } of added) assert.equal((await send({ method: 'object.read', object: { uuid } })).object.length, 1) })
-    await phase('singleUpdate', samples, async () => { for (const { uuid } of added) await send({ method: 'object.update', object: { uuid, '$inc.revision': 1 } }) })
-    await phase('singleDelete', samples, async () => { for (const { uuid } of added) await send({ method: 'object.delete', object: { uuid } }) })
-    assert.equal((await send({ method: 'object.read', object: { uuid: added[0].uuid } })).object.length, 0)
+    await phase('singleCreate', samples, async () => { for (const object of added) await send({ execute: 'object.create', object }) })
+    await phase('singleRead', samples, async () => { for (const { uuid } of added) assert.equal((await send({ execute: 'object.read', object: { uuid } })).object.length, 1) })
+    await phase('singleUpdate', samples, async () => { for (const { uuid } of added) await send({ execute: 'object.update', object: { uuid, '$inc.revision': 1 } }) })
+    await phase('singleDelete', samples, async () => { for (const { uuid } of added) await send({ execute: 'object.delete', object: { uuid } }) })
+    assert.equal((await send({ execute: 'object.read', object: { uuid: added[0].uuid } })).object.length, 0)
     await phase('bulkDelete', records, async () => { for (let i = 0; i < records; i += 1000)
-        await send({ method: 'object.delete', object: Array.from({ length: Math.min(1000, records-i) }, (_, j) => ({ uuid: createBenchmarkRecord(i+j, records, scope.organizationId).uuid })) }) })
+        await send({ execute: 'object.delete', object: Array.from({ length: Math.min(1000, records-i) }, (_, j) => ({ uuid: createBenchmarkRecord(i+j, records, scope.organizationId).uuid })) }) })
     const beforeForcedGC = sample(), naturalGC = { ...gc }
     globalThis.gc?.()
     await new Promise(resolve => setImmediate(resolve))

@@ -16,12 +16,12 @@ async function fixture(count = 96) {
         mixed: [null, true, 2, '2', false, '10'][i % 6],
         profile: { city: i % 2 ? 'Lima' : 'Quito' }, tags: [i % 3, i % 2]
     }))
-    const response = await tree.execute({ ...scope, method: 'object.create', object: values })
+    const response = await tree.execute({ ...scope, execute: 'object.create', object: values })
     assert.equal(response.success, true, response.error?.join('; '))
     await waitForIdle(tree)
     return { persistence, tree, values, primary: response.object[0].parent }
 }
-const read = (tree, filter) => tree.execute({ ...scope, method: 'object.read', filter })
+const read = (tree, filter) => tree.execute({ ...scope, execute: 'object.read', filter })
 const ids = records => records.map(record => record.uuid)
 function expected(values, filter) {
     const selected = values.filter(value => queryData(value, filter.query) && searchData(value, filter.search))
@@ -83,7 +83,7 @@ test('filter counts describe the whole match set for empty pages and bounded mut
     assert.equal(none.filter.count, 0)
     assert.equal(none.filter.limit, 50)
 
-    const update = await tree.execute({ ...scope, method: 'object.update', filter: { query, limit: 2 }, object: { selected: true } })
+    const update = await tree.execute({ ...scope, execute: 'object.update', filter: { query, limit: 2 }, object: { selected: true } })
     assert.equal(update.success, true, update.error?.join('; '))
     assert.equal(update.filter.count, count)
     assert.equal(update.object.length, 2)
@@ -115,20 +115,20 @@ test('cold UUID reads leave the queue empty; later scalar updates and deletes ke
     const { tree, persistence, primary, values } = await fixture(40)
     try {
         await tree.harvest({ uuid: primary })
-        const leaf = (await tree.execute({ ...scope, method: 'object.read', object: { uuid: values[3].uuid } })).object[0]
+        const leaf = (await tree.execute({ ...scope, execute: 'object.read', object: { uuid: values[3].uuid } })).object[0]
         assert.equal(tree.pendingIndexCount, 0)
         await leaf.setValue('rank', 500)
         await waitForIdle(tree)
         assert.equal((await read(tree, { query: { rank: 3 }, limit: 0 })).object.length, 0)
         assert.deepEqual(ids((await read(tree, { query: { rank: 500 }, limit: 0 })).object), [leaf.uuid])
         await tree.harvest({ uuid: primary })
-        const update = await tree.execute({ ...scope, method: 'object.update', object: { uuid: leaf.uuid, $update: { $set: { 'profile.city': 'Oslo' }, $unset: { optional: true }, $push: { tags: 9 } } } })
+        const update = await tree.execute({ ...scope, execute: 'object.update', object: { uuid: leaf.uuid, $update: { $set: { 'profile.city': 'Oslo' }, $unset: { optional: true }, $push: { tags: 9 } } } })
         assert.equal(update.success, true, update.error?.join('; '))
         await waitForIdle(tree)
         assert.equal((await read(tree, { query: { 'profile.city': 'Oslo' }, limit: 0 })).object.length, 1)
         assert.equal((await read(tree, { query: { 'profile.city': 'Lima', rank: 500 }, limit: 0 })).object.length, 0)
         await tree.harvest({ uuid: primary })
-        const deleted = await tree.execute({ ...scope, method: 'object.delete', object: { uuid: leaf.uuid } })
+        const deleted = await tree.execute({ ...scope, execute: 'object.delete', object: { uuid: leaf.uuid } })
         assert.equal(deleted.success, true, deleted.error?.join('; '))
         await waitForIdle(tree)
         assert.equal((await read(tree, { query: { rank: 500 }, limit: 0 })).object.length, 0)
@@ -138,7 +138,7 @@ test('cold UUID reads leave the queue empty; later scalar updates and deletes ke
 
 test('active reads protect their primary Tree, concurrent counts release independently, and errors release pins', async () => {
     const { tree, persistence, primary, values } = await fixture(32)
-    const neighbor = (await tree.execute({ ...scope, array: 'neighbor', method: 'object.create', object: { rank: 0 } })).object[0]
+    const neighbor = (await tree.execute({ ...scope, array: 'neighbor', execute: 'object.create', object: { rank: 0 } })).object[0]
     await waitForIdle(tree)
     await tree.harvest({ uuid: primary })
     const targetPath = leafPath(values[0].uuid)
@@ -150,11 +150,11 @@ test('active reads protect their primary Tree, concurrent counts release indepen
         if (request.operation === 'read' && request.path === targetPath) { entered(); await gate }
         return execute(request)
     }
-    const slow = tree.execute({ ...scope, method: 'object.read', object: { uuid: values[0].uuid } })
+    const slow = tree.execute({ ...scope, execute: 'object.read', object: { uuid: values[0].uuid } })
     try {
         await started
         // Another read can complete without clearing the first read's protection.
-        const other = await tree.execute({ ...scope, method: 'object.read', object: { uuid: values[1].uuid } })
+        const other = await tree.execute({ ...scope, execute: 'object.read', object: { uuid: values[1].uuid } })
         assert.equal(other.success, true)
         assert.deepEqual(await tree.harvest({ uuid: primary }), { count: 0 })
         assert.deepEqual(await tree.harvest({ uuid: neighbor.parent }), { count: 1 })
@@ -169,10 +169,10 @@ test('active reads protect their primary Tree, concurrent counts release indepen
 test('partially scoped plans retain root constraints and OR deduplicates before pagination', async () => {
     const { tree, values } = await fixture(12)
     try {
-        await tree.execute({ ...scope, storage: 'other', method: 'object.create', object: { rank: 0, team: 'blue' } })
-        await tree.execute({ ...scope, array: 'other', method: 'object.create', object: { rank: 0, team: 'blue' } })
+        await tree.execute({ ...scope, storage: 'other', execute: 'object.create', object: { rank: 0, team: 'blue' } })
+        await tree.execute({ ...scope, array: 'other', execute: 'object.create', object: { rank: 0, team: 'blue' } })
         await waitForIdle(tree)
-        const result = await tree.execute({ storage: scope.storage, method: 'object.read', filter: { query: { $or: [{ team: 'blue' }, { rank: 0 }] }, limit: 0 } })
+        const result = await tree.execute({ storage: scope.storage, execute: 'object.read', filter: { query: { $or: [{ team: 'blue' }, { rank: 0 }] }, limit: 0 } })
         assert.equal(result.success, true, result.error?.join('; '))
         assert.equal(result.object.length, values.filter(value => value.team === 'blue').length + 1)
         assert.equal(new Set(ids(result.object)).size, result.object.length)
@@ -194,7 +194,7 @@ test('covered settled predicates are not evaluated a second time on documents', 
 test('a partially consumed query stream holds its primary until the iterator closes', async () => {
     const { tree, primary } = await fixture(24)
     try {
-        const branch = await tree.getPrimaryBranch({ ...scope, method: 'object.read' })
+        const branch = await tree.getPrimaryBranch({ ...scope, execute: 'object.read' })
         const stream = tree.getLeaves(tree.planner(branch, { team: 'blue' }))
         assert.equal((await stream.next()).done, false)
         assert.deepEqual(await tree.harvest({ uuid: primary }), { count: 0 })
@@ -245,14 +245,14 @@ test('filtered update and delete use ordered pages and keep old indexed values o
         await tree.harvest({ uuid: primary })
         const filter = { query: { team: 'blue' }, sort: [{ key: 'rank', direction: 'desc' }], index: 1, limit: 2 }
         const targets = ids(expected(values, filter))
-        const update = await tree.execute({ ...scope, method: 'object.update', filter, object: { $update: { $set: { team: 'changed' }, $inc: { score: 100 } } } })
+        const update = await tree.execute({ ...scope, execute: 'object.update', filter, object: { $update: { $set: { team: 'changed' }, $inc: { score: 100 } } } })
         assert.equal(update.success, true, update.error?.join('; '))
         assert.deepEqual(ids(update.object), targets)
         assert.equal(update.filter.index, 3)
         await waitForIdle(tree)
         const blue = await read(tree, { query: { team: 'blue' }, limit: 0 })
         assert.ok(blue.object.every(value => !targets.includes(value.uuid)))
-        const deletion = await tree.execute({ ...scope, method: 'object.delete', filter: { query: { team: 'changed' }, sort: [{ key: 'rank', direction: 'asc' }], limit: 1 } })
+        const deletion = await tree.execute({ ...scope, execute: 'object.delete', filter: { query: { team: 'changed' }, sort: [{ key: 'rank', direction: 'asc' }], limit: 1 } })
         assert.equal(deletion.success, true, deletion.error?.join('; '))
         assert.equal(deletion.object.length, 1)
         await waitForIdle(tree)
@@ -263,7 +263,7 @@ test('filtered update and delete use ordered pages and keep old indexed values o
 test('empty containers remain distinct from missing fields for indexed predicates, sorting and cold mutations', async () => {
     const persistence = new MemoryDisk(), tree = await createTestTree({ persistence, size: 4, leafSize: 4 })
     const values = [[], {}, undefined, null, 0, '', false].map((cell, rank) => ({ uuid: `empty-${rank}`, rank, ...(cell === undefined ? {} : { cell }) }))
-    const created = await tree.execute({ ...scope, method: 'object.create', object: values })
+    const created = await tree.execute({ ...scope, execute: 'object.create', object: values })
     assert.equal(created.success, true, created.error?.join('; '))
     await waitForIdle(tree)
     const primary = created.object[0].parent
@@ -280,7 +280,7 @@ test('empty containers remain distinct from missing fields for indexed predicate
             assert.equal(tree.pendingIndexCount, 0)
         }
         await tree.harvest({ uuid: primary })
-        const changed = await tree.execute({ ...scope, method: 'object.update', object: { uuid: 'empty-0', $update: { $push: { cell: 3 } } } })
+        const changed = await tree.execute({ ...scope, execute: 'object.update', object: { uuid: 'empty-0', $update: { $push: { cell: 3 } } } })
         assert.equal(changed.success, true, changed.error?.join('; '))
         await waitForIdle(tree)
         const empty = await read(tree, { query: { cell: [] }, limit: 0 })
@@ -299,7 +299,7 @@ test('filtered mutations retain their UUID selection while background indexing m
             if (request.operation === 'read' && leaves.has(request.path)) await new Promise(resolve => setImmediate(resolve))
             return execute(request)
         }
-        const response = await tree.execute({ ...scope, method: 'object.update', filter: { query: { rank: { $lt: 20 } }, limit: 0 }, object: { $update: { $inc: { rank: 1000 } } } })
+        const response = await tree.execute({ ...scope, execute: 'object.update', filter: { query: { rank: { $lt: 20 } }, limit: 0 }, object: { $update: { $inc: { rank: 1000 } } } })
         assert.equal(response.success, true, response.error?.join('; '))
         assert.equal(response.object.length, 20)
         assert.equal(new Set(ids(response.object)).size, 20)

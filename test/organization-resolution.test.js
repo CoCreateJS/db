@@ -27,7 +27,7 @@ test('DB resolves tenant roots from the platform organization using payload orga
 
         const platformWrite = await db.send({
             organizationId: platformId, storage: 'production', database: 'app', array: 'organizations',
-            method: 'object.create', object: { _id: tenantId, name: 'Tenant',
+            execute: 'object.create', object: { _id: tenantId, name: 'Tenant',
                 host: [{ name: 'tenant.example.com', storage: 'development', database: 'site' }], roots: roots() }
         })
         assert.equal(platformWrite.success, true, platformWrite.error?.join('; '))
@@ -35,7 +35,7 @@ test('DB resolves tenant roots from the platform organization using payload orga
 
         const created = await db.send({
             organizationId: tenantId, storage: 'production', database: 'app', array: 'products',
-            method: 'object.create', object: { value: 'resolved' }
+            execute: 'object.create', object: { value: 'resolved' }
         })
         assert.equal(created.success, true, created.error?.join('; '))
         const organization = await db.organizations.get(tenantId)
@@ -47,24 +47,24 @@ test('DB resolves tenant roots from the platform organization using payload orga
         await waitForIdle(db)
         const platformRecord = await db.send({
             organizationId: platformId, storage: 'production', database: 'app', array: 'organizations',
-            method: 'object.read', filter: { query: { _id: tenantId }, limit: 1 }
+            execute: 'object.read', filter: { query: { _id: tenantId }, limit: 1 }
         })
         assert.ok(platformRecord.object[0]?.roots?.object?.uuid, 'resolved roots are saved to the platform organization record')
 
         const missing = await db.send({
             organizationId: 'unknown-tenant', storage: 'production', database: 'app', array: 'products',
-            method: 'object.read', filter: { query: {} }
+            execute: 'object.read', filter: { query: {} }
         })
         assert.equal(missing.success, false)
         assert.match(missing.error.join('; '), /Organization not found/)
         assert.equal((await db.send({
             organizationId: tenantId, storage: 'production', database: 'app', array: 'products',
-            method: 'object.read', object: { uuid: created.object[0].uuid }
+            execute: 'object.read', object: { uuid: created.object[0].uuid }
         })).object[0].value, 'resolved')
 
         const hosted = await db.send({
             organizationId: tenantId, host: 'tenant.example.com', array: 'hosted',
-            method: 'object.create', object: { value: 'host-routed' }
+            execute: 'object.create', object: { value: 'host-routed' }
         })
         assert.equal(hosted.success, true, hosted.error?.join('; '))
         assert.equal(hosted.storage, 'development')
@@ -84,7 +84,7 @@ test('DB resolves optional persistence API records inside the organization conte
     try {
         const saved = await seed.send({
             organizationId: tenantId, storage: 'production', database: tenantId, array: 'apis',
-            method: 'object.create', object: { name: 'archive', type: 'persistence', enabled: true, endpoint: 's3://example' }
+            execute: 'object.create', object: { name: 'archive', type: 'persistence', enabled: true, endpoint: 's3://example' }
         })
         assert.equal(saved.success, true, saved.error?.join('; '))
         await waitForIdle(seed)
@@ -97,13 +97,13 @@ test('DB resolves optional persistence API records inside the organization conte
     try {
         const platformWrite = await db.send({
             organizationId: platformId, storage: 'production', database: 'app', array: 'organizations',
-            method: 'object.create', object: { _id: tenantId, roots: rootsConfig }
+            execute: 'object.create', object: { _id: tenantId, roots: rootsConfig }
         })
         assert.equal(platformWrite.success, true, platformWrite.error?.join('; '))
         await waitForIdle(db)
         const tenantRead = await db.send({
             organizationId: tenantId, storage: 'production', database: tenantId, array: 'products',
-            method: 'object.read', filter: { query: {} }
+            execute: 'object.read', filter: { query: {} }
         })
         assert.equal(tenantRead.success, true, tenantRead.error?.join('; '))
         const organization = await db.organizations.get(tenantId)

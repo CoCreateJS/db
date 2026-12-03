@@ -26,7 +26,7 @@ function host() {
 }
 const initDB = (server, options = {}) => DB.init(server, { prompt: false, memoryBaselineBytes: 800, ...options })
 const envelope = { storage: 'test', database: 'app', array: 'items' }
-const create = (tree, array = 'items', count = 1) => tree.execute({ ...envelope, array, method: 'object.create', object: Array.from({ length: count }, (_, score) => ({ score })) })
+const create = (tree, array = 'items', count = 1) => tree.execute({ ...envelope, array, execute: 'object.create', object: Array.from({ length: count }, (_, score) => ({ score })) })
 
 test('node pressure starts at 75%, removes the locally lowest-weight table, and stops at 50%', async () => {
     const { server, sample } = host()
@@ -95,7 +95,7 @@ test('a queued group remains protected through storage, then becomes eligible at
         assert.deepEqual(await tree.harvest({ uuid: leaf.parent }), { count: 0 })
         sample(60)
         assert.equal(runtime.memory.harvesting, true)
-        const updated = await tree.execute({ ...envelope, method: 'object.update', object: { uuid: leaf.uuid, score: 2000 } })
+        const updated = await tree.execute({ ...envelope, execute: 'object.update', object: { uuid: leaf.uuid, score: 2000 } })
         assert.equal(updated.success, true)
         assert.deepEqual(await tree.harvest({ uuid: leaf.parent }), { count: 0 }, 'an update arriving during storage remains protected')
         const harvest = runtime.trees.harvest.bind(runtime.trees)

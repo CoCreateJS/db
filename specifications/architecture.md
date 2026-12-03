@@ -37,7 +37,7 @@ A standalone engine remains directly composable:
 const tree = new Tree()
 tree.persistence = persistence
 await tree.init({ uuid: primaryUuid, parent: primaryUuid, roots: { object: {} }, size: 64 })
-await tree.execute({ method: 'object.create', object: { value: 1 } })
+await tree.execute({ execute: 'object.create', object: { value: 1 } })
 ```
 
 ## Instance-local harvesting

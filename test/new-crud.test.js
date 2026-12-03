@@ -10,7 +10,7 @@ test('dotted updates create worker objects and remove obsolete parent index entr
     const tree = await createTestTree()
     const parents = [undefined, null, 'stopped', 42, true, {}]
     const created = await tree.execute({
-        ...path, method: 'object.create',
+        ...path, execute: 'object.create',
         object: parents.map(worker2 => ({ worker2 }))
     })
     assert.equal(created.success, true, created.error?.join('; '))
@@ -18,7 +18,7 @@ test('dotted updates create worker objects and remove obsolete parent index entr
 
     for (const { uuid } of created.object) {
         const updated = await tree.execute({
-            ...path, method: 'object.update',
+            ...path, execute: 'object.update',
             object: { uuid, 'worker2.pid': 123, '$set.worker2.status': 'running' }
         })
         assert.equal(updated.success, true, updated.error?.join('; '))
@@ -26,12 +26,12 @@ test('dotted updates create worker objects and remove obsolete parent index entr
     }
     await waitForIdle(tree)
     const read = await tree.execute({
-        ...path, method: 'object.read',
+        ...path, execute: 'object.read',
         filter: { query: { 'worker2.pid': 123, 'worker2.status': 'running' } }
     })
     assert.equal(read.success, true, read.error?.join('; '))
     assert.equal(read.object.length, parents.length)
-    const { fields } = await tree.getPrimaryBranch({ ...path, method: 'object.read' })
+    const { fields } = await tree.getPrimaryBranch({ ...path, execute: 'object.read' })
     assert.ok(fields.filter(field => field.key === 'worker2').every(field => field.count === 0))
 })
 
@@ -39,14 +39,14 @@ test('new CRUD performs full-query matching and mutations through the Tree visit
     const tree = await createTestTree({ size: 4, leafSize: 4 })
     const created = await tree.execute({
         ...path,
-        method: 'object.create',
+        execute: 'object.create',
         object: Array.from({ length: 40 }, (_, rank) => ({ group: 'all', rank, active: true }))
     })
     assert.equal(created.success, true, created.error?.join('; '))
     assert.equal(created.object.length, 40)
 
     await waitForIdle(tree)
-    const rootBranch = await tree.getPrimaryBranch({ ...path, method: 'object.read' })
+    const rootBranch = await tree.getPrimaryBranch({ ...path, execute: 'object.read' })
     const plan = planQuery(rootBranch, { group: 'all', rank: { $gte: 10, $lt: 30 } })
     assert.equal(plan.kind, 'query')
     assert.equal(plan.expression.kind, 'and')
@@ -57,7 +57,7 @@ test('new CRUD performs full-query matching and mutations through the Tree visit
 
     const updated = await tree.execute({
         ...path,
-        method: 'object.update',
+        execute: 'object.update',
         filter: { query: { group: 'all', rank: { $gte: 10, $lt: 30 } }, limit: 0 },
         object: { $update: { $set: { active: false }, $inc: { rank: 100 } } }
     })
@@ -67,59 +67,59 @@ test('new CRUD performs full-query matching and mutations through the Tree visit
     await waitForIdle(tree)
     const selected = await tree.execute({
         ...path,
-        method: 'object.read',
+        execute: 'object.read',
         filter: { query: { group: 'all', active: false, rank: { $gte: 110, $lt: 130 } }, limit: 0 }
     })
     assert.equal(selected.object.length, 20)
 
     const deleted = await tree.execute({
         ...path,
-        method: 'object.delete',
+        execute: 'object.delete',
         filter: { query: { group: 'all', active: true }, limit: 0 }
     })
     assert.equal(deleted.success, true, deleted.error?.join('; '))
     assert.equal(deleted.object.length, 20)
 
     await waitForIdle(tree)
-    const remaining = await tree.execute({ ...path, method: 'object.read', filter: { query: { group: 'all' }, limit: 0 } })
+    const remaining = await tree.execute({ ...path, execute: 'object.read', filter: { query: { group: 'all' }, limit: 0 } })
     assert.equal(remaining.object.length, 20)
     assert.ok(remaining.object.every(leaf => leaf.active === false))
 })
 
 test('new CRUD handles UUID finds, route constraints, uniqueness, and unindexed fallbacks', async () => {
     const tree = await createTestTree({ size: 4, leafSize: 4 })
-    const created = await tree.execute({ ...path, method: 'object.create', object: { uuid: 'stable-leaf', value: 'first' } })
+    const created = await tree.execute({ ...path, execute: 'object.create', object: { uuid: 'stable-leaf', value: 'first' } })
     assert.equal(created.success, true, created.error?.join('; '))
-    assert.equal((await tree.execute({ method: 'object.read', object: { uuid: 'stable-leaf' } })).object.length, 1)
-    const supplied = await tree.execute({ ...path, method: 'object.create', object: { uuid: 'supplied-leaf', value: 'second' } })
+    assert.equal((await tree.execute({ execute: 'object.read', object: { uuid: 'stable-leaf' } })).object.length, 1)
+    const supplied = await tree.execute({ ...path, execute: 'object.create', object: { uuid: 'supplied-leaf', value: 'second' } })
     assert.equal(supplied.success, true, supplied.error?.join('; '))
-    assert.equal((await tree.execute({ ...path, array: 'wrong', method: 'object.read', object: { uuid: 'stable-leaf' } })).object.length, 0)
-    assert.equal((await tree.execute({ ...path, method: 'object.create', object: { uuid: 'stable-leaf' } })).success, false)
+    assert.equal((await tree.execute({ ...path, array: 'wrong', execute: 'object.read', object: { uuid: 'stable-leaf' } })).object.length, 0)
+    assert.equal((await tree.execute({ ...path, execute: 'object.create', object: { uuid: 'stable-leaf' } })).success, false)
 
     await waitForIdle(tree)
-    const unindexed = await tree.execute({ ...path, method: 'object.read', filter: { query: { value: { $includes: 'first' } }, limit: 0 } })
+    const unindexed = await tree.execute({ ...path, execute: 'object.read', filter: { query: { value: { $includes: 'first' } }, limit: 0 } })
     assert.equal(unindexed.object.length, 1)
-    assert.equal(planQuery(await tree.getPrimaryBranch({ ...path, method: 'object.read' }), { $or: [{ value: 'first' }, { value: 'second' }] }).expression.nodes[0].kind, 'or')
+    assert.equal(planQuery(await tree.getPrimaryBranch({ ...path, execute: 'object.read' }), { $or: [{ value: 'first' }, { value: 'second' }] }).expression.nodes[0].kind, 'or')
 })
 
 test('CRUD UUID create checks and read/update/delete bypass index planning', async () => {
     const tree = await createTestTree()
-    const created = await tree.execute({ ...path, method: 'object.create', object: { uuid: 'direct-path-leaf', value: 1 } })
+    const created = await tree.execute({ ...path, execute: 'object.create', object: { uuid: 'direct-path-leaf', value: 1 } })
     assert.equal(created.success, true, created.error?.join('; '))
 
     const engine = inspectTree(tree.trees.get(created.object[0].parent))
     const getPrimaryBranch = engine.getPrimaryBranch
     engine.getPrimaryBranch = async () => { throw new Error('UUID operation must bypass index planning') }
     try {
-        const read = await tree.execute({ ...path, method: 'object.read', object: { uuid: 'direct-path-leaf' } })
+        const read = await tree.execute({ ...path, execute: 'object.read', object: { uuid: 'direct-path-leaf' } })
         assert.equal(read.success, true, read.error?.join('; '))
         assert.equal(read.object[0].value, 1)
 
-        const updated = await tree.execute({ ...path, method: 'object.update', object: { uuid: 'direct-path-leaf', value: 2 } })
+        const updated = await tree.execute({ ...path, execute: 'object.update', object: { uuid: 'direct-path-leaf', value: 2 } })
         assert.equal(updated.success, true, updated.error?.join('; '))
         assert.equal(updated.object[0].value, 2)
 
-        const deleted = await tree.execute({ ...path, method: 'object.delete', object: { uuid: 'direct-path-leaf' } })
+        const deleted = await tree.execute({ ...path, execute: 'object.delete', object: { uuid: 'direct-path-leaf' } })
         assert.equal(deleted.success, true, deleted.error?.join('; '))
         assert.equal(deleted.object.length, 1)
     } finally { engine.getPrimaryBranch = getPrimaryBranch }
@@ -129,7 +129,7 @@ test('CRUD delegates timestamp reconciliation to Utils and indexes only the appl
     const tree = await createTestTree()
     const created = await tree.execute({
         ...path,
-        method: 'object.create',
+        execute: 'object.create',
         object: { uuid: 'reconciled-leaf', updated: { on: 200, by: 'local' }, profile: { city: 'Lima' }, count: 4 }
     })
     assert.equal(created.success, true, created.error?.join('; '))
@@ -137,7 +137,7 @@ test('CRUD delegates timestamp reconciliation to Utils and indexes only the appl
 
     const stale = await tree.execute({
         ...path,
-        method: 'object.update',
+        execute: 'object.update',
         object: {
             uuid: 'reconciled-leaf',
             $update: {
@@ -162,12 +162,12 @@ test('CRUD delegates timestamp reconciliation to Utils and indexes only the appl
     })
 
     await waitForIdle(tree)
-    const indexed = await tree.execute({ ...path, method: 'object.read', filter: { query: { available: false }, limit: 0 } })
+    const indexed = await tree.execute({ ...path, execute: 'object.read', filter: { query: { available: false }, limit: 0 } })
     assert.equal(indexed.object.length, 1)
 
     const newer = await tree.execute({
         ...path,
-        method: 'object.update',
+        execute: 'object.update',
         object: { uuid: 'reconciled-leaf', $update: { updated: { on: 300, by: 'newer' }, $inc: { count: 1 } } }
     })
     assert.equal(newer.success, true, newer.error?.join('; '))
@@ -183,19 +183,19 @@ test('CRUD delegates timestamp reconciliation to Utils and indexes only the appl
 
 test('dotted rename applies to leaf data and rejects immutable destinations', async () => {
     const tree = await createTestTree()
-    const created = await tree.execute({ ...path, method: 'object.create', object: { before: 'value' } })
+    const created = await tree.execute({ ...path, execute: 'object.create', object: { before: 'value' } })
     assert.equal(created.success, true, created.error?.join(', '))
     const { uuid } = created.object[0]
 
     const renamed = await tree.execute({
-        ...path, method: 'object.update', object: { uuid, $update: { '$rename.before': 'after' } }
+        ...path, execute: 'object.update', object: { uuid, $update: { '$rename.before': 'after' } }
     })
     assert.equal(renamed.success, true, renamed.error?.join(', '))
     assert.equal(renamed.object[0].after, 'value')
     assert.equal(Object.hasOwn(renamed.object[0], 'before'), false)
 
     const invalid = await tree.execute({
-        ...path, method: 'object.update', object: { uuid, $update: { '$rename.after': 'parent' } }
+        ...path, execute: 'object.update', object: { uuid, $update: { '$rename.after': 'parent' } }
     })
     assert.equal(invalid.success, false)
     assert.match(invalid.error[0], /immutable identity/)

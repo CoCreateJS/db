@@ -281,14 +281,14 @@ async function runInstance(instance, outputPath, totalRecords, instanceCount, pe
                     // Generate the fixture outside the timed db.send() call.
                     const object = createBenchmarkRecord(rank, recordsPerInstance, organizationId,
                         { includeIdentity: false })
-                    request = { ...root, method: 'object.create', object }
+                    request = { ...root, execute: 'object.create', object }
                 } else {
                     const uuid = createdUuids[rank]
                     request = operation === 'read'
-                        ? { ...root, method: 'object.read', object: { uuid } }
+                        ? { ...root, execute: 'object.read', object: { uuid } }
                         : operation === 'update'
-                            ? { ...root, method: 'object.update', object: { uuid, '$inc.revision': 1 } }
-                            : { ...root, method: 'object.delete', object: { uuid } }
+                            ? { ...root, execute: 'object.update', object: { uuid, '$inc.revision': 1 } }
+                            : { ...root, execute: 'object.delete', object: { uuid } }
                 }
                 const response = await sendMeasured(operation, request)
                 assert.equal(response.object?.length, 1, `${operation} ${rank} did not affect one object`)

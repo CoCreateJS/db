@@ -61,7 +61,7 @@ const assertCount = (response, count, label) => {
 for (const size of sizes) {
     const root = lifecycleRoot(size)
     const seed = await createRuntime()
-    const seedResponse = await seed.send({ ...root, method: 'object.create', object: { uuid: 'seed-only', rank: -1 } })
+    const seedResponse = await seed.send({ ...root, execute: 'object.create', object: { uuid: 'seed-only', rank: -1 } })
     assert.equal(seedResponse.success, true)
     const config = { roots: JSON.parse(JSON.stringify((await seed.organizations.get(root.organizationId)).roots)) }
     const restored = process.env.BENCH_MODE === 'restored'
@@ -71,8 +71,8 @@ for (const size of sizes) {
     const beforeConfig = { roots: JSON.parse(JSON.stringify((await db.organizations.get(root.organizationId)).roots)) }
     assert.equal(Object.keys(beforeConfig.roots).length, Object.keys(config.roots).length)
     if (restored) assert.deepEqual(beforeConfig.roots, config.roots)
-    assert.equal((await db.send({ method: 'object.read', object: { uuid: 'seed-only' } })).object.length, 0)
-    const send = (method, extra = {}) => db.send({ ...root, method: `object.${method}`, ...extra })
+    assert.equal((await db.send({ execute: 'object.read', object: { uuid: 'seed-only' } })).object.length, 0)
+    const send = (method, extra = {}) => db.send({ ...root, execute: `object.${method}`, ...extra })
     const documents = createLifecycleFixture(size)
     const fixtureHash = lifecycleFixtureHash(documents)
     const queries = lifecycleQueries(size)

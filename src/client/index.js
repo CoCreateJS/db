@@ -191,12 +191,12 @@ export async function init({ config, roots = { storage: {}, database: {}, array:
     async function executeRequest(payload = {}, ingest = false) {
         if (closing) return failure(payload, new Error('DB is closing'))
         const task = (async () => {
-            const { organizationId, method, storage, database, array } = payload
-            const [root, operation, extra] = String(method ?? '').replace(/^db\./, '').split('.')
+            const { organizationId, execute, storage, database, array } = payload
+            const [root, operation, extra] = String(execute ?? '').replace(/^db\./, '').split('.')
             if (typeof organizationId !== 'string' || !organizationId) throw new TypeError('organizationId is required')
             if ([storage, database].some(name => name != null && (typeof name !== 'string' || !name.trim())))
                 throw new TypeError('storage and database must be logical names')
-            if (!root || !operations.has(operation) || extra !== undefined) throw new Error(`Unsupported client method: ${method}`)
+            if (!root || !operations.has(operation) || extra !== undefined) throw new Error(`Unsupported client operation: ${execute}`)
             if (ingest && payload.success !== true) return payload
             const filter = !ingest && payload.filter?.isFilter !== false ? payload.filter : undefined
             const replay = !ingest && operation === 'update' && Array.isArray(payload.$update)

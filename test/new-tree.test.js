@@ -59,7 +59,7 @@ test('indexed reads do not wait for queued creates and omit them until the index
     try {
         const queued = await tree.createLeaf('object', { value: 'pending' }, envelope)
         await started
-        const branch = await tree.getPrimaryBranch({ ...envelope, method: 'object.read' })
+        const branch = await tree.getPrimaryBranch({ ...envelope, execute: 'object.read' })
         const plan = planQuery(branch, { value: 'pending' })
         assert.equal(plan.kind, 'query')
         const results = []
@@ -69,7 +69,7 @@ test('indexed reads do not wait for queued creates and omit them until the index
         releaseIndexing()
         await waitForIdle(tree)
         const indexed = []
-        for await (const leaf of tree.getLeaves(planQuery(await tree.getPrimaryBranch({ ...envelope, method: 'object.read' }), { value: 'pending' }))) indexed.push(leaf)
+        for await (const leaf of tree.getLeaves(planQuery(await tree.getPrimaryBranch({ ...envelope, execute: 'object.read' }), { value: 'pending' }))) indexed.push(leaf)
         assert.deepEqual(indexed.map(leaf => leaf.uuid), [queued.uuid])
     } finally {
         releaseIndexing()
@@ -114,7 +114,7 @@ test('new Tree streams sorted ranges across split branches and updates leaf inde
     await waitForIdle(tree)
     const entries = []
     for await (const entry of tree.range('score', 'number', { min: 0, max: 39 })) entries.push(entry)
-    const rootBranch = (await tree.getPrimaryBranch({ ...envelope, method: 'object.read' })).fields.find(field => field.key === 'score')
+    const rootBranch = (await tree.getPrimaryBranch({ ...envelope, execute: 'object.read' })).fields.find(field => field.key === 'score')
 
     assert.equal(entries.length, 40)
     assert.equal(new Set(entries.map(entry => entry.uuid)).size, 40)
@@ -164,16 +164,16 @@ test('Tree harvests a complete primary table and hydrates it without disturbing 
     assert.deepEqual(await tree.harvest({ uuid }), { count: 1 })
     assert.equal(tree.harvestCandidates.some(group => group.uuid === uuid), false)
     assert.equal(await tree.leaves.get(second[0].uuid), second[0], 'neighbor remains resident')
-    const response = await tree.execute({ ...envelope, method: 'object.read', filter: { query: { score: { $gte: 0 } }, limit: 0 } })
+    const response = await tree.execute({ ...envelope, execute: 'object.read', filter: { query: { score: { $gte: 0 } }, limit: 0 } })
     assert.equal(response.success, true)
     assert.equal(response.object.length, 20)
     assert.notEqual(response.object.find(leaf => leaf.uuid === first[0].uuid), first[0])
     await waitForIdle(tree)
     assert.deepEqual(tree.config.indexes.filter(index => index.primary === uuid), before, 'hydration preserves index UUIDs')
-    const updated = await tree.execute({ ...envelope, method: 'object.update', object: { uuid: first[0].uuid, score: 41 } })
+    const updated = await tree.execute({ ...envelope, execute: 'object.update', object: { uuid: first[0].uuid, score: 41 } })
     assert.equal(updated.success, true)
     await waitForIdle(tree)
-    const read = await tree.execute({ ...envelope, method: 'object.read', filter: { query: { score: 41 } } })
+    const read = await tree.execute({ ...envelope, execute: 'object.read', filter: { query: { score: 41 } } })
     assert.deepEqual(read.object.map(leaf => leaf.uuid), [first[0].uuid])
     await tree.close()
 })
@@ -238,7 +238,7 @@ test('nested tables own independent Trees and unfinished storage protects only i
         await waitForIdle(tree)
         assert.deepEqual(await tree.harvest({ uuid: primary }), { count: 1 })
         assert.equal(await tree.leaves.get(neighbor.uuid), neighbor)
-        const read = await tree.execute({ ...scope, method: 'object.read', filter: { query: { score: 8 } } })
+        const read = await tree.execute({ ...scope, execute: 'object.read', filter: { query: { score: 8 } } })
         assert.equal(read.success, true)
         assert.deepEqual(read.object.map(leaf => leaf.uuid), [nested.uuid])
     } finally { release(); await tree.close() }

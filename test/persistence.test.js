@@ -13,7 +13,7 @@ import { MemoryDisk, leafPath } from '../test-support/memory-disk.mjs'
 import { waitForIdle } from './benchmarks/shared/wait-for-index.mjs'
 
 const scope = { organizationId: 'persistence-org', storage: 'main', database: 'app', array: 'items' }
-const create = db => db.send({ ...scope, method: 'object.create', object: { uuid: 'record', score: 7 } })
+const create = db => db.send({ ...scope, execute: 'object.create', object: { uuid: 'record', score: 7 } })
 const close = db => databaseRuntimes.get(db).close()
 
 test('rebuilds missing and empty field index roots from the persisted catalog', async t => {
@@ -25,7 +25,7 @@ test('rebuilds missing and empty field index roots from the persisted catalog', 
         await rm(basePath, { recursive: true, force: true })
     })
     const created = await db.send({
-        ...scope, method: 'object.create',
+        ...scope, execute: 'object.create',
         object: Array.from({ length: 9 }, (_, pid) => ({ worker2: { pid, status: 'stopped' } }))
     })
     assert.equal(created.success, true, created.error?.join('; '))
@@ -40,13 +40,13 @@ test('rebuilds missing and empty field index roots from the persisted catalog', 
 
     db = await open()
     const update = await db.send({
-        ...scope, method: 'object.update',
+        ...scope, execute: 'object.update',
         object: { uuid: created.object[0].uuid, 'worker2.pid': 99, 'worker2.status': 'running' }
     })
     assert.equal(update.success, true, update.error?.join('; '))
     await db.close()
     db = await open()
-    const read = query => db.send({ ...scope, method: 'object.read', filter: { query } })
+    const read = query => db.send({ ...scope, execute: 'object.read', filter: { query } })
     const running = await read({ 'worker2.pid': 99, 'worker2.status': 'running' })
     assert.equal(running.success, true, running.error?.join('; '))
     assert.deepEqual(running.object.map(leaf => leaf.uuid), [created.object[0].uuid])
@@ -105,7 +105,7 @@ test('DB defaults to internal persistence, keeps paths adapter-owned, and reopen
         db = await DB.init({}, { prompt: false, config: { basePath }, size: 4 })
         const requests = [], execute = db.persistence.execute
         db.persistence.execute = request => { requests.push(request); return execute(request) }
-        const uuidRead = await db.send({ organizationId: scope.organizationId, method: 'object.read', object: { uuid: 'record' } })
+        const uuidRead = await db.send({ organizationId: scope.organizationId, execute: 'object.read', object: { uuid: 'record' } })
         assert.equal(uuidRead.success, true, uuidRead.error?.join('; '))
         assert.deepEqual(uuidRead.object.map(leaf => leaf.uuid), ['record'])
         const organization = await db.organizations.get(scope.organizationId)
@@ -113,7 +113,7 @@ test('DB defaults to internal persistence, keeps paths adapter-owned, and reopen
         assert.equal('config' in organization, false)
         assert.ok(requests.some(request => request.kind === 'leaf' && request.operation === 'read'))
         assert.ok(requests.filter(request => request.kind === 'leaf').every(request => typeof request.primary === 'string'))
-        const read = await db.send({ ...scope, method: 'object.read', filter: { query: { score: 7 } } })
+        const read = await db.send({ ...scope, execute: 'object.read', filter: { query: { score: 7 } } })
         assert.equal(read.success, true, read.error?.join('; '))
         assert.deepEqual(read.object.map(leaf => leaf.uuid), ['record'])
         await close(db)
@@ -138,7 +138,7 @@ test('DB supplies configured scope and logical identities without physical artif
         assert.ok(requests.some(request => request.kind === 'branch' && request.uuid === primary && JSON.parse(request.data ?? '{}').indexes?.length))
         assert.ok(requests.some(request => request.kind === 'leaf' && request.uuid === 'record' && request.primary === primary))
         await databaseRuntimes.get(db).trees.harvest({ organizationId: scope.organizationId })
-        const read = await db.send({ ...scope, method: 'object.read', filter: { query: { score: 7 } } })
+        const read = await db.send({ ...scope, execute: 'object.read', filter: { query: { score: 7 } } })
         assert.equal(read.success, true, read.error?.join('; '))
         assert.deepEqual(read.object.map(leaf => leaf.uuid), ['record'])
     } finally { await close(db); await persistence.idle() }
@@ -192,10 +192,10 @@ test('public persistence replacement reaches current and future organizations an
         db.persistence = replacement
         assert.equal(db.persistence, replacement)
         assert.equal(tree.persistence, replacement)
-        const updated = await db.send({ ...scope, method: 'object.update', object: { uuid: 'record', score: 8 } })
+        const updated = await db.send({ ...scope, execute: 'object.update', object: { uuid: 'record', score: 8 } })
         assert.equal(updated.success, true)
         assert.deepEqual((await db.organizations.get(scope.organizationId)).persistence, [])
-        assert.equal((await db.send({ ...scope, organizationId: 'another-org', method: 'object.create', object: { value: 1 } })).success, true)
+        assert.equal((await db.send({ ...scope, organizationId: 'another-org', execute: 'object.create', object: { value: 1 } })).success, true)
         await waitForIdle(databaseRuntimes.get(db))
         assert.ok(calls.some(request => request.operation === 'write' && request.kind === 'leaf'))
         assert.ok(calls.some(request => request.operation === 'write' && request.kind === 'branch'))
@@ -203,7 +203,7 @@ test('public persistence replacement reaches current and future organizations an
         assert.throws(() => { db.persistence = {} }, /execute.*queue/)
         assert.equal(db.persistence, replacement)
         db.persistence = false
-        const memoryOnly = await db.send({ ...scope, method: 'object.update', object: { uuid: 'record', score: 9 } })
+        const memoryOnly = await db.send({ ...scope, execute: 'object.update', object: { uuid: 'record', score: 9 } })
         assert.equal(memoryOnly.success, true)
         assert.equal(Object.keys(tree.persistence.queue).length, 0)
     } finally { await close(db); await original.idle() }
@@ -223,7 +223,7 @@ test('explicit disabling overrides host persistence and keeps the in-memory inde
             const tree = await runtime.trees.get(scope.organizationId, created.object[0].parent)
             assert.equal(tree.persistence, db.persistence)
             assert.equal(treeContexts.get(tree).leafCount, 1)
-            assert.equal((await db.send({ ...scope, method: 'object.read', filter: { query: { score: 7 } } })).object.length, 1)
+            assert.equal((await db.send({ ...scope, execute: 'object.read', filter: { query: { score: 7 } } })).object.length, 1)
         } finally { await close(db) }
     }
 })
@@ -269,7 +269,7 @@ test('harvesting stores pending leaves as a log and drops the Tree before leaf m
         assert.equal(runtime.trees.organizations.get(scope.organizationId).trees.has(primary), false)
         assert.ok([...files.keys()].some(path => path.endsWith(primary + '/leaves.log')))
         assert.equal([...files.keys()].some(path => path.endsWith('/leaf/' + Buffer.from('record').toString('hex') + '.json')), false)
-        const response = await db.send({ ...scope, method: 'object.read', object: { uuid: 'record' } })
+        const response = await db.send({ ...scope, execute: 'object.read', object: { uuid: 'record' } })
         assert.equal(response.success, true, response.error?.join('; '))
         assert.equal(response.object[0].score, 7)
     } finally { release(); await runtime.close() }

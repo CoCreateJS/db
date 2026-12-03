@@ -2,11 +2,11 @@
 
 ## Current request contract
 
-`db.execute(request)` accepts `db.<root>.<create|read|update|delete>` and the legacy names without `db.`. A response keeps the request's method name and stores result records under the root name, such as `object`. DB adds `timeStamp` when the request does not provide one. Supply `organizationId`, `host`, or both to select the organization context. A host-only request resolves the organization through the platform organization records; when both are supplied, they must identify the same organization. If the platform organization ID is supplied without a host, DB uses its configured server host when available.
+`db.execute(request)` accepts `db.<root>.<create|read|update|delete>` and the legacy names without `db.`. A response keeps the request's `execute` value and stores result records under the root name, such as `object`. DB adds `timeStamp` when the request does not provide one. Supply `organizationId`, `host`, or both to select the organization context. A host-only request resolves the organization through the platform organization records; when both are supplied, they must identify the same organization. If the platform organization ID is supplied without a host, DB uses its configured server host when available.
 
 When the host supports `server.on()`, DB registers `$startsWith('db.')` during initialization and removes it on close. The handler executes requests and returns the result. It skips response envelopes and does not broadcast. Applying an already accepted peer mutation is a separate operation.
 
-`db.execute(request)` executes locally and returns the result to its caller. Socket calls `db.execute(request, { send: true })` to send the result through `server.send`. This transport mode requires a `db.` method. `db.send` remains a local execution alias.
+`db.execute(request)` executes locally and returns the result to its caller. Socket calls `db.execute(request, { send: true })` to send the result through `server.send`. This transport mode requires a `db.` execute value. `db.send` remains a local execution alias.
 
 After organization resolution, a matching organization host entry fills missing `storage` and `database` values. Explicit values take precedence. Platform requests may use the configured DB storage/database defaults (`production`/`app` unless configured otherwise). Tenant requests must provide both scope values directly or resolve them from their host mapping; DB returns an error when either is missing rather than silently selecting the platform default. Host matching is case-insensitive.
 

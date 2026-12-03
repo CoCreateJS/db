@@ -66,7 +66,7 @@ async function runOne(size, runIndex, outputFile, uuidMode) {
             profile: { team: 'seed', score: 0, location: { region: 'seed', verified: false } },
             tags: [], payload: 'seed', bulkDelete: false, revision: 0
         }
-        const seedResponse = await send({ ...root, method: 'object.create', object: seed })
+        const seedResponse = await send({ ...root, execute: 'object.create', object: seed })
         assert.equal(seedResponse.success, true, JSON.stringify(seedResponse.error))
         await waitForIndex(db)
 
@@ -75,7 +75,7 @@ async function runOne(size, runIndex, outputFile, uuidMode) {
         for (let i = 0; i < warmups + samples; i++) {
             const record = makeRecord(size + i)
             const before = performance.now()
-            const response = await send({ ...root, method: 'object.create', object: record })
+            const response = await send({ ...root, execute: 'object.create', object: record })
             const elapsed = performance.now() - before
             assert.equal(response.success, true, JSON.stringify(response.error))
             assert.equal(typeof response.object[0]?.uuid, 'string')
@@ -118,7 +118,7 @@ async function runOne(size, runIndex, outputFile, uuidMode) {
             preparationMs += performance.now() - preparationStart
 
             const requestStart = performance.now()
-            const response = await send({ ...root, method: 'object.create', object: records })
+            const response = await send({ ...root, execute: 'object.create', object: records })
             const elapsed = performance.now() - requestStart
             requestAcknowledgementMs += elapsed
             requestLatencies.push(elapsed)
@@ -152,7 +152,7 @@ async function runOne(size, runIndex, outputFile, uuidMode) {
 
         const directReadStart = performance.now()
         const lastUuid = generatedUuid ? lastCreatedUuid : benchmarkUuid(size - 1)
-        const directRead = await send({ ...root, method: 'object.read', object: { uuid: lastUuid } })
+        const directRead = await send({ ...root, execute: 'object.read', object: { uuid: lastUuid } })
         result.uuidReadBeforeIndexMs = performance.now() - directReadStart
         assert.equal(directRead.success, true, JSON.stringify(directRead.error))
         assert.equal(directRead.object.length, 1)

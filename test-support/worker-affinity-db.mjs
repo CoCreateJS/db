@@ -214,7 +214,7 @@ process.on('message', async message => {
                 }
                 if (idMode === 'generated' && message.records.some(record => record.uuid !== undefined || record._id !== undefined))
                     throw new Error('Generated-ID benchmark requests must omit uuid and _id')
-                const response = await sendEnvelope({ ...message.root, method: 'object.create', object: message.records })
+                const response = await sendEnvelope({ ...message.root, execute: 'object.create', object: message.records })
                 if (!response.success) throw Object.assign(new Error(response.error?.join('; ') || 'Batch create failed'), {
                     code: response.errorCode ?? 'DB_OPERATION_FAILED', retryable: response.retryable === true,
                     capacity: response.capacity
@@ -237,7 +237,7 @@ process.on('message', async message => {
             if (message.request.organizationId !== organizationId)
                 throw new Error(`Worker ${workerId} does not own organization ${message.request.organizationId}`)
             let uuidInput, objectIdInput
-            if (message.request.method === 'object.create') {
+            if (message.request.execute === 'object.create') {
                 if (idMode === 'generated') {
                     delete message.request.object.uuid
                     delete message.request.object._id
@@ -248,13 +248,13 @@ process.on('message', async message => {
                     throw new Error('Generated-ID benchmark requests must omit uuid and _id')
             }
             const response = await sendEnvelope(message.request)
-            if (!response.success) throw new Error(response.error?.join('; ') || `${message.request.method} failed`)
+            if (!response.success) throw new Error(response.error?.join('; ') || `${message.request.execute} failed`)
             if (uuidInput) uuidInputs[uuidInput]++
             if (uuidInput) identityInputs[uuidInput === 'generated' ? 'uuidGenerated' : 'uuidSupplied']++
             if (objectIdInput) identityInputs[objectIdInput]++
             if (uuidInput === 'generated' && (!response.object?.[0]?.uuid || !response.object?.[0]?._id))
                 throw new Error('DB did not generate both UUID and _id for the created object')
-            if (message.request.method === 'object.create') sampleUuid ??= response.object[0]?.uuid
+            if (message.request.execute === 'object.create') sampleUuid ??= response.object[0]?.uuid
             return send(message, { count: response.object?.length ?? 0, uuid: response.object?.[0]?.uuid,
                 pendingIndexCount: runtime.pendingIndexCount, pendingPersistenceCount: runtime.pendingPersistenceCount })
         }
@@ -280,15 +280,15 @@ process.on('message', async message => {
             return
         }
         if (message.type === 'validate') {
-            const original = await sendEnvelope({ ...message.root, method: 'object.read', object: { uuid: originalUuid } })
+            const original = await sendEnvelope({ ...message.root, execute: 'object.read', object: { uuid: originalUuid } })
             if (!original.success || original.object.length !== 1 || original.object[0].organizationId !== organizationId)
                 throw new Error('Worker-local UUID read failed')
-            const indexed = await sendEnvelope({ ...message.root, method: 'object.read', filter: { query: { group: 'group-3' }, limit: 100 } })
+            const indexed = await sendEnvelope({ ...message.root, execute: 'object.read', filter: { query: { group: 'group-3' }, limit: 100 } })
             const expected = Math.min(100, Math.floor((recordCount + 6) / 10))
             if (!indexed.success || indexed.object.length !== expected ||
                 indexed.object.some(record => record.organizationId !== organizationId || record.group !== 'group-3'))
                 throw new Error('Worker-local indexed read failed')
-            const sample = await sendEnvelope({ ...message.root, method: 'object.read', object: { uuid: sampleUuid } })
+            const sample = await sendEnvelope({ ...message.root, execute: 'object.read', object: { uuid: sampleUuid } })
             const shouldExist = message.deleted !== true
             if (!sample.success || sample.object.length !== (shouldExist ? 1 : 0) ||
                 shouldExist && sample.object[0].revision !== 1)

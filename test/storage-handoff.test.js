@@ -20,15 +20,15 @@ test('unavailable and rejecting optional consumers do not change memory CRUD or 
             const db = await createRuntime({}, { persistence: consumer })
             try {
                 const send = payload => db.send({ ...scope, ...payload })
-                assert.equal((await send({ method: 'object.create', object: { uuid: 'live', score: 1 } })).success, true)
+                assert.equal((await send({ execute: 'object.create', object: { uuid: 'live', score: 1 } })).success, true)
                 await waitForIndex(db)
-                assert.equal((await send({ method: 'object.read', object: { uuid: 'live' } })).object[0].score, 1)
-                assert.equal((await send({ method: 'object.update', object: { uuid: 'live', score: 2 } })).success, true)
+                assert.equal((await send({ execute: 'object.read', object: { uuid: 'live' } })).object[0].score, 1)
+                assert.equal((await send({ execute: 'object.update', object: { uuid: 'live', score: 2 } })).success, true)
                 await waitForIndex(db)
-                assert.equal((await send({ method: 'object.read', filter: { query: { score: 2 } } })).object.length, 1)
-                assert.equal((await send({ method: 'object.delete', object: { uuid: 'live' } })).success, true)
+                assert.equal((await send({ execute: 'object.read', filter: { query: { score: 2 } } })).object.length, 1)
+                assert.equal((await send({ execute: 'object.delete', object: { uuid: 'live' } })).success, true)
                 await waitForIndex(db)
-                assert.equal((await send({ method: 'object.read', object: { uuid: 'live' } })).object.length, 0)
+                assert.equal((await send({ execute: 'object.read', object: { uuid: 'live' } })).object.length, 0)
             } finally { await db.close() }
         }
     } finally { console.error = report }

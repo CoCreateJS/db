@@ -6,7 +6,7 @@ import { databaseRuntimes } from '../src/runtime.js'
 import { MemoryDisk } from '../test-support/memory-disk.mjs'
 import { waitForCondition, waitForIndex, waitForIdle } from './benchmarks/shared/wait-for-index.mjs'
 
-const request = (method, object, organizationId = 'capacity') => ({ organizationId, method: `object.${method}`, object })
+const request = (method, object, organizationId = 'capacity') => ({ organizationId, execute: `object.${method}`, object })
 
 async function fixture({ persistence = new MemoryDisk(), memory, background = false } = {}) {
     const server = new EventEmitter()

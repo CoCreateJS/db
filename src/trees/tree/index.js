@@ -156,8 +156,8 @@ export class Tree {
 
     /** Resolve the index-bearing branch for the configured root in a CRUD payload. */
     #getPrimaryBranch(payload = {}) {
-        const target = String(payload.method ?? '').split('.')[0]
-        if (!target) throw new Error('A CRUD method is required to resolve the primary branch')
+        const target = String(payload.execute ?? '').split('.')[0]
+        if (!target) throw new Error('A CRUD execute operation is required to resolve the primary branch')
         if (!Object.hasOwn(this.#database.config.roots, target)) throw new Error(`Root is not configured: ${target}`)
         return { target, parent: { uuid: this.uuid }, missing: false, fields: this.#manager.getRootBranchRefs() }
     }

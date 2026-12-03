@@ -114,9 +114,9 @@ export async function init(server = {}, options = {}) {
         async execute(request, { send = false } = {}) {
             if (!send) return runtime.send(request)
             const { response, ...data } = request ?? {}
-            const result = typeof data.method === 'string' && data.method.startsWith(requestPrefix)
+            const result = typeof data.execute === 'string' && data.execute.startsWith(requestPrefix)
                 ? await runtime.send(data)
-                : { ...data, success: false, error: ['Expected a db.* method'] }
+                : { ...data, success: false, error: ['Expected a db.* execute operation'] }
             if (typeof server.send === 'function') await server.send(result)
             return result
         },
@@ -189,7 +189,7 @@ class DB {
     listen() {
         if (typeof this.#server.on !== 'function' || this.#requestListener) return
         this.#requestListener = request => {
-            if (typeof request?.method !== 'string' || !request.method.startsWith(requestPrefix) ||
+            if (typeof request?.execute !== 'string' || !request.execute.startsWith(requestPrefix) ||
                 request.response === true || typeof request.success === 'boolean') return request
             return this.send(request)
         }
@@ -246,7 +246,7 @@ class DB {
         if (record && JSON.stringify(record.roots) !== JSON.stringify(organization.roots)) {
             const platformOrganization = await this.#getOrganization(this.#platformOrganizationUuid)
             const updated = await this.trees.executeRequest(platformOrganization, {
-                method: 'object.update', organizationId: platformOrganization.uuid,
+                execute: 'object.update', organizationId: platformOrganization.uuid,
                 ...this.#platformScope(), array: 'organizations',
                 object: { uuid, roots: organization.roots }
             })
@@ -262,7 +262,7 @@ class DB {
             ? { host: { $elemMatch: { name: { $regex: hostnamePattern, $options: 'i' } } } }
             : { uuid }
         const result = await this.trees.executeRequest(platform, {
-            method: 'object.read', organizationId: platform.uuid,
+            execute: 'object.read', organizationId: platform.uuid,
             ...this.#platformScope(), array: 'organizations',
             filter: { query, limit: 1 }
         })
@@ -283,7 +283,7 @@ class DB {
         const { roots, uuid } = entry
         if (!roots.object || !roots.array) return []
         const response = await this.trees.executeRequest(entry, {
-            method: 'object.read', organizationId: uuid,
+            execute: 'object.read', organizationId: uuid,
             database: uuid, array: 'apis', object: [],
             filter: { query: { type: 'persistence', enabled: true } }
         })
@@ -376,11 +376,11 @@ class DB {
                 const target = host ? ` for host "${host}"` : ''
                 throw new Error(`Unable to resolve storage and database${target}; provide them explicitly or configure the organization host mapping`)
             }
-            const method = request.method
-            if (typeof method !== 'string' || !method.startsWith(requestPrefix))
+            const execute = request.execute
+            if (typeof execute !== 'string' || !execute.startsWith(requestPrefix))
                 return await this.trees.executeRequest(entry, request)
-            const result = await this.trees.executeRequest(entry, { ...request, method: method.slice(requestPrefix.length) })
-            return { ...result, method }
+            const result = await this.trees.executeRequest(entry, { ...request, execute: execute.slice(requestPrefix.length) })
+            return { ...result, execute }
         }
         catch (error) { return { ...request, success: false, error: [error.message],
             errorCode: error.code ?? 'DB_OPERATION_FAILED', retryable: error.retryable === true,

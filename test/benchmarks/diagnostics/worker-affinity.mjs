@@ -836,11 +836,11 @@ try {
         }
         return result.operations.sampleCrud[name]
     }
-    const phaseRequest = (record, method, update = false) => ({ method: `object.${method}`,
+    const phaseRequest = (record, method, update = false) => ({ execute: `object.${method}`,
         object: { uuid: record.uuid, ...(update ? { '$inc.revision': 1 } : {}) } })
-    await runCrudPhase('create', record => ({ method: 'object.create', object: record }), true)
+    await runCrudPhase('create', record => ({ execute: 'object.create', object: record }), true)
     await runCrudPhase('readByUuid', record => phaseRequest(record, 'read'))
-    await runCrudPhase('indexedRead', () => ({ method: 'object.read', filter: { query: { group: 'crud-sample' }, limit: 1 } }))
+    await runCrudPhase('indexedRead', () => ({ execute: 'object.read', filter: { query: { group: 'crud-sample' }, limit: 1 } }))
     await runCrudPhase('update', record => phaseRequest(record, 'update', true), true)
     await Promise.all(workers.map(worker => worker.rpc('validate', { root: roots.get(worker.workerId), deleted: false })))
     await runCrudPhase('delete', record => phaseRequest(record, 'delete'), true)

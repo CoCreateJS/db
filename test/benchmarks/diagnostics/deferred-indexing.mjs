@@ -22,7 +22,7 @@ const outputFile = join(outputDir, `deferred-indexing-${runId}.json`)
 const directory = join(tmpdir(), `cocreatedb-deferred-${process.pid}-${Date.now()}`)
 const root = lifecycleRoot(size)
 const db = await createRuntime({}, { directory, mode: 'adaptive', size: 64 })
-const send = (method, extra) => db.send({ ...root, method: `object.${method}`, ...extra })
+const send = (method, extra) => db.send({ ...root, execute: `object.${method}`, ...extra })
 const percentile = (values, ratio) => {
     const sorted = [...values].sort((a, b) => a - b)
     return sorted[Math.min(sorted.length - 1, Math.ceil(sorted.length * ratio) - 1)] ?? 0
@@ -67,7 +67,7 @@ const diskMetrics = new Map()
 const persistence = db.persistence
 db.persistence = async envelope => {
     const request = envelope?.persistence ?? {}
-    const key = `${envelope?.method ?? 'unknown'}:${request.kind ?? 'unknown'}`
+    const key = `${envelope?.execute ?? 'unknown'}:${request.kind ?? 'unknown'}`
     const metric = diskMetrics.get(key) ?? { count: 0, totalMs: 0, bytes: 0, latencies: [] }
     const started = performance.now()
     try { return await persistence(envelope) }

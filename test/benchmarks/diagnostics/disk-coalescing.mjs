@@ -99,7 +99,7 @@ async function child() {
         await phase('bulkCreate', records, async () => {
             for (let offset = 0; offset < records; offset += 1000) {
                 const object = Array.from({ length: Math.min(1000, records - offset) }, (_, i) => createBenchmarkRecord(offset + i, records, scope.organizationId))
-                const response = await send({ method: 'object.create', object })
+                const response = await send({ execute: 'object.create', object })
                 primary ??= response.object[0].parent
             }
         })
@@ -109,21 +109,21 @@ async function child() {
             return record
         })
         await phase('singleCreate', mutations, async () => {
-            for (const object of samples) await send({ method: 'object.create', object })
+            for (const object of samples) await send({ execute: 'object.create', object })
         })
         await phase('singleUpdate', mutations, async () => {
-            for (const object of samples) await send({ method: 'object.update', object: { uuid: object.uuid, '$inc.revision': 1 } })
+            for (const object of samples) await send({ execute: 'object.update', object: { uuid: object.uuid, '$inc.revision': 1 } })
         })
-        const updated = await send({ method: 'object.read', filter: { query: { group: 'crud-sample', revision: 1 }, limit: 0 } })
+        const updated = await send({ execute: 'object.read', filter: { query: { group: 'crud-sample', revision: 1 }, limit: 0 } })
         assert.equal(updated.object.length, mutations)
         await phase('singleDelete', mutations, async () => {
-            for (const object of samples) await send({ method: 'object.delete', object: { uuid: object.uuid } })
+            for (const object of samples) await send({ execute: 'object.delete', object: { uuid: object.uuid } })
         })
         assert.deepEqual(await db.trees.harvest({ organizationId: scope.organizationId, uuid: primary }), { count: 1 })
-        const restored = await send({ method: 'object.read', filter: { query: { group: 'group-3' }, limit: 0 } })
+        const restored = await send({ execute: 'object.read', filter: { query: { group: 'group-3' }, limit: 0 } })
         assert.equal(restored.object.length, Math.floor((records + 6) / 10))
-        assert.equal((await send({ method: 'object.read', object: { uuid: benchmarkUuid(records) } })).object.length, 0)
-        const loaded = await send({ method: 'object.read', filter: { query: { rank: { $gte: 0 } }, limit: 0 } })
+        assert.equal((await send({ execute: 'object.read', object: { uuid: benchmarkUuid(records) } })).object.length, 0)
+        const loaded = await send({ execute: 'object.read', filter: { query: { rank: { $gte: 0 } }, limit: 0 } })
         assert.equal(loaded.object.length, records)
         await db.close()
         const output = { status: 'passed', records, mutations, fixtureHash: benchmarkFixtureHash(records), concurrency,

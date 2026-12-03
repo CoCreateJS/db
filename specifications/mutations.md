@@ -10,7 +10,7 @@ Update applies shared createUpdate to the live leaf, validates identity and valu
 
 ```js
 {
-    method: 'object.update',
+    execute: 'object.update',
     object: [{ uuid: 'uuid8', '$inc.quantity': 5 }],
     updated: [{ uuid: 'uuid8', root: 'object', quantity: 15 }],
     success: true

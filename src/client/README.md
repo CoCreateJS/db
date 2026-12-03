@@ -7,10 +7,10 @@ import ClientDB from '@cocreate/db/client'
 
 const db = await ClientDB.init()
 const scope = { organizationId: 'example', storage: 'dev', database: 'app', array: 'contacts' }
-await db.execute({ ...scope, method: 'db.object.create', object: { score: 85 } })
+await db.execute({ ...scope, execute: 'db.object.create', object: { score: 85 } })
 const page = await db.execute({
     ...scope,
-    method: 'db.object.read',
+    execute: 'db.object.read',
     filter: { query: { score: { $gte: 80, $lt: 90 } }, limit: 10 }
 })
 await db.close()

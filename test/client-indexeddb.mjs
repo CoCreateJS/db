@@ -9,7 +9,7 @@ const equal = (actual, expected) => {
 const namespace = `DB.test.${crypto.randomUUID()}`
 const config = { roots: { object: {}, files: { uuid: 'files-root' } } }
 const prefix = encodeURIComponent(namespace)
-const scope = { organizationId: 'first', method: 'object.read' }
+const scope = { organizationId: 'first', execute: 'object.read' }
 let db
 
 async function ok(payload) {
@@ -20,7 +20,7 @@ async function ok(payload) {
 
 async function run() {
     db = await ClientDB.init({ namespace, config })
-    const create = object => ok({ method: 'object.create', object })
+    const create = object => ok({ execute: 'object.create', object })
     const read = (query, page = {}) => ok({ filter: { query, ...page } })
     const created = await create([{ score: 79 }, { score: 80 }, { uuid: 'middle', score: 85 }, { score: 90 }])
     const ids = created.object.map(leaf => leaf.uuid)
@@ -28,10 +28,10 @@ async function run() {
     equal(new Set(ids).size, 4)
     equal((await ok({ object: { uuid: 'middle' } })).object[0].score, 85)
     equal((await ok({ object: { uuid: 'middle' }, organizationId: 'second' })).object, [])
-    await ok({ method: 'object.create', object: { uuid: 'middle', score: 50 }, organizationId: 'second' })
-    await ok({ method: 'files.create', files: { uuid: 'middle', score: 100 } })
-    await ok({ method: 'files.create', files: { uuid: 'middle', score: 30 }, organizationId: 'second' })
-    equal((await ok({ method: 'files.read', files: { uuid: 'middle' } })).files[0].score, 100)
+    await ok({ execute: 'object.create', object: { uuid: 'middle', score: 50 }, organizationId: 'second' })
+    await ok({ execute: 'files.create', files: { uuid: 'middle', score: 100 } })
+    await ok({ execute: 'files.create', files: { uuid: 'middle', score: 30 }, organizationId: 'second' })
+    equal((await ok({ execute: 'files.read', files: { uuid: 'middle' } })).files[0].score, 100)
 
     const legendDb = await request(indexedDB.open(`${prefix}:first:config`))
     let treeUuid
@@ -75,13 +75,13 @@ async function run() {
     equal((await read({ score: { $gt: 80, $lt: 90 } })).object.map(leaf => leaf.score), [85])
     equal((await read({ score: { $gt: 85, $lte: 85 } })).object, [])
 
-    await ok({ method: 'object.update', object: { uuid: 'middle', score: 95 } })
+    await ok({ execute: 'object.update', object: { uuid: 'middle', score: 95 } })
     equal((await read(bounds, { sort: [{ key: 'score', direction: 'asc' }] })).object.map(leaf => leaf.score), [80, 90])
     equal((await read({ score: 95 })).object.map(leaf => leaf.uuid), ['middle'])
-    await ok({ method: 'object.delete', object: { uuid: 'middle' } })
+    await ok({ execute: 'object.delete', object: { uuid: 'middle' } })
     equal((await read({ score: 95 })).object, [])
 
-    const failed = await db.send({ ...scope, method: 'object.create',
+    const failed = await db.send({ ...scope, execute: 'object.create',
         object: [{ uuid: 'rolled-back', score: 10 }, { uuid: ids[0], score: 200 }] })
     equal(failed.success, false)
     equal((await ok({ object: { uuid: 'rolled-back' } })).object, [])
@@ -91,28 +91,28 @@ async function run() {
     await create([{ uuid: 'one', score: 5 }, { uuid: 'two', score: 5 }])
     const page = await read({ score: 5 }, { index: 6, limit: 1 })
     equal([page.filter.startingIndex, page.filter.index, page.filter.count], [6, 6, 2])
-    await ok({ ...contacts, method: 'db.object.create', object: [
+    await ok({ ...contacts, execute: 'db.object.create', object: [
         { uuid: 'replica', score: 9, team: 'b' }, { uuid: 'numeric-string', score: '12', team: 'b' },
         { uuid: 'other', score: 15, team: 'a' }
     ] })
     const query = { query: { score: { $gt: 8 }, team: 'b' }, sort: [{ key: 'team' }, { key: 'score', direction: 'desc' }], index: 1, limit: 1 }
-    const selected = await ok({ ...contacts, method: 'db.object.read', filter: query })
+    const selected = await ok({ ...contacts, execute: 'db.object.read', filter: query })
     equal([selected.object.map(leaf => leaf.uuid), selected.filter.index, selected.filter.count], [['replica'], 2, 2])
     equal((await ok({ ...contacts, array: 'files', filter: query })).object, [])
-    const updated = await ok({ ...contacts, method: 'db.object.update', object: { uuid: 'replica', $inc: { score: 2 } } })
+    const updated = await ok({ ...contacts, execute: 'db.object.update', object: { uuid: 'replica', $inc: { score: 2 } } })
     equal(updated.object[0].score, 11)
-    const committed = { ...scope, ...contacts, method: 'db.object.update', success: true,
+    const committed = { ...scope, ...contacts, execute: 'db.object.update', success: true,
         object: [{ ...updated.object[0], score: 19 }], $update: updated.$update }
     await db.ingest(committed)
     await db.ingest(committed)
     equal((await ok({ ...contacts, object: { uuid: 'replica' } })).object[0].score, 19)
-    await db.ingest({ ...committed, method: 'db.object.delete' })
+    await db.ingest({ ...committed, execute: 'db.object.delete' })
     equal((await ok({ ...contacts, object: { uuid: 'replica' } })).object, [])
 
     await db.close()
     db = await ClientDB.init({ namespace, config })
     equal((await read(bounds, { sort: [{ key: 'score', direction: 'asc' }] })).object.map(leaf => leaf.score), [80, 90])
-    equal((await ok({ method: 'files.read', files: { uuid: 'middle' } })).files[0].score, 100)
+    equal((await ok({ execute: 'files.read', files: { uuid: 'middle' } })).files[0].score, 100)
     equal((await ok({ object: { uuid: 'middle' }, organizationId: 'second' })).object[0].score, 50)
 }
 

@@ -23,7 +23,7 @@ const outputFile = join(outputDir, `weighted-eviction-${runId}.json`)
 const directory = join(tmpdir(), `cocreatedb-weighted-${process.pid}-${Date.now()}`)
 const root = lifecycleRoot(size)
 const db = await createRuntime({}, { directory, memoryPolicy: false })
-const send = (method, extra) => db.send({ ...root, method: `object.${method}`, ...extra })
+const send = (method, extra) => db.send({ ...root, execute: `object.${method}`, ...extra })
 const progress = createProgressReporter('cocreatedb-weighted-eviction', size)
 const elapsed = start => performance.now() - start
 const memory = () => process.memoryUsage()

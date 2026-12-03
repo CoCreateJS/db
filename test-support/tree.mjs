@@ -32,7 +32,7 @@ export function inspectOrganization(organization, store = stores.get(organizatio
         for (const tree of engines()) if (await tree.leaves.get(id)) return tree
     }
     const create = async (root, values, payload) => {
-        const result = await organization.db.execute({ ...payload, method: `${root}.create`, [root]: values })
+        const result = await organization.db.execute({ ...payload, execute: `${root}.create`, [root]: values })
         if (!result.success) throw new Error(result.error.join('; '))
         return result[root]
     }
@@ -66,8 +66,8 @@ export function inspectOrganization(organization, store = stores.get(organizatio
             if (property === 'updateLeaf' || property === 'removeLeaf') return async (id, patch) => treeContexts.get(await locate(id))[property](id, patch)
             if (property === 'getPrimaryBranch') return async payload => {
                 // Route a read without performing query I/O, then inspect its engine.
-                const root = payload.method.split('.')[0]
-                const read = await organization.db.execute({ ...payload, method: `${root}.read` })
+                const root = payload.execute.split('.')[0]
+                const read = await organization.db.execute({ ...payload, execute: `${root}.read` })
                 if (!read.success) throw Error(read.error.join('; '))
                 const candidates = engines().filter(tree => Object.hasOwn(tree.config.roots, root))
                 const matched = new Set(read[root].map(leaf => leaf.parent))

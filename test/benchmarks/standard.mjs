@@ -106,15 +106,15 @@ const measure = async (fn, validate, { warmups, samples }) => {
     const elapsedMs = performance.now() - start
     return { firstOperationMs, warmups, measured: stats(values, elapsedMs) }
 }
-const rootRead = (send, root, extra) => send({ ...root, method: 'object.read', ...extra })
+const rootRead = (send, root, extra) => send({ ...root, execute: 'object.read', ...extra })
 
 async function sustained(send, root, ids, { durationMs, concurrency, mode }) {
     const choose = sequence => ids[(sequence * 7919) % ids.length]
     const execute = async sequence => {
         const write = mode === 'write' || mode === 'mixed' && sequence % 2 === 1
         const request = write
-            ? { ...root, method: 'object.update', object: { uuid: choose(sequence), '$inc.revision': 1 } }
-            : { ...root, method: 'object.read', object: { uuid: choose(sequence) } }
+            ? { ...root, execute: 'object.update', object: { uuid: choose(sequence), '$inc.revision': 1 } }
+            : { ...root, execute: 'object.read', object: { uuid: choose(sequence) } }
         const before = performance.now()
         const response = await send(request)
         const elapsed = performance.now() - before
@@ -207,7 +207,7 @@ async function runOne(size, runIndex, outputFile, { samples, warmups, sustainMs,
         const send = request => db.send(request)
         const idleMemory = process.memoryUsage()
         const readyStart = performance.now()
-        assertResponse(await send({ ...root, method: 'object.read', object: { uuid: 'readiness-probe' } }), 'database readiness')
+        assertResponse(await send({ ...root, execute: 'object.read', object: { uuid: 'readiness-probe' } }), 'database readiness')
         result.readiness = { readyMs: performance.now() - readyStart, ready: true }
         tree = await db.organizations.get(root.organizationId)
         assert.equal(typeof tree.db.execute, 'function')
@@ -220,7 +220,7 @@ async function runOne(size, runIndex, outputFile, { samples, warmups, sustainMs,
             tags: [], payload: 'seed', bulkDelete: false, revision: 0
         }
         const firstCreateStart = performance.now()
-        const firstCreate = assertResponse(await send({ ...root, method: 'object.create', object: seed }), 'first object create')
+        const firstCreate = assertResponse(await send({ ...root, execute: 'object.create', object: seed }), 'first object create')
         tree = await runtime.trees.get(root.organizationId, firstCreate.object[0].parent)
         assert.equal(typeof tree.planner, 'function')
         result.firstObjectCreateMs = performance.now() - firstCreateStart
@@ -250,7 +250,7 @@ async function runOne(size, runIndex, outputFile, { samples, warmups, sustainMs,
             firstBatch ??= batch
             fixtureGenerationMs += performance.now() - generationStart
             const createStart = performance.now()
-            const response = assertResponse(await send({ ...root, method: 'object.create', object: batch }), `bulk create ${offset}-${end}`)
+            const response = assertResponse(await send({ ...root, execute: 'object.create', object: batch }), `bulk create ${offset}-${end}`)
             createAcknowledgementMs += performance.now() - createStart
             assert.equal(response.object.length, batch.length)
             reportProgress(end)
@@ -310,8 +310,8 @@ async function runOne(size, runIndex, outputFile, { samples, warmups, sustainMs,
         ]
         for (const item of queries) {
             const request = item.key === 'uuidRead'
-                ? { ...root, method: 'object.read', object: { uuid: item.expected[0] } }
-                : { ...root, method: 'object.read', filter: { query: item.query, limit: 100 } }
+                ? { ...root, execute: 'object.read', object: { uuid: item.expected[0] } }
+                : { ...root, execute: 'object.read', filter: { query: item.query, limit: 100 } }
             if (item.validate) item.validate(await send(request))
             else verifyIds(await send(request), item.expected, `correctness ${item.key}`)
             phase(`correctness-${item.key}`)
@@ -334,7 +334,7 @@ async function runOne(size, runIndex, outputFile, { samples, warmups, sustainMs,
         let createRank = createOffset
         result.operations.singleCreate = await measure(async (stage, i) => {
             const rank = stage === 'first' ? createRank++ : createRank++
-            return send({ ...root, method: 'object.create', object: createBenchmarkRecord(rank, size, root.organizationId) })
+            return send({ ...root, execute: 'object.create', object: createBenchmarkRecord(rank, size, root.organizationId) })
         }, response => { assertResponse(response, 'single create'); assert.equal(response.object.length, 1) }, { warmups, samples })
         phase('single-create-done')
 
@@ -342,19 +342,19 @@ async function runOne(size, runIndex, outputFile, { samples, warmups, sustainMs,
         let updateRank = updateStart
         result.operations.singleKeyUpdate = await measure((stage, i) => {
             const rank = updateRank++
-            return send({ ...root, method: 'object.update', object: { uuid: uuidFor(rank), note: `note-${stage}-${i}` } })
+            return send({ ...root, execute: 'object.update', object: { uuid: uuidFor(rank), note: `note-${stage}-${i}` } })
         }, response => { assertResponse(response, 'single key update'); assert.equal(response.object.length, 1) }, { warmups, samples })
         phase('single-key-update-done')
         const indexedStart = Math.floor(size / 3)
         let indexedRank = indexedStart
         result.operations.indexedKeyUpdate = await measure((stage, i) => {
             const rank = indexedRank++
-            return send({ ...root, method: 'object.update', object: { uuid: uuidFor(rank), group: `updated-group-${stage}-${i}` } })
+            return send({ ...root, execute: 'object.update', object: { uuid: uuidFor(rank), group: `updated-group-${stage}-${i}` } })
         }, response => { assertResponse(response, 'indexed key update'); assert.equal(response.object.length, 1) }, { warmups, samples })
         phase('indexed-key-update-done')
         result.operations.numericIncrement = await measure((stage, i) => {
             const rank = Math.floor(size / 2) + i
-            return send({ ...root, method: 'object.update', object: { uuid: uuidFor(rank), '$inc.revision': 1 } })
+            return send({ ...root, execute: 'object.update', object: { uuid: uuidFor(rank), '$inc.revision': 1 } })
         }, response => { assertResponse(response, 'numeric increment'); assert.equal(response.object.length, 1) }, { warmups, samples })
         phase('numeric-increment-done')
         await waitForIndex(runtime)
@@ -370,11 +370,11 @@ async function runOne(size, runIndex, outputFile, { samples, warmups, sustainMs,
             deleteIds.push(record.uuid)
             deletePrep.push(record)
         }
-        assert.equal(assertResponse(await send({ ...root, method: 'object.create', object: deletePrep }), 'delete prep').object.length, deletePrep.length)
+        assert.equal(assertResponse(await send({ ...root, execute: 'object.create', object: deletePrep }), 'delete prep').object.length, deletePrep.length)
         let deleteIndex = 0
         result.operations.singleDelete = await measure(() => {
             const uuid = deleteIds[deleteIndex++]
-            return send({ ...root, method: 'object.delete', object: { uuid } })
+            return send({ ...root, execute: 'object.delete', object: { uuid } })
         }, response => { assertResponse(response, 'single delete'); assert.equal(response.object.length, 1) }, { warmups, samples })
         phase('single-delete-done')
         await waitForIndex(runtime)
@@ -386,7 +386,7 @@ async function runOne(size, runIndex, outputFile, { samples, warmups, sustainMs,
         const deletePrecheck = await rootRead(send, root, { filter: { query: deleteQuery, limit: 0 } })
         assert.equal(deletePrecheck.object.length, expectedDelete)
         const deleteStart = performance.now()
-        const deleted = assertResponse(await send({ ...root, method: 'object.delete', filter: { query: deleteQuery, limit: 0 } }), 'filtered bulk delete')
+        const deleted = assertResponse(await send({ ...root, execute: 'object.delete', filter: { query: deleteQuery, limit: 0 } }), 'filtered bulk delete')
         const filteredBulkDeleteMs = performance.now() - deleteStart
         assert.equal(deleted.object.length, expectedDelete)
         await waitForIndex(runtime)
@@ -407,14 +407,14 @@ async function runOne(size, runIndex, outputFile, { samples, warmups, sustainMs,
         // the canonical fixture and measured operations stay unchanged.
         const direct = request => tree.execute({ ...root, ...request })
         const probe = createBenchmarkRecord(size + 10000000, size, root.organizationId)
-        const createdDirect = assertResponse(await direct({ method: 'object.create', object: probe }), 'direct Tree create')
+        const createdDirect = assertResponse(await direct({ execute: 'object.create', object: probe }), 'direct Tree create')
         const probeUuid = createdDirect.object[0].uuid
-        const updatedDirect = assertResponse(await direct({ method: 'object.update', object: { uuid: probeUuid, '$inc.revision': 1 } }), 'direct Tree update')
+        const updatedDirect = assertResponse(await direct({ execute: 'object.update', object: { uuid: probeUuid, '$inc.revision': 1 } }), 'direct Tree update')
         assert.equal(updatedDirect.object[0].revision, 1)
-        const readDirect = assertResponse(await direct({ method: 'object.read', object: { uuid: probeUuid } }), 'direct Tree read')
+        const readDirect = assertResponse(await direct({ execute: 'object.read', object: { uuid: probeUuid } }), 'direct Tree read')
         assert.equal(readDirect.object[0].revision, 1)
-        assertResponse(await direct({ method: 'object.delete', object: { uuid: probeUuid } }), 'direct Tree delete')
-        assert.equal(assertResponse(await direct({ method: 'object.read', object: { uuid: probeUuid } }), 'direct Tree deleted read').object.length, 0)
+        assertResponse(await direct({ execute: 'object.delete', object: { uuid: probeUuid } }), 'direct Tree delete')
+        assert.equal(assertResponse(await direct({ execute: 'object.read', object: { uuid: probeUuid } }), 'direct Tree deleted read').object.length, 0)
         result.publicApiChecks = { thinDB: 'passed', organizationTree: 'passed', directTreeCRUD: 'passed', timing: 'direct Tree probes are outside operation latency and create/index measurements' }
         phase('public-api-checked')
 

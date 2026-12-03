@@ -46,7 +46,7 @@ export default async function execute(request = {}) {
     const response = { ...request }
     delete response.awareness
     const awareness = new Set()
-    const [root, operation] = String(request.method ?? '').split('.')
+    const [root, operation] = String(request.execute ?? '').split('.')
     const activity = tree.operation()
     const output = []
     if (root) response[root] = output
@@ -64,7 +64,7 @@ export default async function execute(request = {}) {
     })
 
     try {
-        if (!root || !methods.has(operation)) throw new Error(`Unsupported CRUD method: ${request.method}`)
+        if (!root || !methods.has(operation)) throw new Error(`Unsupported CRUD operation: ${request.execute}`)
         const values = inputs(request[root], root)
         const filter = request.filter?.isFilter === false ? undefined : request.filter
         if (operation === 'create' && filter) throw new Error('Filters are not supported for create')
@@ -198,7 +198,7 @@ async function find(tree, { root, request, scope, uuid, query = {}, predicates, 
     if (!scope || scope.missing) return 0
     const predicate = predicates?.length ? { $and: predicates } : query
     const plan = await tree.planner(scope, predicate, filter)
-    plan.mutating = !request.method.endsWith('.read')
+    plan.mutating = !request.execute.endsWith('.read')
     plan.countMatches = countMatches
     for await (const leaf of tree.getLeaves(plan, activity)) {
         await visit(leaf)

@@ -53,7 +53,7 @@ try {
         const end = Math.min(records, offset + batchSize)
         const object = Array.from({ length: end - offset }, (_, index) =>
             createResidencyRecord(offset + index, records, root.organizationId))
-        const response = await db.send({ ...root, method: 'object.create', object })
+        const response = await db.send({ ...root, execute: 'object.create', object })
         assert.equal(response.success, true, JSON.stringify(response.error))
         assert.equal(response.object.length, object.length)
     }

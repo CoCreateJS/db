@@ -173,7 +173,7 @@ if (cluster.isWorker) {
     host.on('test.release', message => { held = undefined; release?.(); return { uuid: message.uuid, result: true } })
     host.on('test.client', async message => ({ uuid: message.uuid, result: await db.send(message.request) }))
     host.on('test.stop', async message => { await runtime.close(); return { uuid: message.uuid, result: true } })
-    await host.send({ method: 'test.ready', primary: true, server: host.id, broadcast: false })
+    await host.send({ execute: 'test.ready', primary: true, server: host.id, broadcast: false })
 } else {
     const count = Number(process.env.DB_RECORDS ?? 80)
     const workers = Number(process.env.DB_WORKERS ?? 2)
@@ -225,7 +225,7 @@ if (cluster.isWorker) {
     }
     const scope = { storage: 'test', database: 'app' }
     const request = async (worker, method, extra = {}) => {
-        const response = await host.send({ method, worker, server: host.id, primary: false, broadcast: false, ...extra })
+        const response = await host.send({ execute: method, worker, server: host.id, primary: false, broadcast: false, ...extra })
         if (response.success === false || response.error) throw new Error(response.error)
         return response.result
     }
@@ -337,7 +337,7 @@ if (cluster.isWorker) {
             const before = performance.now()
             createRequestsStarted++
             progressCounts.create = { started: createRequestsStarted, acknowledged: createRequestsAcknowledged, records: createRecordsAcknowledged }
-            const created = await db.send({ ...groups[group], method: 'object.create', object: values[group].slice(0, 1) })
+            const created = await db.send({ ...groups[group], execute: 'object.create', object: values[group].slice(0, 1) })
             createAckLatencies.push(performance.now() - before)
             assert.equal(created.success, true, created.error?.join('; '))
             createRequestsAcknowledged++
@@ -352,7 +352,7 @@ if (cluster.isWorker) {
                 const before = performance.now()
                 createRequestsStarted++
                 progressCounts.create = { started: createRequestsStarted, acknowledged: createRequestsAcknowledged, records: createRecordsAcknowledged }
-                const response = await db.send({ ...group, method: 'object.create', object: values[number].slice(offset, offset + 1000) })
+                const response = await db.send({ ...group, execute: 'object.create', object: values[number].slice(offset, offset + 1000) })
                 createAckLatencies.push(performance.now() - before)
                 assert.equal(response.success, true, response.error?.join('; '))
                 createRequestsAcknowledged++
@@ -480,7 +480,7 @@ if (cluster.isWorker) {
                         const query = method === 'query' ? { filter: { query: { rank: target.selected.record.rank } } }
                             : { object: requestObject }
                         const response = await db.send({ ...target.path,
-                            method: operationMethod === 'query' ? 'object.read' : `object.${operationMethod}`, ...query })
+                            execute: operationMethod === 'query' ? 'object.read' : `object.${operationMethod}`, ...query })
                         latencyMs.push(performance.now() - beforeCall)
                         assert.equal(response.success, true, response.error?.join('; '))
                         assert.equal(response.object.length, 1, `${method} must affect exactly one record`)
@@ -552,7 +552,7 @@ if (cluster.isWorker) {
                     }
                     const callStart = performance.now()
                     progressCounts[type].started++
-                    const response = await db.send({ ...target, method: `object.${type}` })
+                    const response = await db.send({ ...target, execute: `object.${type}` })
                     const latency = performance.now() - callStart
                     assert.equal(response.success, true, response.error?.join('; '))
                     assert.equal(response.object.length, 1, `mixed ${type} must affect exactly one record`)
@@ -647,7 +647,7 @@ if (cluster.isWorker) {
             diagnostics.push('all organization index queues drained', 'zero primary-local Trees', 'worker ownership captured')
         } else {
         for (let group = 0; group < groups.length; group++) {
-            const result = await db.send({ ...groups[group], method: 'object.read', filter: {
+            const result = await db.send({ ...groups[group], execute: 'object.read', filter: {
                 query: { table: group }, sort: [{ key: 'rank', direction: 'desc' }], startingIndex: 2, limit: 3
             } })
             assert.equal(result.success, true, result.error?.join('; '))
@@ -655,7 +655,7 @@ if (cluster.isWorker) {
         }
         if (organizationCount === 1) {
             const { array, ...queryScope } = groups[0]
-            const combined = await db.send({ ...queryScope, method: 'object.read', filter: {
+            const combined = await db.send({ ...queryScope, execute: 'object.read', filter: {
                 query: { $or: [{ table: 0 }, { table: 3 }] }, sort: [{ key: 'rank', direction: 'desc' }], startingIndex: 2, limit: 5
             } })
             assert.equal(combined.success, true, combined.error?.join('; '))
@@ -663,26 +663,26 @@ if (cluster.isWorker) {
                 .sort((a, b) => b.rank - a.rank).slice(2, 7).map(row => row.uuid))
         }
         const owner = owners.get(parents[0])
-        const fromWorker = await request(owner, 'test.client', { request: { ...groups[0], method: 'object.read', object: { uuid: values[0][0].uuid } } })
+        const fromWorker = await request(owner, 'test.client', { request: { ...groups[0], execute: 'object.read', object: { uuid: values[0][0].uuid } } })
         assert.equal(fromWorker.object[0].uuid, values[0][0].uuid, 'worker ingress routes through coordinator back to owner')
-        const bare = await db.send({ organizationId: groups[1].organizationId, method: 'object.read', object: { uuid: values[1][0].uuid } })
+        const bare = await db.send({ organizationId: groups[1].organizationId, execute: 'object.read', object: { uuid: values[1][0].uuid } })
         assert.equal(bare.object[0].uuid, values[1][0].uuid)
-        const wrong = await db.send({ ...groups[1], method: 'object.read', object: { uuid: values[0][0].uuid } })
+        const wrong = await db.send({ ...groups[1], execute: 'object.read', object: { uuid: values[0][0].uuid } })
         assert.equal(wrong.object.length, 0)
-        const otherOrg = await db.send({ ...groups[0], organizationId: 'other-org', method: 'object.create', object: { uuid: values[0][0].uuid, value: 'isolated' } })
+        const otherOrg = await db.send({ ...groups[0], organizationId: 'other-org', execute: 'object.create', object: { uuid: values[0][0].uuid, value: 'isolated' } })
         assert.equal(otherOrg.success, true, otherOrg.error?.join('; '))
         await idle()
-        const changed = await db.send({ ...groups[0], method: 'object.update', object: { uuid: values[0][0].uuid, table: 99 } })
+        const changed = await db.send({ ...groups[0], execute: 'object.update', object: { uuid: values[0][0].uuid, table: 99 } })
         assert.equal(changed.success, true, changed.error?.join('; '))
         await idle()
-        assert.equal((await db.send({ ...groups[0], method: 'object.read', filter: { query: { table: 99 } } })).object.length, 1)
-        const deleted = await db.send({ ...groups[0], method: 'object.delete', object: { uuid: values[0][0].uuid } })
+        assert.equal((await db.send({ ...groups[0], execute: 'object.read', filter: { query: { table: 99 } } })).object.length, 1)
+        const deleted = await db.send({ ...groups[0], execute: 'object.delete', object: { uuid: values[0][0].uuid } })
         assert.equal(deleted.success, true)
         await idle()
-        assert.equal((await db.send({ ...groups[0], method: 'object.read', object: { uuid: values[0][0].uuid } })).object.length, 0)
+        assert.equal((await db.send({ ...groups[0], execute: 'object.read', object: { uuid: values[0][0].uuid } })).object.length, 0)
 
         assert.deepEqual(await ownerships[organizationIds.indexOf(groups[1].organizationId)].prune({ uuid: parents[1] }), { count: 1 })
-        assert.equal((await db.send({ ...groups[1], method: 'object.read', filter: { query: { table: 1 }, limit: 3 } })).object.length, 3)
+        assert.equal((await db.send({ ...groups[1], execute: 'object.read', filter: { query: { table: 1 }, limit: 3 } })).object.length, 3)
 
         // Each worker ranks its own engines. The coordinator retains placement.
         for (const worker of host.workers.keys()) {
@@ -696,14 +696,14 @@ if (cluster.isWorker) {
             assert.equal(owners.get(own[0]), worker)
             const group = parents.indexOf(own[0])
             const beforeReads = after.leafReads
-            const restored = await db.send({ ...groups[group], method: 'object.read', filter: {
+            const restored = await db.send({ ...groups[group], execute: 'object.read', filter: {
                 query: { table: group }, sort: [{ key: 'rank', direction: 'desc' }], limit: 3
             } })
             assert.equal(restored.object.length, 3)
             assert.equal((await request(worker, 'test.inspect')).leafReads - beforeReads, 3, 'cold read restores only its page')
         }
         await request(owner, 'test.hold', { leaf: values[0][1].uuid })
-        const update = await db.send({ ...groups[0], method: 'object.update', object: { uuid: values[0][1].uuid, table: 98 } })
+        const update = await db.send({ ...groups[0], execute: 'object.update', object: { uuid: values[0][1].uuid, table: 98 } })
         assert.equal(update.success, true, update.error?.join('; '))
         // Wait until that worker has started the queued cycle, then ask it to prune.
         await new Promise(resolve => setTimeout(resolve, 30))
@@ -725,7 +725,7 @@ if (cluster.isWorker) {
         await request(owner, 'test.release')
         await idle()
         assert.ok((await runtime.status()).trees.some(tree => tree.uuid === parents[0]), '50% signal stops removal after pending work completes')
-        assert.equal((await db.send({ ...groups[0], method: 'object.read', object: { uuid: values[0][1].uuid } })).object[0].table, 98)
+        assert.equal((await db.send({ ...groups[0], execute: 'object.read', object: { uuid: values[0][1].uuid } })).object[0].table, 98)
         diagnostics.push('round robin and stable ownership', 'worker ingress and UUID routing', 'query sort and pagination',
             'CRUD and organization isolation', 'worker-local weights', 'pending storage protected', 'cold page hydration', '75/50 pressure signals')
         }

@@ -10,7 +10,7 @@ test('configured platform storage scopes host lookups and requests without stora
     try {
         const organizationId = uuid
         const created = await db.send({
-            method: 'object.create', organizationId, array: 'organizations',
+            execute: 'object.create', organizationId, array: 'organizations',
             object: { uuid, host: [{ name: 'dev.Example.org', storage: 'dev', database: 'app' }] }
         })
         assert.equal(created.success, true)
@@ -22,7 +22,7 @@ test('configured platform storage scopes host lookups and requests without stora
         assert.equal(organization._id, created.object[0]._id)
 
         const result = await db.send({
-            method: 'object.read', organizationId, storage: 'production', array: 'organizations',
+            execute: 'object.read', organizationId, storage: 'production', array: 'organizations',
             filter: { query: { uuid } }
         })
         assert.equal(result.success, true)
@@ -36,17 +36,17 @@ test('organization data uses separate trees and persistence directories', async 
     const db = await DB()
     const platform = { organizationId: 'platform', storage: 'main', database: 'app', array: 'organizations' }
     const id = '507f1f77bcf86cd799439011'
-    const record = await db.send({ ...platform, method: 'object.create', object: { uuid: id, name: 'Acme' } })
+    const record = await db.send({ ...platform, execute: 'object.create', object: { uuid: id, name: 'Acme' } })
     assert.equal(record.success, true)
     const context = { organizationId: id, storage: 'main', database: 'app', array: 'products' }
-    const result = await db.send({ ...context, method: 'object.create', object: { uuid: 'product' } })
+    const result = await db.send({ ...context, execute: 'object.create', object: { uuid: 'product' } })
     assert.equal(result.success, true, result.error?.join('; '))
     await waitForIdle(db)
     const config = JSON.parse(JSON.stringify(db.config))
     assert.equal(Object.hasOwn(config.roots, '$organizationId'), false)
     assert.equal(Object.hasOwn(config, 'leaves'), false)
-    assert.equal((await db.send({ ...platform, method: 'object.read', object: { uuid: id } })).object[0].name, 'Acme')
-    assert.equal((await db.send({ ...context, method: 'object.read', object: { uuid: id } })).object.length, 0)
+    assert.equal((await db.send({ ...platform, execute: 'object.read', object: { uuid: id } })).object[0].name, 'Acme')
+    assert.equal((await db.send({ ...context, execute: 'object.read', object: { uuid: id } })).object.length, 0)
     const platformTree = await db.organizations.get('platform')
     const organizationTree = await db.organizations.get(id)
     assert.notEqual(platformTree, organizationTree)
@@ -58,10 +58,10 @@ test('organization data uses separate trees and persistence directories', async 
     assert.ok(directories.includes('platform'))
     assert.ok(directories.includes(id))
     const reopened = await DB({}, { persistence: db.persistence, config })
-    const restored = await reopened.send({ ...context, method: 'object.read', object: { uuid: 'product' } })
+    const restored = await reopened.send({ ...context, execute: 'object.read', object: { uuid: 'product' } })
     assert.equal(restored.success, true, restored.error?.join('; '))
     assert.equal(restored.object[0].uuid, 'product')
-    assert.equal((await reopened.send({ ...platform, method: 'object.read', object: { uuid: 'product' } })).object.length, 0)
+    assert.equal((await reopened.send({ ...platform, execute: 'object.read', object: { uuid: 'product' } })).object.length, 0)
     await db.close()
     await reopened.close()
 })
@@ -73,14 +73,14 @@ test('arbitrary dynamic root names resolve generically at multiple depths', asyn
         object: { parent: '$project_id' }
     } })
     const context = { organizationId: 'organization', tenant_id: 'tenant', project_id: 'project' }
-    const creation = await db.send({ ...context, method: 'object.create', object: { uuid: 'item' } })
+    const creation = await db.send({ ...context, execute: 'object.create', object: { uuid: 'item' } })
     assert.equal(creation.success, true, creation.error?.join('; '))
     await waitForIdle(db)
     const organization = await db.organizations.get('organization')
     assert.equal(organization.roots.$project_id.parent, organization.roots.$tenant_id.uuid)
-    assert.equal((await db.send({ ...context, method: 'object.read', object: { uuid: 'item' } })).object.length, 1)
-    assert.equal((await db.send({ ...context, tenant_id: 'other', method: 'object.read', object: { uuid: 'item' } })).object.length, 0)
-    assert.equal((await db.send({ ...context, project_id: 'other', method: 'object.read', object: { uuid: 'item' } })).object.length, 0)
-    assert.equal((await db.send({ ...context, method: 'object.read', filter: { query: {} } })).object.length, 1)
+    assert.equal((await db.send({ ...context, execute: 'object.read', object: { uuid: 'item' } })).object.length, 1)
+    assert.equal((await db.send({ ...context, tenant_id: 'other', execute: 'object.read', object: { uuid: 'item' } })).object.length, 0)
+    assert.equal((await db.send({ ...context, project_id: 'other', execute: 'object.read', object: { uuid: 'item' } })).object.length, 0)
+    assert.equal((await db.send({ ...context, execute: 'object.read', filter: { query: {} } })).object.length, 1)
     await db.close()
 })

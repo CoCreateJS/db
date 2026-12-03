@@ -67,7 +67,7 @@ const context = {
 }
 const created = await database.send({
     ...context,
-    method: 'object.create',
+    execute: 'object.create',
     object: { name: 'Keyboard', price: 80, quantity: 10 }
 })
 
@@ -75,7 +75,7 @@ const uuid = created.object[0].uuid
 
 const result = await database.send({
     ...context,
-    method: 'object.read',
+    execute: 'object.read',
     object: { uuid }
 })
 ```
@@ -91,7 +91,7 @@ Read by UUID directly, by a named identity, or by a filter:
 ```js
 const result = await database.send({
     ...context,
-    method: 'object.read',
+    execute: 'object.read',
     filter: {
         query: { price: { $gte: 50, $lte: 100 } },
         startingIndex: 0,
@@ -107,7 +107,7 @@ A UUID identifies a leaf directly. Supplied root constraints are still checked. 
 ```js
 const result = await database.send({
     ...context,
-    method: 'object.update',
+    execute: 'object.update',
     object: { uuid, '$inc.quantity': 5, price: 90 }
 })
 ```
@@ -119,7 +119,7 @@ The update response contains resulting live leaves under `object` and accepted m
 ```js
 const result = await database.send({
     ...context,
-    method: 'object.delete',
+    execute: 'object.delete',
     object: { uuid }
 })
 ```

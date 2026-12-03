@@ -20,9 +20,9 @@ test('generated UUID creates and null-UUID upserts make no persistence existence
     tree.persistence = persistence
     await tree.init({ uuid: 'primary', roots: { object: {} } })
     try {
-        const created = await tree.execute({ method: 'object.create', object: [{ value: 1 }, { uuid: null, value: 2 }] })
+        const created = await tree.execute({ execute: 'object.create', object: [{ value: 1 }, { uuid: null, value: 2 }] })
         assert.equal(created.success, true, created.error?.join('; '))
-        const upsert = await tree.execute({ method: 'object.update', upsert: true, object: { uuid: null, value: 3 } })
+        const upsert = await tree.execute({ execute: 'object.update', upsert: true, object: { uuid: null, value: 3 } })
         assert.equal(upsert.success, true, upsert.error?.join('; '))
         for (const leaf of [...created.object, ...upsert.object]) assert.match(leaf.uuid, /^[a-f0-9]{32}$/)
         assert.equal(new Set([...created.object, ...upsert.object].map(leaf => leaf.uuid)).size, 3)
@@ -88,8 +88,8 @@ test('supplied UUID creates do not read persistence to check existence', async (
     const db = await DB.init({}, { prompt: false, persistence })
     const runtime = databaseRuntimes.get(db)
     try {
-        const supplied = await db.send({ ...scope, method: 'object.create', object: { uuid: 'external' } })
-        const generated = await db.send({ ...scope, method: 'object.create', object: { value: 'generated' } })
+        const supplied = await db.send({ ...scope, execute: 'object.create', object: { uuid: 'external' } })
+        const generated = await db.send({ ...scope, execute: 'object.create', object: { value: 'generated' } })
         assert.equal(supplied.success, true, supplied.error?.join('; '))
         assert.equal(generated.success, true, generated.error?.join('; '))
         assert.equal(persistence.events.includes('leaf-has'), false)
@@ -100,12 +100,12 @@ test('a cold duplicate UUID in another primary is not preflighted against storag
     const persistence = new MemoryDisk(), db = await DB.init({}, { prompt: false, persistence })
     const runtime = databaseRuntimes.get(db)
     try {
-        const created = await db.send({ ...scope, method: 'object.create', object: { uuid: 'cold-duplicate', _id: 'first' } })
+        const created = await db.send({ ...scope, execute: 'object.create', object: { uuid: 'cold-duplicate', _id: 'first' } })
         assert.equal(created.success, true)
         await waitForIdle(runtime)
         await databaseRuntimes.get(db).trees.harvest({ organizationId: scope.organizationId })
         persistence.events.length = 0
-        const duplicate = await db.send({ ...scope, array: 'other', method: 'object.create', object: { uuid: 'cold-duplicate', _id: 'second' } })
+        const duplicate = await db.send({ ...scope, array: 'other', execute: 'object.create', object: { uuid: 'cold-duplicate', _id: 'second' } })
         assert.equal(duplicate.success, true, duplicate.error?.join('; '))
         assert.equal(persistence.events.includes('leaf-has'), false)
     } finally { await runtime.close(); await persistence.idle() }
@@ -116,7 +116,7 @@ test('a known _id duplicate is rejected before a cold index lookup', async () =>
     let tree = new Tree()
     tree.persistence = persistence
     await tree.init({ uuid: 'primary', roots: { object: {} } })
-    const created = await tree.execute({ method: 'object.create', object: { _id: 'known' } })
+    const created = await tree.execute({ execute: 'object.create', object: { _id: 'known' } })
     const context = treeContexts.get(tree)
     await waitForIdle(context)
     const config = tree.config
@@ -128,7 +128,7 @@ test('a known _id duplicate is rejected before a cold index lookup', async () =>
     try {
         await tree.leaves.get(created.object[0].uuid)
         persistence.events.length = 0
-        const duplicate = await tree.execute({ method: 'object.create', object: { _id: 'known' } })
+        const duplicate = await tree.execute({ execute: 'object.create', object: { _id: 'known' } })
         assert.equal(duplicate.success, false)
         assert.match(duplicate.error[0], /duplicate identity/)
         assert.equal(persistence.events.includes('branch-read'), false)

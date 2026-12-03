@@ -9,7 +9,7 @@ import { MemoryDisk } from '../test-support/memory-disk.mjs'
 import { waitForIdle, waitForCondition } from './benchmarks/shared/wait-for-index.mjs'
 
 const scope = { organizationId: 'primary-test', storage: 'main', database: 'app', array: 'first' }
-const create = (db, array, object) => db.send({ ...scope, array, method: 'object.create', object })
+const create = (db, array, object) => db.send({ ...scope, array, execute: 'object.create', object })
 
 test('organization routing creates independent primary Trees with no shared leaf map', async () => {
     const db = await DB.init({}, { prompt: false, persistence: false })
@@ -46,7 +46,7 @@ test('harvesting drops one owner without storage work or touching a nested or ne
     try {
         const a = await create(db, 'first', { value: 1 })
         const b = await create(db, 'second', { value: 2 })
-        const nested = await db.send({ ...scope, child: 'nested', method: 'entry.create', entry: { value: 3 } })
+        const nested = await db.send({ ...scope, child: 'nested', execute: 'entry.create', entry: { value: 3 } })
         assert.equal(nested.success, true, nested.error?.join('; '))
         const org = await testOrganization(db, scope.organizationId)
         await waitForIdle(org)
@@ -59,7 +59,7 @@ test('harvesting drops one owner without storage work or touching a nested or ne
         assert.equal(org.trees.get(second.uuid), second)
         assert.equal(org.trees.get(child.uuid), child)
         assert.equal(persistence.events.length, events)
-        const result = await db.send({ ...scope, method: 'object.read', filter: { query: { value: 1 } } })
+        const result = await db.send({ ...scope, execute: 'object.read', filter: { query: { value: 1 } } })
         assert.equal(result.success, true, result.error?.join('; '))
         assert.equal(result.object[0].uuid, a.object[0].uuid)
         assert.notEqual(org.trees.get(primary), first)
@@ -114,7 +114,7 @@ test('restart hydrates the requested primary and preserves index UUIDs without a
     try {
         const org = await testOrganization(db, scope.organizationId)
         assert.equal(org.trees.size, 0, 'root discovery does not initialize Trees')
-        const read = await db.send({ organizationId: scope.organizationId, method: 'object.read', object: { uuid: id } })
+        const read = await db.send({ organizationId: scope.organizationId, execute: 'object.read', object: { uuid: id } })
         assert.equal(read.success, true, read.error?.join('; '))
         assert.equal(read.object[0].value, 1)
         assert.ok(org.trees.has(primary))
@@ -132,7 +132,7 @@ test('root configuration edits apply to existing primary engines without introdu
         const tree = await org.getTree(first.object[0].parent)
         await org.db.root.execute({ operation: 'set', path: 'event', data: { parent: org.roots.array.uuid } })
         assert.deepEqual(tree.config.roots.event, {})
-        const result = await db.send({ ...scope, method: 'event.create', event: { value: 'configured' } })
+        const result = await db.send({ ...scope, execute: 'event.create', event: { value: 'configured' } })
         assert.equal(result.success, true, result.error?.join('; '))
         assert.equal(result.event[0].parent, tree.uuid)
         assert.equal(await tree.leaves.get(result.event[0].uuid), result.event[0])
@@ -172,14 +172,14 @@ test('structural deletion checks the child table for direct and filtered request
         const primary = record.object[0].parent
         await org.harvest({ uuid: primary })
         for (const selector of [{ array: { uuid: primary } }, { filter: { query: { name: 'first' } } }]) {
-            const result = await db.send({ organizationId: scope.organizationId, storage: scope.storage, database: scope.database, method: 'array.delete', ...selector })
+            const result = await db.send({ organizationId: scope.organizationId, storage: scope.storage, database: scope.database, execute: 'array.delete', ...selector })
             assert.equal(result.success, false)
             assert.match(result.error.join('; '), /child leaves/)
         }
-        const deleted = await db.send({ ...scope, method: 'object.delete', object: { uuid: record.object[0].uuid } })
+        const deleted = await db.send({ ...scope, execute: 'object.delete', object: { uuid: record.object[0].uuid } })
         assert.equal(deleted.success, true)
         await waitForIdle(databaseRuntimes.get(db))
-        const empty = await db.send({ organizationId: scope.organizationId, storage: scope.storage, database: scope.database, method: 'array.delete', array: { uuid: primary } })
+        const empty = await db.send({ organizationId: scope.organizationId, storage: scope.storage, database: scope.database, execute: 'array.delete', array: { uuid: primary } })
         assert.equal(empty.success, true, empty.error?.join('; '))
         assert.equal('config' in org, false)
     } finally { await databaseRuntimes.get(db).close() }
@@ -188,7 +188,7 @@ test('structural deletion checks the child table for direct and filtered request
 test('root edits protect ordinary rows even when their primary is cold', async () => {
     const db = await DB.init({}, { prompt: false, persistence: new MemoryDisk(), roots: { object: {}, unused: {} } })
     try {
-        const result = await db.send({ organizationId: scope.organizationId, method: 'object.create', object: { value: 1 } })
+        const result = await db.send({ organizationId: scope.organizationId, execute: 'object.create', object: { value: 1 } })
         assert.equal(result.success, true)
         const org = await testOrganization(db, scope.organizationId)
         await waitForIdle(org)
@@ -208,18 +208,18 @@ test('partially scoped queries order and paginate across independent primary Tre
         const org = await testOrganization(db, scope.organizationId)
         await waitForIdle(org)
         const filter = { query: {}, sort: [{ key: 'rank', direction: 'desc' }], startingIndex: 3, limit: 4 }
-        const result = await org.execute({ storage: 'main', method: 'object.read', filter })
+        const result = await org.execute({ storage: 'main', execute: 'object.read', filter })
         assert.equal(result.success, true, result.error?.join('; '))
         assert.deepEqual(result.object.map(row => row.rank), [76, 75, 74, 73])
         assert.equal(result.filter.index, 7)
         assert.equal(result.filter.count, 80)
-        const defaultPage = await org.execute({ method: 'object.read', filter: { query: {} } })
+        const defaultPage = await org.execute({ execute: 'object.read', filter: { query: {} } })
         assert.equal(defaultPage.object.length, 50)
         assert.equal(defaultPage.filter.count, 80)
-        const missing = await db.send({ ...scope, array: 'missing', method: 'object.read', filter: { index: 3, limit: 2 } })
+        const missing = await db.send({ ...scope, array: 'missing', execute: 'object.read', filter: { index: 3, limit: 2 } })
         assert.equal(missing.success, true, missing.error?.join('; '))
         assert.deepEqual(missing.filter, { startingIndex: 3, index: 3, limit: 2, count: 0 })
-        const invalid = await org.execute({ method: 'object.read', filter: { index: -1 } })
+        const invalid = await org.execute({ execute: 'object.read', filter: { index: -1 } })
         assert.equal(invalid.success, false)
     } finally { await databaseRuntimes.get(db).close() }
 })

@@ -54,14 +54,14 @@ test('flat root entries preserve named parent creation and CRUD resolution', asy
             storage: 'production',
             database: 'app',
             array: 'products',
-            method: 'object.create',
+            execute: 'object.create',
             object: { value: 'kept' }
         }
         const created = await organization.db.execute(envelope)
         assert.equal(created.success, true, created.error?.join('; '))
         assert.equal(created.object[0].value, 'kept')
 
-        const read = await organization.db.execute({ ...envelope, method: 'object.read', object: { uuid: created.object[0].uuid } })
+        const read = await organization.db.execute({ ...envelope, execute: 'object.read', object: { uuid: created.object[0].uuid } })
         assert.equal(read.success, true, read.error?.join('; '))
         assert.equal(read.object[0].value, 'kept')
         assert.equal(organization.roots.database.parent, organization.roots.storage.uuid)
@@ -70,7 +70,7 @@ test('flat root entries preserve named parent creation and CRUD resolution', asy
         await organization.db.root.execute({ operation: 'set', path: 'event', data: { parent: organization.roots.array.uuid } })
         const event = await organization.db.execute({
             organizationId: organizationId, storage: 'production', database: 'app', array: 'products',
-            method: 'event.create', event: { name: 'created-through-new-root' }
+            execute: 'event.create', event: { name: 'created-through-new-root' }
         })
         assert.equal(event.success, true, event.error?.join('; '))
         assert.ok(organization.roots.event.uuid)
@@ -95,7 +95,7 @@ test('persisted roots re-enter structural branches without a separate leaf catal
     let { organization, trees } = await start()
     const created = await organization.db.execute({
         organizationId: organizationId, storage: 'main', database: 'app', array: 'items',
-        method: 'object.create', object: { uuid: 'cold-item', value: 42 }
+        execute: 'object.create', object: { uuid: 'cold-item', value: 42 }
     })
     assert.equal(created.success, true, created.error?.join('; '))
     const rootUuids = Object.fromEntries(Object.entries(organization.roots).map(([name, root]) => [name, root.uuid]))
@@ -103,7 +103,7 @@ test('persisted roots re-enter structural branches without a separate leaf catal
     await persistence.idle()
 
     ;({ organization, trees } = await start())
-    const read = await organization.db.execute({ organizationId: organizationId, method: 'object.read', object: { uuid: 'cold-item' } })
+    const read = await organization.db.execute({ organizationId: organizationId, execute: 'object.read', object: { uuid: 'cold-item' } })
     assert.equal(read.success, true, read.error?.join('; '))
     assert.equal(read.object[0].value, 42)
     assert.deepEqual(Object.fromEntries(Object.entries(organization.roots).map(([name, root]) => [name, root.uuid])), rootUuids)

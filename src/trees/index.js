@@ -380,7 +380,7 @@ export class Trees {
     }
 
     #run(entry, uuid, request) {
-        const root = String(request.method ?? '').split('.')[0]
+        const root = String(request.execute ?? '').split('.')[0]
         return this.#executeTree(entry, { operation: 'execute', uuid, config: this.#treeConfiguration(entry, uuid, root), request })
     }
 
@@ -417,19 +417,19 @@ export class Trees {
                         config: this.#treeConfiguration(entry, primary, root), root, name: ref.name })
                     if (leaf) leaves = [leaf]
                     else {
-                        const found = await this.#run(entry, primary, { method: `${root}.read`, [root]: { name: ref.name } })
+                        const found = await this.#run(entry, primary, { execute: `${root}.read`, [root]: { name: ref.name } })
                         if (!found.success) throw new Error(found.error.join(', '))
                         leaves = found[root]
                     }
                 } else if (!ref) {
                     const resident = await this.#executeTree(entry, { operation: 'listRoots', uuid: primary,
                         config: this.#treeConfiguration(entry, primary, root), root })
-                    const found = await this.#run(entry, primary, { method: `${root}.read`, filter: { query: {}, limit: 0 } })
+                    const found = await this.#run(entry, primary, { execute: `${root}.read`, filter: { query: {}, limit: 0 } })
                     if (!found.success) throw new Error(found.error.join(', '))
                     leaves = [...new Map([...resident, ...found[root]].map(leaf => [leaf.uuid, leaf])).values()]
                 }
                 if (!leaves.length && ref?.uuid) {
-                    const found = await this.#run(entry, primary, { method: `${root}.read`, [root]: { uuid: ref.uuid } })
+                    const found = await this.#run(entry, primary, { execute: `${root}.read`, [root]: { uuid: ref.uuid } })
                     if (!found.success) throw new Error(found.error.join(', '))
                     leaves = found[root]
                 }
@@ -438,7 +438,7 @@ export class Trees {
                     let pending = entry.resolving.get(key)
                     if (!pending) {
                         pending = (async () => {
-                            const result = await this.#run(entry, primary, { method: `${root}.create`, [root]: { name: ref.name } })
+                            const result = await this.#run(entry, primary, { execute: `${root}.create`, [root]: { name: ref.name } })
                             if (!result.success) throw new Error(result.error.join(', '))
                             return result[root]
                         })()
@@ -460,7 +460,7 @@ export class Trees {
             entries.push({ rootName, primary })
             const resident = await this.#executeTree(entry, { operation: 'listRoots', uuid: primary,
                 config: this.#treeConfiguration(entry, primary, rootName), root: rootName })
-            const result = await this.#run(entry, primary, { method: `${rootName}.read`, filter: { query: {}, limit: 0 } })
+            const result = await this.#run(entry, primary, { execute: `${rootName}.read`, filter: { query: {}, limit: 0 } })
             if (!result.success) throw new Error(result.error.join(', '))
             const rootUuid = entry.roots[rootName].uuid
             const children = Object.entries(entry.roots).filter(([, root]) => root.parent === rootUuid)
@@ -473,7 +473,7 @@ export class Trees {
     }
 
     async executeRequest(entry, payload = {}) {
-        const [target, operation] = String(payload.method ?? '').split('.')
+        const [target, operation] = String(payload.execute ?? '').split('.')
         const filter = payload.filter?.isFilter === false ? undefined : payload.filter
         const start = filter?.startingIndex ?? filter?.index ?? 0
         const limit = filter ? filter.limit ?? 50 : 0
@@ -484,7 +484,7 @@ export class Trees {
         const reserved = []
         try {
             if (entry.closed) throw new Error('Organization Trees are closed')
-            if (!['create', 'read', 'update', 'delete'].includes(operation)) throw new Error(`Unsupported CRUD method: ${payload.method}`)
+            if (!['create', 'read', 'update', 'delete'].includes(operation)) throw new Error(`Unsupported CRUD operation: ${payload.execute}`)
             if (filter && (!Number.isSafeInteger(start) || start < 0 || !Number.isSafeInteger(limit) || limit < 0)) throw new Error('invalid pagination')
             if (operation === 'create' && filter) throw new Error('Filters are not supported for create')
             if (operation === 'create' || payload.upsert) {
@@ -509,7 +509,7 @@ export class Trees {
                 const primary = primaries[0]
                 const children = Object.values(entry.roots).some(root => root.parent === entry.roots[target].uuid)
                 if (operation === 'delete' && children) {
-                    const selected = await this.#run(entry, primary, { ...payload, method: `${target}.read` })
+                    const selected = await this.#run(entry, primary, { ...payload, execute: `${target}.read` })
                     if (!selected.success) return selected
                     for (const leaf of selected[target]) await this.#assertRemovable(entry, leaf)
                     response = await this.#run(entry, primary, { ...payload, filter: undefined, [target]: selected[target].map(({ uuid }) => ({ uuid })) })
@@ -521,7 +521,7 @@ export class Trees {
                 if (!filter && !inputs.length) return empty()
                 const selected = []
                 const results = await Promise.all(primaries.map(id => this.#run(entry, id, { ...payload,
-                    method: `${target}.read`, filter: { ...filter, startingIndex: 0, index: 0, limit: 0 } })))
+                    execute: `${target}.read`, filter: { ...filter, startingIndex: 0, index: 0, limit: 0 } })))
                 for (const result of results) {
                     if (!result.success) return result
                     selected.push(...result[target])
@@ -559,7 +559,7 @@ export class Trees {
         if (!root) return
         const children = Object.entries(entry.roots).filter(([, child]) => child.parent === root.uuid)
         for (const [name] of children) {
-            const result = await this.#run(entry, leaf.uuid, { method: `${name}.read`, filter: { query: {}, limit: 0 } })
+            const result = await this.#run(entry, leaf.uuid, { execute: `${name}.read`, filter: { query: {}, limit: 0 } })
             if (!result.success) throw new Error(result.error.join(', '))
             if (result[name].length) throw new Error('Cannot delete a root that still has child leaves')
         }
