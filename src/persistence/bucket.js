@@ -23,7 +23,7 @@ async function credentialsFor(target) {
     return credentials
 }
 
-function sign({ method, url, headers, body, region, credentials, now }) {
+function sign({ method, url, headers, body, region, credentials, now }, signingKey) {
     const date = now.toISOString().replace(/[:-]|\.\d{3}/g, '')
     const day = date.slice(0, 8)
     const payloadHash = sha256(body ?? '')
@@ -39,10 +39,18 @@ function sign({ method, url, headers, body, region, credentials, now }) {
     const canonical = [method, url.pathname, query, headerBlock, signedHeaders, payloadHash].join('\n')
     const scope = `${day}/${region}/s3/aws4_request`
     const toSign = ['AWS4-HMAC-SHA256', date, scope, sha256(canonical)].join('\n')
-    const dateKey = hmac(`AWS4${credentials.secretAccessKey}`, day)
-    const regionKey = hmac(dateKey, region)
-    const serviceKey = hmac(regionKey, 's3')
-    const signature = hmac(hmac(serviceKey, 'aws4_request'), toSign, 'hex')
+    const secret = `AWS4${credentials.secretAccessKey}`
+    const fingerprint = sha256(secret)
+    // The derived key is scoped to this target's region, credential and UTC date.
+    if (signingKey.fingerprint !== fingerprint || signingKey.day !== day) {
+        const dateKey = hmac(secret, day)
+        const regionKey = hmac(dateKey, region)
+        const serviceKey = hmac(regionKey, 's3')
+        signingKey.value = hmac(serviceKey, 'aws4_request')
+        signingKey.fingerprint = fingerprint
+        signingKey.day = day
+    }
+    const signature = hmac(signingKey.value, toSign, 'hex')
     headers.set('authorization', `AWS4-HMAC-SHA256 Credential=${credentials.accessKeyId}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`)
 }
 
@@ -50,6 +58,7 @@ function sign({ method, url, headers, body, region, credentials, now }) {
 export function createBucketTarget(target = {}) {
     if (typeof target === 'string') target = { url: target }
     const region = target.region ?? 'us-east-1'
+    const signingKey = {}
     const endpoint = target.url ?? target.endpoint
     if (typeof endpoint !== 'string' || !endpoint) throw new TypeError('Bucket target requires url or endpoint')
     const base = new URL(endpoint)
@@ -73,7 +82,7 @@ export function createBucketTarget(target = {}) {
         const url = urlFor(key)
         const headers = new Headers()
         if (body !== undefined) headers.set('content-type', 'application/octet-stream')
-        if (target.signing !== false) sign({ method, url, headers, body, region, credentials: await credentialsFor(target), now: new Date() })
+        if (target.signing !== false) sign({ method, url, headers, body, region, credentials: await credentialsFor(target), now: new Date() }, signingKey)
         const response = await fetch(url, { method, headers, body })
         if (response.ok) return response
         const text = await response.text()
@@ -129,7 +138,7 @@ export function createBucketTarget(target = {}) {
 
     async function requestUrl(method, url) {
         const headers = new Headers()
-        if (target.signing !== false) sign({ method, url, headers, region, credentials: await credentialsFor(target), now: new Date() })
+        if (target.signing !== false) sign({ method, url, headers, region, credentials: await credentialsFor(target), now: new Date() }, signingKey)
         const response = await fetch(url, { method, headers })
         if (response.ok) return response
         const text = await response.text()
