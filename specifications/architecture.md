@@ -37,8 +37,11 @@ The browser client exposes `execute(payload)` as its request entrypoint. It
 resolves missing organization and user identity from `window.CoCreate.socket`,
 executes eligible database operations against its local IndexedDB replica, and
 uses that Socket service to send the request and await its correlated response
-when available. Without the Socket service, it returns the local result when
-local storage is available. DB does not import Socket or establish connections.
+when available. Successful database responses refresh the replica before the
+call returns, including responses to requests that Socket queued.
+Without the Socket service, it returns the local result when local storage is
+available. DB does not import Socket or establish connections. Node clients can
+supply their transport via the `socket` option to `init()`.
 
 Socket may call the DB client for an incoming successful event using
 `execute(payload, { send: true })`. This applies the received snapshot locally

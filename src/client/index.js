@@ -181,7 +181,7 @@ function failure(payload, error) {
 }
 
 /** Browser replica. config.roots selects a Tree within each logical scope. */
-export async function init({ config, roots = { storage: {}, database: {}, array: {}, index: {}, object: {} }, namespace = 'DB.client' } = {}) {
+export async function init({ config, roots = { storage: {}, database: {}, array: {}, index: {}, object: {} }, namespace = 'DB.client', socket: transport } = {}) {
     if (typeof namespace !== 'string' || !namespace) throw new TypeError('namespace must be a nonempty string')
     const definitions = rootDefinitions(config?.roots === undefined ? roots : config.roots)
     const hasLocalStorage = Boolean(globalThis.indexedDB)
@@ -263,7 +263,7 @@ export async function init({ config, roots = { storage: {}, database: {}, array:
     async function execute(payload = {}, options = {}) {
         if (!payload) return null
 
-        const socket = getSocket()
+        const socket = transport ?? getSocket()
         const incoming = options.send === true ||
             (socket && payload.clientId != null && payload.clientId !== socket.clientId)
         if (incoming) {
@@ -296,16 +296,15 @@ export async function init({ config, roots = { storage: {}, database: {}, array:
             return local ?? failure(requestPayload, new Error('Socket service is unavailable and local execution was not available'))
         }
 
-        const response = socket.send(requestPayload)
-        if (local && socket.connected === false) {
-            response.catch(error => console.warn('[@cocreate/db/client] Queued request failed.', error))
-            return local
+        const response = await socket.send(requestPayload)
+        if (hasLocalStorage && response?.success === true && dbMethod.test(response.execute)) {
+            await executeRequest(localScope(response, socket), true)
         }
-        return await response
+        return response
     }
 
     const client = { execute, ingest: payload => hasLocalStorage
-        ? executeRequest(localScope(payload, getSocket()), true) : Promise.resolve(payload), close }
+        ? executeRequest(localScope(payload, transport ?? getSocket()), true) : Promise.resolve(payload), close }
     if (typeof window !== 'undefined') {
         window.CoCreate ||= {}
         window.CoCreate.db = client
@@ -313,4 +312,11 @@ export async function init({ config, roots = { storage: {}, database: {}, array:
     return client
 }
 
-export default { init }
+let defaultClient
+export default {
+    init,
+    async execute(payload, options) {
+        defaultClient ??= init()
+        return (await defaultClient).execute(payload, options)
+    }
+}
