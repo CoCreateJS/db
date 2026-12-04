@@ -287,7 +287,7 @@ Browser default persistence requires OPFS in a secure context. Use
 `persistence: false` when storage is not desired or available. Injected providers
 own their own initialization and configuration.
 
-This is local client-side database storage, not an implicit synchronization channel. A host application connects client and server instances using its CRUD and communication setup; distributed delivery and reconciliation remain external to the DB package.
+The browser DB client uses the existing `window.CoCreate.socket` service when available to send requests and await their responses. It applies incoming successful database events locally without registering Socket listeners. Socket owns the connection; DB does not import Socket or establish one.
 
 ### Persistence and awareness
 

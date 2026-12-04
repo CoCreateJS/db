@@ -1,11 +1,24 @@
-import { applyUpdate, queryData, searchData, sortData, uuid } from '@cocreate/utils'
+import { applyUpdate, queryData, searchData, sortData, ObjectId, uuid } from '@cocreate/utils'
 import { rangeRead, updateBranches } from './branches.js'
 import { open, request, transact } from './store.js'
 
 const operations = new Set(['create', 'read', 'update', 'delete'])
+const dbMethod = /^db\.([^.]+)\.(create|read|update|delete)$/
 const stores = ['leaves', 'branches']
 const newUuid = () => uuid().replaceAll('-', '')
 const isRecord = value => value !== null && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype
+
+function getSocket() {
+    return typeof window !== 'undefined' ? window.CoCreate?.socket : undefined
+}
+
+function localScope(data, socket) {
+    return {
+        ...data,
+        storage: data.storage ?? socket?.storage ?? 'production',
+        database: data.database ?? socket?.database ?? 'app'
+    }
+}
 
 function rootDefinitions(roots) {
     if (!isRecord(roots)) throw new TypeError('roots must be an object')
@@ -169,9 +182,9 @@ function failure(payload, error) {
 
 /** Browser replica. config.roots selects a Tree within each logical scope. */
 export async function init({ config, roots = { storage: {}, database: {}, array: {}, index: {}, object: {} }, namespace = 'DB.client' } = {}) {
-    if (!globalThis.indexedDB) throw new Error('IndexedDB is unavailable')
     if (typeof namespace !== 'string' || !namespace) throw new TypeError('namespace must be a nonempty string')
     const definitions = rootDefinitions(config?.roots === undefined ? roots : config.roots)
+    const hasLocalStorage = Boolean(globalThis.indexedDB)
     const organizations = new Map()
     const pending = new Set()
     let closing
@@ -247,8 +260,57 @@ export async function init({ config, roots = { storage: {}, database: {}, array:
         })()
     }
 
-    const execute = payload => executeRequest(payload)
-    return { execute, send: execute, ingest: payload => executeRequest(payload, true), close }
+    async function execute(payload = {}, options = {}) {
+        if (!payload) return null
+
+        const socket = getSocket()
+        const incoming = options.send === true ||
+            (socket && payload.clientId != null && payload.clientId !== socket.clientId)
+        if (incoming) {
+            if (!hasLocalStorage || payload.success !== true) return payload
+            return executeRequest(localScope(payload, socket), true)
+        }
+
+        const requestPayload = { ...payload, timeStamp: payload.timeStamp ?? new Date().toISOString() }
+        requestPayload.organizationId ||= await socket?.organizationId?.()
+        requestPayload.userId ||= await socket?.userId
+        if (!requestPayload.database && options.database) requestPayload.database = options.database
+
+        const [, root, operation] = dbMethod.exec(requestPayload.execute) ?? []
+        const isDatabaseOperation = Boolean(root && operations.has(operation))
+        if (hasLocalStorage && isDatabaseOperation && operation === 'create' && requestPayload[root] !== undefined) {
+            const identify = value => value && typeof value === 'object'
+                ? { ...value, uuid: value.uuid ?? newUuid(),
+                    ...(root === 'object' && value._id == null ? { _id: ObjectId().toString() } : {}) }
+                : value
+            requestPayload[root] = Array.isArray(requestPayload[root])
+                ? requestPayload[root].map(identify) : identify(requestPayload[root])
+        }
+
+        const local = hasLocalStorage && isDatabaseOperation &&
+            (operation !== 'read' || options.cache !== false)
+            ? await executeRequest(localScope(requestPayload, socket))
+            : undefined
+
+        if (typeof socket?.send !== 'function') {
+            return local ?? failure(requestPayload, new Error('Socket service is unavailable and local execution was not available'))
+        }
+
+        const response = socket.send(requestPayload)
+        if (local && socket.connected === false) {
+            response.catch(error => console.warn('[@cocreate/db/client] Queued request failed.', error))
+            return local
+        }
+        return await response
+    }
+
+    const client = { execute, ingest: payload => hasLocalStorage
+        ? executeRequest(localScope(payload, getSocket()), true) : Promise.resolve(payload), close }
+    if (typeof window !== 'undefined') {
+        window.CoCreate ||= {}
+        window.CoCreate.db = client
+    }
+    return client
 }
 
 export default { init }
