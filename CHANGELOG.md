@@ -1,3 +1,46 @@
+# [2.0.0](https://github.com/CoCreateJS/db/compare/v1.1.0...v2.0.0) (2026-12-04)
+
+
+* feat!: use camelCase identity fields ([3147d47](https://github.com/CoCreateJS/db/commit/3147d47cd0c26ec066eafe8fb79f3df31450f4a1))
+
+
+### Bug Fixes
+
+* align CRUD methods with DB namespace ([9ea0740](https://github.com/CoCreateJS/db/commit/9ea07408e00a621f2f0afff4991fba6d81354aa9))
+* **db:** use organizationId as platform identity ([9672600](https://github.com/CoCreateJS/db/commit/9672600273f623f2dd1583f49b60e305dc75a402))
+* point browser entry to client bundle ([0354348](https://github.com/CoCreateJS/db/commit/0354348f6194a3d5f0c63c81d68f69998d4b43c3))
+
+
+### Features
+
+* **db:** add browser client and improve persistence ([d6f194c](https://github.com/CoCreateJS/db/commit/d6f194cab1f22b9139f933e4ea4087a59890bd21))
+* **db:** refine persistence queues and harvesting ([7d46d0b](https://github.com/CoCreateJS/db/commit/7d46d0b5eedec45a4f6bc95b62ee26d0471768a9))
+* **db:** resolve organization roots and persistence ([4f88ef5](https://github.com/CoCreateJS/db/commit/4f88ef5f03023404d7593f127597241d7aa93d6d))
+* **db:** return CRUD awareness references ([4ac9c79](https://github.com/CoCreateJS/db/commit/4ac9c798481b3b480dd39c45222fa24d764558d8))
+* **db:** route browser execution through socket ([059ecb5](https://github.com/CoCreateJS/db/commit/059ecb5182ede0776e7e6c050d2ea46f73fbed9c))
+* execute database trees on worker processes ([9246710](https://github.com/CoCreateJS/db/commit/924671008ad75be202dd7307f1e2a216e1dad81b))
+* separate index and disk queue accounting ([20897c1](https://github.com/CoCreateJS/db/commit/20897c1a826b33216d4acfd28a68c8689423b073))
+
+
+### Performance Improvements
+
+* checkpoint database tree optimization ([5ff628a](https://github.com/CoCreateJS/db/commit/5ff628a817fa89a00d042a752e9d683d21b6409d))
+* **db:** batch tree indexing and scope organizations ([8ebc6d1](https://github.com/CoCreateJS/db/commit/8ebc6d156fb6c19878e0e04a1af1b2a91c8ce663))
+* **db:** build leaf log indexes from snapshot metadata ([40cb7fd](https://github.com/CoCreateJS/db/commit/40cb7fd5c0308b97adc5ade6eff710172775dc22))
+* **db:** checkpoint read and indexing improvements ([44ada80](https://github.com/CoCreateJS/db/commit/44ada807b28ef6b8b9d5be0320df83e898c7021e))
+* **db:** group pending index work by branch ([fc17a11](https://github.com/CoCreateJS/db/commit/fc17a1171a7d51489aec493f9501031ff75e547e))
+* **db:** refill Bucket dispatch slots without rescanning on completion ([afee949](https://github.com/CoCreateJS/db/commit/afee949beecaf71f1f6b3b03debedd973d2cfb3c))
+* **db:** reuse derived Bucket signing keys ([06e2655](https://github.com/CoCreateJS/db/commit/06e265566e23763c8b0166da43e6fa361c4614da))
+* **db:** reuse normalized OPFS storage paths ([4429d32](https://github.com/CoCreateJS/db/commit/4429d327a3e7854326c19846a9d52bdb363586fb))
+* **db:** reuse scoped persistence queue paths ([0610a5d](https://github.com/CoCreateJS/db/commit/0610a5de2bed7d1c8d5b91a14915dfcbccece344))
+* **db:** skip redundant waits in the Node disk adapter ([7156da9](https://github.com/CoCreateJS/db/commit/7156da9edd1cf9a9cdac1902834028f91deefd66))
+* reduce database mutation and index work ([b11817c](https://github.com/CoCreateJS/db/commit/b11817c6f6cc95218cc577e934eca2a38e4d82a7))
+
+
+### BREAKING CHANGES
+
+* Replace organization_id and user_id contracts with organizationId and userId.
+
 # [1.1.0](https://github.com/CoCreateJS/db/compare/v1.0.0...v1.1.0) (2026-11-22)
 
 
