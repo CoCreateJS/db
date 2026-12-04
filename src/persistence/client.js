@@ -11,10 +11,13 @@ export async function init(options = {}) {
     const basePath = pathSegments(options.directory ?? 'CoCreateDB').join('/')
     const directories = new Map([['', Promise.resolve(root)]])
 
-    function directoryFor(parts, create = false) {
+    function directoryFor(path, create = false) {
+        const cached = directories.get(path)
+        if (cached) return cached
+
         let parent = directories.get('')
         let key = ''
-        for (const part of parts) {
+        for (const part of path.split('/')) {
             key = key ? `${key}/${part}` : part
             let current = directories.get(key)
             if (!current) {
@@ -28,13 +31,12 @@ export async function init(options = {}) {
         return parent
     }
 
-    await directoryFor(basePath.split('/'), true)
+    await directoryFor(basePath, true)
 
     async function accessDisk(request, path) {
         const { operation, data } = request
-        const parts = path ? path.split('/') : []
         if (operation === 'clear') {
-            const base = await directoryFor(basePath.split('/'), true)
+            const base = await directoryFor(basePath, true)
             for await (const [name] of base.entries()) await base.removeEntry(name, { recursive: true })
             directories.clear()
             directories.set('', Promise.resolve(root))
@@ -43,17 +45,18 @@ export async function init(options = {}) {
 
         if (operation === 'list') {
             let directory
-            try { directory = await directoryFor(parts) }
+            try { directory = await directoryFor(path ?? '') }
             catch (error) { if (isMissingDiskError(error)) return []; throw error }
             const names = []
             for await (const [name] of directory.entries()) names.push(name)
             return names
         }
 
-        if (!parts.length) throw new Error(`Disk ${operation} requires a file path`)
-        const filename = parts.pop()
+        if (!path) throw new Error(`Disk ${operation} requires a file path`)
+        const split = path.lastIndexOf('/')
+        const filename = path.slice(split + 1)
         let directory
-        try { directory = await directoryFor(parts, operation === 'write') }
+        try { directory = await directoryFor(split < 0 ? '' : path.slice(0, split), operation === 'write') }
         catch (error) {
             if (isMissingDiskError(error) && (operation === 'has' || operation === 'delete')) return operation === 'has' ? false : true
             throw error
@@ -77,12 +80,14 @@ export async function init(options = {}) {
     function resolvePath(request) {
         const path = artifactPath(request)
         if (path === undefined) return undefined
-        const base = request.kind === 'file' || request.kind === 'directory' ? basePath : request.path ?? basePath
-        return [...pathSegments(base), ...(path ? path.split('/') : [])].join('/')
+        const scope = request.kind === 'file' || request.kind === 'directory' ? basePath : request.path ?? basePath
+        const base = scope === basePath ? basePath : pathSegments(scope).join('/')
+        return path ? `${base}/${path}` : base
     }
     const logs = createLeafLogs(accessDisk, resolvePath, async (path, position, length) => {
-        const parts = path.split('/'), filename = parts.pop()
-        const directory = await directoryFor(parts)
+        const split = path.lastIndexOf('/')
+        const filename = path.slice(split + 1)
+        const directory = await directoryFor(split < 0 ? '' : path.slice(0, split))
         const file = await (await directory.getFileHandle(filename)).getFile()
         return await file.slice(position, position + length).text()
     })
