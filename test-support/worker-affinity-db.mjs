@@ -145,12 +145,12 @@ const persistenceSnapshot = (queueDetails = true) => {
 }
 const host = new EventEmitter()
 host.id = `worker-affinity-${workerId}`
-if (platformOrganizationId) host.uuid = platformOrganizationId
+if (platformOrganizationId) host.organizationId = platformOrganizationId
 host.workerId = workerId
 host.isPrimary = false
 host.isWorker = true
 const db = await DB.init(host, { prompt: false, persistence: persistence ?? false, size: 64,
-    config: { ...(platformOrganizationId ? { uuid: platformOrganizationId } : {}),
+    config: {
         ...(bootstrapRoots ? { roots: bootstrapRoots } : {}),
         ...(configuredPersistenceRoot ? { path: persistenceDirectory } : {}), memory: {
         rejectAt: Number(process.env.BENCH_MEMORY_REJECT_AT ?? 85),

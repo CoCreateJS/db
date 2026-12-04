@@ -158,7 +158,7 @@ class DB {
         this.planner = plan
         this.#server = server
         this.#persistence = persistence
-        this.#platformOrganizationUuid = server.uuid ?? config.uuid
+        this.#platformOrganizationUuid = server.organizationId ?? config.organizationId
         this.#treeOptions = { ...options.treeOptions, path: config.path,
             size: options.treeOptions?.size ?? options.size,
             leafSize: options.treeOptions?.leafSize ?? options.leafSize }
