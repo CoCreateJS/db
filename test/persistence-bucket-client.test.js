@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createBucketTarget } from '../src/persistence/bucket.js'
+import { createBucketTarget } from '../src/server/persistence/bucket.js'
 
 test('Bucket signatures track request content, credential rotation, and UTC date changes', async t => {
     t.mock.timers.enable({ apis: ['Date'], now: new Date('2025-01-01T23:59:59Z') })

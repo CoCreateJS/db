@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createRuntime } from '../src/runtime.js'
+import { createRuntime } from '../test-support/runtime.mjs'
 import { MemoryDisk } from '../test-support/memory-disk.mjs'
 import { waitForIdle } from './benchmarks/shared/wait-for-index.mjs'
 

@@ -42,14 +42,14 @@
     "url": "https://github.com/CoCreateJS/db/issues"
   },
   "type": "module",
-  "main": "./src/index.js",
+  "main": "./src/server/index.js",
   "browser": "./src/client/index.js",
   "homepage": "https://CoCreateJS.com/docs/db",
   "imports": {
     "#db-persistence": {
-      "node": "./src/persistence/server.js",
-      "browser": "./src/persistence/client.js",
-      "default": "./src/persistence/server.js"
+      "node": "./src/server/persistence/server.js",
+      "browser": "./src/server/persistence/client.js",
+      "default": "./src/server/persistence/server.js"
     }
   },
   "dependencies": {
@@ -60,10 +60,10 @@
   "exports": {
     ".": {
       "browser": "./src/client/index.js",
-      "node": "./src/index.js",
-      "default": "./src/index.js"
+      "node": "./src/server/index.js",
+      "default": "./src/server/index.js"
     },
-    "./tree": "./src/trees/tree/index.js",
+    "./tree": "./src/server/trees/tree/index.js",
     "./client": "./src/client/index.js"
   }
 }

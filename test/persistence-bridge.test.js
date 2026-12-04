@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { emptyPersistence, executePersistence, persistenceRequest, submitPersistence } from '../src/persistence/index.js'
+import { emptyPersistence, executePersistence, persistenceRequest, submitPersistence } from '../src/server/persistence/index.js'
 
 test('persistence requests preserve the optional organization field and identity precedence', () => {
     const read = { operation: 'read', kind: 'leaf' }

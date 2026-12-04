@@ -5,7 +5,7 @@ import { appendFile, mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { cpus, totalmem } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import Disk from '../../../src/persistence/server.js'
+import Disk from '../../../src/server/persistence/server.js'
 import { createBenchmarkRecord } from '../../fixtures/lifecycle.mjs'
 import { waitForIndex } from '../shared/wait-for-index.mjs'
 
@@ -60,7 +60,7 @@ async function childRun() {
         } finally { if (measured) io.inFlight-- }
     } }
 
-    const { createRuntime } = await import('../../../src/runtime.js')
+    const { createRuntime } = await import('../../../test-support/runtime.mjs')
     const { EventEmitter } = await import('node:events')
     const db = await createRuntime(Object.assign(new EventEmitter(), { id: 'index-lifecycle-benchmark', isPrimary: true }), { persistence, size: 64, roots })
     const records = treeNames.map((_, treeIndex) => Array.from({ length: recordsPerTree }, (_, offset) => {

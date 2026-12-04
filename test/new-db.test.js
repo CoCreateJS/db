@@ -6,10 +6,10 @@ import { EventEmitter } from 'node:events'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import Disk from '../src/persistence/server.js'
-import { createRuntime } from '../src/runtime.js'
-import { Tree } from '../src/index.js'
-import { createConfiguration } from '../src/runtime.js'
+import Disk from '../src/server/persistence/server.js'
+import { createRuntime } from '../test-support/runtime.mjs'
+import { Tree } from '../src/server/index.js'
+import { createConfiguration } from '../src/server/configuration.js'
 import { inspectTree } from '../test-support/tree.mjs'
 import { leafPath, MemoryDisk } from '../test-support/memory-disk.mjs'
 
@@ -78,7 +78,7 @@ test('DB executes locally regardless of Server process role and unregisters tele
             send() { throw new Error('DB must not use Server transport') } })
         const db = await createRuntime(server, { persistence: false })
         try {
-            assert.deepEqual(server.eventNames(), ['telemetry'])
+            assert.deepEqual(server.eventNames(), ['telemetry', "$startsWith('db.')"])
             const response = await db.send({ ...envelope, execute: 'object.create', object: { value: 'local' } })
             assert.equal(response.success, true)
             const tree = await db.trees.get(envelope.organizationId, response.object[0].parent)

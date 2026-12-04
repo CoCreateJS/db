@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createRuntime } from '../src/runtime.js'
-import { treeContexts } from '../src/trees/tree/context.js'
+import { createRuntime } from '../test-support/runtime.mjs'
+import { treeContexts } from '../src/server/trees/tree/context.js'
 import { MemoryDisk, leafPath } from '../test-support/memory-disk.mjs'
-import { createStorage } from '../src/persistence/core.js'
+import { createStorage } from '../src/server/persistence/core.js'
 import { waitForIndex, waitForIdle, waitForCondition } from './benchmarks/shared/wait-for-index.mjs'
 
 const scope = { organizationId: 'queue-org', storage: 'main', database: 'app', array: 'items' }

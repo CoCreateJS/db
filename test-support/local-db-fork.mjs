@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import DB from '../src/index.js'
-import { databaseRuntimes } from '../src/runtime.js'
+import DB from '../src/server/index.js'
+import { databaseRuntimes } from '../src/server/context.js'
 import { waitForIdle } from '../test/benchmarks/shared/wait-for-index.mjs'
 import { MemoryDisk } from './memory-disk.mjs'
 

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { waitForIdle, waitForCondition } from './benchmarks/shared/wait-for-index.mjs'
-import planQuery from '../src/trees/planner.js'
+import planQuery from '../src/server/trees/planner.js'
 import { createTestTree, inspectTree } from '../test-support/tree.mjs'
 
 const path = { organizationId: 'crud-org', storage: 'test', database: 'app', array: 'items' }

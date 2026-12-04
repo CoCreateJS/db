@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { emptyPersistence } from '../src/persistence/index.js'
-import { createManager } from '../src/trees/manager.js'
-import { createConfiguration } from '../src/runtime.js'
-import { Branches } from '../src/trees/tree/branches.js'
+import { emptyPersistence } from '../src/server/persistence/index.js'
+import { createManager } from '../src/server/trees/manager.js'
+import { createConfiguration } from '../src/server/configuration.js'
+import { Branches } from '../src/server/trees/tree/branches.js'
 import { waitForIdle } from './benchmarks/shared/wait-for-index.mjs'
 
 async function setup() {
@@ -106,7 +106,7 @@ test('deleting an in-flight leaf retains its cleanup references until the delete
 })
 
 test('deleted leaves release per completed index batch, independently of other indexing and storage', async () => {
-    const { createStorage } = await import('../src/persistence/core.js')
+    const { createStorage } = await import('../src/server/persistence/core.js')
     let release
     const hold = new Promise(resolve => { release = resolve })
     const persistence = createStorage(async () => { await hold })

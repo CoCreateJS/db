@@ -5,10 +5,11 @@ import { availableParallelism, cpus, freemem, release as osRelease, tmpdir, tota
 import { EventEmitter } from 'node:events'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import Disk from '../../src/persistence/server.js'
+import Disk from '../../src/server/persistence/server.js'
 import { nodeMemory } from './shared/node-memory.mjs'
 import DB from '@cocreate/db'
-import { defaultConfiguration, databaseRuntimes } from '../../src/runtime.js'
+import { defaultConfiguration } from '../../src/server/configuration.js'
+import { databaseRuntimes } from '../../src/server/context.js'
 import { waitForIndex as observeIndexQueue, waitForIdle } from './shared/wait-for-index.mjs'
 import { benchmarkUuid, createBenchmarkRecord, lifecycleRoot } from '../fixtures/lifecycle.mjs'
 import { launch } from './shared/child-process.mjs'
@@ -459,7 +460,7 @@ async function runOne(size, runIndex, outputFile, { samples, warmups, sustainMs,
                 ? await readdir(databaseDirectory, { recursive: true, withFileTypes: true })
                 : []
             result.persistenceDrain = {
-                adapter: '../../src/persistence/server.js',
+                adapter: '../../src/server/persistence/server.js',
                 queueEmpty: true,
                 remainingQueueGroups: Object.keys(persistence?.queue ?? {}).length,
                 filesOnDiskAfterDrain: diskFiles.filter(entry => entry.isFile()).length

@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createRuntime } from '../src/runtime.js'
-import { createStorage } from '../src/persistence/core.js'
-import { Leaves } from '../src/trees/tree/leaves.js'
+import { createRuntime } from '../test-support/runtime.mjs'
+import { createStorage } from '../src/server/persistence/core.js'
+import { Leaves } from '../src/server/trees/tree/leaves.js'
 import { waitForIndex } from './benchmarks/shared/wait-for-index.mjs'
 
 const scope = { organizationId: 'handoff', storage: 'main', database: 'app', array: 'items' }

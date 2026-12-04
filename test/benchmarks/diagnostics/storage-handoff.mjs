@@ -7,12 +7,12 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
-import { createRuntime } from '../../../src/runtime.js'
+import { createRuntime } from '../../../test-support/runtime.mjs'
 import { MemoryDisk } from '../../../test-support/memory-disk.mjs'
 import { createBenchmarkRecord, lifecycleRoot } from '../../fixtures/lifecycle.mjs'
 import { waitForIndex } from '../shared/wait-for-index.mjs'
 const sourceFingerprint = createHash('sha256')
-for (const path of ['src/persistence/index.js', 'src/persistence/core.js', 'src/persistence/log.js', 'src/persistence/server.js', 'src/runtime.js', 'src/trees/index.js', 'src/trees/tree/index.js', 'src/trees/manager.js', 'src/trees/tree/leaves.js'])
+for (const path of ['src/server/persistence/index.js', 'src/server/persistence/core.js', 'src/server/persistence/log.js', 'src/server/persistence/server.js', 'src/server/index.js', 'src/server/configuration.js', 'src/server/context.js', 'src/server/trees/index.js', 'src/server/trees/tree/index.js', 'src/server/trees/manager.js', 'src/server/trees/tree/leaves.js'])
     sourceFingerprint.update(readFileSync(new URL('../../../' + path, import.meta.url)))
 const fingerprint = sourceFingerprint.digest('hex')
 const records = Number(process.env.BENCH_RECORDS ?? 10000)

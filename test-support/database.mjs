@@ -2,8 +2,8 @@ import { after } from 'node:test'
 import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import Disk from '../src/persistence/server.js'
-import { createRuntime as sourceDB } from '../src/runtime.js'
+import Disk from '../src/server/persistence/server.js'
+import { createRuntime as sourceDB } from './runtime.mjs'
 
 let sequence = 0
 const directories = new Set()

@@ -1,5 +1,11 @@
 # CoCreateDB source API
 
+The Node package entry is `server/index.js`, which initializes DB and exports
+`Tree`. Its Trees and storage adapters live in `server/trees/` and
+`server/persistence/`. The browser package entry is `client/index.js`,
+which uses IndexedDB. The `@cocreate/db/tree` and `@cocreate/db/client`
+subpaths resolve to the same Tree and browser implementations.
+
 ```js
 import DB, { Tree } from '@cocreate/db'
 

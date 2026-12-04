@@ -3,8 +3,9 @@ import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import DB, { Tree } from '@cocreate/db'
 import * as api from '@cocreate/db'
-import { treeContexts } from '../src/trees/tree/context.js'
-import { databaseRuntimes } from '../src/runtime.js'
+import { Tree as TreeSubpath } from '@cocreate/db/tree'
+import { treeContexts } from '../src/server/trees/tree/context.js'
+import { databaseRuntimes } from '../src/server/context.js'
 import { waitForIdle } from './benchmarks/shared/wait-for-index.mjs'
 import { MemoryDisk } from '../test-support/memory-disk.mjs'
 
@@ -53,6 +54,7 @@ test('DB.init is the only DB constructor and returns the thin public interface',
     assert.equal(typeof DB, 'object')
     assert.deepEqual(Object.keys(DB), ['init'])
     assert.deepEqual(Object.keys(api).sort(), ['Tree', 'default'])
+    assert.equal(Tree, TreeSubpath)
     const db = await DB.init({}, { prompt: false, persistence: false })
     try {
         assert.deepEqual(Object.keys(db).sort(), ['availableMemory', 'close', 'config', 'execute', 'getOrganization', 'organizations', 'persistence', 'send'])

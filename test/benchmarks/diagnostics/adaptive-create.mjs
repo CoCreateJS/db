@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { availableParallelism, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { createRuntime } from '../../../src/runtime.js'
+import { createRuntime } from '../../../test-support/runtime.mjs'
 import { lifecycleRoot } from '../../fixtures/lifecycle.mjs'
 import { createResidencyRecord } from './fixtures/residency.mjs'
 

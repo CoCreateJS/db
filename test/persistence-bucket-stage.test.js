@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createPersistence } from '../src/persistence/bucket-stage.js'
+import { createPersistence } from '../src/server/persistence/bucket-stage.js'
 
 const leaf = { kind: 'leaf', operation: 'write', organizationId: 'bucket-test', primary: 'tree', uuid: 'leaf' }
 const target = (id, fetch) => ({ id, url: 'https://bucket.invalid/' + id, signing: false, fetch })

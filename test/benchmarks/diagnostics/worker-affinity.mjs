@@ -380,7 +380,7 @@ const terminateWorkers = async () => {
     }))
 }
 const sourceHash = createHash('sha256')
-for (const file of ['src/runtime.js', 'src/trees/index.js', 'src/persistence/index.js', 'src/persistence/core.js', 'src/persistence/log.js', 'src/persistence/server.js', 'src/persistence/client.js', 'src/persistence/bucket.js', 'src/persistence/bucket-stage.js', 'src/trees/tree/index.js', 'src/trees/manager.js', 'src/trees/tree/execute.js', 'src/trees/tree/leaves.js', 'src/trees/tree/branches.js', 'test-support/worker-affinity-db.mjs', 'test/benchmarks/diagnostics/worker-affinity.mjs', 'test/benchmarks/shared/remove-fixture.mjs'])
+for (const file of ['src/server/index.js', 'src/server/configuration.js', 'src/server/context.js', 'src/server/trees/index.js', 'src/server/persistence/index.js', 'src/server/persistence/core.js', 'src/server/persistence/log.js', 'src/server/persistence/server.js', 'src/server/persistence/client.js', 'src/server/persistence/bucket.js', 'src/server/persistence/bucket-stage.js', 'src/server/trees/tree/index.js', 'src/server/trees/manager.js', 'src/server/trees/tree/execute.js', 'src/server/trees/tree/leaves.js', 'src/server/trees/tree/branches.js', 'test-support/worker-affinity-db.mjs', 'test/benchmarks/diagnostics/worker-affinity.mjs', 'test/benchmarks/shared/remove-fixture.mjs'])
     sourceHash.update(readFileSync(resolve(repoRoot, file)))
 const runContext = {
     sourceFingerprint: sourceHash.digest('hex'), idMode, persistenceMode, workerHeapMb: heapMb ?? null,

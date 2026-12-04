@@ -1,7 +1,7 @@
 # Persistence
 
 DB exposes one replaceable `persistence` resource and owns its default
-persistence lifecycle in `src/persistence/`. The subsystem owns local storage
+persistence lifecycle in `src/server/persistence/`. The subsystem owns local storage
 reads, writes, deletes, queue state, leaf-log consolidation, retries, optional
 Bucket staging and errors. There is no separate Tree `disk` property or
 provider-specific read fallback. Custom resources can still replace the default.

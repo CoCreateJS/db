@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createOrganization } from '../test-support/tree.mjs'
-import { Trees } from '../src/trees/index.js'
-import { emptyPersistence } from '../src/persistence/index.js'
+import { Trees } from '../src/server/trees/index.js'
+import { emptyPersistence } from '../src/server/persistence/index.js'
 import { MemoryDisk } from '../test-support/memory-disk.mjs'
 
 const unresolved = () => ({

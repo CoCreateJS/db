@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Trees } from '../src/trees/index.js'
-import { treeContexts } from '../src/trees/tree/context.js'
+import { Trees } from '../src/server/trees/index.js'
+import { treeContexts } from '../src/server/trees/tree/context.js'
 
 function fixture() {
     const persistence = { queue: Object.create(null), execute() {} }

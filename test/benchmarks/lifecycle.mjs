@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { availableParallelism } from 'node:os'
 import { join, resolve } from 'node:path'
-import { createRuntime } from '../../src/runtime.js'
+import { createRuntime } from '../../test-support/runtime.mjs'
 import { createLifecycleFixture, createLifecycleRecord, lifecycleFixtureHash, lifecycleQueries, lifecycleRoot } from '../fixtures/lifecycle.mjs'
 
 const sizes = process.argv[2]?.split(',').map(Number) ?? [1000]

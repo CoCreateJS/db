@@ -1,6 +1,10 @@
 import { emptyPersistence, initPersistence } from './persistence/index.js'
 import planner from './trees/planner.js'
 import { Trees } from './trees/index.js'
+import { createConfiguration, defaultConfiguration } from './configuration.js'
+import { databaseRuntimes } from './context.js'
+
+export { Tree } from './trees/tree/index.js'
 
 const requestPrefix = 'db.'
 const requestEvent = "$startsWith('db.')"
@@ -30,38 +34,8 @@ const capacityError = (usedPercent, thresholdPercent) => Object.assign(new Error
     capacity: { usedPercent, thresholdPercent }
 })
 
-export function defaultConfiguration() {
-    return {
-        version: '1.0.0',
-        roots: {
-            storage: {},
-            database: { parent: 'storage' },
-            array: { parent: 'database' },
-            object: { parent: 'array' },
-            index: { parent: 'array' }
-        },
-        indexes: [],
-        memory: { harvestAt: 75, retainAt: 50, rejectAt: 85, resumeAt: 80 }
-    }
-}
-
-export function createConfiguration(config = {}) {
-    const defaults = defaultConfiguration()
-    if (!isRecord(config)) throw new TypeError('DB configuration must be an object')
-    const roots = config.roots === undefined ? defaults.roots : config.roots
-    if (!isRecord(roots)) throw new TypeError('roots must be an object')
-    const indexes = config.indexes ?? []
-    if (!Array.isArray(indexes)) throw new TypeError('indexes must be an array')
-    return {
-        ...config,
-        version: config.version ?? defaults.version,
-        roots: structuredClone(roots),
-        indexes: structuredClone(indexes)
-    }
-}
-
 /** Compose a local Tree engine with one replaceable persistence resource. */
-export async function createRuntime(server = {}, options = {}) {
+async function createRuntime(server = {}, options = {}) {
     const memoryBaseline = options.memoryBaselineBytes === undefined ? await readAvailableMemory() :
         { total: undefined, available: options.memoryBaselineBytes }
     const config = createConfiguration({ ...options.config,
@@ -92,7 +66,7 @@ export async function createRuntime(server = {}, options = {}) {
     return db
 }
 
-export async function init(server = {}, options = {}) {
+async function init(server = {}, options = {}) {
     let config = options.config
     if (config === undefined && options.prompt !== false) {
         const { default: Config } = await import('@cocreate/config')
@@ -445,5 +419,4 @@ class DB {
     }
 }
 
-// Internal diagnostics only; not exported from the package entry.
-export const databaseRuntimes = new WeakMap()
+export default { init }

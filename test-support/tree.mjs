@@ -1,7 +1,7 @@
 import { after } from 'node:test'
-import { Trees } from '../src/trees/index.js'
-import { createConfiguration } from '../src/runtime.js'
-import { treeContexts } from '../src/trees/tree/context.js'
+import { Trees } from '../src/server/trees/index.js'
+import { createConfiguration } from '../src/server/configuration.js'
+import { treeContexts } from '../src/server/trees/tree/context.js'
 
 const organizations = new Set()
 const stores = new WeakMap()
@@ -114,7 +114,7 @@ export function inspectTree(tree) {
 }
 
 export async function testOrganization(db, id) {
-    const { databaseRuntimes } = await import('../src/runtime.js')
+    const { databaseRuntimes } = await import('../src/server/context.js')
     const runtime = databaseRuntimes.get(db) ?? db
     return inspectOrganization(await db.organizations.get(id), runtime.trees)
 }

@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
-import DB from '../src/index.js'
-import { databaseRuntimes } from '../src/runtime.js'
+import DB from '../src/server/index.js'
+import { databaseRuntimes } from '../src/server/context.js'
 import { MemoryDisk } from '../test-support/memory-disk.mjs'
 import { waitForCondition, waitForIndex, waitForIdle } from './benchmarks/shared/wait-for-index.mjs'
 

@@ -6,8 +6,8 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import Disk from '../../../src/persistence/server.js'
-import { createRuntime } from '../../../src/runtime.js'
+import Disk from '../../../src/server/persistence/server.js'
+import { createRuntime } from '../../../test-support/runtime.mjs'
 import { benchmarkUuid, createBenchmarkRecord, lifecycleRoot } from '../../fixtures/lifecycle.mjs'
 import { launch } from '../shared/child-process.mjs'
 
@@ -205,7 +205,7 @@ async function orchestrate(size, uuidMode) {
         sourceRevision: gitRevision(), sourceWorkingTreeDirty: execFileSync('git', ['status', '--porcelain'], { cwd: repo, encoding: 'utf8' }).trim().length > 0,
         sourceHashes: {}, results: []
     }
-    for (const file of ['src/index.js', 'src/runtime.js', 'src/trees/tree/execute.js', 'src/trees/planner.js', 'src/trees/tree/index.js', 'src/trees/manager.js', 'src/trees/tree/leaves.js', 'test/fixtures/lifecycle.mjs', 'test/benchmarks/diagnostics/create-acknowledgement.mjs']) {
+    for (const file of ['src/server/index.js', 'src/server/configuration.js', 'src/server/context.js', 'src/server/trees/tree/execute.js', 'src/server/trees/planner.js', 'src/server/trees/tree/index.js', 'src/server/trees/manager.js', 'src/server/trees/tree/leaves.js', 'test/fixtures/lifecycle.mjs', 'test/benchmarks/diagnostics/create-acknowledgement.mjs']) {
         manifest.sourceHashes[file] = createHash('sha256').update(await readFile(join(repo, file))).digest('hex')
     }
     for (let runIndex = 1; runIndex <= runs; runIndex++) {

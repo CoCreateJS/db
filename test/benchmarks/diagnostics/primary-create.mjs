@@ -3,13 +3,13 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import Disk from '../../../src/persistence/server.js'
+import Disk from '../../../src/server/persistence/server.js'
 import { createBenchmarkRecord, lifecycleRoot, benchmarkFixtureHash } from '../../fixtures/lifecycle.mjs'
 import { waitForIdle } from '../shared/wait-for-index.mjs'
 
 const source = resolve(process.argv[2] ?? '.')
 const load = path => import(pathToFileURL(join(source, path)))
-const { createRuntime } = await load('src/runtime.js')
+const { createRuntime } = await load('test-support/runtime.mjs')
 const directory = await mkdtemp(join(tmpdir(), 'cocreate-primary-profile-'))
 const adapter = await Disk.init({ directory })
 const io = {}

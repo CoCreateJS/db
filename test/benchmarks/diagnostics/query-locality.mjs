@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, rm, statfs, writeFile } from 'node:fs/promises'
 import { totalmem } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { createRuntime } from '../../../src/runtime.js'
+import { createRuntime } from '../../../test-support/runtime.mjs'
 
 const { values } = parseArgs({ options: {
     mode: { type: 'string', default: 'focused' },
