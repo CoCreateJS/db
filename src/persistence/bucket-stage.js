@@ -26,7 +26,9 @@ export function createPersistence(disk, options = {}) {
     const clients = new Map()
     let active = 0
     let timer
-    let wake
+    let timerAt = Infinity
+    let pumpScheduled = false
+    let idleChange, wake
 
     function keyFor(request) { return storagePath(request) }
     function nextVersion(key) {
@@ -51,10 +53,29 @@ export function createPersistence(disk, options = {}) {
         if (!client) { client = createBucketTarget(target); clients.set(id, client) }
         return client
     }
-    function notify() { wake?.(); wake = undefined }
-    function schedule(waitMs = debounceMs) {
+    function notify() {
+        wake?.()
+        idleChange = wake = undefined
+    }
+
+    function schedule(readyAt, earlierOnly = false) {
+        if (earlierOnly && timerAt <= readyAt) return
         if (timer) clearTimeout(timer)
-        timer = setTimeout(() => { timer = undefined; pump() }, waitMs)
+        timerAt = readyAt
+        timer = setTimeout(() => {
+            timer = undefined
+            timerAt = Infinity
+            pump()
+        }, Math.max(0, readyAt - Date.now()))
+    }
+
+    function requestPump() {
+        if (pumpScheduled) return
+        pumpScheduled = true
+        setImmediate(() => {
+            pumpScheduled = false
+            pump()
+        })
     }
 
     function onDiskComplete(request) {
@@ -64,13 +85,14 @@ export function createPersistence(disk, options = {}) {
         const version = request.persistenceGeneration ?? versions.get(key) ?? nextVersion(key)
         if (version !== versions.get(key)) return
         const current = pending.get(key)
+        const readyAt = Date.now() + debounceMs
         if (current?.version === version) {
             current.request = { ...request }
-            current.readyAt = Date.now() + debounceMs
+            current.readyAt = readyAt
         } else {
-            pending.set(key, { key, request: { ...request }, version, readyAt: Date.now() + debounceMs, targets: undefined, completedTargets: new Set() })
+            pending.set(key, { key, request: { ...request }, version, readyAt, targets: undefined, completedTargets: new Set() })
         }
-        schedule(debounceMs)
+        schedule(readyAt)
         notify()
     }
 
@@ -138,9 +160,14 @@ export function createPersistence(disk, options = {}) {
     function pump() {
         if (active >= concurrency) return
         const now = Date.now()
+        let nextReadyAt = Infinity
         for (const [key, item] of pending) {
             if (active >= concurrency) break
-            if (inFlight.has(key) || item.readyAt > now) continue
+            if (inFlight.has(key)) continue
+            if (item.readyAt > now) {
+                if (item.readyAt < nextReadyAt) nextReadyAt = item.readyAt
+                continue
+            }
             pending.delete(key)
             inFlight.set(key, item)
             active++
@@ -154,9 +181,10 @@ export function createPersistence(disk, options = {}) {
                 inFlight.delete(key)
                 active--
                 notify()
-                if (pending.size) schedule(Math.max(0, Math.min(...[...pending.values()].map(value => value.readyAt)) - Date.now()))
+                if (pending.size) requestPump()
             })
         }
+        if (active < concurrency && nextReadyAt !== Infinity) schedule(nextReadyAt, true)
     }
 
     async function execute(request = {}) {
@@ -182,11 +210,9 @@ export function createPersistence(disk, options = {}) {
     async function idle() {
         await disk.idle?.()
         while (pending.size || inFlight.size) {
-            if (!timer && pending.size) {
-                const readyAt = Math.min(...[...pending.values()].map(item => item.readyAt))
-                schedule(Math.max(0, readyAt - Date.now()))
-            }
-            await new Promise(resolve => { wake = resolve })
+            if (!timer && pending.size) requestPump()
+            idleChange ??= new Promise(resolve => { wake = resolve })
+            await idleChange
         }
     }
 
