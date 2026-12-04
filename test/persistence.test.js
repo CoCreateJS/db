@@ -274,3 +274,48 @@ test('harvesting stores pending leaves as a log and drops the Tree before leaf m
         assert.equal(response.object[0].score, 7)
     } finally { release(); await runtime.close() }
 })
+
+test('leaf log offsets agree before and after reopening a merged UTF-8 snapshot', async () => {
+    const files = new Map(), mutations = []
+    const access = async (request, path) => {
+        if (request.operation === 'write') files.set(path, request.data)
+        if (request.operation === 'delete') files.delete(path)
+        if (request.operation === 'has') return files.has(path)
+        if (request.kind === 'leaf' && request.operation !== 'read' && request.operation !== 'has')
+            mutations.push(request)
+        if (request.operation !== 'read') return
+        if (!files.has(path)) throw Object.assign(new Error('Missing'), { code: 'ENOENT' })
+        return files.get(path)
+    }
+    const readRange = async (path, offset, length) =>
+        Buffer.from(files.get(path)).subarray(offset, offset + length).toString('utf8')
+    const scope = { organizationId: 'org', primary: 'primary' }
+    const harvest = { ...scope, operation: 'harvest', kind: 'branch', uuid: scope.primary }
+    const leaf = (uuid, operation = 'read') => ({ ...scope, uuid, operation, kind: 'leaf' })
+    const job = (uuid, data, generation) => ({ request: {
+        ...leaf(uuid, data === undefined ? 'delete' : 'write'), data, persistenceGeneration: generation
+    } })
+    const first = '{"message":"café ☕"}', second = '{"message":"東京 🌐"}'
+    const logs = createLeafLogs(access, artifactPath, readRange)
+    await logs.save(harvest, [job('前', first, 1), job('updated', first, 2), job('deleted', first, 3)])
+    assert.equal(await logs.read(leaf('updated'), artifactPath(leaf('updated'))), first)
+
+    files.set(artifactPath(leaf('deleted')), 'older version')
+    await logs.save(harvest, [job('updated', Buffer.from(second), 4), job('deleted', undefined, 5)])
+    const reopened = createLeafLogs(access, artifactPath, readRange)
+    for (const reader of [logs, reopened]) {
+        assert.equal(await reader.read(leaf('前'), artifactPath(leaf('前'))), first)
+        assert.equal(await reader.read(leaf('updated'), artifactPath(leaf('updated'))), second)
+        assert.equal(await reader.read(leaf('deleted'), artifactPath(leaf('deleted'))), undefined)
+        assert.equal(await reader.read(leaf('deleted', 'has'), artifactPath(leaf('deleted'))), false)
+    }
+    assert.equal(await reopened.materialize(harvest, 2), false)
+    assert.equal(await reopened.materialize(harvest, 2), true)
+    assert.deepEqual(mutations.map(({ uuid, persistenceGeneration }) => [uuid, persistenceGeneration]), [
+        ['前', 1], ['updated', 4], ['deleted', 5]
+    ])
+    assert.equal(files.get(artifactPath(leaf('前'))), first)
+    assert.equal(files.get(artifactPath(leaf('updated'))), second)
+    assert.equal(files.has(artifactPath(leaf('deleted'))), false)
+    assert.equal([...files.keys()].some(path => path.endsWith('/leaves.log')), false)
+})

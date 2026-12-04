@@ -2,42 +2,48 @@ import { isMissingDiskError } from './core.js'
 
 const encoder = new TextEncoder()
 const decoder = new TextDecoder('utf-8', { ignoreBOM: true })
+const byteLength = typeof Buffer === 'function' && typeof Buffer.byteLength === 'function'
+    ? text => Buffer.byteLength(text)
+    : text => encoder.encode(text).length
 
 /** One length-indexed, temporary leaf snapshot per primary. Physical I/O stays in the provider. */
 export function createLeafLogs(access, resolvePath, readRange) {
     const states = new Map()
     const address = request => resolvePath({ ...request, operation: 'read', kind: 'branch', uuid: request.primary }).replace(/root\.json$/, 'leaves.log')
 
-    function index(text) {
+    function indexText(text) {
         const newline = text.indexOf('\n')
-        const entries = JSON.parse(text.slice(0, newline))
-        let position = encoder.encode(text.slice(0, newline + 1)).length
+        return indexEntries(JSON.parse(text.slice(0, newline)), byteLength(text.slice(0, newline + 1)))
+    }
+
+    function indexEntries(entries, position) {
         const leaves = new Map()
         for (const entry of entries) {
-            leaves.set(entry.uuid, { ...entry, position })
+            entry.position = position
+            leaves.set(entry.uuid, entry)
             position += entry.length
         }
         return { leaves, remaining: [...leaves.values()], cursor: 0 }
     }
 
-    async function load(request) {
-        const path = address(request)
+    function load(path) {
         let state = states.get(path)
         if (!state) {
-            state = access({ operation: 'read', kind: 'file' }, path).then(index).catch(error => {
+            state = access({ operation: 'read', kind: 'file' }, path).then(indexText).catch(error => {
                 if (isMissingDiskError(error)) return { leaves: new Map(), remaining: [], cursor: 0 }
                 states.delete(path)
                 throw error
             })
             states.set(path, state)
         }
-        return { path, state: await state }
+        return state
     }
 
     const logs = {
         async read(request, path) {
             if (request.kind !== 'leaf') return await access(request, path)
-            const { path: logPath, state } = await load(request)
+            const logPath = address(request)
+            const state = await load(logPath)
             const entry = state.leaves.get(request.uuid)
             if (!entry) return await access(request, path)
             if (request.operation === 'has') return entry.operation !== 'delete'
@@ -47,9 +53,10 @@ export function createLeafLogs(access, resolvePath, readRange) {
         },
         async save(request, jobs) {
             const entries = [], contents = [], replacements = new Set(jobs.map(job => job.request.uuid))
-            const { path: previousPath, state: previous } = await load(request)
+            const path = address(request)
+            const previous = await load(path)
             if (previous.remaining.length) {
-                const bytes = encoder.encode(await access({ operation: 'read', kind: 'file' }, previousPath))
+                const bytes = encoder.encode(await access({ operation: 'read', kind: 'file' }, path))
                 for (const entry of previous.leaves.values()) if (!replacements.has(entry.uuid)) {
                     entries.push({ uuid: entry.uuid, operation: entry.operation, length: entry.length,
                         ...(entry.persistenceGeneration === undefined ? {} : { persistenceGeneration: entry.persistenceGeneration }) })
@@ -60,18 +67,18 @@ export function createLeafLogs(access, resolvePath, readRange) {
                 const data = leaf.operation === 'delete' ? '' : typeof leaf.data === 'string' ? leaf.data
                     : ArrayBuffer.isView(leaf.data) || leaf.data instanceof ArrayBuffer ? decoder.decode(leaf.data)
                     : (() => { throw new TypeError('Harvest logs require serialized text or byte leaves') })()
-                entries.push({ uuid: leaf.uuid, operation: leaf.operation, length: encoder.encode(data).length,
+                entries.push({ uuid: leaf.uuid, operation: leaf.operation, length: byteLength(data),
                     ...(leaf.persistenceGeneration === undefined ? {} : { persistenceGeneration: leaf.persistenceGeneration }) })
                 contents.push(data)
             }
-            const text = JSON.stringify(entries) + '\n' + contents.join('')
-            const path = address(request)
-            await access({ operation: 'write', kind: 'file', data: text }, path)
-            states.set(path, Promise.resolve(index(text)))
+            const header = JSON.stringify(entries) + '\n'
+            await access({ operation: 'write', kind: 'file', data: header + contents.join('') }, path)
+            states.set(path, Promise.resolve(indexEntries(entries, byteLength(header))))
         },
         // Bounded batches let newly queued branches take priority on the next turn.
         async materialize(request, batchSize = 1) {
-            const { path, state } = await load(request)
+            const path = address(request)
+            const state = await load(path)
             if (state.writing) return await state.writing
             state.writing = (async () => {
                 const batch = state.remaining.slice(state.cursor, state.cursor + batchSize)
@@ -98,7 +105,7 @@ export function createLeafLogs(access, resolvePath, readRange) {
             return await access(request, path)
         },
         async recover(request) {
-            const { state } = await load(request)
+            const state = await load(address(request))
             return state.remaining.length > 0
         },
         clear() { states.clear() }
