@@ -50,23 +50,33 @@ export default async function execute(request = {}) {
     const activity = tree.operation()
     const output = []
     if (root) response[root] = output
-    const result = (success, error) => ({
-        ...(pagination ? { ...response, filter: {
+    const result = (success, error) => {
+        if (pagination) response.filter = {
             ...request.filter,
             startingIndex: pagination.start,
             index: pagination.start + output.length,
             limit: pagination.limit,
             count: pagination.count
-        } } : response),
-        awareness: [...awareness],
-        success,
-        ...(error ? { error: [error.message] } : {})
-    })
+        }
+        response.awareness = [...awareness]
+        response.success = success
+        if (error) response.error = [error.message]
+        return response
+    }
 
     try {
         if (!root || !methods.has(operation)) throw new Error(`Unsupported CRUD operation: ${request.execute}`)
-        const values = inputs(request[root], root)
         const filter = request.filter?.isFilter === false ? undefined : request.filter
+        const input = request[root]
+        if (operation === 'read' && !filter && isRecord(input) && typeof input.uuid === 'string' && input.uuid) {
+            const leaf = await tree.leaves.get(input.uuid)
+            if (leaf && tree.matchesRoot(root, leaf)) {
+                output.push(leaf)
+                addAwareness(leaf, awareness, true)
+            }
+            return result(true)
+        }
+        const values = inputs(input, root)
         if (operation === 'create' && filter) throw new Error('Filters are not supported for create')
         if (root === 'object' && operation === 'update' && !values.length && !request.$update)
             return result(true)
@@ -95,9 +105,13 @@ export default async function execute(request = {}) {
                 throw new Error(`${root}.update requires identity or filter`)
             return result(true)
         }
-        const refs = values.map(value => ({ value, ref: identity(root, value) })).filter(item => item.ref)
+        const refs = []
+        for (const value of values) {
+            const ref = identity(root, value)
+            if (ref) refs.push({ value, ref })
+        }
         const directUuidOnly = refs.length > 0 && refs.every(item => Boolean(item.ref.uuid))
-        const scope = directUuidOnly ? undefined : tree.getPrimaryBranch(request)
+        const scope = directUuidOnly ? undefined : tree.getPrimaryBranch(request, false)
         const filterQuery = filter?.query ?? {}
         const start = filter?.startingIndex ?? filter?.index ?? 0
         const requestedLimit = filter?.limit ?? 50
@@ -105,6 +119,21 @@ export default async function execute(request = {}) {
         const limit = filter ? (requestedLimit === 0 ? Infinity : requestedLimit) : Infinity
         if (filter) pagination = { start, limit: requestedLimit, count: 0 }
         if (scope?.missing) return result(true)
+        if (operation === 'read' && filter && !refs.length) {
+            const plan = await tree.planner(scope, filterQuery, filter)
+            plan.mutating = !request.execute.endsWith('.read')
+            plan.countMatches = true
+            let matched = 0
+            // The query iterator already filters, deduplicates and paginates.
+            for await (const leaf of tree.getLeaves(plan, activity)) {
+                matched++
+                if (output.length >= limit) continue
+                output.push(leaf)
+                addAwareness(leaf, awareness, true)
+            }
+            pagination.count = Math.max(matched, plan.count ?? plan.matched ?? 0)
+            return result(true)
+        }
         const seen = new Set()
         let matched = 0
         let skipped = 0

@@ -68,6 +68,8 @@ function reference(payload, root) {
 
 /** Instance-local Trees, indexing, storage queues and harvesting. */
 export class Trees {
+    #treeLayouts = new WeakMap()
+
     constructor(options = {}) {
         this.options = options
         this.organizations = new Map()
@@ -120,7 +122,7 @@ export class Trees {
         return this.#getTree(this.#entry(organizationId), uuid, config)
     }
 
-    async #getTree(entry, uuid, config) {
+    async #getTree(entry, uuid, config, ownedLayout = false) {
         const tables = entry.trees
         let tree = tables.get(uuid)
         if (treeContexts.has(tree)) { this.#idle(entry, tree); tree = tables.get(uuid) }
@@ -134,12 +136,15 @@ export class Trees {
             tables.set(uuid, tree)
         }
         try {
-            await tree.init(config)
-            if (config && treeContexts.has(tree) && JSON.stringify(tree.config.roots) !== JSON.stringify(config.roots))
-                await treeContexts.get(tree).configureRoots(config.roots)
+            if (!treeContexts.has(tree)) await tree.init(config)
+            const context = treeContexts.get(tree)
+            if (config && (!ownedLayout || this.#treeLayouts.get(tree) !== config.roots)) {
+                if (!context.matchesRoots(config.roots)) await context.configureRoots(config.roots)
+            }
+            if (!this.#treeLayouts.has(tree)) context.onIndexed = () => this.#idle(entry, tree)
+            this.#treeLayouts.set(tree, ownedLayout ? config?.roots : undefined)
         }
         catch (error) { if (tables.get(uuid) === tree) tables.delete(uuid); throw error }
-        treeContexts.get(tree).onIndexed = () => this.#idle(entry, tree)
         return tree
     }
 
@@ -255,13 +260,23 @@ export class Trees {
         }
         if (operation === 'configure' && !tables.has(uuid)) return
         if (operation === 'drop') { tables.delete(uuid); return }
-        // Pin the Tree before initialization can yield to harvesting.
-        const pending = this.#getTree(entry, uuid, config)
-        const tree = tables.get(uuid) ?? await pending
+        let tree = tables.get(uuid)
+        let context = treeContexts.get(tree)
+        const layout = config?.roots ?? this.#treeLayout(entry, root).roots
+        let pending
+        // A resident Tree with the current schema can be pinned immediately.
+        // Disk-first and memory pressure still run the normal residency checks.
+        if (!context || this.#treeLayouts.get(tree) !== layout || this.harvesting ||
+            this.options.diskFirst || context.diskFirst) {
+            pending = this.#getTree(entry, uuid, config ?? this.#treeConfiguration(entry, uuid, root), true)
+            tree = tables.get(uuid) ?? await pending
+        }
         tree.active++
         try {
-            await pending
-            const context = treeContexts.get(tree)
+            if (pending) {
+                await pending
+                context = treeContexts.get(tree)
+            }
             switch (operation) {
                 case 'execute': return await tree.execute(request)
                 case 'hasRoot': return await context.hasRoot(request)
@@ -281,7 +296,7 @@ export class Trees {
         Object.assign(entry, {
             path, treeOptions, roots, schema: rootSchema(roots),
             rootNamesByUuid: new Map(Object.entries(roots).map(([name, root]) => [root.uuid, name])),
-            resolving: new Map(), creating: new Set()
+            rootPaths: new Map(), rootLayouts: new Map(), resolving: new Map(), creating: new Set()
         })
         this.#save(entry)
 
@@ -351,6 +366,8 @@ export class Trees {
         }
         entry.roots = roots
         entry.schema = schema
+        entry.rootPaths.clear()
+        entry.rootLayouts.clear()
         entry.rootNamesByUuid = namesByUuid
         this.#save(entry)
         const trees = new Map()
@@ -371,20 +388,30 @@ export class Trees {
         return structuredClone(path === undefined ? entry.roots : entry.roots[path])
     }
 
-    #treeConfiguration(entry, uuid, rootName) {
+    #treeLayout(entry, rootName) {
+        let layout = entry.rootLayouts.get(rootName)
+        if (layout) return layout
         const root = entry.roots[rootName]
         if (!root) throw new Error(`Root is not configured: ${rootName}`)
-        const parentName = root.parent === undefined ? undefined : entry.rootNamesByUuid.get(root.parent)
-        const roots = parentName === undefined ? { [rootName]: this.#rootNode(entry, rootName) } : this.#rootNode(entry, parentName)
-        return { ...entry.treeOptions, uuid, roots, ...(parentName === undefined ? {} : { parent: uuid }) }
+        const parent = root.parent === undefined ? undefined : entry.rootNamesByUuid.get(root.parent)
+        const roots = parent === undefined ? { [rootName]: this.#rootNode(entry, rootName) } : this.#rootNode(entry, parent)
+        layout = { roots, parent }
+        entry.rootLayouts.set(rootName, layout)
+        return layout
     }
 
-    #run(entry, uuid, request) {
-        const root = String(request.execute ?? '').split('.')[0]
-        return this.#executeTree(entry, { operation: 'execute', uuid, config: this.#treeConfiguration(entry, uuid, root), request })
+    #treeConfiguration(entry, uuid, rootName) {
+        const { roots, parent } = this.#treeLayout(entry, rootName)
+        return { ...entry.treeOptions, uuid, roots, ...(parent === undefined ? {} : { parent: uuid }) }
+    }
+
+    #run(entry, uuid, request, root = String(request.execute ?? '').split('.')[0]) {
+        return this.#executeTree(entry, { operation: 'execute', uuid, root, request })
     }
 
     #rootPath(entry, target) {
+        const existing = entry.rootPaths.get(target)
+        if (existing) return existing
         if (!entry.roots[target]) throw new Error(`Root is not configured: ${target}`)
         const path = [target]
         let parent = entry.roots[target].parent
@@ -394,6 +421,7 @@ export class Trees {
             path.unshift(name)
             parent = entry.roots[name].parent
         }
+        entry.rootPaths.set(target, path)
         return path
     }
 
@@ -406,24 +434,30 @@ export class Trees {
     async #findPrimaries(entry, payload, target, create) {
         const path = this.#rootPath(entry, target)
         let primaries = [entry.roots[path[0]].uuid]
-        for (const root of path.slice(0, -1)) {
+        for (let depth = 0; depth < path.length - 1; depth++) {
+            const root = path[depth]
             const ref = reference(payload, root)
             if (!ref && create) throw new Error('Missing root reference')
-            const next = []
+            let next
             for (const primary of primaries) {
                 let leaves = []
                 if (ref?.name) {
-                    const leaf = await this.#executeTree(entry, { operation: 'findRoot', uuid: primary,
-                        config: this.#treeConfiguration(entry, primary, root), root, name: ref.name })
-                    if (leaf) leaves = [leaf]
-                    else {
-                        const found = await this.#run(entry, primary, { execute: `${root}.read`, [root]: { name: ref.name } })
-                        if (!found.success) throw new Error(found.error.join(', '))
-                        leaves = found[root]
+                    const leaf = await this.#executeTree(entry, { operation: 'findRoot', uuid: primary, root, name: ref.name })
+                    if (leaf) {
+                        if (primaries.length === 1) {
+                            primaries[0] = leaf.uuid
+                            break
+                        }
+                        next ??= []
+                        next.push(leaf.uuid)
+                        continue
                     }
+                    const found = await this.#run(entry, primary, { execute: `${root}.read`, [root]: { name: ref.name } }, root)
+                    if (!found.success) throw new Error(found.error.join(', '))
+                    leaves = found[root]
                 } else if (!ref) {
                     const resident = await this.#executeTree(entry, { operation: 'listRoots', uuid: primary,
-                        config: this.#treeConfiguration(entry, primary, root), root })
+                        root })
                     const found = await this.#run(entry, primary, { execute: `${root}.read`, filter: { query: {}, limit: 0 } })
                     if (!found.success) throw new Error(found.error.join(', '))
                     leaves = [...new Map([...resident, ...found[root]].map(leaf => [leaf.uuid, leaf])).values()]
@@ -447,9 +481,10 @@ export class Trees {
                     try { leaves = await pending } finally { if (entry.resolving.get(key) === pending) entry.resolving.delete(key) }
                 }
                 if (!leaves.length && create) throw new Error(`Root leaf not found: ${root}`)
-                next.push(...leaves.map(leaf => leaf.uuid))
+                next ??= []
+                for (const leaf of leaves) next.push(leaf.uuid)
             }
-            primaries = next
+            if (next) primaries = next
         }
         return primaries
     }
@@ -481,7 +516,7 @@ export class Trees {
             ...payload, [target]: [], awareness: [], success: true,
             ...(filter ? { filter: { ...filter, startingIndex: start, index: start, limit, count: 0 } } : {})
         })
-        const reserved = []
+        let reserved
         try {
             if (entry.closed) throw new Error('Organization Trees are closed')
             if (!['create', 'read', 'update', 'delete'].includes(operation)) throw new Error(`Unsupported CRUD operation: ${payload.execute}`)
@@ -492,13 +527,16 @@ export class Trees {
                 for (const value of values) if (value?.uuid) {
                     if (entry.creating.has(value.uuid)) throw new Error('duplicate identity')
                     entry.creating.add(value.uuid)
+                    reserved ??= []
                     reserved.push(value.uuid)
                 }
             }
             const create = operation === 'create' || payload.upsert === true
-            let primaries = await this.#findPrimaries(entry, payload, target, create)
-            const inputs = payload[target] === undefined ? [] : Array.isArray(payload[target]) ? payload[target] : [payload[target]]
+            const primaries = await this.#findPrimaries(entry, payload, target, create)
             if (!primaries.length) return empty()
+            if (operation === 'read' && !payload.upsert && primaries.length === 1)
+                return await this.#run(entry, primaries[0], payload, target)
+            const inputs = payload[target] === undefined ? [] : Array.isArray(payload[target]) ? payload[target] : [payload[target]]
             if (operation === 'create' || payload.upsert) {
                 const ids = inputs.filter(value => value.uuid).map(value => value.uuid)
                 const existing = ids.length ? await this.#executeTree(entry, { operation: 'lookup', uuids: ids }) : []
@@ -507,8 +545,7 @@ export class Trees {
             let response
             if (primaries.length === 1) {
                 const primary = primaries[0]
-                const children = Object.values(entry.roots).some(root => root.parent === entry.roots[target].uuid)
-                if (operation === 'delete' && children) {
+                if (operation === 'delete' && Object.values(entry.roots).some(root => root.parent === entry.roots[target].uuid)) {
                     const selected = await this.#run(entry, primary, { ...payload, execute: `${target}.read` })
                     if (!selected.success) return selected
                     for (const leaf of selected[target]) await this.#assertRemovable(entry, leaf)
@@ -551,7 +588,7 @@ export class Trees {
                     await this.#executeTree(entry, { operation: 'drop', uuid: leaf.uuid })
             return response
         } catch (error) { return { ...payload, success: false, error: [error.message] } }
-        finally { for (const uuid of reserved) entry.creating.delete(uuid) }
+        finally { if (reserved) for (const uuid of reserved) entry.creating.delete(uuid) }
     }
 
     async #assertRemovable(entry, leaf) {

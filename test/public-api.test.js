@@ -211,3 +211,124 @@ test('DB lifecycle close prevents later organization access and execution', asyn
     assert.throws(() => organization.db.execute({ execute: 'object.read', organizationId: 'lifecycle-org' }), /DB is closing/)
     assert.throws(() => organization.db.root.execute({ operation: 'set', path: 'extra', data: {} }), /DB is closing/)
 })
+
+test('resident reads preserve the request, pagination, and custom planner metadata', async () => {
+    const db = await DB.init({}, { prompt: false, persistence: false })
+    const runtime = databaseRuntimes.get(db)
+    try {
+        const created = await db.execute({ ...payload, execute: 'db.object.create', object: [
+            { uuid: 'resident-1', profile: { region: 'west' }, status: 'active' },
+            { uuid: 'resident-2', profile: { region: 'west' }, status: 'active' },
+            { uuid: 'resident-3', profile: { region: 'east' }, status: 'active' }
+        ] })
+        assert.equal(created.success, true, created.error?.join('; '))
+        await waitForIdle(runtime)
+        const primary = await runtime.trees.get(payload.organizationId, created.object[0].parent)
+        const filter = Object.freeze({ query: { 'profile.region': 'west', status: 'active' }, limit: 1 })
+        const request = Object.freeze({ ...payload, execute: 'db.object.read', filter, timeStamp: 'provided' })
+        const result = await db.execute(request)
+        assert.equal(result.success, true, result.error?.join('; '))
+        assert.equal(result.execute, request.execute)
+        assert.equal(result.timeStamp, 'provided')
+        assert.equal(result.filter.count, 2)
+        assert.equal(result.object.length, 1)
+        assert.equal(filter.count, undefined)
+        assert.equal(request.object, undefined)
+
+        const planner = primary.planner
+        let calls = 0
+        primary.planner = (branch, query, filter) => {
+            calls++
+            assert.ok(branch.fields.some(field => field.key === 'profile.region' && Array.isArray(field.branches)))
+            return planner(branch, query, filter)
+        }
+        const repeat = await db.execute(request)
+        assert.equal(repeat.success, true, repeat.error?.join('; '))
+        assert.equal(repeat.filter.count, 2)
+        assert.equal(repeat.object[0].uuid, result.object[0].uuid)
+        assert.equal(calls, 1)
+    } finally { await db.close() }
+})
+
+test('DB close waits for admitted runtime and scoped requests', async () => {
+    const db = await DB.init({}, { prompt: false, persistence: false })
+    const runtime = databaseRuntimes.get(db)
+    const gates = new Map(['runtime', 'scoped'].map(uuid => [uuid, {
+        entered: Promise.withResolvers(), release: Promise.withResolvers()
+    }]))
+    try {
+        const created = await db.send({ ...payload, execute: 'object.create', object: { name: 'held' } })
+        assert.equal(created.success, true, created.error?.join('; '))
+        const organization = await db.organizations.get(payload.organizationId)
+        const tree = await runtime.trees.get(payload.organizationId, created.object[0].parent)
+        const execute = tree.execute
+        tree.execute = async function(request) {
+            const gate = gates.get(request.uuid)
+            if (gate) {
+                gate.entered.resolve()
+                await gate.release.promise
+                if (request.uuid === 'scoped') throw Error('scoped read failed')
+            }
+            return execute.call(this, request)
+        }
+        const request = { ...payload, execute: 'object.read', object: { uuid: created.object[0].uuid } }
+        const direct = db.send({ ...request, uuid: 'runtime' })
+        const scoped = organization.db.execute({ ...request, uuid: 'scoped' })
+        await Promise.all([...gates.values()].map(gate => gate.entered.promise))
+
+        let closed = false
+        const closing = db.close().then(result => { closed = true; return result })
+        assert.equal((await db.send(request)).success, false)
+        assert.throws(() => organization.db.execute(request), /DB is closing/)
+        gates.get('runtime').release.resolve()
+        assert.equal((await direct).success, true)
+        assert.equal(closed, false)
+        gates.get('scoped').release.resolve()
+        assert.deepEqual((await scoped).error, ['scoped read failed'])
+        assert.deepEqual(await closing, { success: true })
+    } finally {
+        for (const gate of gates.values()) gate.release.resolve()
+        await db.close()
+    }
+})
+
+test('Tree reads preserve UUID scope, awareness, and filtered page counts', async () => {
+    const db = await DB.init({}, { prompt: false, persistence: false })
+    const runtime = databaseRuntimes.get(db)
+    try {
+        const created = await db.send({ ...payload, execute: 'object.create', object: [
+            { uuid: 'read-one', group: 'example', rank: 1 },
+            { uuid: 'read-two', group: 'example', rank: 2 }
+        ] })
+        const neighbor = await db.send({ ...payload, array: 'neighbor', execute: 'object.create',
+            object: { uuid: 'read-other-array', group: 'example', rank: 3 } })
+        assert.equal(created.success, true)
+        assert.equal(neighbor.success, true)
+        await waitForIdle(runtime)
+        const first = created.object[0]
+        const request = { ...payload, execute: 'db.object.read', timeStamp: 'fixed', awareness: ['discard'] }
+
+        const direct = await db.execute(Object.freeze({ ...request, object: Object.freeze({ uuid: first.uuid }) }))
+        const batch = await db.execute({ ...request, object: [{ uuid: first.uuid }] })
+        assert.deepEqual(direct, batch)
+        assert.equal(direct.object[0], first)
+        assert.ok(!direct.awareness.includes('discard'))
+        const other = await db.execute({ ...request, object: { uuid: neighbor.object[0].uuid } })
+        assert.equal(other.success, true)
+        assert.deepEqual(other.object, [])
+
+        const tree = await runtime.trees.get(payload.organizationId, first.parent)
+        const planner = tree.planner
+        let calls = 0
+        tree.planner = async (...args) => { calls++; return planner(...args) }
+        const filter = Object.freeze({ query: { group: 'example' }, limit: 1,
+            sort: [{ key: 'rank', direction: 'desc' }] })
+        const page = await db.execute(Object.freeze({ ...request, filter }))
+        assert.equal(page.success, true)
+        assert.deepEqual(page.object.map(row => row.uuid), ['read-two'])
+        assert.deepEqual(page.filter, { ...filter, startingIndex: 0, index: 1, count: 2 })
+        assert.equal(page.awareness.includes('read-two'), true)
+        assert.equal(page.awareness.includes('discard'), false)
+        assert.equal(calls, 1)
+    } finally { await db.close() }
+})

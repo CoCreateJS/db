@@ -11,6 +11,19 @@ function indexedCondition(value) {
     return keys.every(key => operators.has(key) && (key !== '$not' || indexedCondition(value[key])))
 }
 
+function fieldLookup(fields) {
+    const exact = new Map()
+    const containers = new Set()
+    for (const field of fields) {
+        const key = path(field.key)
+        if (!exact.has(key)) exact.set(key, [])
+        exact.get(key).push(field)
+        for (let dot = key.indexOf('.'); dot !== -1; dot = key.indexOf('.', dot + 1))
+            containers.add(key.slice(0, dot))
+    }
+    return { exact, containers }
+}
+
 function expression(query, fields) {
     if (query == null) return { kind: 'all' }
     if (Array.isArray(query)) return every(query.map(part => expression(part, fields)))
@@ -27,13 +40,8 @@ function expression(query, fields) {
         if (key.startsWith('$')) return { kind: 'none' }
         if (!indexedCondition(condition)) return { kind: 'residual' }
         const fieldPath = path(key)
-        const prefix = fieldPath + '.'
-        const sources = []
-        for (const field of fields) {
-            const indexedPath = path(field.key)
-            if (indexedPath.startsWith(prefix)) return { kind: 'residual' }
-            if (indexedPath === fieldPath) sources.push(field)
-        }
+        if (fields.containers.has(fieldPath)) return { kind: 'residual' }
+        const sources = fields.exact.get(fieldPath) ?? []
         const count = sources.reduce((sum, field) => sum + (field.count ?? Infinity), 0)
         const estimate = !scalar(condition) ? count : count / (typeof condition === 'boolean' ? 2 : 16)
         return { kind: 'field', key: fieldPath, condition, sources, estimate }
@@ -54,7 +62,7 @@ export default function planner(branch, query = {}, filter = { limit: 0 }) {
     const fields = branch?.fields ?? []
     return {
         kind: 'query', target: branch?.target, primary: branch?.parent?.uuid, fields,
-        expression: !branch || branch.missing ? { kind: 'none' } : expression(query, fields),
+        expression: !branch || branch.missing ? { kind: 'none' } : expression(query, fieldLookup(fields)),
         query, sort, start, limit: limit || Infinity, search: filter.search
     }
 }

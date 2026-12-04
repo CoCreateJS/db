@@ -109,10 +109,14 @@ class Branch {
     }
 }
 const lastOf=p=>({value:p.lastValue,uuid:p.lastUuid})
+const compareBranchEnd = (branch, entry) => compare(branch.lastValue, entry.value) || compare(branch.lastUuid, entry.uuid)
+const compareBranchValue = (branch, value) => compare(branch.lastValue, value)
+const compareGroupValue = (group, value) => compare(group[0], value)
+const compareEntryUuid = (entry, uuid) => compare(entry.uuid, uuid)
 function lookupEntry(node, value, uuid) {
-    const group = node.entries[lower(node.entries, value, (group, value) => compare(group[0], value))]
+    const group = node.entries[lower(node.entries, value, compareGroupValue)]
     if (!group || compare(group[0], value)) return undefined
-    const entry = group[1][lower(group[1], uuid, (entry, uuid) => compare(entry.uuid, uuid))]
+    const entry = group[1][lower(group[1], uuid, compareEntryUuid)]
     return entry?.uuid === uuid ? entry : undefined
 }
 const firstOf=p=>({value:p.firstValue,uuid:p.firstUuid})
@@ -203,9 +207,21 @@ export class Branches {
         await node.restore(data)
         return node
     }
-    async locate(entry,node){await this.initialize();node??=this.rootBranch;await node.toMemory();while(node.branches){const at=Math.min(lower(node.branches,entry,(p,e)=>order(lastOf(p),e)),node.branches.length-1);node=await this.resolveChild(node,at)}return node.toMemory()}
+    async locate(entry, node) {
+        if (!this.initialized) await this.initialize()
+        node ??= this.rootBranch
+        if (node.onDisk) node = await node.toMemory()
+        while (node.branches) {
+            const at = Math.min(lower(node.branches, entry, compareBranchEnd), node.branches.length - 1)
+            const child = node.branches[at]
+            node = child instanceof Branch && !child.onDisk ? child : await this.resolveChild(node, at)
+        }
+        return node
+    }
     async lookup(value, uuid) {
-        return lookupEntry(await this.locate({ value, uuid }), value, uuid)
+        const entry = { value, uuid }
+        const resident = this.locateResident(entry)
+        return lookupEntry(resident?.entries ? resident : await this.locate(entry), value, uuid)
     }
     lookupResident(value, uuid) {
         const node = this.locateResident({ value, uuid })
@@ -215,17 +231,17 @@ export class Branches {
         if(!this.initialized||node.onDisk)return
         while(node.branches){
             if(!node.branches.length)return node
-            const at=Math.min(lower(node.branches,entry,(branch,value)=>order(lastOf(branch),value)),node.branches.length-1)
+            const at=Math.min(lower(node.branches,entry,compareBranchEnd),node.branches.length-1)
             node=node.branches[at]
             if(!(node instanceof Branch)||node.onDisk)return
         }
         return node.entries?node:undefined
     }
     insertAt(node,entry){
-        const i=lower(node.entries,entry.value,(g,v)=>compare(g[0],v))
+        const i=lower(node.entries,entry.value,compareGroupValue)
         let group=node.entries[i]
         if(!group||compare(group[0],entry.value)!==0){group=[entry.value,[]];node.entries.splice(i,0,group)}
-        const j=lower(group[1],entry.uuid,(e,u)=>compare(e.uuid,u))
+        const j=lower(group[1],entry.uuid,compareEntryUuid)
         let added=true
         if(group[1][j]?.uuid===entry.uuid){
             if(group[1][j]===entry){entry.index=node;entry.tree=this;return}
@@ -283,8 +299,8 @@ export class Branches {
         else {right.parent.branches.splice(right.parent.branches.indexOf(node)+1,0,right);right.parentUuid=right.parent.uuid}
     }
     async remove(entry){
-        const node=await entry.index.toMemory();const i=lower(node.entries,entry.value,(g,v)=>compare(g[0],v)),group=node.entries[i]
-        const j=lower(group[1],entry.uuid,(e,u)=>compare(e.uuid,u));if(group[1][j]!==entry)throw Error('missing index entry')
+        const node=await entry.index.toMemory();const i=lower(node.entries,entry.value,compareGroupValue),group=node.entries[i]
+        const j=lower(group[1],entry.uuid,compareEntryUuid);if(group[1][j]!==entry)throw Error('missing index entry')
         group[1].splice(j,1);if(!group[1].length)node.entries.splice(i,1);entry.index=null
         let p=node
         while(p){p.refresh();const parent=p.parent;if(!p.length&&parent){parent.branches.splice(parent.branches.indexOf(p),1);await this.local?.discard(p);p.parent=null;p.parentUuid=null}p=parent}
@@ -298,14 +314,44 @@ export class Branches {
         await this.remove(entry);await write();if(!start.length||(!start.parent&&start!==this.rootBranch))start=this.rootBranch
         await this.insert(entry,start)
     }
-    async *scan(min,max,node){
-        await this.initialize()
-        node??=this.rootBranch
-        await node.toMemory()
-        if(!node.length)return
-        if(min!==undefined&&compare(node.lastValue,min)<0||max!==undefined&&compare(node.firstValue,max)>0)return
-        if(node.branches){const i=min===undefined?0:lower(node.branches,min,(p,v)=>compare(p.lastValue,v));for(let j=i;j<node.branches.length;j++){const ref=node.branches[j];if(max!==undefined&&compare(ref.firstValue,max)>0)break;yield* this.scan(min,max,await this.resolveChild(node,j))}}
-        else {const i=min===undefined?0:lower(node.entries,min,(g,v)=>compare(g[0],v));for(let j=i;j<node.entries.length;j++){const [value,entries]=node.entries[j];if(max!==undefined&&compare(value,max)>0)break;yield* entries}}
+    async *scan(min, max, node) {
+        if (!this.initialized) await this.initialize()
+        node ??= this.rootBranch
+        let stack
+        while (node) {
+            if (node.onDisk) node = await node.toMemory()
+            if (node.length &&
+                (min === undefined || compare(node.lastValue, min) >= 0) &&
+                (max === undefined || compare(node.firstValue, max) <= 0)) {
+                if (node.branches) {
+                    stack ??= []
+                    const next = min === undefined ? 0 : lower(node.branches, min, compareBranchValue)
+                    stack.push({ parent: node, next })
+                } else {
+                    const start = min === undefined ? 0 : lower(node.entries, min, compareGroupValue)
+                    for (let i = start; i < node.entries.length; i++) {
+                        const [value, entries] = node.entries[i]
+                        if (max !== undefined && compare(value, max) > 0) break
+                        for (const entry of entries) yield entry
+                    }
+                }
+            }
+            node = undefined
+            // Descend only as the caller consumes results. Unvisited branches
+            // keep their disk references when a range stops or the caller returns.
+            while (stack?.length) {
+                const frame = stack[stack.length - 1]
+                const { parent, next } = frame
+                const child = parent.branches[next]
+                if (!child || max !== undefined && compare(child.firstValue, max) > 0) {
+                    stack.pop()
+                    continue
+                }
+                frame.next++
+                node = child instanceof Branch && !child.onDisk ? child : await this.resolveChild(parent, next)
+                break
+            }
+        }
     }
 }
 

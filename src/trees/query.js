@@ -32,23 +32,24 @@ export default async function* getLeaves(plan, operation) {
     const ownOperation = !operation
     operation ??= this.operation()
     const roots = plan.fields.filter(field => field.key === 'root' && field.type === 'string')
+    const rootIndex = roots.length ? this.readIndex('root', 'string') : undefined
+    const rootEntries = async function* () {
+        if (rootIndex) for await (const entry of rootIndex.scan(plan.target, plan.target)) yield entry.uuid
+    }
     let universe
     const all = async () => {
         if (universe) return universe
         universe = new Set()
-        for (const source of roots) {
-            const index = this.readIndex(source.key, source.type)
-            for await (const entry of index.scan(plan.target, plan.target)) universe.add(entry.uuid)
+        if (rootIndex) {
+            for await (const entry of rootIndex.scan(plan.target, plan.target)) universe.add(entry.uuid)
         }
         return universe
     }
-    const inScope = async uuid => {
+    const inScope = uuid => {
         if (universe) return universe.has(uuid)
-        for (const source of roots) {
-            const index = this.readIndex(source.key, source.type)
-            if (await index.lookup(plan.target, uuid)) return true
-        }
-        return false
+        if (!rootIndex) return false
+        if (rootIndex.lookupResident(plan.target, uuid)) return true
+        return rootIndex.lookup(plan.target, uuid)
     }
     const fieldEntries = async function* (node) {
         const condition = { value: node.condition }
@@ -124,7 +125,8 @@ export default async function* getLeaves(plan, operation) {
         if (equal?.every(scalar)) {
             for (const value of equal) for (const source of node.sources) {
                 if (source.type !== type(value)) continue
-                const entry = await this.readIndex(source.key, source.type).lookup(value, uuid)
+                const index = this.readIndex(source.key, source.type)
+                const entry = index.lookupResident(value, uuid) ?? await index.lookup(value, uuid)
                 if (entry && queryData({ value: entry.value }, { value: node.condition })) return true
             }
             return false
@@ -133,23 +135,28 @@ export default async function* getLeaves(plan, operation) {
         const selected = await cached.get(node)
         return selected.ids === undefined || selected.ids.has(uuid)
     }
-    const stream = async function* (node) {
+    const stream = node => {
+        // The planner often wraps one predicate in several logical nodes.
+        // A field cursor can be consumed without forwarding each UUID through them.
+        while ((node.kind === 'and' || node.kind === 'or') && node.nodes.length === 1) node = node.nodes[0]
+        if (node.kind === 'field') return fieldEntries(node)
+        if (node.kind === 'all') return rootEntries()
+        return compoundStream(node)
+    }
+    const compoundStream = async function* (node) {
         if (node.kind === 'none') return
-        if (node.kind === 'all') {
-            for (const source of roots) for await (const entry of this.readIndex(source.key, source.type).scan(plan.target, plan.target)) yield entry.uuid
-        } else if (node.kind === 'field') yield* fieldEntries(node)
-        else if (node.kind === 'or') { for (const child of node.nodes) yield* stream(child) }
-        else if (node.kind === 'not') { for await (const uuid of stream({ kind: 'all' })) if (!await contains(node.node, uuid)) yield uuid }
+        if (node.kind === 'or') { for (const child of node.nodes) yield* stream(child) }
+        else if (node.kind === 'not') { for await (const uuid of rootEntries()) if (!await contains(node.node, uuid)) yield uuid }
         else {
             const nodes = [...node.nodes].sort((a, b) => (a.estimate ?? Infinity) - (b.estimate ?? Infinity))
-            if (!nodes.length) { yield* stream({ kind: 'all' }); return }
+            if (!nodes.length) { yield* rootEntries(); return }
             for await (const uuid of stream(nodes[0])) {
                 let matches = true
                 for (let i = 1; i < nodes.length; i++) if (!await contains(nodes[i], uuid)) { matches = false; break }
                 if (matches) yield uuid
             }
         }
-    }.bind(this)
+    }
     try {
         const catalog = roots.length === 1 ? roots[0] : undefined
         const rootCount = catalog?.count
@@ -176,7 +183,8 @@ export default async function* getLeaves(plan, operation) {
             // Unsupported predicates/container sort keys require document values.
             const leaves = []
             for (const uuid of ids) {
-                if (!await inScope(uuid)) continue
+                const member = inScope(uuid)
+                if (member !== true && !(await member)) continue
                 const leaf = await this.getLeaf(uuid)
                 if (leaf && !this.deleted.has(uuid) && queryData(leaf, plan.query) && searchData(leaf, plan.search)) leaves.push(leaf)
             }
@@ -207,7 +215,10 @@ export default async function* getLeaves(plan, operation) {
         for await (const uuid of ordered) {
             if (seen.has(uuid) || this.deleted.has(uuid)) continue
             seen.add(uuid)
-            if (!(cursor && scopeKnown) && !await inScope(uuid)) continue
+            if (!(cursor && scopeKnown)) {
+                const member = inScope(uuid)
+                if (member !== true && !(await member)) continue
+            }
             // Settled, covered predicates have already been evaluated by indexes.
             // Pending mutations and residual predicates still need current data.
             const pending = this.pendingIndex.has({ uuid })

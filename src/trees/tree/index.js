@@ -89,6 +89,7 @@ export class Tree {
             referenceLeaf: uuid => Map.prototype.get.call(tree.#database.leaves, uuid) ?? tree.#database.deleted.get(uuid),
             set onIndexed(callback) { tree.#onIndexed = callback },
             operation: this.#manager.operation,
+            matchesRoots: roots => JSON.stringify(tree.#database.config.roots) === JSON.stringify(roots),
             configureRoots: this.#manager.configureRoots,
             hasRoot: this.#manager.hasRoot,
             get planner() { return tree.planner },
@@ -155,11 +156,11 @@ export class Tree {
     get config() { return structuredClone({ ...this.#database.config, size: this.#size, leafSize: this.#leafSize, diskFirst: this.#diskFirst }) }
 
     /** Resolve the index-bearing branch for the configured root in a CRUD payload. */
-    #getPrimaryBranch(payload = {}) {
+    #getPrimaryBranch(payload = {}, includeBranches = true) {
         const target = String(payload.execute ?? '').split('.')[0]
         if (!target) throw new Error('A CRUD execute operation is required to resolve the primary branch')
         if (!Object.hasOwn(this.#database.config.roots, target)) throw new Error(`Root is not configured: ${target}`)
-        return { target, parent: { uuid: this.uuid }, missing: false, fields: this.#manager.getRootBranchRefs() }
+        return { target, parent: { uuid: this.uuid }, missing: false, fields: this.#manager.getRootBranchRefs(includeBranches || this.planner !== planner) }
     }
 
     /** Resolve a branch UUID across the configured field/type indexes. */

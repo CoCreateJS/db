@@ -2,7 +2,7 @@ import { uuid, getValueFromObject } from '@cocreate/utils'
 import { createLeaf, initializeLeaf, bindIndexRestore, hasIndexEntry, attachIndexEntry, indexValues, type, deferLeaf, reconcileLeaf, removeIndexedEntry } from './tree/leaves.js'
 import getLeaves from './query.js'
 import { Branches } from './tree/branches.js'
-import { submitPersistence } from '../persistence/index.js'
+import { emptyPersistence, submitPersistence } from '../persistence/index.js'
 
 const uuidValue = () => uuid().replaceAll('-', '')
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -107,11 +107,15 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         for (const index of batches.keys()) if (!index.initialized) await index.initialize()
         for (const [index, batch] of batches) await index.insertMany(batch)
     }
-    async function flushLeaf(leaf, changedPaths, insertBatch) {
+    async function flushLeaf(leaf, changedPaths, collectEntry) {
         if (deleted.get(leaf.uuid) === leaf) {
             for (const entry of Object.values(await leaf.getIndex())) if (entry.tree) await removeIndexedEntry(entry)
         } else {
-            await reconcileLeaf(leaf, entry => { insertBatch.push(entry) }, changedPaths instanceof Set ? changedPaths : undefined)
+            try { await reconcileLeaf(leaf, collectEntry, changedPaths) }
+            finally {
+                // A live leaf must not retain the temporary batch callback.
+                initializeLeaf(leaf, insert)
+            }
         }
     }
     function serializeIndex(operation) {
@@ -157,15 +161,19 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         // Keep queued leaves resident through reconciliation, then group the
         // resulting entries by index tree for insertion.
         const insertBatch=[]
+        const collectEntry = entry => { insertBatch.push(entry) }
         let indexed = false
         try {
-            for (const {leaf,changedPaths} of batch) await flushLeaf(leaf,changedPaths,insertBatch)
+            for (const {leaf,changedPaths} of batch) await flushLeaf(leaf,changedPaths,collectEntry)
             if (insertBatch.length) await insertEntries(insertBatch)
             syncRootBranchRefs()
-            const leaves = Object.create(null)
-            for (const { leaf } of batch) leaves[leaf.uuid] = deleted.get(leaf.uuid) === leaf
-                ? { operation: 'delete' }
-                : { operation: 'write', data: JSON.stringify({ object: leaf }) }
+            let leaves
+            if (owner.persistence !== emptyPersistence) {
+                leaves = Object.create(null)
+                for (const { leaf } of batch) leaves[leaf.uuid] = deleted.get(leaf.uuid) === leaf
+                    ? { operation: 'delete' }
+                    : { operation: 'write', data: JSON.stringify({ object: leaf }) }
+            }
             storeChanges(leaves, db.local?.takeChanges(), configurationFile())
             indexed = true
         } catch (error) {
@@ -234,7 +242,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         } }
     }
 
-    function getRootBranchRefs() {
+    function getRootBranchRefs(includeBranches = true) {
         return db.config.indexes.map(rootBranchRef => {
             const index = db.tree.get(rootBranchRef.key)?.get(rootBranchRef.type)
             const rootBranch = index?.initialized ? index.rootBranch : undefined
@@ -242,7 +250,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
                 count: rootBranch?.length ?? rootBranchRef.count,
                 min: rootBranch ? rootBranch.firstValue : rootBranchRef.min,
                 max: rootBranch ? rootBranch.lastValue : rootBranchRef.max,
-                branches: rootBranch?.branches?.map(branch => index.reference(branch)) ?? [] }
+                ...(includeBranches && { branches: rootBranch?.branches?.map(branch => index.reference(branch)) ?? [] }) }
         })
     }
 

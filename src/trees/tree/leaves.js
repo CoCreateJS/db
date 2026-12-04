@@ -2,7 +2,12 @@ import {getValueFromObject, uuid, createUpdate} from '@cocreate/utils'
 const LEAF_REFERENCE = Symbol('leafReference')
 const RESTORE=Symbol('restoreIndexes')
 const INDEX=Symbol('index'), ATTACH=Symbol('attach'), STRUCTURAL=Symbol('structural'), DEFER=Symbol('defer'), SNAPSHOT=Symbol('snapshot')
-const scalar=v=>v===null||['string','number','boolean'].includes(typeof v)
+const scalar = value => {
+    const kind = typeof value
+    return value === null || kind === 'string' || kind === 'number' || kind === 'boolean'
+}
+const unsafeKeys = new Set(['__proto__', 'constructor', 'prototype'])
+const maybeUnsafePath = /__proto__|constructor|prototype/
 const updateMarkers=new Set(['$set','$inc','$unset','$delete','$rename','$push','$each','$splice','$slice','$pop','$shift','$addToSet','$pull'])
 export const type=v=>v===null?'null':Array.isArray(v)?'array':typeof v
 export const get=getValueFromObject
@@ -14,8 +19,8 @@ function pruneUndefined(object){
     }
 }
 const emptyArray = Object.freeze([]), emptyObject = Object.freeze({})
-const indexValue = value => value && typeof value === 'object' && !Object.keys(value).length
-    ? Array.isArray(value) ? emptyArray : emptyObject : value
+const indexValue = value => value && typeof value === 'object' && value !== emptyArray && value !== emptyObject &&
+    !Object.keys(value).length ? Array.isArray(value) ? emptyArray : emptyObject : value
 
 // Index scalar paths and empty containers in one traversal. Empty containers
 // need their own type buckets so presence, coercion and sorting stay exact.
@@ -24,15 +29,19 @@ export function indexValues(object, prefix = '') {
     const visit = (value, path) => {
         if (value !== null && typeof value === 'object') {
             const keys = Object.keys(value)
+            const array = Array.isArray(value)
             if (keys.length) {
-                for (const key of keys) visit(value[key], Array.isArray(value) ? `${path}[${key}]` : path ? `${path}.${key}` : key)
+                for (const key of keys) visit(value[key], array ? `${path}[${key}]` : path ? `${path}.${key}` : key)
                 return
             }
-            if (!Array.isArray(value) && Object.getPrototypeOf(value) !== Object.prototype) throw Error('unsupported value')
+            if (!array && Object.getPrototypeOf(value) !== Object.prototype) throw Error('unsupported value')
+            value = array ? emptyArray : emptyObject
         } else if (!scalar(value) || typeof value === 'number' && !Number.isFinite(value)) throw Error('unsupported value')
         if (!path) return
-        if (path.replace(/\[\d+\]/g, '.0').split('.').some(key => ['__proto__', 'constructor', 'prototype'].includes(key))) throw Error('unsupported key')
-        values.set(path, indexValue(value))
+        // Only interpret the path syntax when a prohibited segment is possible.
+        if (maybeUnsafePath.test(path) && path.replace(/\[\d+\]/g, '.0').split('.').some(key => unsafeKeys.has(key)))
+            throw Error('unsupported key')
+        values.set(path, value)
     }
     visit(object, prefix)
     return values
@@ -353,6 +362,8 @@ export function attachIndexEntry(object, entry) { object[INDEX][entry.key] = ent
 const residentHas = (leaves, id) => Map.prototype.has.call(leaves, id)
 
 export class Leaves extends Map {
+    #loading
+
     constructor(local) {
         super()
         this.local = local
@@ -383,25 +394,34 @@ export class Leaves extends Map {
     }
 
     async get(id) {
-        if (typeof id !== 'string' || !id) return undefined
-        if (this.deleted?.has(id)) return undefined
-        let object = super.get(id)
-        if (!object) {
-            let source
-            try { source = await this.persistence({ operation: 'read', kind: 'leaf', uuid: id }) }
-            catch (error) { if (error.code === 'ENOENT' || error.name === 'NotFoundError') return undefined; throw error }
-            if (this.deleted?.has(id)) return undefined
-            if (source === undefined || source === null) return undefined
-            if (residentHas(this, id)) return super.get(id)
-            const data = JSON.parse(source)
-            if (data.object.uuid !== id) throw new Error(`Persistence returned a mismatched leaf UUID: ${id}`)
-            if (!this.belongs(data.object)) return undefined
-            object = (this.restore?.(data, id)) ?? createLeaf(data.object, data.object.root !== 'object')
-            if (!residentHas(this, id)) this.set(id, object)
-            this.reads++
-            object = super.get(id) ?? object
-        }
-        return object
+        if (typeof id !== 'string' || !id || this.deleted?.has(id)) return undefined
+        const object = super.get(id)
+        if (object) return object
+
+        const loading = this.#loading ??= new Map()
+        if (loading.has(id)) return loading.get(id)
+        // All readers of this cold UUID share the same read and live leaf.
+        const pending = Promise.resolve().then(() => this.#load(id))
+        loading.set(id, pending)
+        try { return await pending }
+        finally { loading.delete(id) }
+    }
+
+    async #load(id) {
+        let source
+        try { source = await this.persistence({ operation: 'read', kind: 'leaf', uuid: id }) }
+        catch (error) { if (error.code === 'ENOENT' || error.name === 'NotFoundError') return undefined; throw error }
+        if (this.deleted?.has(id) || source === undefined || source === null) return undefined
+        const resident = super.get(id)
+        if (resident) return resident
+
+        const data = JSON.parse(source)
+        if (data.object.uuid !== id) throw new Error(`Persistence returned a mismatched leaf UUID: ${id}`)
+        if (!this.belongs(data.object)) return undefined
+        const object = this.restore?.(data, id) ?? createLeaf(data.object, data.object.root !== 'object')
+        if (!residentHas(this, id)) this.set(id, object)
+        this.reads++
+        return super.get(id) ?? object
     }
 
     reference(id) { return super.get(id) }

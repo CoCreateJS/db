@@ -309,3 +309,35 @@ test('filtered mutations retain their UUID selection while background indexing m
         assert.equal((await read(tree, { query: { rank: { $gte: 1000 } }, limit: 0 })).object.length, 20)
     } finally { await tree.close() }
 })
+
+test('unwrapped index cursors keep mixed-root scope and exact counts hot and cold', async () => {
+    const persistence = new MemoryDisk()
+    const tree = await createTestTree({ persistence, size: 4, leafSize: 4 })
+    const object = Array.from({ length: 24 }, (_, i) => ({ uuid: `scoped-${i}`, team: 'same', rank: i }))
+    try {
+        const created = await tree.execute({ ...scope, execute: 'object.create', object })
+        assert.equal(created.success, true, created.error?.join('; '))
+        const index = await tree.execute({ ...scope, execute: 'index.create', index: { uuid: 'other-root', team: 'same', rank: 99 } })
+        assert.equal(index.success, true, index.error?.join('; '))
+        await waitForIdle(tree)
+        const primary = created.object[0].parent
+        assert.equal(index.index[0].parent, primary)
+
+        for (const cold of [false, true]) {
+            if (cold) assert.deepEqual(await tree.harvest({ uuid: primary }), { count: 1 })
+            const query = { $and: [{ $or: [{ team: 'same' }] }] }
+            const first = await read(tree, { query, limit: 3 })
+            assert.equal(first.success, true, first.error?.join('; '))
+            assert.equal(first.filter.count, 24)
+            assert.equal(first.object.length, 3)
+            assert.ok(first.object.every(row => row.uuid.startsWith('scoped-')))
+            const overlap = await read(tree, {
+                query: { $or: [query, { rank: { $in: [1, 2, 99] } }] }, startingIndex: 22, limit: 3
+            })
+            assert.equal(overlap.success, true, overlap.error?.join('; '))
+            assert.equal(overlap.filter.count, 24)
+            assert.equal(overlap.object.length, 2)
+            assert.ok(overlap.object.every(row => row.uuid.startsWith('scoped-')))
+        }
+    } finally { await tree.close() }
+})

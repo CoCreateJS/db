@@ -223,3 +223,50 @@ test('partially scoped queries order and paginate across independent primary Tre
         assert.equal(invalid.success, false)
     } finally { await databaseRuntimes.get(db).close() }
 })
+
+test('a named resident read pins its Tree and hydrates again after harvest', { timeout: 5000 }, async () => {
+    const persistence = new MemoryDisk()
+    const db = await DB.init({}, { prompt: false, persistence })
+    const runtime = databaseRuntimes.get(db)
+    const entered = Promise.withResolvers()
+    const release = Promise.withResolvers()
+    try {
+        const first = await create(db, 'first', { uuid: 'held-read', value: 1 })
+        const second = await create(db, 'second', { uuid: 'neighbor-read', value: 1 })
+        assert.equal(first.success, true, first.error?.join('; '))
+        assert.equal(second.success, true, second.error?.join('; '))
+        await waitForIdle(runtime)
+        const primary = first.object[0].parent
+        const org = await testOrganization(db, scope.organizationId)
+        const tree = org.trees.get(primary)
+        const execute = tree.execute
+        tree.execute = async function (request) {
+            if (request.uuid === 'hold') {
+                entered.resolve()
+                await release.promise
+            }
+            return execute.call(this, request)
+        }
+
+        const request = { ...scope, execute: 'object.read', filter: { query: { value: 1 }, limit: 1 } }
+        const active = db.send({ ...request, uuid: 'hold' })
+        await entered.promise
+        assert.deepEqual(await org.harvest({ uuid: primary }), { count: 0 })
+        const neighbor = await db.send({ ...request, array: 'second' })
+        assert.equal(neighbor.object[0].uuid, 'neighbor-read')
+        release.resolve()
+        const result = await active
+        assert.equal(result.object[0].uuid, 'held-read')
+        assert.equal(result.filter.count, 1)
+
+        assert.deepEqual(await org.harvest({ uuid: primary }), { count: 1 })
+        const reloaded = await db.send(request)
+        assert.equal(reloaded.object[0].uuid, 'held-read')
+        assert.notEqual(org.trees.get(primary), tree)
+        const acrossArrays = await db.send({ ...request, array: undefined, filter: { query: { value: 1 }, limit: 0 } })
+        assert.deepEqual(acrossArrays.object.map(row => row.uuid).sort(), ['held-read', 'neighbor-read'])
+    } finally {
+        release.resolve()
+        await db.close()
+    }
+})

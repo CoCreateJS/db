@@ -136,7 +136,8 @@ class DB {
     #timestamps = new Map()
     #platformOrganizationUuid
     #closing = false
-    #activeSends = new Set()
+    #activeSends = 0
+    #drainSends
     #closePromise
 
     constructor(options) {
@@ -211,11 +212,12 @@ class DB {
 
         if (typeof uuid !== 'string' || !uuid)
             throw new Error(`Organization ${uuid ?? host} does not define a UUID`)
-        const ready = this.trees.organizations.get(uuid)?.ready
-        if (ready) return ready.then(entry => {
+        const resident = this.trees.organizations.get(uuid)
+        if (resident?.ready) {
+            const entry = resident.organization ? resident : await resident.ready
             if (Array.isArray(record?.host)) entry.organization.host = structuredClone(record.host)
             return entry
-        })
+        }
         const platform = uuid === this.#platformOrganizationUuid
         return this.trees.getOrganization(uuid, async entry => {
             if (!platform && this.#platformOrganizationUuid && !record) {
@@ -330,19 +332,20 @@ class DB {
     }
 
     async send(request) {
-        request ??= {}
-        if (!request.timeStamp)
-            request = { ...request, timeStamp: new Date().toISOString() }
-        let release
+        request = { ...request }
+        request.timeStamp ||= new Date().toISOString()
+        const execute = request.execute
+        let started = false
         try {
-            release = this.#beginSend()
+            this.#beginSend()
+            started = true
             if (this.#persistence && this.memory.rejecting)
                 throw capacityError(this.memory.nodeUsedPercent, this.initialConfig.memory.rejectAt)
             const object = request?.object
             let organizationId = request?.organizationId ?? object?.organizationId ??
                 (Array.isArray(object) ? object.find(item => item?.organizationId)?.organizationId : undefined)
             if (!request.host && organizationId === this.#platformOrganizationUuid && this.#server.host)
-                request = { ...request, host: this.#server.host }
+                request.host = this.#server.host
             const host = request.host
             if (!organizationId && host && this.#platformOrganizationUuid &&
                 matchesHostname(host, this.#server.host)) {
@@ -358,47 +361,54 @@ class DB {
                 : organizationId ?? { host }
             const entry = await this.#getOrganization(selector)
             const { organization } = entry
-            request = { ...request, organizationId: organization.uuid }
+            request.organizationId = organization.uuid
+            // A read of the database root selects its parent storage. Its
+            // database field, if supplied, is the metadata record selector.
+            const readDatabaseRoot = execute === 'database.read' || execute === 'db.database.read'
             if (request?.host && Array.isArray(organization.host)) {
                 const mapping = organization.host.find(entry => matchesHostname(entry?.name, request.host))
                 if (mapping) {
                     request.storage ??= mapping.storage
-                    request.database ??= mapping.database
+                    if (!readDatabaseRoot) request.database ??= mapping.database
                 }
             }
             if (organization.uuid === this.#platformOrganizationUuid) {
                 const { storage, database } = this.#platformScope()
                 request.storage ??= storage
-                request.database ??= database
+                if (!readDatabaseRoot) request.database ??= database
             }
             if (typeof request.storage !== 'string' || !request.storage.trim() ||
-                typeof request.database !== 'string' || !request.database.trim()) {
+                (!readDatabaseRoot && (typeof request.database !== 'string' || !request.database.trim()))) {
                 const target = host ? ` for host "${host}"` : ''
                 throw new Error(`Unable to resolve storage and database${target}; provide them explicitly or configure the organization host mapping`)
             }
-            const execute = request.execute
             if (typeof execute !== 'string' || !execute.startsWith(requestPrefix))
                 return await this.trees.executeRequest(entry, request)
-            const result = await this.trees.executeRequest(entry, { ...request, execute: execute.slice(requestPrefix.length) })
+            request.execute = execute.slice(requestPrefix.length)
+            const result = await this.trees.executeRequest(entry, request)
             return { ...result, execute }
         }
-        catch (error) { return { ...request, success: false, error: [error.message],
+        catch (error) { return { ...request, ...(request.execute !== execute && { execute }), success: false, error: [error.message],
             errorCode: error.code ?? 'DB_OPERATION_FAILED', retryable: error.retryable === true,
             ...(error.capacity ? { capacity: error.capacity } : {}) } }
-        finally { release?.() }
+        finally { if (started) this.#endSend() }
     }
 
     #track(operation) {
-        const release = this.#beginSend()
-        return Promise.resolve().then(operation).finally(release)
+        this.#beginSend()
+        return Promise.resolve().then(operation).finally(() => this.#endSend())
     }
 
     #beginSend() {
         if (this.#closing) throw new Error('DB is closing')
-        let release
-        const active = new Promise(resolve => { release = resolve })
-        this.#activeSends.add(active)
-        return () => { this.#activeSends.delete(active); release() }
+        this.#activeSends++
+    }
+
+    #endSend() {
+        if (--this.#activeSends !== 0 || !this.#drainSends) return
+        const resolve = this.#drainSends
+        this.#drainSends = undefined
+        resolve()
     }
 
     // Internal diagnostics only; CRUD never waits for the persistence queue.
@@ -414,7 +424,8 @@ class DB {
         if (this.#closePromise) return await this.#closePromise
         this.#closing = true
         this.#closePromise = (async () => {
-            await Promise.all([...this.#activeSends])
+            // Active requests only need a promise when shutdown is waiting.
+            await (this.#activeSends ? new Promise(resolve => { this.#drainSends = resolve }) : undefined)
             if (this.#telemetryListener) {
                 this.#server.off('telemetry', this.#telemetryListener)
                 this.#telemetryListener = undefined

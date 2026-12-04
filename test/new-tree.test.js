@@ -7,6 +7,7 @@ import { createConfiguration } from '../src/runtime.js'
 import planQuery from '../src/trees/planner.js'
 import { createTestTree, inspectTree } from '../test-support/tree.mjs'
 import { Branches } from '../src/trees/tree/branches.js'
+import { Leaves, indexValues } from '../src/trees/tree/leaves.js'
 import { MemoryDisk } from '../test-support/memory-disk.mjs'
 
 const envelope = { organizationId: 'org', storage: 'test', database: 'app', array: 'items' }
@@ -242,4 +243,127 @@ test('nested tables own independent Trees and unfinished storage protects only i
         assert.equal(read.success, true)
         assert.deepEqual(read.object.map(leaf => leaf.uuid), [nested.uuid])
     } finally { release(); await tree.close() }
+})
+
+test('a bounded range crosses duplicate-value branches and hydrates only visited branches', async () => {
+    const persistence = new MemoryDisk()
+    const tree = await createTestTree({ persistence, size: 4, leafSize: 4 })
+    const values = Array.from({ length: 32 }, (_, i) => ({
+        uuid: `range-${String(i).padStart(2, '0')}`, score: i < 4 ? 0 : i < 28 ? 1 : 2
+    }))
+    const request = { ...envelope, execute: 'object.read' }
+    const collect = async options => {
+        const ids = []
+        for await (const entry of tree.range('score', 'number', options)) ids.push(entry.uuid)
+        return ids
+    }
+    try {
+        const created = await tree.execute({ ...envelope, execute: 'object.create', object: values })
+        assert.equal(created.success, true, created.error?.join('; '))
+        await waitForIdle(tree)
+        const primary = created.object[0].parent
+        const expected = values.slice(4, 28).map(value => value.uuid)
+        assert.deepEqual(await collect({ min: 1, max: 1 }), expected)
+        const field = (await tree.getPrimaryBranch(request)).fields.find(field => field.key === 'score')
+        const child = field.branches.find(ref => ref.lastValue === 1 && ref.firstValue <= 1)
+        assert.ok(child)
+        const subtree = await collect({ min: 1, max: 1, branchUuid: child.uuid })
+        assert.ok(subtree.length > 0 && subtree.length < expected.length)
+        assert.ok(subtree.every(uuid => expected.includes(uuid)))
+
+        assert.deepEqual(await tree.harvest({ uuid: primary }), { count: 1 })
+        await tree.getPrimaryBranch(request)
+        const start = persistence.events.length
+        const cursor = tree.range('score', 'number', { min: 1, max: 1 })
+        assert.equal((await cursor.next()).value.uuid, expected[0])
+        await cursor.return()
+        const earlyReads = persistence.events.slice(start).filter(event => event === 'branch-read').length
+        assert.ok(earlyReads > 0)
+        assert.deepEqual(await collect({ min: 1, max: 1 }), expected)
+        const fullReads = persistence.events.slice(start).filter(event => event === 'branch-read').length
+        assert.ok(fullReads > earlyReads)
+        assert.equal(persistence.events.slice(start).includes('leaf-read'), false)
+        assert.deepEqual(await collect({ min: 9, max: 10 }), [])
+    } finally { await tree.close() }
+})
+
+test('cold leaf readers share a persistence read and receive the same live object', async () => {
+    const { promise, resolve } = Promise.withResolvers()
+    let reads = 0
+    const leaves = new Leaves({ persistence: () => { reads++; return promise } })
+    leaves.belongs = object => object.parent === 'primary'
+
+    const requests = Array.from({ length: 16 }, () => leaves.get('shared'))
+    resolve(JSON.stringify({ object: { uuid: 'shared', root: 'object', parent: 'primary', value: 42 } }))
+    const [first, ...rest] = await Promise.all(requests)
+    assert.equal(first.value, 42)
+    for (const object of rest) assert.equal(object, first)
+    assert.equal(await leaves.get('shared'), first)
+    assert.equal(reads, 1)
+})
+
+test('cold leaf reads can retry after failure and cannot restore a deleted leaf', async () => {
+    const { promise, resolve } = Promise.withResolvers()
+    let reads = 0
+    const leaves = new Leaves({ persistence: async () => {
+        if (++reads === 1) throw new Error('temporary outage')
+        return promise
+    } })
+    leaves.belongs = () => true
+    leaves.deleted = new Map()
+
+    const failed = await Promise.allSettled([leaves.get('shared'), leaves.get('shared')])
+    for (const result of failed) {
+        assert.equal(result.status, 'rejected')
+        assert.match(result.reason.message, /temporary outage/)
+    }
+    assert.equal(reads, 1)
+
+    const pending = leaves.get('shared')
+    await Promise.resolve()
+    assert.equal(reads, 2)
+    leaves.deleted.set('shared', true)
+    assert.equal(await leaves.get('shared'), undefined)
+    resolve(JSON.stringify({ object: { uuid: 'shared', root: 'object' } }))
+    assert.equal(await pending, undefined)
+    assert.equal(leaves.size, 0)
+})
+
+test('leaf indexing preserves paths and empty values while rejecting prohibited path segments', () => {
+    assert.deepEqual(indexValues({ constructorName: 'safe', a: [null, [], { b: {} }] }), new Map([
+        ['constructorName', 'safe'],
+        ['a[0]', null],
+        ['a[1]', []],
+        ['a[2].b', {}]
+    ]))
+    assert.throws(() => indexValues({ a: [{ constructor: { value: true } }] }), /unsupported key/)
+    assert.throws(() => indexValues({ 'a.prototype.b': 1 }), /unsupported key/)
+    assert.throws(() => indexValues(JSON.parse('{"__proto__":1}')), /unsupported key/)
+})
+
+test('leaf snapshots are serialized only when a persistence adapter is attached', async () => {
+    const tree = inspectTree(new Tree())
+    await tree.init({ uuid: 'primary', parent: 'primary', roots: { object: {} } })
+    const leaf = await tree.createLeaf('object', { score: 1 }, envelope)
+    const stringify = JSON.stringify
+    let snapshots = 0
+    JSON.stringify = (value, ...args) => {
+        if (value?.object === leaf) snapshots++
+        return stringify(value, ...args)
+    }
+    try {
+        await waitForIdle(tree)
+        assert.equal(snapshots, 0)
+        assert.equal(tree.config.indexes.find(index => index.key === 'score').count, 1)
+
+        const persistence = new MemoryDisk()
+        tree.persistence = persistence
+        await tree.updateLeaf(leaf.uuid, { score: 2 })
+        await waitForIdle(tree)
+        assert.equal(snapshots, 1)
+        assert.equal(JSON.parse(persistence.readLeaf(leaf.uuid)).object.score, 2)
+    } finally {
+        JSON.stringify = stringify
+        await tree.close()
+    }
 })

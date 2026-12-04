@@ -7,9 +7,10 @@ export async function initPersistence(options) {
 // DB supplies logical identities and the configured storage scope only.
 export function persistenceRequest(context, { operation, kind, uuid, primary, data }, path = context.path) {
     const organization = context.organizationId ?? context.uuid
-    return { operation, kind, path, uuid: uuid ?? context.uuid ?? organization,
-        primary: primary ?? context.uuid ?? organization ?? 'roots', data,
-        ...(organization === undefined ? {} : { organizationId: organization }) }
+    const request = { operation, kind, path, uuid: uuid ?? context.uuid ?? organization,
+        primary: primary ?? context.uuid ?? organization ?? 'roots', data }
+    if (organization !== undefined) request.organizationId = organization
+    return request
 }
 
 const resourceOf = (context, resource) => resource ?? context.persistence
@@ -37,8 +38,11 @@ export const emptyPersistence = Object.freeze({
 // Storage owns acceptance and errors. Even a misbehaving optional consumer must
 // not turn an accepted memory mutation into an indexing/CRUD failure.
 export function submitPersistence(context, operation, resource, path) {
-    const request = persistenceRequest(context, operation, path)
-    try { resourceOf(context, resource).execute(request)?.catch?.(console.error) }
+    try {
+        const adapter = resourceOf(context, resource)
+        if (adapter !== emptyPersistence)
+            adapter.execute(persistenceRequest(context, operation, path))?.catch?.(console.error)
+    }
     catch (error) { console.error(error) }
 }
 
