@@ -217,3 +217,26 @@ test('queued or failed deletes suppress older stored leaves through the same per
         assert.equal(await persistence.execute({ ...persistence.queue[primary].leaves['external-delete'], operation: 'read' }), undefined)
     } finally { hold.release(); await db.close().catch(() => {}) }
 })
+
+test('leaf jobs reuse their scoped log address while queued and in flight', async () => {
+    const scope = { organizationId: 'org.a', primary: 'tree', kind: 'leaf', operation: 'write', data: '{}' }
+    const resolvedLogs = []
+    const writes = []
+    const disk = createStorage(undefined, {
+        concurrency: 1,
+        resolvePath(request) {
+            const base = request.organizationId + '/' + request.primary
+            if (request.kind === 'branch') resolvedLogs.push(base)
+            return base + '/' + request.uuid
+        },
+        logs: { async write(request, path) { writes.push(path) } }
+    })
+    disk.execute({ ...scope, uuid: 'a' })
+    disk.execute({ ...scope, organizationId: 'org.b', uuid: 'b' })
+    assert.equal(disk.queue.tree.size, 2)
+    assert.deepEqual(Object.keys(disk.queue.tree), ['leaves', 'branches', 'roots'])
+    await disk.idle()
+    assert.deepEqual(writes, ['org.a/tree/a', 'org.b/tree/b'])
+    assert.deepEqual(resolvedLogs, ['org.a/tree', 'org.b/tree'])
+    assert.equal(disk.queue.tree, undefined)
+})

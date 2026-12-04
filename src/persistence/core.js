@@ -74,10 +74,13 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
     const changed = path => { const reader = readers.get(path); if (reader) reader.version++ }
 
     function publish(job) {
-        const group = queue[job.group] ??= { leaves: Object.create(null), branches: Object.create(null), roots: Object.create(null) }
-        if (!Object.hasOwn(group, 'size')) Object.defineProperty(group, 'size', { value: 0, writable: true })
-        if (!Object.hasOwn(group[job.bucket], job.id)) group.size++
-        group[job.bucket][job.id] = job.request
+        const group = queue[job.group] ??= Object.defineProperty(
+            { leaves: Object.create(null), branches: Object.create(null), roots: Object.create(null) },
+            'size', { value: 0, writable: true }
+        )
+        const requests = group[job.bucket]
+        if (!Object.hasOwn(requests, job.id)) group.size++
+        requests[job.id] = job.request
     }
     function release(job) {
         const next = latest(job.path)
@@ -145,7 +148,7 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
                 materializations.delete(key)
                 logFailures.set(key, request)
                 errors.set(`log:${key}`, error)
-                for (const [path, job] of leaves) if (groupKey(job.request) === key) {
+                for (const [path, job] of leaves) if (job.logKey === key) {
                     leaves.delete(path); failed.set(path, job); errors.set(path, error)
                 }
                 onError(error, request)
@@ -153,7 +156,7 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
         }
         for (const [path, job] of leaves) {
             if (active === concurrency) break
-            const key = logs && groupKey(job.request)
+            const key = job.logKey
             if (!running.has(path) && !harvesting.has(key) && !materializations.has(key) && !logFailures.has(key)) start(job, leaves)
         }
     }
@@ -161,7 +164,7 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
         if (!logs) return
         const key = groupKey(request)
         if (harvesting.has(key)) return await harvesting.get(key)
-        const matches = job => groupKey(job.request) === key
+        const matches = job => (job.request.kind === 'leaf' ? job.logKey : groupKey(job.request)) === key
         const priority = job => job.request.kind !== 'leaf' && (matches(job) ||
             job.request.kind === 'config' && job.request.organizationId === request.organizationId && job.request.path === request.path)
         const task = Promise.resolve().then(async () => {
@@ -263,11 +266,14 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
         const previous = target.get(path) ?? failed.get(path)
         const superseded = !!previous
         failed.delete(path); errors.delete(path)
-        const job = { request, path, group: request.primary ?? path, bucket: bucket(request.kind), id: request.uuid ?? path }
+        // Leaf scheduling and harvesting share the scoped log address resolved at handoff.
+        const logKey = logs && request.kind === 'leaf' ? groupKey(request) : undefined
+        const job = { request, path, group: request.primary ?? path, bucket: bucket(request.kind), id: request.uuid ?? path, logKey }
         target.set(path, job)
-        if (logs && request.kind === 'leaf') {
-            const key = groupKey(request)
-            if (logFailures.has(key)) { materializations.set(key, logFailures.get(key)); logFailures.delete(key); errors.delete(`log:${key}`) }
+        if (logs && request.kind === 'leaf' && logFailures.has(logKey)) {
+            materializations.set(logKey, request)
+            logFailures.delete(logKey)
+            errors.delete(`log:${logKey}`)
         }
         if (previous) release(previous)
         changed(path)
