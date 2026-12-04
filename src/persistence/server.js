@@ -21,14 +21,19 @@ export async function init(options = {}) {
     const mirrorsToBucket = bucketOptions !== undefined && bucketOptions !== false
     let persistence
     await mkdir(root, { recursive: true })
-    const directories = new Map([[root, Promise.resolve()]])
+    const directories = new Map([[root, true]])
 
     function ensureDirectory(path) {
         let pending = directories.get(path)
+        if (pending === true) return
         if (!pending) {
             pending = mkdir(path, { recursive: true })
             directories.set(path, pending)
-            pending.catch(() => { if (directories.get(path) === pending) directories.delete(path) })
+            pending.then(() => {
+                if (directories.get(path) === pending) directories.set(path, true)
+            }, () => {
+                if (directories.get(path) === pending) directories.delete(path)
+            })
         }
         return pending
     }
@@ -39,7 +44,7 @@ export async function init(options = {}) {
             await rm(root, { recursive: true, force: true })
             await mkdir(root, { recursive: true })
             directories.clear()
-            directories.set(root, Promise.resolve())
+            directories.set(root, true)
             return true
         }
 
@@ -52,7 +57,8 @@ export async function init(options = {}) {
         const file = path
         if (operation === 'read') return await readFile(file, 'utf8')
         if (operation === 'write') {
-            await ensureDirectory(dirname(file))
+            const directory = ensureDirectory(dirname(file))
+            if (directory) await directory
             const temporary = `${file}.${process.pid}.${temporaryId++}.tmp`
             let renamed = false
             try {
@@ -105,8 +111,9 @@ export async function init(options = {}) {
     function resolvePath(request) {
         const path = artifactPath(request)
         if (path === undefined) return undefined
-        const base = request.kind === 'file' || request.kind === 'directory' ? root : resolve(request.path ?? root)
-        return join(base, path)
+        if (request.kind === 'file' || request.kind === 'directory') return join(root, path)
+        const scope = request.path ?? root
+        return join(scope === root ? root : resolve(scope), path)
     }
     const logs = createLeafLogs(accessDisk, resolvePath, async (path, position, length) => {
         const started = onIO && performance.now()

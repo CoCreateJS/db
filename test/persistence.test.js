@@ -1,5 +1,6 @@
 import { createStorage, artifactPath } from '../src/persistence/core.js'
 import { createLeafLogs } from '../src/persistence/log.js'
+import { init as initServerDisk } from '../src/persistence/server.js'
 import { waitForCondition } from './benchmarks/shared/wait-for-index.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -318,4 +319,28 @@ test('leaf log offsets agree before and after reopening a merged UTF-8 snapshot'
     assert.equal(files.get(artifactPath(leaf('updated'))), second)
     assert.equal(files.has(artifactPath(leaf('deleted'))), false)
     assert.equal([...files.keys()].some(path => path.endsWith('/leaves.log')), false)
+})
+
+test('Node persistence shares directory creation and rebuilds its directory state after clear', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'db-directory-state-'))
+    try {
+        const disk = await initServerDisk({ directory, concurrency: 8 })
+        const base = { organizationId: 'org', primary: 'primary', path: directory, kind: 'branch' }
+        const batch = Array.from({ length: 12 }, (_, i) => ({ ...base, uuid: 'branch' + i, data: JSON.stringify(i) }))
+        for (let round = 0; round < 2; round++) {
+            for (const request of batch) disk.execute({ ...request, operation: 'write' })
+            await disk.idle()
+            for (const { uuid, data } of batch)
+                assert.equal(await disk.execute({ ...base, uuid, operation: 'read' }), data)
+
+            const alternate = { ...base, path: join(directory, 'alternate'), uuid: 'branch0' }
+            disk.execute({ ...alternate, operation: 'write', data: 'alternate' })
+            await disk.idle()
+            assert.equal(await disk.execute({ ...alternate, operation: 'read' }), 'alternate')
+            assert.equal(await disk.execute({ ...base, uuid: 'branch0', operation: 'read' }), '0')
+            await disk.execute({ operation: 'clear', kind: 'directory' })
+        }
+    } finally {
+        await rm(directory, { recursive: true, force: true })
+    }
 })
