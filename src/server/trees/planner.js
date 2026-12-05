@@ -14,14 +14,21 @@ function indexedCondition(value) {
 function fieldLookup(fields) {
     const exact = new Map()
     const containers = new Set()
+    const arrayMembers = new Map()
     for (const field of fields) {
         const key = path(field.key)
         if (!exact.has(key)) exact.set(key, [])
         exact.get(key).push(field)
+        const dot = key.lastIndexOf('.')
+        const parent = key.slice(0, dot)
+        if (dot > 0 && /^\d+$/.test(key.slice(dot + 1))) {
+            if (!arrayMembers.has(parent)) arrayMembers.set(parent, [])
+            arrayMembers.get(parent).push(field)
+        }
         for (let dot = key.indexOf('.'); dot !== -1; dot = key.indexOf('.', dot + 1))
             containers.add(key.slice(0, dot))
     }
-    return { exact, containers }
+    return { exact, containers, arrayMembers }
 }
 
 function expression(query, fields) {
@@ -40,8 +47,10 @@ function expression(query, fields) {
         if (key.startsWith('$')) return { kind: 'none' }
         if (!indexedCondition(condition)) return { kind: 'residual' }
         const fieldPath = path(key)
-        if (fields.containers.has(fieldPath)) return { kind: 'residual' }
-        const sources = fields.exact.get(fieldPath) ?? []
+        const members = condition && !Array.isArray(condition) && Object.hasOwn(condition, '$in')
+            ? fields.arrayMembers.get(fieldPath) ?? [] : []
+        if (fields.containers.has(fieldPath) && !members.length) return { kind: 'residual' }
+        const sources = [...(fields.exact.get(fieldPath) ?? []), ...members]
         const count = sources.reduce((sum, field) => sum + (field.count ?? Infinity), 0)
         const estimate = !scalar(condition) ? count : count / (typeof condition === 'boolean' ? 2 : 16)
         return { kind: 'field', key: fieldPath, condition, sources, estimate }

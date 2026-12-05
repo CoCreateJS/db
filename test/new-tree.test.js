@@ -40,6 +40,33 @@ test('Tree acknowledges a create batch and indexes the queued leaves in the back
     assert.deepEqual(matches.sort(), ['first', 'second'])
 })
 
+test('application documents can store root without replacing the internal tree identity', async () => {
+    const tree = await createTestTree()
+    const [created] = await tree.createLeaves('object', [{ root: 'original-key-uuid', value: 'key' }], envelope)
+    assert.equal(created.root, 'original-key-uuid')
+    assert.equal(created._tree, 'object')
+    await waitForIdle(tree)
+    const [read] = (await tree.execute({ execute: 'object.read', object: { uuid: created.uuid } })).object
+    assert.equal(read.root, 'original-key-uuid')
+    assert.equal(read._tree, 'object')
+})
+
+test('targeted concurrent session paths preserve other clients and user fields', async () => {
+    const tree = await createTestTree()
+    const [user] = await tree.createLeaves('object', [{
+        type: 'user', name: 'User', clients: { existing: { session: { token: 'old', expires: '2030-01-01T00:00:00.000Z' } } }
+    }], envelope)
+    await Promise.all(['client-a', 'client-b'].map(clientId => tree.execute({
+        ...envelope, execute: 'object.update', object: { uuid: user.uuid,
+            $update: { $set: { [`clients.${clientId}.session`]: { token: clientId, expires: '2030-01-01T00:00:00.000Z' } } } }
+    })))
+    const [updated] = (await tree.execute({ ...envelope, execute: 'object.read', object: { uuid: user.uuid } })).object
+    assert.equal(updated.name, 'User')
+    assert.equal(updated.clients.existing.session.token, 'old')
+    assert.equal(updated.clients['client-a'].session.token, 'client-a')
+    assert.equal(updated.clients['client-b'].session.token, 'client-b')
+})
+
 test('indexed reads do not wait for queued creates and omit them until the indexer catches up', async () => {
     const tree = await createTestTree({ size: 4, leafSize: 4 })
     await tree.createLeaf('object', { value: 'existing' }, envelope)
@@ -137,7 +164,7 @@ test('new Tree streams sorted ranges across split branches and updates leaf inde
 
     const fullScan = []
     await tree.visitLeaves(async leaf => {
-        if (leaf.root === 'object') fullScan.push(leaf.uuid)
+        if (leaf._tree === 'object') fullScan.push(leaf.uuid)
     })
     assert.equal(fullScan.length, 40)
 
@@ -212,7 +239,8 @@ test('new Tree persists leaf deletion after the queued index work', async () => 
 
 
 test('nested tables own independent Trees and unfinished storage protects only its own primary', async () => {
-    const tree = await createTestTree({ persistence: new MemoryDisk(), roots: {
+    const persistence = new MemoryDisk()
+    const tree = await createTestTree({ persistence, roots: {
         storage: {}, database: { parent: 'storage' }, array: { parent: 'database' },
         child: { parent: 'array' }, object: { parent: 'child' }
     } })
@@ -224,13 +252,11 @@ test('nested tables own independent Trees and unfinished storage protects only i
     let release, entered
     const gate = new Promise(resolve => { release = resolve })
     const started = new Promise(resolve => { entered = resolve })
-    const persistence = tree.persistence
     const accessPersistence = persistence.access.bind(persistence)
     persistence.access = async request => {
         if (request.kind === 'leaf' && request.operation !== 'read') { entered(); await gate }
         return accessPersistence(request)
     }
-    tree.persistence = persistence
     try {
         await tree.updateLeaf(nested.uuid, { score: 8 })
         await started

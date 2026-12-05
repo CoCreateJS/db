@@ -69,6 +69,22 @@ test('index algebra and multi-field pagination agree with Utils, hot and cold', 
     } finally { await tree.close() }
 })
 
+test('membership filters scan scalar and indexed array-element values', async () => {
+    const { tree, values } = await fixture(32)
+    try {
+        const branch = await tree.getPrimaryBranch({ ...scope, execute: 'object.read' })
+        const plan = tree.planner(branch, { tags: { $in: [1] } })
+        let node = plan.expression
+        while (node.nodes?.length === 1) node = node.nodes[0]
+        assert.equal(node.kind, 'field')
+        assert.ok(node.sources.some(source => source.key === 'tags[0]'))
+        assert.ok(node.sources.some(source => source.key === 'tags[1]'))
+        const result = await read(tree, { query: { tags: { $in: [1] } }, limit: 0 })
+        assert.equal(result.success, true, result.error?.join('; '))
+        assert.deepEqual(ids(result.object).sort(), ids(expected(values, { query: { tags: { $in: [1] } }, limit: 0 })).sort())
+    } finally { await tree.close() }
+})
+
 test('filter counts describe the whole match set for empty pages and bounded mutations', async () => {
     const { tree, values } = await fixture()
     const readAll = await read(tree, { limit: 1 })

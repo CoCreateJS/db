@@ -155,7 +155,7 @@ Object.defineProperties(prototype,{
     setValue:{value:async function(key,value){
         const current=await this.toMemory();if(current!==this)return await current.setValue(key,value)
         if(await this[Symbol.for("cocreate.isLiveLeaf")]?.()===false)throw Error("Leaf not found")
-        if(['uuid','parent','root','_id'].includes(key)||this[STRUCTURAL]&&key==='name')throw Error(`immutable ${key}`);if(!scalar(value)||typeof value==='number'&&!Number.isFinite(value))throw Error('scalar update required')
+        if(['uuid','parent','_tree','_id'].includes(key)||this[STRUCTURAL]&&key==='name')throw Error(`immutable ${key}`);if(!scalar(value)||typeof value==='number'&&!Number.isFinite(value))throw Error('scalar update required')
         const parts=key.replace(/\[(\d+)\]/g,'.$1').split('.');if(parts.some(k=>!k||['__proto__','constructor','prototype'].includes(k)))throw Error('invalid path')
         const parent=parts.length===1?this:get(this,parts.slice(0,-1).join('.')), property=parts.at(-1)
         if(!parent||typeof parent!=='object'||(parent===this&&property in prototype)||Object.hasOwn(parent,property)&&!scalar(parent[property]))throw Error('unsupported path')
@@ -178,14 +178,14 @@ Object.defineProperties(prototype,{
         }
         return this
     }},
-    delete:{value:async function(key){const current=await this.toMemory();if(current!==this)return await current.delete(key);if(key===undefined)return await this[Symbol.for("cocreate.deleteLeaf")]();if(await this[Symbol.for("cocreate.isLiveLeaf")]?.()===false)throw Error("Leaf not found");if(['uuid','parent','root','_id'].includes(key)||this[STRUCTURAL]&&key==='name')throw Error(`immutable ${key}`);const entry=await this.getIndex(key);if(!entry&&get(this,key)===undefined)return false;const parts=key.replace(/\[(\d+)\]/g,'.$1').split('.'),parent=parts.length===1?this:get(this,parts.slice(0,-1).join('.'));delete parent[parts.at(-1)];if(this[DEFER]){if(entry?.index&&!Object.hasOwn(entry,SNAPSHOT))entry[SNAPSHOT]=entry.value;this[DEFER].queue(this,new Set([key]));return true}if(entry?.index)await entry.tree.remove(entry);delete this[INDEX][key];return true}}
+    delete:{value:async function(key){const current=await this.toMemory();if(current!==this)return await current.delete(key);if(key===undefined)return await this[Symbol.for("cocreate.deleteLeaf")]();if(await this[Symbol.for("cocreate.isLiveLeaf")]?.()===false)throw Error("Leaf not found");if(['uuid','parent','_tree','_id'].includes(key)||this[STRUCTURAL]&&key==='name')throw Error(`immutable ${key}`);const entry=await this.getIndex(key);if(!entry&&get(this,key)===undefined)return false;const parts=key.replace(/\[(\d+)\]/g,'.$1').split('.'),parent=parts.length===1?this:get(this,parts.slice(0,-1).join('.'));delete parent[parts.at(-1)];if(this[DEFER]){if(entry?.index&&!Object.hasOwn(entry,SNAPSHOT))entry[SNAPSHOT]=entry.value;this[DEFER].queue(this,new Set([key]));return true}if(entry?.index)await entry.tree.remove(entry);delete this[INDEX][key];return true}}
 })
 export function createLeaf(object, structural = false){
     if(Object.getPrototypeOf(object)!==Object.prototype)throw Error('plain object required')
     for(const key of ['getValue','setValue','getIndex','delete','toMemory','getUuid','getData','getFile'])if(Object.hasOwn(object,key))throw Error('reserved key')
     object.uuid??=uuid();if(typeof object.uuid!=='string'||!object.uuid)throw Error('invalid uuid')
     Object.defineProperty(object,'uuid',{writable:false,configurable:false,enumerable:true,value:object.uuid})
-    for(const key of structural?['parent','root','name']:['parent','root'])if(Object.hasOwn(object,key))Object.defineProperty(object,key,{writable:false,configurable:false,enumerable:true,value:object[key]})
+    for(const key of structural?['parent','_tree','name']:['parent','_tree'])if(Object.hasOwn(object,key))Object.defineProperty(object,key,{writable:false,configurable:false,enumerable:true,value:object[key]})
     const index=Object.create(null)
     Object.defineProperties(object,{[STRUCTURAL]:{value:structural},[INDEX]:{value:index},[ATTACH]:{value:null,writable:true}});Object.setPrototypeOf(object,prototype);return object
 }
@@ -258,10 +258,10 @@ export async function reconcileLeaf(object,insert,changedPaths){
     } else for(const entry of residentIndexEntries(object))if(!entry.index)await insert(entry)
 }
 async function updateScalarLeaf(object,patch,targets){
-    const identity={uuid:object.uuid,_id:object._id,parent:object.parent,root:object.root,name:object.name}
+    const identity={uuid:object.uuid,_id:object._id,parent:object.parent,_tree:object._tree,name:object.name}
     for(const path of targets){
         const first=path.split(/[.[]/,1)[0]
-        if(['uuid','_id','parent','root'].includes(first))throw Error('immutable identity')
+        if(['uuid','_id','parent','_tree'].includes(first))throw Error('immutable identity')
         if(object[STRUCTURAL]&&first==='name')throw Error('Root rename not supported yet')
     }
     if (object[RESTORE]) await object[RESTORE]([...valuesAtTargets(object, targets).keys()])
@@ -272,7 +272,7 @@ async function updateScalarLeaf(object,patch,targets){
     }
     if(createUpdate(object,patch)===false)throw Error('Invalid update')
     if(object[STRUCTURAL]&&object.name!==identity.name)throw Error('Root rename not supported yet')
-    if(object.uuid!==identity.uuid||object._id!==identity._id||object.parent!==identity.parent||object.root!==identity.root)throw Error('immutable identity')
+    if(object.uuid!==identity.uuid||object._id!==identity._id||object.parent!==identity.parent||object._tree!==identity._tree)throw Error('immutable identity')
     const after=valuesAtTargets(object,targets),candidates=new Set([...before.keys(),...after.keys()]),changed=[]
     for(const key of candidates)if(!Object.is(before.get(key),after.get(key))||before.has(key)!==after.has(key))changed.push(key)
     if(!changed.length)return object
@@ -297,7 +297,7 @@ export async function updateLeaf(object,patch){
     const targets=scalarUpdateTargets(object,patch)
     if(targets)return await updateScalarLeaf(object,patch,targets)
     await object.getIndex()
-    const identity = { uuid: object.uuid, _id: object._id, parent: object.parent, root: object.root, name: object.name }
+    const identity = { uuid: object.uuid, _id: object._id, parent: object.parent, _tree: object._tree, name: object.name }
     for (const [key, value] of Object.entries(patch)) {
         const dot = key.indexOf('.')
         const operator = key.startsWith('$') ? (dot < 0 ? key : key.slice(0, dot)) : undefined
@@ -310,13 +310,13 @@ export async function updateLeaf(object,patch){
         }
         for (const path of paths) {
             const first=path.replace(/\[(\d+)\]/g,'.$1').split('.')[0]
-            if(['uuid','_id','parent','root'].includes(first))throw Error('immutable identity')
+            if(['uuid','_id','parent','_tree'].includes(first))throw Error('immutable identity')
             if(object[STRUCTURAL]&&first==='name')throw Error('Root rename not supported yet')
         }
     }
     if(createUpdate(object,patch)===false)throw Error('Invalid update')
     if(object[STRUCTURAL]&&object.name!==identity.name)throw Error("Root rename not supported yet")
-    if(object.uuid!==identity.uuid||object._id!==identity._id||object.parent!==identity.parent||object.root!==identity.root)throw Error('immutable identity')
+    if(object.uuid!==identity.uuid||object._id!==identity._id||object.parent!==identity.parent||object._tree!==identity._tree)throw Error('immutable identity')
     pruneUndefined(object);const after=paths(object),index=object[INDEX],changed=[]
     if(object[DEFER]){
         for(const key of Object.keys(index)){
@@ -374,7 +374,7 @@ export class Leaves extends Map {
 
     set(id, object) {
         super.set(id, object)
-        if (object.root === 'object') {
+        if (object._tree === 'object') {
             let record = this.refs.get(object)
             if (!record) {
                 record = { id, object, leaves: this }
@@ -418,7 +418,7 @@ export class Leaves extends Map {
         const data = JSON.parse(source)
         if (data.object.uuid !== id) throw new Error(`Persistence returned a mismatched leaf UUID: ${id}`)
         if (!this.belongs(data.object)) return undefined
-        const object = this.restore?.(data, id) ?? createLeaf(data.object, data.object.root !== 'object')
+        const object = this.restore?.(data, id) ?? createLeaf(data.object, (data.object._tree ?? data.object.root) !== 'object')
         if (!residentHas(this, id)) this.set(id, object)
         this.reads++
         return super.get(id) ?? object

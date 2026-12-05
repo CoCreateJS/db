@@ -76,7 +76,7 @@ test('a queued group remains protected through storage, then becomes eligible at
     const persistence = new MemoryDisk()
     const accessPersistence = persistence.access.bind(persistence)
     persistence.access = async request => {
-        if (!held && request.operation === 'write' && request.kind === 'leaf' && JSON.parse(request.data).object.root === 'object') {
+        if (!held && request.operation === 'write' && request.kind === 'leaf' && JSON.parse(request.data).object._tree === 'object') {
             held = true
             stored()
             await gate
@@ -120,7 +120,9 @@ test('a queued group remains protected through storage, then becomes eligible at
         await waitForCondition(() => runtime.memory.treesHarvested === 1)
         assert.deepEqual(harvested, [leaf.parent])
         assert.equal(runtime.memory.harvesting, false)
-        assert.equal((await (await tree.getTree(leaf.parent)).leaves.get(leaf.uuid)).score, 2000)
+        const reloaded = await tree.execute({ ...envelope, execute: 'object.read', object: { uuid: leaf.uuid } })
+        assert.equal(reloaded.success, true)
+        assert.equal(reloaded.object[0].score, 2000)
     } finally { release(); await runtime.close() }
 })
 

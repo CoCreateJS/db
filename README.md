@@ -4,6 +4,8 @@
 
 CoCreateDB keeps its working set in memory and uses one replaceable persistence resource, backed by its built-in filesystem or browser Origin Private File System (OPFS) adapter, for storage, recovery and pressure relief. Objects retain their identity as they are queried and updated, while index entries reference the objects directly. The engine provides a common CRUD interface for data and structural leaves without requiring an external database provider or network connection.
 
+The tree selector is stored as `_tree`; application documents may use `root` as ordinary data. Persisted leaves from older versions that used `root` for the tree selector are migrated when loaded.
+
 CoCreateDB runs as a local database in both browser clients and Node.js servers. CoCreate CRUD and communication layers can connect those database instances into a distributed application. Each instance owns its local Hot/Warm state; the client and server can therefore perform local database work without treating the browser as only a remote UI or cache.
 
 > Development status: this README describes the current Next implementation. Persistence receives leaf, branch and configuration operations; complete external durability, distributed acquisition and production integration remain separate work. This is not yet a production release.

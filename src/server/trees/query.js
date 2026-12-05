@@ -31,8 +31,8 @@ export default async function* getLeaves(plan, operation) {
     if (plan?.kind !== 'query') throw new TypeError('Tree.getLeaves requires a query plan')
     const ownOperation = !operation
     operation ??= this.operation()
-    const roots = plan.fields.filter(field => field.key === 'root' && field.type === 'string')
-    const rootIndex = roots.length ? this.readIndex('root', 'string') : undefined
+    const roots = plan.fields.filter(field => field.key === '_tree' && field.type === 'string')
+    const rootIndex = roots.length ? this.readIndex('_tree', 'string') : undefined
     const rootEntries = async function* () {
         if (rootIndex) for await (const entry of rootIndex.scan(plan.target, plan.target)) yield entry.uuid
     }

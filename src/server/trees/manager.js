@@ -81,7 +81,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         tree.rootBranchRef = rootBranchRef
         tree.valueType = rootBranchRef.type
         tree.resolveLeaf = async id => await db.leaves.get(id)
-        if (rootBranchRef.key !== 'root') {
+        if (rootBranchRef.key !== '_tree') {
             tree.recoverRoot = () => recoverIndex(rootBranchRef)
             tree.persistRoot = async () => {
                 storeChanges(undefined, db.local.takeChanges(tree))
@@ -211,7 +211,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
     }
 
     async function recoverIndex(ref) {
-        const catalog = readIndex('root', 'string')
+        const catalog = readIndex('_tree', 'string')
         if (typeof owner.persistence.idle !== 'function' || !catalog ||
             !Number.isSafeInteger(ref.count) || !Number.isSafeInteger(catalog.rootBranchRef.count)) return
         const ids = new Set()
@@ -318,11 +318,12 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
     const identities = new Map()
     const storedIdentities = db.config.indexes.some(index => index.key === '_id')
     const structural = root => Object.keys(db.config.roots[root] ?? {}).length > 0
-    const belongs = value => value.parent === db.config.parent && Object.hasOwn(db.config.roots, value.root)
+    const treeOf = value => value._tree ?? value.root
+    const belongs = value => value.parent === db.config.parent && Object.hasOwn(db.config.roots, treeOf(value))
     async function create(root, value) {
         if (!isRecord(value)) throw new TypeError(`${root} must contain an object`)
         const suppliedUuid = value.uuid != null
-        value.root = root
+        value._tree = root
         if (db.config.parent !== undefined) value.parent = db.config.parent
         else delete value.parent
         value.uuid ??= uuidValue()
@@ -354,11 +355,17 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
     }
     function restoreLeaf(value){
         if (!belongs(value)) return undefined
-        const structuralLeaf=structural(value.root)
+        // Older persisted leaves used `root` for their tree name. Move that
+        // internal marker so application documents can use `root` as data.
+        if (value._tree === undefined && Object.hasOwn(db.config.roots, value.root)) {
+            value._tree = value.root
+            delete value.root
+        }
+        const structuralLeaf=structural(value._tree)
         const leaf=createLeaf(value,structuralLeaf)
         db.leaves.set(leaf.uuid,leaf)
-        if(leaf.root==='object')identities.set(leaf._id,leaf.uuid)
-        if(structuralLeaf)names.set(JSON.stringify([leaf.root,leaf.name]),leaf.uuid)
+        if(leaf._tree==='object')identities.set(leaf._id,leaf.uuid)
+        if(structuralLeaf)names.set(JSON.stringify([leaf._tree,leaf.name]),leaf.uuid)
         bindIndexRestore(leaf, keys => restoreIndexes(leaf, keys))
         initializeLeaf(leaf, insert)
         return bindLeaf(leaf)
@@ -375,7 +382,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         if (Map.prototype.has.call(db.leaves, id)) return true
         const pending = owner.persistence.queue[owner.uuid]?.leaves[id]
         if (pending) return pending.operation !== 'delete'
-        const index = readIndex('root', 'string')
+        const index = readIndex('_tree', 'string')
         if (index) for (const root in db.config.roots) if (index.lookupResident(root, id)) return true
         return false
     }
@@ -396,8 +403,8 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         const id=leaf.uuid
         deleted.set(id,leaf)
         db.leaves.delete(id)
-        if (leaf.root === 'object') identities.delete(leaf._id)
-        if (structural(leaf.root)) names.delete(JSON.stringify([leaf.root, leaf.name]))
+        if (leaf._tree === 'object') identities.delete(leaf._id)
+        if (structural(leaf._tree)) names.delete(JSON.stringify([leaf._tree, leaf.name]))
         queueIndex(leaf)
         return true
     }
@@ -422,11 +429,11 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
             }
             return result
         },
-        matchesRoot: (target, leaf) => belongs(leaf) && leaf.root === target,
+        matchesRoot: (target, leaf) => belongs(leaf) && leaf._tree === target,
         visitRange, visitRanges, visitLeaves, getLeaves: getLeaves.bind(db), remove,
         async hasRoot(root) {
-            for (const leaf of Map.prototype.values.call(db.leaves)) if (leaf.root === root) return true
-            const index = readIndex('root', 'string')
+            for (const leaf of Map.prototype.values.call(db.leaves)) if (leaf._tree === root) return true
+            const index = readIndex('_tree', 'string')
             if (index) for await (const entry of index.scan(root, root)) if (!deleted.has(entry.uuid)) return true
             return false
         },

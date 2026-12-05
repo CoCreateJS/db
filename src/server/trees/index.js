@@ -254,7 +254,7 @@ export class Trees {
             const found = []
             for (const id of uuids) for (const tree of tables.values()) {
                 const leaf = treeContexts.get(tree)?.referenceLeaf(id)
-                if (leaf) { found.push({ uuid: leaf.uuid, parent: leaf.parent, root: leaf.root, primary: tree.uuid }); break }
+                if (leaf) { found.push({ uuid: leaf.uuid, parent: leaf.parent, root: leaf._tree, primary: tree.uuid }); break }
             }
             return found
         }
@@ -284,7 +284,7 @@ export class Trees {
                 case 'listRoots': return await context.listRoots(root)
                 case 'configure': return await context.configureRoots(roots)
                 case 'occupied': return context.pendingIndexCount > 0 || context.pendingPersistenceCount > 0 || tree.active > 1 || context.leafCount > 0 ||
-                    tree.config.indexes.some(index => index.key === 'root' && index.count > 0)
+                    tree.config.indexes.some(index => index.key === '_tree' && index.count > 0)
                 default: throw new Error(`Unsupported Tree operation: ${operation}`)
             }
         } finally { tree.active--; if (treeContexts.has(tree)) this.#idle(entry, tree) }
@@ -592,7 +592,7 @@ export class Trees {
     }
 
     async #assertRemovable(entry, leaf) {
-        const root = entry.roots[leaf.root]
+        const root = entry.roots[leaf._tree]
         if (!root) return
         const children = Object.entries(entry.roots).filter(([, child]) => child.parent === root.uuid)
         for (const [name] of children) {

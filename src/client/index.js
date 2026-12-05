@@ -79,7 +79,7 @@ function stamp(leaf) {
     return Date.parse(leaf?.updated?.on ?? leaf?.created?.on)
 }
 
-async function executeTree(db, root, operation, values, payload, filter, ingest) {
+async function executeTree(db, root, operation, values, payload, filter, ingest, roots) {
     const read = operation === 'read' && !ingest
     const { startingIndex: start = filter?.index ?? 0, limit = 50 } = filter ?? {}
     if (filter && (!Number.isSafeInteger(start) || start < 0 || !Number.isSafeInteger(limit) || limit < 0))
@@ -106,6 +106,10 @@ async function executeTree(db, root, operation, values, payload, filter, ingest)
             for (const value of values) {
                 if (ingest) {
                     if (!value.uuid) continue
+                    if (value._tree === undefined && Object.hasOwn(roots, value.root)) {
+                        value._tree = value.root
+                        delete value.root
+                    }
                     const previous = await lookup(value)
                     if (stamp(previous) > stamp(value)) continue
                     if (operation === 'delete') {
@@ -115,7 +119,7 @@ async function executeTree(db, root, operation, values, payload, filter, ingest)
                     save(previous, value)
                     result.push(value)
                 } else {
-                    const leaf = { ...value, uuid: value.uuid ?? newUuid(), root }
+                    const leaf = { ...value, uuid: value.uuid ?? newUuid(), _tree: root }
                     if (root === 'object') leaf._id ??= newUuid().slice(0, 24)
                     leaves.add(leaf, leaf.uuid)
                     updateBranches(branches, undefined, leaf)
@@ -140,10 +144,10 @@ async function executeTree(db, root, operation, values, payload, filter, ingest)
                 else if (operation === 'update' && payload.upsert && values.length === 1 && !Array.isArray(payload.$update)) {
                     const { uuid, _id, $update, ...fields } = value
                     const identity = root === 'object' ? { _id: _id ?? newUuid().slice(0, 24) } : {}
-                    const created = { ...identity, uuid: uuid ?? newUuid(), root }
+                    const created = { ...identity, uuid: uuid ?? newUuid(), _tree: root }
                     const id = created.uuid
                     await applyUpdate(created, { ...fields, ...payload.$update, ...$update })
-                    if (created.uuid !== id || created._id !== identity._id || created.root !== root || created.parent !== undefined)
+                    if (created.uuid !== id || created._id !== identity._id || created._tree !== root || created.parent !== undefined)
                         throw new Error('immutable identity')
                     save(undefined, created)
                     result.push(created)
@@ -155,13 +159,13 @@ async function executeTree(db, root, operation, values, payload, filter, ingest)
         const page = [...scoped.values()].slice(filter ? start : 0, filter && limit ? start + limit : undefined)
         for (const { leaf, value } of page) {
             if (operation === 'update') {
-                const { uuid, _id, root: ignoredRoot, parent, $update, ...fields } = value ?? {}
+                const { uuid, _id, _tree: ignoredTree, parent, $update, ...fields } = value ?? {}
                 const updated = structuredClone(leaf)
                 const patch = { ...fields, ...(Array.isArray(payload.$update) ? {} : payload.$update), ...$update }
                 const { mutation } = await applyUpdate(updated, patch)
                 if (mutation) {
                     if (updated.uuid !== leaf.uuid || updated._id !== leaf._id ||
-                        updated.root !== leaf.root || updated.parent !== leaf.parent)
+                        updated._tree !== leaf._tree || updated.parent !== leaf.parent)
                         throw new Error('immutable identity')
                     save(leaf, updated)
                     mutations.push({ ...mutation, uuid: leaf.uuid, ...(leaf._id === undefined ? {} : { _id: leaf._id }) })
@@ -232,7 +236,7 @@ export async function init({ config, roots = { storage: {}, database: {}, array:
             const key = scope.some(value => value !== undefined)
                 ? JSON.stringify([treeUuid, ...scope]) : treeUuid
             const db = await openTree(partition, key)
-            const result = await executeTree(db, root, operation, values, payload, filter, ingest)
+            const result = await executeTree(db, root, operation, values, payload, filter, ingest, partition.config.roots)
             const response = {
                 ...payload, [root]: result.leaves, awareness: [...new Set(result.leaves.map(leaf => leaf.uuid))], success: true,
                 ...(filter ? { filter: { ...filter, startingIndex: result.start,
