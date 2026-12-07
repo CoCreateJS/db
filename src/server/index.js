@@ -165,8 +165,7 @@ class DB {
         if (typeof this.#server.on !== 'function' || this.#requestListener) return
         this.#requestListener = request => {
             if (typeof request?.execute !== 'string' || !request.execute.startsWith(requestPrefix) ||
-                request.response === true || request[Symbol.for('cocreate.socket.routed')] ||
-                typeof request.success === 'boolean') return request
+                request.response === true || typeof request.success === 'boolean') return request
             return this.send(request)
         }
         this.#server.on(requestEvent, this.#requestListener)
