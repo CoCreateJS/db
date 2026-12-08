@@ -1,3 +1,5 @@
+import { coordinates, geoRadiusBounds } from '@cocreate/utils'
+
 const path = key => key.replace(/\[(\d+)\]/g, '.$1').split('.').filter(Boolean).join('.')
 const scalar = value => value === null || value === undefined || ['string', 'number', 'boolean'].includes(typeof value)
 const operators = new Set(['$eq', '$ne', '$gt', '$gte', '$lt', '$lte', '$in', '$nin', '$exists', '$type', '$not', '$includes', '$regex', '$options', '$mod'])
@@ -31,6 +33,47 @@ function fieldLookup(fields) {
     return { exact, containers, arrayMembers }
 }
 
+function geoCandidate(key, condition, fields) {
+    const geo = condition?.$geoWithin
+    if (!geo || typeof geo !== 'object') return
+    let bounds
+    if (Object.hasOwn(geo, '$radius')) {
+        const radius = geo.$radius
+        bounds = radius && geoRadiusBounds(radius.center, radius.radiusKm)
+    } else if (Object.hasOwn(geo, '$box') && Array.isArray(geo.$box) && geo.$box.length === 2) {
+        const southwest = coordinates(geo.$box[0]), northeast = coordinates(geo.$box[1])
+        if (southwest && northeast && southwest.latitude <= northeast.latitude) {
+            const longitude = southwest.longitude <= northeast.longitude
+                ? [{ west: southwest.longitude, east: northeast.longitude }]
+                : [{ west: southwest.longitude, east: 180 }, { west: -180, east: northeast.longitude }]
+            bounds = longitude.map(range => ({ south: southwest.latitude, north: northeast.latitude, ...range }))
+        }
+    }
+    if (!bounds?.length) return
+
+    // Numeric coordinate bounds are necessary conditions for a geo match; the
+    // exact shared predicate remains residual and verifies every candidate.
+    const numericField = (fieldPath, minimum, maximum) => {
+        const sources = (fields.exact.get(path(fieldPath)) ?? []).filter(field => field.type === 'number')
+        if (!sources.length) return
+        const range = { $gte: minimum, $lte: maximum }
+        return { kind: 'field', key: path(fieldPath), condition: range, sources,
+            estimate: sources.reduce((sum, field) => sum + (field.count ?? Infinity), 0) / 16 }
+    }
+    const latitudePaths = [`${key}.latitude`, `${key}.lat`, `${key}.coordinates.1`, `${key}.1`]
+    const longitudePaths = [`${key}.longitude`, `${key}.lng`, `${key}.lon`, `${key}.coordinates.0`, `${key}.0`]
+    const alternatives = []
+    for (const latitudePath of latitudePaths) for (const longitudePath of longitudePaths) {
+        for (const bound of bounds) {
+            const latitude = numericField(latitudePath, bound.south, bound.north)
+            const longitude = numericField(longitudePath, bound.west, bound.east)
+            if (latitude && longitude) alternatives.push(every([latitude, longitude]))
+            else if (latitude || longitude) alternatives.push(latitude ?? longitude)
+        }
+    }
+    return alternatives.length ? { kind: 'or', nodes: alternatives, estimate: alternatives.reduce((sum, node) => sum + (node.estimate ?? Infinity), 0) } : undefined
+}
+
 function expression(query, fields) {
     if (query == null) return { kind: 'all' }
     if (Array.isArray(query)) return every(query.map(part => expression(part, fields)))
@@ -45,7 +88,13 @@ function expression(query, fields) {
         }
         if (key === '$where') return { kind: 'residual' }
         if (key.startsWith('$')) return { kind: 'none' }
-        if (!indexedCondition(condition)) return { kind: 'residual' }
+        if (!indexedCondition(condition)) {
+            if (condition && typeof condition === 'object' && Object.hasOwn(condition, '$geoWithin')) {
+                const candidate = geoCandidate(key, condition, fields)
+                return candidate ? every([{ kind: 'residual' }, candidate]) : { kind: 'residual' }
+            }
+            return { kind: 'residual' }
+        }
         const fieldPath = path(key)
         const members = condition && !Array.isArray(condition) && Object.hasOwn(condition, '$in')
             ? fields.arrayMembers.get(fieldPath) ?? [] : []
@@ -64,9 +113,9 @@ export default function planner(branch, query = {}, filter = { limit: 0 }) {
     if (!Number.isSafeInteger(start) || start < 0 || !Number.isSafeInteger(limit) || limit < 0)
         throw new Error('invalid pagination')
     if (filter.sort !== undefined && !Array.isArray(filter.sort)) throw new TypeError('filter.sort must be an array')
-    const sort = (filter.sort ?? []).filter(item => item?.key).map(({ key, direction }) => {
+    const sort = (filter.sort ?? []).filter(item => item?.key).map(({ key, direction, near }) => {
         if (typeof key !== 'string') throw new TypeError('Sort keys must be strings')
-        return { key, direction: direction === 'desc' ? 'desc' : 'asc' }
+        return { key, direction: direction === 'desc' ? 'desc' : 'asc', ...(near !== undefined ? { near } : {}) }
     })
     const fields = branch?.fields ?? []
     return {

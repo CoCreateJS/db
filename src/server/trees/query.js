@@ -172,7 +172,8 @@ export default async function* getLeaves(plan, operation) {
         const selected = cursor ? { exact: true } : await evaluate(plan.expression)
         const ids = cursor ? undefined : selected.ids ?? await all()
         if (!cursor && !ids.size) return
-        const sortCovered = plan.sort.every(({ key }) => {
+        const sortCovered = plan.sort.every(({ key, near }) => {
+            if (near !== undefined) return false
             const prefix = path(key) + '.'
             return !plan.fields.some(field => path(field.key).startsWith(prefix))
         })

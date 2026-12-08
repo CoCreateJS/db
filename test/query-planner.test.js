@@ -85,6 +85,61 @@ test('membership filters scan scalar and indexed array-element values', async ()
     } finally { await tree.close() }
 })
 
+test('geospatial residuals compose with indexes and distance sorting paginates after ordering', async () => {
+    const persistence = new MemoryDisk()
+    const tree = await createTestTree({ persistence, size: 8, leafSize: 8 })
+    const values = [
+        { uuid: 'geo-origin', enabled: true, point: [0, 0] },
+        { uuid: 'geo-near', enabled: true, point: [0, 1] },
+        { uuid: 'geo-far', enabled: true, point: [0, 3] },
+        { uuid: 'geo-disabled', enabled: false, point: [0, 0.5] },
+        { uuid: 'geo-object', enabled: true, point: { latitude: 0, longitude: 0.5 } },
+        { uuid: 'geo-point', enabled: true, point: { type: 'Point', coordinates: [0.25, 0] } },
+        { uuid: 'geo-dateline', enabled: true, point: [179.5, 0] },
+        { uuid: 'geo-pole-near', enabled: true, point: [120, 89] },
+        { uuid: 'geo-invalid', enabled: true, point: [0, 91] }
+    ]
+    try {
+        const created = await tree.execute({ ...scope, execute: 'object.create', object: values })
+        assert.equal(created.success, true, created.error?.join('; '))
+        await waitForIdle(tree)
+        const filter = {
+            query: { enabled: true, point: { $geoWithin: { $radius: { center: [0, 0], radiusKm: 250 } } } },
+            sort: [{ key: 'point', near: [0, 0] }], index: 1, limit: 1
+        }
+        const branch = await tree.getPrimaryBranch({ ...scope, execute: 'object.read' })
+        const plan = tree.planner(branch, { point: { $geoWithin: { $radius: { center: [0, 0], radiusKm: 250 } } } })
+        const indexedKeys = new Set()
+        const visitPlan = node => { if (node.kind === 'field') indexedKeys.add(node.key); for (const child of node.nodes ?? []) visitPlan(child) }
+        visitPlan(plan.expression)
+        assert.ok(indexedKeys.has('point.0'), `longitude indexes selected: ${[...indexedKeys]}`)
+        assert.ok(indexedKeys.has('point.1'), `latitude indexes selected: ${[...indexedKeys]}`)
+        assert.ok(indexedKeys.has('point.longitude'), `object longitude indexes selected: ${[...indexedKeys]}`)
+        assert.ok(indexedKeys.has('point.latitude'), `object latitude indexes selected: ${[...indexedKeys]}`)
+        const geoOnly = await read(tree, { query: { point: { $geoWithin: { $radius: { center: [0, 0], radiusKm: 250 } } } }, limit: 0 })
+        assert.deepEqual(ids(geoOnly.object).sort(), ['geo-disabled', 'geo-near', 'geo-object', 'geo-origin', 'geo-point'])
+        const box = await read(tree, { query: { point: { $geoWithin: { $box: [[179, -1], [-179, 1]] } } }, limit: 0 })
+        assert.deepEqual(ids(box.object), ['geo-dateline'])
+        const dateLine = await read(tree, { query: { point: { $geoWithin: { $radius: { center: [179, 0], radiusKm: 100 } } } }, limit: 0 })
+        assert.deepEqual(ids(dateLine.object), ['geo-dateline'])
+        const polar = await read(tree, { query: { point: { $geoWithin: { $radius: { center: [40, 89], radiusKm: 300 } } } }, limit: 0 })
+        assert.deepEqual(ids(polar.object), ['geo-pole-near'])
+        const geoRadius = { point: { $geoWithin: { $radius: { center: [0, 0], radiusKm: 100 } } } }
+        const logical = await read(tree, { query: { $or: [geoRadius, { uuid: 'geo-far' }] }, limit: 0 })
+        assert.deepEqual(ids(logical.object).sort(), values.filter(value => queryData(value, { $or: [geoRadius, { uuid: 'geo-far' }] })).map(value => value.uuid).sort())
+        const negated = await read(tree, { query: { $nor: [geoRadius] }, limit: 0 })
+        assert.deepEqual(ids(negated.object).sort(), values.filter(value => queryData(value, { $nor: [geoRadius] })).map(value => value.uuid).sort())
+        const [first, second] = await Promise.all([read(tree, filter), read(tree, filter)])
+        for (const result of [first, second]) {
+            assert.equal(result.success, true, result.error?.join('; '))
+            assert.deepEqual(ids(result.object), ['geo-point'])
+            assert.equal(result.filter.count, 4)
+        }
+        const descending = await read(tree, { ...filter, index: 0, sort: [{ key: 'point', near: [0, 0], direction: 'desc' }] })
+        assert.deepEqual(ids(descending.object), ['geo-near'])
+    } finally { await tree.close() }
+})
+
 test('filter counts describe the whole match set for empty pages and bounded mutations', async () => {
     const { tree, values } = await fixture()
     const readAll = await read(tree, { limit: 1 })

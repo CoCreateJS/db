@@ -16,6 +16,22 @@ For covered queries, multi-field ordering uses indexed values in the order given
 
 Nonempty container predicates, whole-document predicates and search can require residual evaluation through shared Utils. Container sorting may also require document values. Such plans can hydrate additional candidates before filtering/sorting and pagination; they must not claim index-only coverage. Fully covered, settled candidates are not queried against their document payloads a second time.
 
+Geospatial predicates retain an exact residual check. Radius and box filters
+also derive conservative numeric ranges for existing indexed latitude and
+longitude paths (including `lat`/`lng`, `latitude`/`longitude`, GeoJSON Point
+coordinates, and coordinate pairs). Date-line ranges split into two longitude
+intervals; polar-reaching radii use the full longitude range. These candidates
+are intersected or unioned through the normal index algebra, and the exact
+predicate always runs afterward. Polygon filters currently use residual
+evaluation. Distance sorting reads the coordinate value, orders the full
+eligible candidate set, and applies offset and limit afterward. No specialized
+geospatial index is introduced.
+
+Grouping, weighted aggregation, geographic centroids, density analysis,
+geometry intersections and clustering are later capabilities. They should
+compose the shared distance and containment primitives with a deliberately
+specified aggregation contract rather than add overlapping query engines.
+
 Reads use the currently indexed view and never drain or wait for indexing. Pending payload mutations may be newer than their indexed entries; those payload predicates are rechecked before returning the document. Ordering is still based on the index view, not a transactional snapshot. Unindexed creates need not appear yet.
 
 ## Hydration and mutation

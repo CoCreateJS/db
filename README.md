@@ -392,6 +392,17 @@ sorting use shared Utils as a fallback. Reads restore only required index paths
 and payloads and do not schedule indexing. Active operations protect their
 primary Trees from harvesting until completion.
 
+Geospatial predicates use the shared Utils `$geoWithin` operator with a
+coordinate field and `$box`, `$radius`, or `$polygon` shape. Coordinates may be
+`{ latitude, longitude }`, `{ lat, lng }`, GeoJSON Points, or
+`[longitude, latitude]` pairs. Radius distances and thresholds use kilometers.
+Sort descriptors may include `near: coordinate` to order by great-circle
+distance; ascending selects nearest documents and descending selects farthest.
+Distance ordering is applied before index/offset pagination. Radius and box
+filters use conservative ranges from existing numeric coordinate indexes when
+available, then always apply the exact shared predicate. Polygon filtering and
+unsupported coordinate layouts use residual document evaluation.
+
 The built-in local adapter gives configuration and branch writes priority over leaf files.
 Harvesting may ask persistence to store a selected primary's pending leaves in
 `leaves.log`; DB removes the Tree only after its queue protection clears and its
