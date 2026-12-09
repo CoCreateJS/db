@@ -296,6 +296,10 @@ export async function init({ config, roots = { storage: {}, database: {}, array:
             ? await executeRequest(localScope(requestPayload, socket))
             : undefined
 
+        if (options.localOnly === true) {
+            return local ?? failure(requestPayload, new Error('Local database is unavailable'))
+        }
+
         if (typeof socket?.send !== 'function') {
             return local ?? failure(requestPayload, new Error('Socket service is unavailable and local execution was not available'))
         }

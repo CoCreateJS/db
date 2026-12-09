@@ -18,6 +18,8 @@ await db.close()
 
 `execute` accepts database operations. It enriches the request with the current organization and user when available, executes locally when IndexedDB is available, then calls `window.CoCreate.socket.send()` and awaits its correlated response when Socket is available. If Socket is absent, it returns the local result. When called by Socket for an incoming successful event (`{ send: true }`), it applies the snapshot locally and does not send it back. DB does not import Socket or register Socket listeners. The public client API has no `send()` alias.
 
+Pass `{ localOnly: true }` as the second argument to return the IndexedDB result without sending the request through Socket. The result reflects records currently cached in this browser replica.
+
 Each organization has a root legend. Named ancestors from `storage`, `database` and `array` select separate local Trees as applicable to the target root. Each Tree keeps UUID-keyed leaves and index branches in the same IndexedDB database. A write commits the leaf and its branch changes together.
 
 The default IndexedDB namespace is `DB.client`. Each organization gets separate config and Tree databases under that prefix. Pass `namespace` to `ClientDB.init()` to isolate another browser replica.
