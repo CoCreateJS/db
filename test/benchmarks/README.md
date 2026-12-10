@@ -73,19 +73,13 @@ The diagnostics use `diagnostics/fixtures/residency.mjs`, a richer nested and va
 
 The index-lifecycle diagnostic defaults to one organization, 80 independent primary arrays, and 5,000 records per array. It reports per-second CRUD request/record acknowledgements and all disk adapter operation rates, then measures the overlapping create-and-index lifecycle until all records are acknowledged and `pendingIndexCount` reaches zero. Host-wide average CPU comes from `/proc/stat` across all logical CPUs. Disk operation counts and rates, write bytes, and remaining disk queue items are sampled each second and at the endpoint; the runner terminates without waiting for disk drain. Its current workload is create-only, so read/update/delete phases are explicitly marked not run. These results describe index readiness and outstanding storage work, not completed persistence.
 
-### System capacity benchmark
+### Retired worker IPC diagnostics
 
-The system capacity benchmark is a separate versioned fixture and real-worker workload for an end-to-end capacity profile. It measures bulk create acknowledgement latency and records/s, the additional index-drain time, UUID point reads, indexed rank equality reads, update and delete acknowledgement latency and ops/s, a configurable concurrent 25/25/25/25 mixed CRUD window, overall acknowledged request throughput, queue depths, and disk adapter operation counts, bytes, failures and rates during acknowledgement and index-drain windows. It samples whole-host CPU and available memory, primary/worker RSS and heap, per-process CPU, and event-loop delay. The endpoint is taken after the index queues drain; local disk drain is deliberately not awaited, and its pending item count is reported.
-
-Run the default 100K profile (one organization, eight primary arrays, eight workers, 10K point operations per CRUD type):
-
-```sh
-npm run benchmark:system-capacity
-```
-
-The raw result, run metadata, progress log, and Markdown summary are saved together under `providers/cocreatedb/results/system-capacity-<timestamp>/`. Set `DB_RECORDS`, `DB_GROUPS`, `DB_ORGANIZATIONS`, `DB_WORKERS`, `DB_CRUD_OPERATIONS` (or `all`), `DB_CRUD_CONCURRENCY`, `DB_MIXED_MS`, `DB_MIXED_CONCURRENCY`, and `DB_RANDOMIZE_ARRAYS` to shape a run. `DB_OUTPUT_DIR` selects an output directory. For example, the prior 80-array topology with 25K records each can use `DB_RECORDS=2000000 DB_GROUPS=80 DB_WORKERS=8`; do not use that scale without checking host capacity.
-
-The fixture version is recorded in every result; it is not comparable to the shared v3 provider fixture or older lifecycle reports. CRUD point phases use disjoint slices of loaded records, and the mixed workload uses a separate pool. Disk adapter metrics represent local adapter calls, not external Persistence calls or durable completion. This runner does not currently instrument network request ingress or an external persistence provider. The benchmark is an implementation artifact only until explicitly run; saved reports must include the exact run metadata and source revision when comparing changes.
+The former system-capacity and worker-execution benchmark runners used the
+removed Cluster IPC transport and have been retired. Their saved results remain
+historical artifacts. Use the local worker-affinity diagnostics for current
+process-isolated DB measurements; those do not test Socket Server routing or
+cross-server acquisition.
 
 The default requested memory budget is 25% of detected system RAM, capped at startup by memory available to the OS. It is an adaptive pressure target, not a hard RSS cap: eviction is asynchronous and may lag the workload. The DB mode and response acknowledgement are configured independently. Modes are `adaptive` (default), `disk-first`, and `disk-cache`; acknowledgements are `memory` (default) and `disk`. `disk-first` hydrates and processes requests from local Warm state, then writes and harvests it. `disk-cache` uses adaptive Hot/Warm behavior but clears only its managed Warm cache on startup. A `disk` acknowledgement waits for local writes; it does not select or change the mode. External Persistence acknowledgement is not implemented yet. The query-locality diagnostic accepts `--database-mode=adaptive|disk-first|disk-cache` and `--acknowledgement=memory|disk`. These measurements remain separate from standardized provider timings.
 
@@ -94,15 +88,6 @@ The default requested memory budget is 25% of detected system RAM, capped at sta
 The CoCreateDB result catalog is [`providers/cocreatedb/results/README.md`](providers/cocreatedb/results/README.md). It links to the organized [worker-affinity matrix](providers/cocreatedb/results/worker-affinity/README.md) and [findings report](providers/cocreatedb/benchmark-findings.md), alongside standard provider results and other diagnostics. Historical CoCreateDB runs, including superseded, failed, and stopped attempts, are preserved in their original folders. The 100K standard report is [`standard-2026-11-26T21-11-41.069Z/`](providers/cocreatedb/results/standard-2026-11-26T21-11-41.069Z/). These are mostly single-run observations; compare matched settings and repeat trials before drawing performance conclusions.
 
 The runner also accepts an explicit 200K size (`node test/benchmarks/standard.mjs 200000`). To run the concurrent organization diagnostic, set `BENCH_ORGANIZATIONS` (default 2) and pass the records per organization: `BENCH_ORGANIZATIONS=4 node test/benchmarks/diagnostics/parallel-organizations.mjs 100000`.
-
-The real-worker fixture runner also accepts `DB_WORKERS` (up to 16), `DB_ORGANIZATIONS`, total `DB_GROUPS` arrays, and total `DB_RECORDS`. `DB_RANDOMIZE_ARRAYS=1` uses a deterministic per-organization shuffle to spread each organization's records evenly across its arrays. For example, two million records across 80 organizations, four arrays per organization, and eight workers:
-
-```sh
-NODE_OPTIONS=--max-old-space-size-percentage=75 DB_WORKERS=8 DB_ORGANIZATIONS=80 DB_GROUPS=320 DB_RECORDS=2000000 DB_RANDOMIZE_ARRAYS=1 \
-  node test-support/worker-db.mjs
-```
-
-Each result includes five-second CPU and RSS samples for the primary and every worker. CPU utilization is relative to one logical core. Set `DB_LOAD_ONLY=1` to save a large ingestion/indexing result after queue-drain, placement, and primary-residency checks without running the additional CRUD/harvesting diagnostic operations afterward.
 
 ### Query field locality
 
@@ -123,27 +108,13 @@ page cache is accounted for. Process RSS and heap are reported separately and
 are not used as a DB memory allocation. Results from the earlier allocation
 policy remain historical measurements and should be identified when compared.
 
-### Worker execution comparison
+### Independent worker DB processes
 
-```sh
-node test/benchmarks/diagnostics/workers.mjs 10000
-```
-
-Runs the same deterministic 10K fixture across four primary tables in one
-organization, first with one execution worker, then with two. Both use an
-orchestrating primary and the existing CoCreate Cluster IPC implementation
-(`@cocreate/cluster/src/send/ipc.js`, available in the development workspace).
-No mock transport or new IPC implementation is used. Workers are ready before
-DB traffic; this does not test production cluster startup ordering.
-
-The fixture asserts stable round-robin placement, zero primary-local Trees,
-worker ingress, query/sort/pagination, CRUD and organization isolation, worker-local
-harvesting, pending-storage protection, stop-at-50% controls and selective cold reads.
-Explicit asynchronous queue diagnostics establish completion outside CRUD.
-Reports include acknowledgement wall time, create-and-index wall time, process
-memory samples and matching fixture hashes. One sample per worker count is an
-architectural check, not a scaling claim or a comparison to the old one-table
-standard baseline. Set `BENCH_OUTPUT_DIR` to select the output directory.
+The former worker execution and system capacity runners depended on the removed
+Cluster IPC transport and are retired. The `diagnostics/worker-affinity.mjs`
+benchmark below exercises independent local DB processes with explicit worker
+ownership; it does not test production Socket Server routing or cross-server
+acquisition.
 
 ### Independent disk queue timing
 
@@ -151,7 +122,7 @@ Current runners distinguish index readiness (`createAndIndexMs`) from disk/Persi
 
 ## Independent worker DB instances
 
-The current runtime executes each DB instance locally. Historical orchestrator diagnostics (`test-support/worker-db.mjs` and its worker-placement runners) remain preserved for the `WorkerDB` checkpoint and its reports; they target the previous IPC topology. The current regression fixture `test-support/local-db-fork.mjs` exercises complete local CRUD, indexing and storage in three independent processes. Standard local benchmarks retain the current index/disk queue behavior.
+The current runtime executes each DB instance locally. The regression fixture `test-support/local-db-fork.mjs` exercises complete local CRUD, indexing and storage in three independent processes. Standard local benchmarks retain the current index/disk queue behavior.
 
 The `diagnostics/worker-affinity.mjs` benchmark starts a dynamic number of independent Node worker processes. Its driver does not initialize DB. Each worker initializes one local DB instance, owns exactly one organization, and receives all requests for that organization. The worker count defaults to `availableParallelism()` and is capped at the available logical CPU count; total records are distributed evenly. Example: eight workers and one million records total yields 125,000 records per organization. The same total with two workers yields 500,000 per organization:
 
