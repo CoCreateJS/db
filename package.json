@@ -62,9 +62,9 @@
     }
   },
   "dependencies": {
-    "@cocreate/coson": "^2.0.0",
-    "@cocreate/config": "^3.0.0",
-    "@cocreate/utils": "^3.0.0"
+    "@cocreate/coson": "^2.0.1",
+    "@cocreate/config": "^3.0.1",
+    "@cocreate/utils": "^3.1.0"
   },
   "exports": {
     ".": {
