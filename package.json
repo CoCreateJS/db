@@ -1,6 +1,6 @@
 {
   "name": "@cocreate/db",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Local-first, embedded NoSQL document database for browsers and Node.js, with rich queries, automatic indexes and hierarchical data. Uses filesystem or OPFS by default, with optional S3-compatible bucket persistence; distributed synchronization and replication remain external.",
   "keywords": [
     "cocreatejs",

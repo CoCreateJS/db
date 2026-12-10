@@ -1,3 +1,24 @@
+# [2.1.0](https://github.com/CoCreateJS/db/compare/v2.0.0...v2.1.0) (2026-12-10)
+
+
+### Bug Fixes
+
+* **db:** avoid duplicate execution of routed socket events ([42ba02e](https://github.com/CoCreateJS/db/commit/42ba02e58cacdb95b7b01d743033227304b9e0c9))
+* **db:** forward routed CRUD requests ([50d88f6](https://github.com/CoCreateJS/db/commit/50d88f6add90c3a10ef9c87390e73ae6b994dfd0))
+* update dependencies and release automation ([65c651a](https://github.com/CoCreateJS/db/commit/65c651a0334660aeefffbf11bb0223cbca2e50e2))
+
+
+### Features
+
+* add native awareness with clusterId metadata ([fe51b17](https://github.com/CoCreateJS/db/commit/fe51b173bfad93a669f023e33343f771d4a5b583))
+* **client:** support local-only execute ([e3ca991](https://github.com/CoCreateJS/db/commit/e3ca991ddf5eb1ac51ca0879b5bfb3bda333fc2e))
+* **query:** use indexes for geospatial filters ([228bbd0](https://github.com/CoCreateJS/db/commit/228bbd0a5f2607045264c8465608c821b69ce7c1))
+
+
+### Performance Improvements
+
+* optimize tree query execution ([65cc3ba](https://github.com/CoCreateJS/db/commit/65cc3bad5756f44958890dcbba749b8e686a0472))
+
 # [2.0.0](https://github.com/CoCreateJS/db/compare/v1.1.0...v2.0.0) (2026-12-04)
 
 
