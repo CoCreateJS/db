@@ -1,32 +1,46 @@
-# CRUD Awareness
+# DB Awareness
 
-Status: implemented routing baseline. CoCreateDB returns awareness references with CRUD responses. Socket, Cluster IPC and Mesh maintain recipient maps and route mutations.
+Status: the server DB maintains a volatile organization-scoped `awareness` array
+through ordinary CRUD. The array is created lazily under the organization's
+database. Its documents contain a stable UUID, `serverId`, `leafId` and a list
+of local worker IDs. When available, the runtime `server.clusterId` is included
+as `clusterId`. One document represents one server and leaf relationship.
 
-## CRUD reference contract
+## Registration
 
-Every CRUD response includes an `awareness` array of UUID strings. The DB builds this array while resolving results:
+Successful object CRUD makes the responding server and worker aware of each
+returned leaf. Deletes remove the local worker from the relationship and delete
+the document when its worker list becomes empty. Awareness records are written,
+updated and deleted using normal `db.object.*` CRUD envelopes. Successful
+awareness CRUD results and the lazily created array are handed to `server.send()`
+so the existing distribution pipeline can deliver them. The awareness array is
+not registered as data about itself.
 
-- Direct UUID reads include the returned leaf UUID.
-- Filtered reads include the resolved parent UUID and every returned leaf UUID, including the parent for an empty result.
-- Create, update and delete results include the changed leaf UUIDs and their parent UUIDs.
-- Duplicate references are returned once.
+The awareness documents, array leaf and child Tree are memory-only. The Trees
+manager keeps their primary Trees resident and excludes their source leaf
+records from persistence. The containing Tree's shared derived index metadata
+uses the ordinary index lifecycle. Awareness is rebuilt as data is read or
+changed after restart.
 
-The DB returns references only. It does not store recipient registrations or choose network routes.
+## Acquisition
 
-## Recipient maps
+An ordinary local UUID read keeps the existing local memory and persistence
+path. When that read returns no object, DB queries the local awareness array
+through CRUD, asks each listed server/worker through awaitable `server.send()`,
+and tries the configured bootstrap peer or a broadcast when no location is
+known. Requests are marked to prevent recursive acquisition and have a bounded
+three second peer wait.
 
-Each communication layer owns a process-local index with the same shape:
+A returned snapshot is restored with ordinary object create CRUD using its
+original UUID and data. This invokes the normal index and persistence lifecycle;
+the local server and worker are then registered through awareness CRUD.
 
-```js
-Map<organizationId, Map<referenceUUID, Set<recipientId>>>
-```
+## Limits
 
-The recipient ID is a client ID in SocketServer, a worker ID in Cluster IPC, and a peer server ID in Mesh. Organization scope prevents references from routing data across tenants.
-
-Successful CRUD responses register the originating client or worker. Mesh registers a peer when it receives an awareness-bearing CRUD message. CRUD mutations use matching references to select recipients. Reads return through their request correlation path rather than being fanned out as mutations.
-
-Recipient entries are removed when their client, worker or peer disconnects. Organization eviction clears that organization's entries. These indexes are runtime routing state and are rebuilt as CRUD traffic establishes awareness.
-
-## Current boundary
-
-This is a routing baseline, not a database replication or remote acquisition protocol. An awareness entry records that a recipient received data associated with a reference; it does not prove that a remote DB applied or persisted a mutation. Remote reads, materialization, consistency, retries and DB-backed recipient lookup require separate contracts.
+Acquisition currently applies to direct object UUID reads. When peers return
+`updated.on`, DB selects the newest timestamp and declines conflicting
+equal-version snapshots; without version metadata, stale-source detection is
+not possible. Global query merging and tombstones remain unimplemented. Peer
+delivery and correlation remain owned by the existing `server.send()`
+implementation. Worker-loss cleanup depends on a CRUD delete reaching the DB;
+DB does not change Cluster or IPC lifecycle behavior.

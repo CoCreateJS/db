@@ -3,6 +3,7 @@ import planner from './trees/planner.js'
 import { Trees } from './trees/index.js'
 import { createConfiguration, defaultConfiguration } from './configuration.js'
 import { databaseRuntimes } from './context.js'
+import { createAwareness } from './awareness.js'
 
 export { Tree } from './trees/tree/index.js'
 
@@ -103,6 +104,7 @@ async function init(server = {}, options = {}) {
 
 class DB {
     #server
+    #awareness
     #telemetryListener
     #requestListener
     #persistence
@@ -132,6 +134,7 @@ class DB {
         this.mode = mode
         this.planner = plan
         this.#server = server
+        this.#awareness = createAwareness(server, request => this.send(request))
         this.#persistence = persistence
         this.#platformOrganizationUuid = server.organizationId ?? config.organizationId
         this.#treeOptions = { ...options.treeOptions, path: config.path,
@@ -356,11 +359,25 @@ class DB {
                 const target = host ? ` for host "${host}"` : ''
                 throw new Error(`Unable to resolve storage and database${target}; provide them explicitly or configure the organization host mapping`)
             }
-            if (typeof execute !== 'string' || !execute.startsWith(requestPrefix))
-                return await this.trees.executeRequest(entry, request)
+            if (typeof execute !== 'string' || !execute.startsWith(requestPrefix)) {
+                let response = await this.trees.executeRequest(entry, request)
+                if (response.success && request._dbAwareness !== true) {
+                    if (request._dbAcquire !== true && execute === 'object.read' && response.object?.length === 0)
+                        response = await this.#awareness.acquire(request, entry, response)
+                    if (response.success) await this.#awareness.register(request, entry, response)
+                }
+                return response
+            }
             request.execute = execute.slice(requestPrefix.length)
             const result = await this.trees.executeRequest(entry, request)
-            return { ...result, execute }
+            let response = { ...result, execute }
+            const lifecycleRequest = { ...request, execute }
+            if (response.success && request._dbAwareness !== true) {
+                if (request._dbAcquire !== true && execute === 'db.object.read' && response.object?.length === 0)
+                    response = await this.#awareness.acquire(lifecycleRequest, entry, response)
+                if (response.success) await this.#awareness.register(lifecycleRequest, entry, response)
+            }
+            return response
         }
         catch (error) { return { ...request, ...(request.execute !== execute && { execute }), success: false, error: [error.message],
             errorCode: error.code ?? 'DB_OPERATION_FAILED', retryable: error.retryable === true,

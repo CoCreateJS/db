@@ -8,6 +8,7 @@ const uuidValue = () => uuid().replaceAll('-', '')
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 const STOP = Symbol.for('cocreate.db.tree.stop')
 const INDEX_BATCH_SIZE = 1024
+const volatileAwarenessArray = leaf => leaf?._tree === 'array' && leaf.name === 'awareness'
 
 const defer = callback => typeof globalThis.setImmediate === 'function'
     ? { handle: globalThis.setImmediate(callback), immediate: true }
@@ -170,9 +171,13 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
             let leaves
             if (owner.persistence !== emptyPersistence) {
                 leaves = Object.create(null)
-                for (const { leaf } of batch) leaves[leaf.uuid] = deleted.get(leaf.uuid) === leaf
-                    ? { operation: 'delete' }
-                    : { operation: 'write', data: JSON.stringify({ object: leaf }) }
+                for (const { leaf } of batch) {
+                    // Awareness is runtime location state, never durable data.
+                    if (volatileAwarenessArray(leaf)) continue
+                    leaves[leaf.uuid] = deleted.get(leaf.uuid) === leaf
+                        ? { operation: 'delete' }
+                        : { operation: 'write', data: JSON.stringify({ object: leaf }) }
+                }
             }
             storeChanges(leaves, db.local?.takeChanges(), configurationFile())
             indexed = true

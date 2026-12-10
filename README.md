@@ -8,7 +8,7 @@ The tree selector is stored as `_tree`; application documents may use `root` as 
 
 CoCreateDB runs as a local database in both browser clients and Node.js servers. CoCreate CRUD and communication layers can connect those database instances into a distributed application. Each instance owns its local Hot/Warm state; the client and server can therefore perform local database work without treating the browser as only a remote UI or cache.
 
-> Development status: this README describes the current Next implementation. Persistence receives leaf, branch and configuration operations; complete external durability, distributed acquisition and production integration remain separate work. This is not yet a production release.
+> Development status: persistence receives leaf, branch and configuration operations. Server DB supports volatile awareness and direct UUID acquisition through the existing peer transport; broader reconciliation and production integration remain separate work. This is not yet a production release.
 
 ## Features
 

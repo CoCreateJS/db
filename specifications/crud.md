@@ -33,4 +33,4 @@ A dotted assignment such as `{ "worker2.pid": 123 }` creates the parent object i
 
 ## External workflows
 
-CRUD calls DB then a configurable workflow. Local misses, remote lookup, persistence acquisition, authorization, durability and communication are external concerns. A local empty result is not proof of global absence. Remote create/update/delete routing requires explicit execution ownership; do not blindly race mutations across nodes. See [mutations](mutations.md) and [awareness](awareness.md).
+CRUD calls DB then a configurable workflow. Direct UUID reads consult volatile DB awareness after local memory and persistence miss; other remote lookup, authorization and durability workflows remain external. A local empty result is not proof of global absence. Remote create/update/delete routing requires explicit execution ownership; do not blindly race mutations across nodes. See [mutations](mutations.md) and [awareness](awareness.md).

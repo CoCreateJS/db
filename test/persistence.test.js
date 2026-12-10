@@ -106,7 +106,7 @@ test('DB defaults to internal persistence, keeps paths adapter-owned, and reopen
         db = await DB.init({}, { prompt: false, config: { basePath }, size: 4 })
         const requests = [], execute = db.persistence.execute
         db.persistence.execute = request => { requests.push(request); return execute(request) }
-        const uuidRead = await db.send({ organizationId: scope.organizationId, execute: 'object.read', object: { uuid: 'record' } })
+        const uuidRead = await db.send({ ...scope, execute: 'object.read', object: { uuid: 'record' } })
         assert.equal(uuidRead.success, true, uuidRead.error?.join('; '))
         assert.deepEqual(uuidRead.object.map(leaf => leaf.uuid), ['record'])
         const organization = await db.organizations.get(scope.organizationId)
@@ -253,7 +253,9 @@ test('harvesting stores pending leaves as a log and drops the Tree before leaf m
         return files.get(path)
     }
     const logs = createLeafLogs(access, artifactPath, async (path, position, length) => Buffer.from(files.get(path)).subarray(position, position + length).toString('utf8'))
-    logs.materialize = () => new Promise(() => {}) // Keep the persisted log as the only leaf source.
+    let allowMaterialization = false
+    const materializationWaiters = new Set()
+    logs.materialize = () => allowMaterialization ? Promise.resolve(true) : new Promise(resolve => materializationWaiters.add(resolve)) // Keep the persisted log as the only leaf source until cleanup.
     const persistence = createStorage(access, { resolvePath: artifactPath, logs, concurrency: 1 })
     const db = await DB.init({}, { prompt: false, persistence })
     const runtime = databaseRuntimes.get(db)
@@ -273,7 +275,7 @@ test('harvesting stores pending leaves as a log and drops the Tree before leaf m
         const response = await db.send({ ...scope, execute: 'object.read', object: { uuid: 'record' } })
         assert.equal(response.success, true, response.error?.join('; '))
         assert.equal(response.object[0].score, 7)
-    } finally { release(); await runtime.close() }
+    } finally { allowMaterialization = true; for (const resolve of materializationWaiters) resolve(true); materializationWaiters.clear(); release(); await runtime.close() }
 })
 
 test('leaf log offsets agree before and after reopening a merged UTF-8 snapshot', async () => {
