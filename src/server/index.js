@@ -242,8 +242,8 @@ class DB {
 
     #platformScope() {
         return {
-            storage: this.initialConfig.storage ?? 'production',
-            database: this.initialConfig.database ?? 'app'
+            storage: 'production',
+            database: 'app'
         }
     }
 
