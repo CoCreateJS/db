@@ -17,16 +17,15 @@ const resourceOf = (context, resource) => resource ?? context.persistence
 
 const awarenessIdentities = new WeakMap()
 const resolvedAwareness = new WeakMap()
-const activeLookups = new WeakMap()
 const awarenessArray = ({ kind, uuid, primary }) => kind === 'config' ? 'roots' :
     kind === 'branch' ? (uuid === primary ? 'rootBranches' : 'branches') :
     kind === 'leaf' ? 'leaves' : undefined
 const awarenessArrays = ['roots', 'rootBranches', 'branches', 'leaves']
 
-function isAwarenessResource(awareness, { kind, primary, uuid }) {
+function isAwarenessResource(awareness, { kind, primary, uuid }, rootPrimary) {
     return awareness.primaries.has(primary) || awareness.primaries.has(uuid) ||
         uuid === awareness.storage || uuid === awareness.database ||
-        (kind === 'branch' && awareness.parentPrimaries.has(primary))
+        (kind === 'branch' && (awareness.parentPrimaries.has(primary) || rootPrimary === primary))
 }
 
 // Resolve native hierarchy identities per runtime and organization.
@@ -78,7 +77,7 @@ export async function resolveAwareness(execute, organizationId) {
 
 // Phase one: mirror native resource operations through ordinary DB CRUD.
 // Runtime binding remains deferred until initialization and shared-parent handling are validated.
-export async function mirrorAwareness(execute, server, request) {
+export async function mirrorAwareness(execute, server, request, rootPrimary) {
     if (typeof execute !== 'function' || server?.id == null || !request.organizationId) return
     const { operation, kind, uuid, primary, organizationId, path } = request
     if (!['read', 'write', 'delete'].includes(operation)) return
@@ -86,7 +85,7 @@ export async function mirrorAwareness(execute, server, request) {
     if (!array) return
     const awareness = await resolveAwareness(execute, organizationId)
     if (!awareness) return
-    if (isAwarenessResource(awareness, request)) return
+    if (isAwarenessResource(awareness, request, rootPrimary)) return
     const serverId = String(server.id)
     const workerId = server.workerId ?? 1
     const identity = 'awareness-' + encodeURIComponent(JSON.stringify([serverId, primary, kind, uuid]))
@@ -115,12 +114,7 @@ async function acquireAwareness(context, request) {
     const array = awarenessArray(request)
     const awareness = resolvedAwareness.get(execute)?.get(organizationId)
     if (!array || !awareness || typeof server?.send !== 'function' || server.id == null) return
-    if (isAwarenessResource(awareness, request) ||
-        (kind === 'branch' && context.awarenessRootPrimary === primary)) return
-    let active = activeLookups.get(execute)
-    if (!active) activeLookups.set(execute, active = new Set())
-    if (active.has(organizationId)) return
-    active.add(organizationId)
+    if (isAwarenessResource(awareness, request, context.awarenessRootPrimary)) return
     try {
         const result = await execute({
             execute: 'db.object.read', organizationId, storage: 'system',
@@ -142,14 +136,12 @@ async function acquireAwareness(context, request) {
             } catch (error) { console.error(error) }
         }
     } catch (error) { console.error(error) }
-    finally { active.delete(organizationId) }
 }
 
 function notifyAwareness(context, request) {
     // Opt-in until runtime binding and bootstrap validation are complete.
     if (typeof context.awarenessExecute !== 'function') return
-    if (request.kind === 'branch' && context.awarenessRootPrimary === request.primary) return
-    Promise.resolve().then(() => mirrorAwareness(context.awarenessExecute, context.awarenessServer, request))
+    Promise.resolve().then(() => mirrorAwareness(context.awarenessExecute, context.awarenessServer, request, context.awarenessRootPrimary))
         .catch(console.error)
 }
 
