@@ -103,6 +103,14 @@ export function createPersistence(disk, options = {}) {
         if (request.operation === 'read' && local !== undefined) return local
         if (request.operation === 'has' && local) return true
         if (request.operation === 'list' && local?.length) return local
+        if (request.operation === 'read' && typeof request.awarenessRead === 'function') {
+            const value = await request.awarenessRead()
+            if (value !== undefined) {
+                const { awarenessRead, ...resource } = request
+                await disk.execute({ ...resource, operation: 'write', data: value, bucketCache: true })
+                return value
+            }
+        }
         const targets = await targetsFor(request)
         if (!Array.isArray(targets)) throw new TypeError('Bucket target resolver must return an array')
         if (request.operation === 'has') {
@@ -217,6 +225,7 @@ export function createPersistence(disk, options = {}) {
     }
 
     return {
+        awarenessRead: true,
         queue: disk.queue,
         errors: disk.errors,
         bucketQueue: pending,
