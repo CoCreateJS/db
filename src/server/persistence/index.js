@@ -26,32 +26,29 @@ export async function resolveAwareness(execute, organizationId) {
     if (!organizations) awarenessIdentities.set(execute, organizations = new Map())
     if (organizations.has(organizationId)) return organizations.get(organizationId)
     const pending = Promise.resolve().then(async () => {
-        const resolve = async (target, name, parentScope) => {
-            const request = { storage: 'system', database: 'awareness', ...parentScope, organizationId, _dbAwareness: true }
-            let result = await execute({ ...request, execute: 'db.' + target + '.read', [target]: { name } })
-            let item = result.success && result[target]?.find(value => value.name === name)
-            if (!item) {
-                result = await execute({ ...request, execute: 'db.' + target + '.create', [target]: { name } })
-                item = result.success && result[target]?.find(value => value.name === name)
-            }
-            if (!item) {
-                result = await execute({ ...request, execute: 'db.' + target + '.read', [target]: { name } })
-                item = result.success && result[target]?.find(value => value.name === name)
-            }
-            if (!item?.uuid) throw new Error('Cannot resolve awareness ' + target + ': ' + name)
-            return item
-        }
-        const storage = await resolve('storage', 'system', {})
-        const database = await resolve('database', 'awareness', { storage: 'system' })
+        const scope = { storage: 'system', database: 'awareness', organizationId, _dbAwareness: true }
         const arrays = {}
-        const primaries = new Set([database.uuid])
+        const primaries = new Set()
         for (const name of awarenessArrays) {
-            const array = await resolve('array', name, {
-                storage: 'system', database: 'awareness'
-            })
+            let result = await execute({ ...scope, execute: 'db.array.read', array: { name } })
+            let array = result.success && result.array?.find(value => value.name === name)
+            if (!array) {
+                result = await execute({ ...scope, execute: 'db.array.create', array: { name } })
+                array = result.success && result.array?.find(value => value.name === name)
+            }
+            if (!array) {
+                result = await execute({ ...scope, execute: 'db.array.read', array: { name } })
+                array = result.success && result.array?.find(value => value.name === name)
+            }
+            if (!array?.uuid) throw new Error('Cannot resolve awareness array: ' + name)
             arrays[name] = { uuid: array.uuid, primary: array.uuid, parent: array.parent }
             primaries.add(array.uuid)
         }
+        const result = await execute({ ...scope, execute: 'db.database.read', database: { name: 'awareness' } })
+        const database = result.success && result.database?.find(value => value.name === 'awareness')
+        if (!database?.uuid || !database.parent) throw new Error('Cannot resolve awareness database parent')
+        primaries.add(database.uuid)
+        const storage = { uuid: database.parent }
         return { storage: storage.uuid, database: database.uuid, arrays, primaries, parentPrimaries: new Set([storage.uuid, storage.parent, database.parent].filter(Boolean)) }
     })
     organizations.set(organizationId, pending)
@@ -102,6 +99,7 @@ export async function mirrorAwareness(execute, server, request) {
 function notifyAwareness(context, request) {
     // Opt-in until runtime binding and bootstrap validation are complete.
     if (typeof context.awarenessExecute !== 'function') return
+    if (request.kind === 'branch' && context.awarenessRootPrimary === request.primary) return
     Promise.resolve().then(() => mirrorAwareness(context.awarenessExecute, context.awarenessServer, request))
         .catch(console.error)
 }
