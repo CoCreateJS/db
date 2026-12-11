@@ -295,8 +295,8 @@ export class Trees {
     }
 
     async initializeOrganization(entry, config, { _id, path, treeOptions, guard } = {}) {
-        const stored = await executePersistence(entry, { operation: 'read', kind: 'config' }, this.options.persistence ?? emptyPersistence, path)
-        const roots = normalizeRoots(config.roots, stored ? JSON.parse(stored).roots : undefined)
+        const stored = await executePersistence(entry, { operation: 'read', kind: 'roots' }, this.options.persistence ?? emptyPersistence, path)
+        const roots = normalizeRoots(config.roots, stored ? JSON.parse(stored) : undefined)
         Object.assign(entry, {
             path, treeOptions, roots, schema: rootSchema(roots),
             rootNamesByUuid: new Map(Object.entries(roots).map(([name, root]) => [root.uuid, name])),
@@ -316,7 +316,7 @@ export class Trees {
     }
 
     #save(entry) {
-        submitPersistence(entry, { operation: 'write', kind: 'config', data: JSON.stringify({ roots: entry.roots }) },
+        submitPersistence(entry, { operation: 'write', kind: 'roots', data: JSON.stringify(entry.roots) },
             this.options.persistence ?? emptyPersistence)
     }
 

@@ -1,4 +1,4 @@
-const fileKinds = new Set(['file', 'leaf', 'branch', 'config'])
+const fileKinds = new Set(['file', 'leaf', 'branch', 'roots'])
 const operations = new Set(['read', 'write', 'delete', 'has', 'list', 'clear', 'cancel', 'harvest'])
 
 function validateShape({ operation, kind, uuid } = {}) {
@@ -7,7 +7,7 @@ function validateShape({ operation, kind, uuid } = {}) {
     const directoryOperation = operation === 'list' || operation === 'clear'
     const expectedKind = directoryOperation ? 'directory' : 'file'
     if (directoryOperation ? kind !== expectedKind : !fileKinds.has(kind)) throw new Error(`Disk ${operation} requires kind "${expectedKind}"`)
-    if (!directoryOperation && kind !== 'file' && kind !== 'config' && (typeof uuid !== 'string' || !uuid))
+    if (!directoryOperation && kind !== 'file' && kind !== 'roots' && (typeof uuid !== 'string' || !uuid))
         throw new TypeError(`Disk ${kind} requires uuid`)
     return { directoryOperation, kind }
 }
@@ -18,7 +18,7 @@ export function validateRequest({ operation, kind, path, uuid, organizationId } 
     if (operation === 'clear') return undefined
     if (directoryOperation || kind === 'file') return relativePath(path, operation === 'list')
     const organization = organizationId === undefined ? '' : `${encodeComponent(organizationId)}/`
-    if (kind === 'config') return `${organization}config.json`
+    if (kind === 'roots') return `${organization}roots.json`
     const id = kind === 'leaf' ? encodeUuid(uuid) : encodeComponent(uuid)
     return `${organization}${kind}/${id}.json`
 }
@@ -166,7 +166,7 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
         if (harvesting.has(key)) return await harvesting.get(key)
         const matches = job => (job.request.kind === 'leaf' ? job.logKey : groupKey(job.request)) === key
         const priority = job => job.request.kind !== 'leaf' && (matches(job) ||
-            job.request.kind === 'config' && job.request.organizationId === request.organizationId && job.request.path === request.path)
+            job.request.kind === 'roots' && job.request.organizationId === request.organizationId && job.request.path === request.path)
         const task = Promise.resolve().then(async () => {
             // Existing log materialization and leaf writes finish before taking a snapshot.
             const busy = () => {

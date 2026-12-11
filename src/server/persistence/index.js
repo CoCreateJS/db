@@ -19,7 +19,7 @@ const resourceOf = (context, resource) => resource ?? context.persistence
 
 const awarenessIdentities = new WeakMap()
 const resolvedAwareness = new WeakMap()
-const awarenessArray = ({ kind, uuid, primary }) => kind === 'config' ? 'roots' :
+const awarenessArray = ({ kind, uuid, primary }) => kind === 'roots' ? 'roots' :
     kind === 'branch' ? (uuid === primary ? 'rootBranches' : 'branches') :
     kind === 'leaf' ? 'leaves' : undefined
 const awarenessArrays = ['roots', 'rootBranches', 'branches', 'leaves']
