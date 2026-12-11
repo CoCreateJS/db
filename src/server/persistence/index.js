@@ -16,6 +16,11 @@ export function persistenceRequest(context, { operation, kind, uuid, primary, da
 const resourceOf = (context, resource) => resource ?? context.persistence
 
 const awarenessIdentities = new WeakMap()
+const resolvedAwareness = new WeakMap()
+const activeLookups = new WeakMap()
+const awarenessArray = ({ kind, uuid, primary }) => kind === 'config' ? 'roots' :
+    kind === 'branch' ? (uuid === primary ? 'rootBranches' : 'branches') :
+    kind === 'leaf' ? 'leaves' : undefined
 const awarenessArrays = ['roots', 'rootBranches', 'branches', 'leaves']
 
 // Resolve native hierarchy identities per runtime and organization.
@@ -52,7 +57,13 @@ export async function resolveAwareness(execute, organizationId) {
         return { storage: storage.uuid, database: database.uuid, arrays, primaries, parentPrimaries: new Set([storage.uuid, storage.parent, database.parent].filter(Boolean)) }
     })
     organizations.set(organizationId, pending)
-    try { return await pending }
+    try {
+        const identity = await pending
+        let resolved = resolvedAwareness.get(execute)
+        if (!resolved) resolvedAwareness.set(execute, resolved = new Map())
+        resolved.set(organizationId, identity)
+        return identity
+    }
     catch (error) {
         if (organizations.get(organizationId) === pending) organizations.delete(organizationId)
         throw error
@@ -65,9 +76,7 @@ export async function mirrorAwareness(execute, server, request) {
     if (typeof execute !== 'function' || server?.id == null || !request.organizationId) return
     const { operation, kind, uuid, primary, organizationId, path } = request
     if (!['read', 'write', 'delete'].includes(operation)) return
-    const array = kind === 'config' ? 'roots' :
-        kind === 'branch' ? (uuid === primary ? 'rootBranches' : 'branches') :
-        kind === 'leaf' ? 'leaves' : undefined
+    const array = awarenessArray(request)
     if (!array) return
     const awareness = await resolveAwareness(execute, organizationId)
     if (!awareness) return
@@ -98,6 +107,47 @@ export async function mirrorAwareness(execute, server, request) {
     return result
 }
 
+// Only discover peers after awareness has initialized. Never recursively
+// discover resources while querying the awareness hierarchy itself.
+async function acquireAwareness(context, request) {
+    const execute = context.awarenessExecute
+    const server = context.awarenessServer
+    const { organizationId, kind, primary, uuid } = request
+    const array = awarenessArray(request)
+    const awareness = resolvedAwareness.get(execute)?.get(organizationId)
+    if (!array || !awareness || typeof server?.send !== 'function' || server.id == null) return
+    if (awareness.primaries.has(primary) || awareness.primaries.has(uuid) ||
+        uuid === awareness.storage || uuid === awareness.database ||
+        (kind === 'branch' && (awareness.parentPrimaries.has(primary) ||
+            context.awarenessRootPrimary === primary))) return
+    let active = activeLookups.get(execute)
+    if (!active) activeLookups.set(execute, active = new Set())
+    if (active.has(organizationId)) return
+    active.add(organizationId)
+    try {
+        const result = await execute({
+            execute: 'db.object.read', organizationId, storage: 'system',
+            database: 'awareness', array: { uuid: awareness.arrays[array].uuid },
+            _dbAwareness: true,
+            filter: { query: { primary, resourceId: uuid, kind }, limit: 0 }
+        })
+        if (!result?.success) return
+        const payload = { execute: 'db.persistence.read', organizationId, kind, primary, uuid }
+        for (const location of result.object ?? []) {
+            if (location.serverId == null || String(location.serverId) === String(server.id)) continue
+            try {
+                const response = await server.send({
+                    ...payload, server: location.serverId,
+                    ...(location.clusterId == null ? {} : { cluster: location.clusterId }),
+                    ...(location.workers?.length ? { worker: location.workers[0] } : {})
+                })
+                if (response?.success === true && typeof response.data === 'string') return response.data
+            } catch (error) { console.error(error) }
+        }
+    } catch (error) { console.error(error) }
+    finally { active.delete(organizationId) }
+}
+
 function notifyAwareness(context, request) {
     // Opt-in until runtime binding and bootstrap validation are complete.
     if (typeof context.awarenessExecute !== 'function') return
@@ -110,7 +160,11 @@ function notifyAwareness(context, request) {
 export async function executePersistence(context, request, resource, path) {
     try {
         const normalized = persistenceRequest(context, request, path)
-        const result = await resourceOf(context, resource).execute(normalized)
+        const adapter = resourceOf(context, resource)
+        const discover = normalized.operation === 'read' && adapter !== emptyPersistence &&
+            typeof context.awarenessExecute === 'function' ? () => acquireAwareness(context, normalized) : undefined
+        let result = await adapter.execute(discover && adapter.awarenessRead ? { ...normalized, awarenessRead: discover } : normalized)
+        if (discover && !adapter.awarenessRead && result == null) result = await discover()
         if (normalized.operation === 'read' && result != null && result !== '') notifyAwareness(context, normalized)
         return result
     }
