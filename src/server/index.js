@@ -395,8 +395,6 @@ class DB {
             if (typeof execute !== 'string' || !execute.startsWith(requestPrefix)) {
                 let response = await this.trees.executeRequest(entry, request)
                 if (response.success && request._dbAwareness !== true) {
-                    if (request._dbAcquire !== true && execute === 'object.read' && response.object?.length === 0)
-                        response = await this.#awareness.acquire(request, entry, response)
                     if (response.success) await this.#awareness.register(request, entry, response)
                 }
                 return outgoing = response
@@ -406,8 +404,6 @@ class DB {
             let response = { ...result, execute }
             const lifecycleRequest = { ...request, execute }
             if (response.success && request._dbAwareness !== true) {
-                if (request._dbAcquire !== true && execute === 'db.object.read' && response.object?.length === 0)
-                    response = await this.#awareness.acquire(lifecycleRequest, entry, response)
                 if (response.success) await this.#awareness.register(lifecycleRequest, entry, response)
             }
             return outgoing = response
