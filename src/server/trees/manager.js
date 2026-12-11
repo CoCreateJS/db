@@ -380,7 +380,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
     function hasKnownLeaf(id) {
         if (typeof id !== 'string' || !id) return false
         if (Map.prototype.has.call(db.leaves, id)) return true
-        const pending = owner.persistence.queue[owner.uuid]?.leaves[id]
+        const pending = owner.persistence.queue[owner.uuid]?.leaf[id]
         if (pending) return pending.operation !== 'delete'
         const index = readIndex('_tree', 'string')
         if (index) for (const root in db.config.roots) if (index.lookupResident(root, id)) return true
@@ -388,7 +388,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
     }
     async function hasLeaf(id) {
         if (typeof id !== 'string' || !id || deleted.has(id)) return false
-        const pending = owner.persistence.queue[owner.uuid]?.leaves[id]
+        const pending = owner.persistence.queue[owner.uuid]?.leaf[id]
         if (pending) return pending.operation !== 'delete'
         if (hasKnownLeaf(id)) return true
         // A miss in a partial index/queue cannot establish organization-wide absence.

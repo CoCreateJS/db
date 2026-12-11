@@ -2,7 +2,7 @@ import { createLeafLogs } from './log.js'
 import { access, open, mkdir, readFile, readdir, rename, rm, unlink, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
-import { createStorage, artifactPath } from './core.js'
+import { createStorage, persistencePath } from './core.js'
 import { createPersistence } from './bucket-stage.js'
 import { createBucketTarget } from './bucket.js'
 
@@ -109,7 +109,7 @@ export async function init(options = {}) {
     } : accessLocal
 
     function resolvePath(request) {
-        const path = artifactPath(request)
+        const path = persistencePath(request)
         if (path === undefined) return undefined
         if (request.kind === 'file' || request.kind === 'directory') return join(root, path)
         const scope = request.path ?? root

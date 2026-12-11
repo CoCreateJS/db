@@ -1,5 +1,5 @@
 import { createLeafLogs } from './log.js'
-import { isMissingDiskError, pathSegments, createStorage, artifactPath } from './core.js'
+import { isMissingDiskError, pathSegments, createStorage, persistencePath } from './core.js'
 
 export { createStorage } from './core.js'
 
@@ -78,7 +78,7 @@ export async function init(options = {}) {
     }
 
     function resolvePath(request) {
-        const path = artifactPath(request)
+        const path = persistencePath(request)
         if (path === undefined) return undefined
         const scope = request.kind === 'file' || request.kind === 'directory' ? basePath : request.path ?? basePath
         const base = scope === basePath ? basePath : pathSegments(scope).join('/')

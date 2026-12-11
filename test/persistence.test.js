@@ -1,4 +1,4 @@
-import { createStorage, artifactPath } from '../src/server/persistence/core.js'
+import { createStorage, persistencePath } from '../src/server/persistence/core.js'
 import { createLeafLogs } from '../src/server/persistence/log.js'
 import { init as initServerDisk } from '../src/server/persistence/server.js'
 import { waitForCondition } from './benchmarks/shared/wait-for-index.mjs'
@@ -93,7 +93,7 @@ test('DB defaults to internal persistence, keeps paths adapter-owned, and reopen
         await waitForIdle(runtime)
         const stored = JSON.parse(await readFile(join(basePath, scope.organizationId, primary, 'leaf', Buffer.from('record').toString('hex') + '.json'), 'utf8'))
         assert.equal(stored.object.score, 7)
-        const storedConfig = JSON.parse(await readFile(join(basePath, scope.organizationId, 'config.json'), 'utf8'))
+        const storedConfig = JSON.parse(await readFile(join(basePath, scope.organizationId, 'roots.json'), 'utf8'))
         assert.ok(storedConfig.roots.storage.uuid)
         assert.equal(Object.hasOwn(storedConfig, 'top'), false)
         assert.equal(Object.hasOwn(storedConfig, 'leaves'), false)
@@ -252,11 +252,11 @@ test('harvesting stores pending leaves as a log and drops the Tree before leaf m
         if (!files.has(path)) throw Object.assign(Error('Missing'), { code: 'ENOENT' })
         return files.get(path)
     }
-    const logs = createLeafLogs(access, artifactPath, async (path, position, length) => Buffer.from(files.get(path)).subarray(position, position + length).toString('utf8'))
+    const logs = createLeafLogs(access, persistencePath, async (path, position, length) => Buffer.from(files.get(path)).subarray(position, position + length).toString('utf8'))
     let allowMaterialization = false
     const materializationWaiters = new Set()
     logs.materialize = () => allowMaterialization ? Promise.resolve(true) : new Promise(resolve => materializationWaiters.add(resolve)) // Keep the persisted log as the only leaf source until cleanup.
-    const persistence = createStorage(access, { resolvePath: artifactPath, logs, concurrency: 1 })
+    const persistence = createStorage(access, { resolvePath: persistencePath, logs, concurrency: 1 })
     const db = await DB.init({}, { prompt: false, persistence })
     const runtime = databaseRuntimes.get(db)
     try {
@@ -293,33 +293,33 @@ test('leaf log offsets agree before and after reopening a merged UTF-8 snapshot'
     const readRange = async (path, offset, length) =>
         Buffer.from(files.get(path)).subarray(offset, offset + length).toString('utf8')
     const scope = { organizationId: 'org', primary: 'primary' }
-    const harvest = { ...scope, operation: 'harvest', kind: 'branch', uuid: scope.primary }
+    const harvest = { ...scope, operation: 'harvest', kind: 'root', uuid: scope.primary }
     const leaf = (uuid, operation = 'read') => ({ ...scope, uuid, operation, kind: 'leaf' })
     const job = (uuid, data, generation) => ({ request: {
         ...leaf(uuid, data === undefined ? 'delete' : 'write'), data, persistenceGeneration: generation
     } })
     const first = '{"message":"café ☕"}', second = '{"message":"東京 🌐"}'
-    const logs = createLeafLogs(access, artifactPath, readRange)
+    const logs = createLeafLogs(access, persistencePath, readRange)
     await logs.save(harvest, [job('前', first, 1), job('updated', first, 2), job('deleted', first, 3)])
-    assert.equal(await logs.read(leaf('updated'), artifactPath(leaf('updated'))), first)
+    assert.equal(await logs.read(leaf('updated'), persistencePath(leaf('updated'))), first)
 
-    files.set(artifactPath(leaf('deleted')), 'older version')
+    files.set(persistencePath(leaf('deleted')), 'older version')
     await logs.save(harvest, [job('updated', Buffer.from(second), 4), job('deleted', undefined, 5)])
-    const reopened = createLeafLogs(access, artifactPath, readRange)
+    const reopened = createLeafLogs(access, persistencePath, readRange)
     for (const reader of [logs, reopened]) {
-        assert.equal(await reader.read(leaf('前'), artifactPath(leaf('前'))), first)
-        assert.equal(await reader.read(leaf('updated'), artifactPath(leaf('updated'))), second)
-        assert.equal(await reader.read(leaf('deleted'), artifactPath(leaf('deleted'))), undefined)
-        assert.equal(await reader.read(leaf('deleted', 'has'), artifactPath(leaf('deleted'))), false)
+        assert.equal(await reader.read(leaf('前'), persistencePath(leaf('前'))), first)
+        assert.equal(await reader.read(leaf('updated'), persistencePath(leaf('updated'))), second)
+        assert.equal(await reader.read(leaf('deleted'), persistencePath(leaf('deleted'))), undefined)
+        assert.equal(await reader.read(leaf('deleted', 'has'), persistencePath(leaf('deleted'))), false)
     }
     assert.equal(await reopened.materialize(harvest, 2), false)
     assert.equal(await reopened.materialize(harvest, 2), true)
     assert.deepEqual(mutations.map(({ uuid, persistenceGeneration }) => [uuid, persistenceGeneration]), [
         ['前', 1], ['updated', 4], ['deleted', 5]
     ])
-    assert.equal(files.get(artifactPath(leaf('前'))), first)
-    assert.equal(files.get(artifactPath(leaf('updated'))), second)
-    assert.equal(files.has(artifactPath(leaf('deleted'))), false)
+    assert.equal(files.get(persistencePath(leaf('前'))), first)
+    assert.equal(files.get(persistencePath(leaf('updated'))), second)
+    assert.equal(files.has(persistencePath(leaf('deleted'))), false)
     assert.equal([...files.keys()].some(path => path.endsWith('/leaves.log')), false)
 })
 

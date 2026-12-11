@@ -132,7 +132,7 @@ responsibility; shared-disk coordination is outside this change. The UUID layout
 - `leaf/<hex encoded leaf UUID>.json`: payloads.
 
 Disk constructs this layout from the configured scope, organization, kind and
-resource UUID. DB passes no artifact paths or extensions. Other providers can
+resource UUID. DB passes no persistence paths or extensions. All built-in providers use the same relative persistence path. Other providers can
 choose their own representation while preserving logical reads and queue state.
 
 Closing finishes indexing/handoff and removes the telemetry listener; adapter

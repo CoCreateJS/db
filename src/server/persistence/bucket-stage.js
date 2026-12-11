@@ -1,4 +1,4 @@
-import { storagePath } from './core.js'
+import { persistencePath } from './core.js'
 import { createBucketTarget } from './bucket.js'
 
 const missing = error => error?.code === 'ENOENT' || error?.code === 'NotFound' || error?.name === 'NotFoundError'
@@ -30,7 +30,12 @@ export function createPersistence(disk, options = {}) {
     let pumpScheduled = false
     let idleChange, wake
 
-    function keyFor(request) { return storagePath(request) }
+    function keyFor(request) {
+        const path = persistencePath(request)
+        if (request.kind === 'file' || request.kind === 'directory' || !request.path) return path
+        if (typeof request.path !== 'string') throw new TypeError('Disk storage path must be a string')
+        return `${request.path.replace(/\/+$/, '')}/${path}`
+    }
     function nextVersion(key) {
         const version = (versions.get(key) ?? 0) + 1
         versions.set(key, version)

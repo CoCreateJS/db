@@ -37,10 +37,10 @@ test('blocked persistence does not block indexing/searchability, and queue group
         const context = treeContexts.get(tree)
         const snapshot = JSON.parse(JSON.stringify(persistence.queue))
         assert.ok(Object.hasOwn(snapshot, primary))
-        assert.equal(Object.keys(snapshot[primary].leaves).length, 1100)
-        assert.equal(Object.keys(snapshot[primary].branches).length, 0, 'priority branch writes complete before blocked leaves')
+        assert.equal(Object.keys(snapshot[primary].leaf).length, 1100)
+        assert.equal(Object.keys(snapshot[primary].branch).length, 0, 'priority branch writes complete before blocked leaves')
         assert.ok(persistence.events.includes('branch-write'))
-        const operation = snapshot[primary].leaves[response.object[0].uuid]
+        const operation = snapshot[primary].leaf[response.object[0].uuid]
         assert.equal(operation.operation, 'write')
         assert.equal(JSON.parse(operation.data).object.score, 0)
         assert.deepEqual(await db.trees.harvest({ organizationId: scope.organizationId, uuid: primary }), { count: 0 })
@@ -185,7 +185,7 @@ test('Persistence receives leaf, branch and config data without the local backen
         const changes = received.filter(request => request.primary === primary)
         assert.ok(changes.some(request => request.kind === 'leaf' && JSON.parse(request.data).object.value === 'persistence-only'))
         assert.ok(changes.some(request => request.kind === 'branch' && JSON.parse(request.data).entries))
-        assert.ok(changes.some(request => request.kind === 'branch' && JSON.parse(request.data).indexes?.length))
+        assert.ok(changes.some(request => request.kind === 'root' && JSON.parse(request.data).indexes?.length))
         assert.equal(Object.keys(persistence.queue).length, 0)
         const tree = await db.trees.get(scope.organizationId, primary)
         assert.equal(treeContexts.get(tree).canDrop, true, 'an absent Disk adds no storage blocker')
@@ -214,7 +214,7 @@ test('queued or failed deletes suppress older stored leaves through the same per
         hold.release()
         await assert.rejects(closing, /persistence unavailable/)
         await assert.rejects(persistence.idle(), /persistence unavailable/)
-        assert.equal(await persistence.execute({ ...persistence.queue[primary].leaves['external-delete'], operation: 'read' }), undefined)
+        assert.equal(await persistence.execute({ ...persistence.queue[primary].leaf['external-delete'], operation: 'read' }), undefined)
     } finally { hold.release(); await db.close().catch(() => {}) }
 })
 
@@ -226,7 +226,7 @@ test('leaf jobs reuse their scoped log address while queued and in flight', asyn
         concurrency: 1,
         resolvePath(request) {
             const base = request.organizationId + '/' + request.primary
-            if (request.kind === 'branch') resolvedLogs.push(base)
+            if (request.kind === 'root') resolvedLogs.push(base)
             return base + '/' + request.uuid
         },
         logs: { async write(request, path) { writes.push(path) } }
@@ -234,7 +234,7 @@ test('leaf jobs reuse their scoped log address while queued and in flight', asyn
     disk.execute({ ...scope, uuid: 'a' })
     disk.execute({ ...scope, organizationId: 'org.b', uuid: 'b' })
     assert.equal(disk.queue.tree.size, 2)
-    assert.deepEqual(Object.keys(disk.queue.tree), ['leaves', 'branches', 'roots'])
+    assert.deepEqual(Object.keys(disk.queue.tree), ['roots', 'root', 'branch', 'leaf'])
     await disk.idle()
     assert.deepEqual(writes, ['org.a/tree/a', 'org.b/tree/b'])
     assert.deepEqual(resolvedLogs, ['org.a/tree', 'org.b/tree'])

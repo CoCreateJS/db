@@ -35,7 +35,7 @@ test('CRUD responds before awareness registration and persists compact resource 
         const awarenessArrayIds = propagated.filter(value => value.execute === 'db.array.create')
             .map(value => value.array?.[0]).filter(Boolean)
         assert.deepEqual(awarenessArrayIds.map(value => value.name).sort(),
-            ['branches', 'leaves', 'rootBranches', 'roots'])
+            ['branch', 'leaf', 'root', 'roots'])
         assert.equal(new Set(awarenessArrayIds.map(value => value.uuid)).size, 4)
         assert.ok(awarenessArrayIds.every(value => value.parent === awarenessArrayIds[0].parent))
         const databaseUuid = awarenessArrayIds[0].parent
@@ -56,8 +56,8 @@ test('CRUD responds before awareness registration and persists compact resource 
             { ...identity, uuid: awarenessArrayIds[0].uuid },
             { ...identity, kind: 'branch', uuid: awarenessArrayIds[1].uuid },
             { ...identity, primary: awarenessArrayIds.find(value => value.name === 'leaves').uuid, uuid: 'awareness-owned-leaf' },
-            { ...identity, kind: 'config', primary: database.database[0].parent, uuid: databaseUuid },
-            { ...identity, kind: 'config', primary: 'org', uuid: database.database[0].parent }
+            { ...identity, kind: 'roots', primary: database.database[0].parent, uuid: databaseUuid },
+            { ...identity, kind: 'roots', primary: 'org', uuid: database.database[0].parent }
         ]) await mirrorAwareness(organizationEntry.awarenessExecute, server, resource)
         assert.equal(propagated.length, sentBeforeSelfChecks, 'identity checks suppress registration for awareness resources')
         const missOnlyAdapter = { queue: Object.create(null), async execute(request) {

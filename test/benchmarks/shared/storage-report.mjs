@@ -1,7 +1,7 @@
 /** Keep submitted adapter work distinct from file I/O and pending work. */
 export function writeAccounting(requests, filesystem) {
-    return Object.fromEntries(['leaf', 'branch', 'config'].map(kind => {
-        const keys = (kind === 'config' ? ['config', 'roots'] : [kind]).map(name => `${name}.write`)
+    return Object.fromEntries(['roots', 'root', 'branch', 'leaf'].map(kind => {
+        const keys = [`${kind}.write`]
         const sum = field => keys.reduce((total, key) => total + (requests[field]?.[key] ?? 0), 0)
         const writes = filesystem[`${kind}.writeFile`] ?? {}
         return [kind, {
@@ -19,7 +19,7 @@ export function writeAccounting(requests, filesystem) {
 }
 
 export function storageTables(accounting) {
-    const labels = { leaf: 'Leaf document files', branch: 'Index branch files', config: 'Configuration files (roots + catalogs)' }
+    const labels = { leaf: 'Leaf document files', branch: 'Index branch files', roots: 'Organization roots files', root: 'Primary root files' }
     const integer = value => value.toLocaleString('en-US')
     const mib = value => (value / 1048576).toFixed(2)
     const entries = Object.entries(accounting)

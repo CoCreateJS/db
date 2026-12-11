@@ -12,42 +12,27 @@ function validateShape({ operation, kind, uuid } = {}) {
     return { directoryOperation, kind }
 }
 
-/** Validate the shared request contract and return its validated relative path. */
-export function validateRequest({ operation, kind, path, uuid, organizationId } = {}) {
-    const { directoryOperation } = validateShape({ operation, kind, uuid })
+/** Validate and resolve the canonical relative persistence path. */
+export function persistencePath(request) {
+    const { operation, kind, uuid, organizationId, primary, path } = request
+    const { directoryOperation } = validateShape(request)
     if (operation === 'clear') return undefined
     if (directoryOperation || kind === 'file') return relativePath(path, operation === 'list')
     const organization = organizationId === undefined ? '' : `${encodeComponent(organizationId)}/`
     if (kind === 'roots') return `${organization}roots.json`
-    if (kind === 'root') return `${organization}${encodeComponent(uuid)}/root.json`
+    if (typeof primary !== 'string' || !primary) throw new TypeError('Disk root, branch and leaf requests require primary')
+    const owner = `${organization}${encodeComponent(primary)}/`
+    if (kind === 'root') {
+        if (uuid !== primary) throw new Error('Root uuid must equal primary')
+        return `${owner}root.json`
+    }
+    if (kind === 'branch' && uuid === primary) throw new Error('Use root kind for the primary resource')
     const id = kind === 'leaf' ? encodeUuid(uuid) : encodeComponent(uuid)
-    return `${organization}${kind}/${id}.json`
-}
-
-/** Filesystem layout; logical resources always carry their primary owner. */
-export function artifactPath(request) {
-    const { operation, kind, uuid, organizationId } = request
-    if (kind !== 'leaf' && kind !== 'branch') return validateRequest(request)
-    validateShape(request)
-    if (operation === 'clear') return undefined
-    if (typeof request.primary !== 'string' || !request.primary) throw new TypeError('Disk leaf and branch requests require primary')
-    const organization = organizationId === undefined ? '' : `${encodeComponent(organizationId)}/`
-    const primary = `${organization}${encodeComponent(request.primary)}/`
-    if (kind === 'branch' && uuid === request.primary) throw new Error('Use root kind for the primary resource')
-    const id = kind === 'leaf' ? encodeUuid(uuid) : encodeComponent(uuid)
-    return `${primary}${kind}/${id}.json`
+    return `${owner}${kind}/${id}.json`
 }
 
 const encodeComponent = value => encodeURIComponent(value).replaceAll('.', '%2E')
 const encodeUuid = value => typeof Buffer === 'function' ? Buffer.from(value).toString('hex') : Array.from(new TextEncoder().encode(value), byte => byte.toString(16).padStart(2, '0')).join('')
-
-/** Configured storage scope plus the adapter-owned artifact address. */
-export function storagePath(request) {
-    const path = validateRequest(request)
-    if (request.kind === 'file' || request.kind === 'directory' || !request.path) return path
-    if (typeof request.path !== 'string') throw new TypeError('Disk storage path must be a string')
-    return `${request.path.replace(/\/+$/, '')}/${path}`
-}
 
 /** Validate the shared relative-path contract without allocating path segments. */
 export function relativePath(value, allowEmpty = false) {
@@ -63,23 +48,23 @@ export function pathSegments(value) { return relativePath(value).split('/').filt
 export const isMissingDiskError = error => error?.code === 'ENOENT' || error?.name === 'NotFoundError'
 
 /** Adapter-owned write queue. Mutations return after insertion, never after I/O. */
-export function createStorage(access, { concurrency = 16, onError = console.error, resolvePath = storagePath, logs } = {}) {
+export function createStorage(access, { concurrency = 16, onError = console.error, resolvePath = persistencePath, logs } = {}) {
     if (!Number.isInteger(concurrency) || concurrency < 1) throw new TypeError('Disk concurrency must be a positive integer')
     const queue = Object.create(null), pending = new Map(), running = new Map(), failed = new Map()
     const leaves = new Map(), materializations = new Map(), materializing = new Set(), logFailures = new Map(), harvesting = new Map(), changes = new Set()
     const errors = new Map(), readers = new Map(), waiters = new Set(), afterClear = new Map()
     let active = 0, activePriority = 0, scheduled = false, clearing
     const defer = globalThis.setImmediate ?? (callback => setTimeout(callback, 0))
-    const bucket = kind => kind === 'leaf' ? 'leaves' : kind === 'branch' ? 'branches' : kind === 'root' ? 'root' : 'roots'
+    const bucket = kind => kind === 'file' ? 'file' : kind
     const latest = path => afterClear.get(path) ?? pending.get(path) ?? leaves.get(path) ?? running.get(path) ?? failed.get(path)
     const changed = path => { const reader = readers.get(path); if (reader) reader.version++ }
 
     function publish(job) {
         const group = queue[job.group] ??= Object.defineProperty(
-            { leaves: Object.create(null), branches: Object.create(null), root: Object.create(null), roots: Object.create(null) },
+            { roots: Object.create(null), root: Object.create(null), branch: Object.create(null), leaf: Object.create(null) },
             'size', { value: 0, writable: true }
         )
-        const requests = group[job.bucket]
+        const requests = group[job.bucket] ??= Object.create(null)
         if (!Object.hasOwn(requests, job.id)) group.size++
         requests[job.id] = job.request
     }
@@ -179,7 +164,7 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
             while (busy() || active === concurrency) await wait()
             if (logFailures.has(key)) throw errors.get(`log:${key}`)
             for (const job of failed.values()) if (priority(job)) throw errors.get(job.path)
-            const jobs = [], group = queue[request.primary]?.leaves
+            const jobs = [], group = queue[request.primary]?.leaf
             for (const uuid in group) {
                 const path = resolvePath(group[uuid])
                 const job = leaves.get(path) ?? failed.get(path)

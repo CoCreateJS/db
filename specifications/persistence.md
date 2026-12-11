@@ -63,14 +63,13 @@ disk-first when persistence is enabled, and adaptive when disabled.
     primary: primaryUuid,
     uuid: resourceUuid,
     organizationId,
-    path: configuredPath,     // optional storage scope, never an artifact filename
+    path: configuredPath,     // optional storage scope, never an resource filename
     data: serializedFile     // writes only
 }
 ```
 
 DB supplies logical identities and the configured storage scope. It does not
-build directories, filenames, UUID encodings or extensions. Providers choose
-their physical layout. Native resource kinds and awareness arrays share the names `roots`, `root`, `branch` and `leaf`. `roots.json` stores the definitions directly, without a wrapper. The built-in filesystem backend stores one `<organization>/roots.json`,
+build directories, filenames, UUID encodings or extensions. Built-in providers share one canonical relative persistence path, resolved by `persistencePath()`. Provider-specific base directories and bucket prefixes are applied separately. Native resource kinds and awareness arrays share the names `roots`, `root`, `branch` and `leaf`. `roots.json` stores the definitions directly, without a wrapper. The built-in filesystem backend stores one `<organization>/roots.json`,
 `<organization>/<primary>/root.json`,
 `<organization>/<primary>/branch/<uuid>.json` and
 `<organization>/<primary>/leaf/<hex-encoded-uuid>.json` under that scope. Organization IDs
