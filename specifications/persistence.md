@@ -59,7 +59,7 @@ disk-first when persistence is enabled, and adaptive when disabled.
 ```js
 {
     operation: 'write',       // write, delete, read, has, cancel; clear for startup
-    kind: 'leaf',             // leaf, branch, config; directory for clear
+    kind: 'leaf',             // roots, root, branch, leaf; directory for clear
     primary: primaryUuid,
     uuid: resourceUuid,
     organizationId,
@@ -70,7 +70,7 @@ disk-first when persistence is enabled, and adaptive when disabled.
 
 DB supplies logical identities and the configured storage scope. It does not
 build directories, filenames, UUID encodings or extensions. Providers choose
-their physical layout. The built-in filesystem backend stores one `<organization>/config.json`,
+their physical layout. Native resource kinds and awareness arrays share the names `roots`, `root`, `branch` and `leaf`. `roots.json` stores the definitions directly, without a wrapper. The built-in filesystem backend stores one `<organization>/roots.json`,
 `<organization>/<primary>/root.json`,
 `<organization>/<primary>/branch/<uuid>.json` and
 `<organization>/<primary>/leaf/<hex-encoded-uuid>.json` under that scope. Organization IDs
@@ -141,7 +141,7 @@ not delay the memory response or index reconciliation.
 
 Harvest selection checks active operations and pending indexing, choosing the
 lowest-weight candidate for pressure-driven cleanup. If storage is pending, DB
-sends `operation: 'harvest', kind: 'branch', uuid: primary` through persistence
+sends `operation: 'harvest', kind: 'root', uuid: primary` through persistence
 and awaits that maintenance request. The built-in adapter waits for relevant root/branch
 writes and saves pending leaves together in a primary-local `leaves.log` before
 clearing their queue entries. Other adapters may leave this request as a no-op;
@@ -177,7 +177,7 @@ primaries; each request includes an actual primary UUID. Creation checks supplie
 UUIDs against identities already known in the current worker without reading
 persistence. The adapter maintains no separate ownership locator. UUID strings are unchanged.
 
-The built-in adapter prioritizes configuration/root/branch files over individual leaf
+The built-in adapter prioritizes roots/root/branch files over individual leaf
 files. Reads use queued state, then the primary's length-indexed leaf log, then
 leaf files. Harvest writes the log before DB drops the Tree; later materialization
 can continue independently of the Tree, and `idle()` includes this work. Deleted

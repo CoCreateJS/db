@@ -19,17 +19,15 @@ const resourceOf = (context, resource) => resource ?? context.persistence
 
 const awarenessIdentities = new WeakMap()
 const resolvedAwareness = new WeakMap()
-const awarenessArray = ({ kind, uuid, primary }) => kind === 'roots' ? 'roots' :
-    kind === 'branch' ? (uuid === primary ? 'rootBranches' : 'branches') :
-    kind === 'leaf' ? 'leaves' : undefined
-const awarenessArrays = ['roots', 'rootBranches', 'branches', 'leaves']
+const awarenessArrays = ['roots', 'root', 'branch', 'leaf']
+const awarenessArray = ({ kind }) => awarenessArrays.includes(kind) ? kind : undefined
 const awarenessUuid = (...identity) => 'awareness-' + createHash('sha256')
     .update(JSON.stringify(identity)).digest('hex').slice(0, 32)
 
 function isAwarenessResource(awareness, { kind, primary, uuid }, rootPrimary) {
     return awareness.primaries.has(primary) || awareness.primaries.has(uuid) ||
         uuid === awareness.storage || uuid === awareness.database ||
-        (kind === 'branch' && (awareness.parentPrimaries.has(primary) || rootPrimary === primary))
+        ((kind === 'root' || kind === 'branch') && (awareness.parentPrimaries.has(primary) || rootPrimary === primary))
 }
 
 // Resolve native hierarchy identities per runtime and organization.

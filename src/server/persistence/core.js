@@ -1,4 +1,4 @@
-const fileKinds = new Set(['file', 'leaf', 'branch', 'roots'])
+const fileKinds = new Set(['file', 'leaf', 'branch', 'root', 'roots'])
 const operations = new Set(['read', 'write', 'delete', 'has', 'list', 'clear', 'cancel', 'harvest'])
 
 function validateShape({ operation, kind, uuid } = {}) {
@@ -19,6 +19,7 @@ export function validateRequest({ operation, kind, path, uuid, organizationId } 
     if (directoryOperation || kind === 'file') return relativePath(path, operation === 'list')
     const organization = organizationId === undefined ? '' : `${encodeComponent(organizationId)}/`
     if (kind === 'roots') return `${organization}roots.json`
+    if (kind === 'root') return `${organization}${encodeComponent(uuid)}/root.json`
     const id = kind === 'leaf' ? encodeUuid(uuid) : encodeComponent(uuid)
     return `${organization}${kind}/${id}.json`
 }
@@ -32,7 +33,7 @@ export function artifactPath(request) {
     if (typeof request.primary !== 'string' || !request.primary) throw new TypeError('Disk leaf and branch requests require primary')
     const organization = organizationId === undefined ? '' : `${encodeComponent(organizationId)}/`
     const primary = `${organization}${encodeComponent(request.primary)}/`
-    if (kind === 'branch' && uuid === request.primary) return `${primary}root.json`
+    if (kind === 'branch' && uuid === request.primary) throw new Error('Use root kind for the primary resource')
     const id = kind === 'leaf' ? encodeUuid(uuid) : encodeComponent(uuid)
     return `${primary}${kind}/${id}.json`
 }
@@ -69,13 +70,13 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
     const errors = new Map(), readers = new Map(), waiters = new Set(), afterClear = new Map()
     let active = 0, activePriority = 0, scheduled = false, clearing
     const defer = globalThis.setImmediate ?? (callback => setTimeout(callback, 0))
-    const bucket = kind => kind === 'leaf' ? 'leaves' : kind === 'branch' ? 'branches' : 'roots'
+    const bucket = kind => kind === 'leaf' ? 'leaves' : kind === 'branch' ? 'branches' : kind === 'root' ? 'root' : 'roots'
     const latest = path => afterClear.get(path) ?? pending.get(path) ?? leaves.get(path) ?? running.get(path) ?? failed.get(path)
     const changed = path => { const reader = readers.get(path); if (reader) reader.version++ }
 
     function publish(job) {
         const group = queue[job.group] ??= Object.defineProperty(
-            { leaves: Object.create(null), branches: Object.create(null), roots: Object.create(null) },
+            { leaves: Object.create(null), branches: Object.create(null), root: Object.create(null), roots: Object.create(null) },
             'size', { value: 0, writable: true }
         )
         const requests = group[job.bucket]
@@ -93,7 +94,7 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
         if (next) publish(next)
     }
     const queued = path => pending.get(path) ?? leaves.get(path)
-    const groupKey = request => resolvePath({ ...request, operation: 'read', kind: 'branch', uuid: request.primary })
+    const groupKey = request => resolvePath({ ...request, operation: 'read', kind: 'root', uuid: request.primary })
     const wait = () => new Promise(resolve => changes.add(resolve))
     function notify() { for (const resolve of changes) resolve(); changes.clear() }
     function settled() {

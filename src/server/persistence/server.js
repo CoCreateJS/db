@@ -81,7 +81,7 @@ export async function init(options = {}) {
     const accessLocal = mirrorsToBucket ? async (request, path) => {
         const value = await performDisk(request, path)
         if (value && (request.operation === 'write' || request.operation === 'delete') &&
-            (request.kind === 'roots' || request.kind === 'branch' || request.kind === 'leaf')) {
+            (request.kind === 'roots' || request.kind === 'root' || request.kind === 'branch' || request.kind === 'leaf')) {
             try { persistence.onDiskComplete(request) } catch {}
         }
         return value

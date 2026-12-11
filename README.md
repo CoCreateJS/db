@@ -8,7 +8,7 @@ The tree selector is stored as `_tree`; application documents may use `root` as 
 
 CoCreateDB runs as a local database in both browser clients and Node.js servers. CoCreate CRUD and communication layers can connect those database instances into a distributed application. Each instance owns its local Hot/Warm state; the client and server can therefore perform local database work without treating the browser as only a remote UI or cache.
 
-> Development status: persistence receives leaf, branch and configuration operations. Server DB supports volatile awareness and direct UUID acquisition through the existing peer transport; broader reconciliation and production integration remain separate work. This is not yet a production release.
+> Development status: persistence receives roots, root, branch and leaf operations. Server DB supports persisted resource awareness and direct resource acquisition through the existing peer transport; broader reconciliation and production integration remain separate work. This is not yet a production release.
 
 ## Features
 
@@ -269,8 +269,8 @@ Import the standalone constructor with `import { Tree } from '@cocreate/db'`; co
 standalone Trees directly with `Tree.init()` options. Organization Tree configuration
 is an internal routing detail.
 DB sends logical resource identities and the configured storage scope; the
-adapter owns physical paths. The built-in filesystem backend stores organization configuration in
-`<organization>/config.json`, primary branch records and index branches in
+adapter owns physical paths. The built-in filesystem backend stores organization root definitions in
+`<organization>/roots.json`, root records and index branches in
 `<organization>/<primary>/root.json` and
 `<organization>/<primary>/branch/<uuid>.json`, and documents in
 `<organization>/<primary>/leaf/<hex-encoded-uuid>.json`. Cold leaf reads resolve
@@ -292,6 +292,8 @@ own their own initialization and configuration.
 The browser DB client uses the existing `window.CoCreate.socket` service when available to send requests and await their responses. It applies incoming successful database events locally without registering Socket listeners. Socket owns the connection; DB does not import Socket or establish one.
 
 ### Persistence and awareness
+
+The native resource kinds are `roots`, `root`, `branch` and `leaf`. Awareness uses the same four array names under `system/awareness`. A root is the primary Tree metadata record; field/type index root branches remain ordinary `branch` resources.
 
 Tree exposes `persistence.execute(request)` and `persistence.queue`. After indexing,
 DB hands off each serialized leaf, changed branch and configuration once, with

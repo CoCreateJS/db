@@ -80,7 +80,7 @@ export function createPersistence(disk, options = {}) {
 
     function onDiskComplete(request) {
         if (!request || request.bucketCache || !['write', 'delete'].includes(request.operation) ||
-            !['roots', 'branch', 'leaf'].includes(request.kind)) return
+            !['roots', 'root', 'branch', 'leaf'].includes(request.kind)) return
         const key = keyFor(request)
         const version = request.persistenceGeneration ?? versions.get(key) ?? nextVersion(key)
         if (version !== versions.get(key)) return

@@ -9,7 +9,7 @@ const byteLength = typeof Buffer === 'function' && typeof Buffer.byteLength === 
 /** One length-indexed, temporary leaf snapshot per primary. Physical I/O stays in the provider. */
 export function createLeafLogs(access, resolvePath, readRange) {
     const states = new Map()
-    const address = request => resolvePath({ ...request, operation: 'read', kind: 'branch', uuid: request.primary }).replace(/root\.json$/, 'leaves.log')
+    const address = request => resolvePath({ ...request, operation: 'read', kind: 'root', uuid: request.primary }).replace(/root\.json$/, 'leaves.log')
 
     function indexText(text) {
         const newline = text.indexOf('\n')

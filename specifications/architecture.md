@@ -126,9 +126,9 @@ Organization metadata and engine leaf/index/config writes are owned by the
 local DB instance. Disk namespace selection remains the adapter/composer
 responsibility; shared-disk coordination is outside this change. The UUID layout under an encoded organization is:
 
-- `config.json`: organization roots, structural identities and top primary IDs.
-- `branch/<primary UUID>.json`: that primary branch's definitions and root branch references.
-- `branch/<index UUID>.json`: index pages.
+- `roots.json` (`roots`): organization root definitions, stored directly.
+- `<primary UUID>/root.json` (`root`): the primary Tree definitions and index branch references.
+- `<primary UUID>/branch/<index UUID>.json` (`branch`): index pages.
 - `leaf/<hex encoded leaf UUID>.json`: payloads.
 
 Disk constructs this layout from the configured scope, organization, kind and

@@ -332,7 +332,7 @@ class DB {
                     if (kind !== 'directory') throw new Error('Persistence list requires directory kind')
                     resource.path = encodeURIComponent(organizationId).replaceAll('.', '%2E')
                     if (primary) resource.path += '/' + encodeURIComponent(primary).replaceAll('.', '%2E')
-                } else if (!['roots', 'branch', 'leaf'].includes(kind)) {
+                } else if (!['roots', 'root', 'branch', 'leaf'].includes(kind)) {
                     throw new Error('Unsupported persistence resource kind')
                 }
                 if (operation === 'write') {

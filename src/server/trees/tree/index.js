@@ -54,7 +54,7 @@ export class Tree {
         this.uuid = options.uuid
         this.path = options.path ?? options.basePath ?? options.directory
         if (typeof this.uuid !== 'string' || !this.uuid) throw new TypeError('Tree.init requires a primary branch UUID')
-        const stored = this.#persistence ? await executePersistence(this, { operation: 'read', kind: 'branch' }) : undefined
+        const stored = this.#persistence ? await executePersistence(this, { operation: 'read', kind: 'root' }) : undefined
         const config = { ...(stored ? JSON.parse(stored) : {}), ...structuredClone(options) }
         config.indexes ??= []
         this.#database = {

@@ -193,7 +193,7 @@ export class Trees {
         if (!context.pendingPersistenceCount) return true
         tree.active++
         try {
-            await tree.persistence.execute(persistenceRequest(tree, { operation: 'harvest', kind: 'branch', uuid: tree.uuid }))
+            await tree.persistence.execute(persistenceRequest(tree, { operation: 'harvest', kind: 'root', uuid: tree.uuid }))
         } catch (error) { console.error(error); return false }
         finally { tree.active-- }
         return true
