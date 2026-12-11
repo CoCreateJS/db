@@ -124,30 +124,36 @@ async function acquireAwareness(context, request) {
     const server = context.awarenessServer
     const { organizationId, kind, primary, uuid } = request
     const array = awarenessArray(request)
-    const awareness = resolvedAwareness.get(execute)?.get(organizationId)
-    if (!array || !awareness || typeof server?.send !== 'function' || server.id == null) return
-    if (isAwarenessResource(awareness, request, context.awarenessRootPrimary)) return
-    try {
-        const result = await execute({
-            execute: 'db.object.read', organizationId, storage: 'system',
-            database: 'awareness', array: { uuid: awareness.arrays[array].uuid },
-            _dbAwareness: true,
-            filter: { query: { primary, resourceId: uuid, kind }, limit: 0 }
-        })
-        if (!result?.success) return
-        const payload = { execute: 'db.persistence.read', organizationId, kind, primary, uuid }
-        for (const location of result.object ?? []) {
-            if (location.serverId == null || String(location.serverId) === String(server.id)) continue
-            try {
-                const response = await server.send({
-                    ...payload, server: location.serverId,
-                    ...(location.clusterId == null ? {} : { cluster: location.clusterId }),
-                    ...(location.workers?.length ? { worker: location.workers[0] } : {})
-                })
-                if (response?.success === true && typeof response.data === 'string') return response.data
-            } catch (error) { console.error(error) }
-        }
-    } catch (error) { console.error(error) }
+    if (!array || typeof server?.send !== 'function') return
+    const awareness = typeof execute === 'function' ? resolvedAwareness.get(execute)?.get(organizationId) : undefined
+    const payload = { execute: 'db.persistence.read', organizationId, kind, primary, uuid }
+    if (awareness && server.id != null && !isAwarenessResource(awareness, request, context.awarenessRootPrimary)) {
+        try {
+            const result = await execute({
+                execute: 'db.object.read', organizationId, storage: 'system',
+                database: 'awareness', array: { uuid: awareness.arrays[array].uuid },
+                _dbAwareness: true,
+                filter: { query: { primary, resourceId: uuid, kind }, limit: 0 }
+            })
+            for (const location of result?.success ? result.object ?? [] : []) {
+                if (location.serverId == null || String(location.serverId) === String(server.id)) continue
+                try {
+                    const response = await server.send({
+                        ...payload, server: location.serverId,
+                        ...(location.clusterId == null ? {} : { cluster: location.clusterId }),
+                        ...(location.workers?.length ? { worker: location.workers[0] } : {})
+                    })
+                    if (response?.success === true && typeof response.data === 'string' && response.data !== '') return response.data
+                } catch {}
+            }
+        } catch {}
+    }
+    if (server.host) {
+        try {
+            const response = await server.send({ ...payload, host: server.host })
+            if (response?.success === true && typeof response.data === 'string' && response.data !== '') return response.data
+        } catch {}
+    }
 }
 
 function notifyAwareness(context, request) {
@@ -164,7 +170,7 @@ export async function executePersistence(context, request, resource, path) {
         const normalized = persistenceRequest(context, request, path)
         const adapter = resourceOf(context, resource)
         const discover = normalized.operation === 'read' && adapter !== emptyPersistence &&
-            typeof context.awarenessExecute === 'function' ? () => acquireAwareness(context, normalized) : undefined
+            typeof context.awarenessServer?.send === 'function' ? () => acquireAwareness(context, normalized) : undefined
         let result
         try {
             result = await adapter.execute(discover && adapter.awarenessRead ? { ...normalized, awarenessRead: discover } : normalized)
