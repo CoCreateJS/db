@@ -342,7 +342,13 @@ class DB {
                     if (typeof data !== 'string') throw new TypeError('Persistence write requires string data')
                     resource.data = data
                 }
-                const value = await this.#persistence.execute(resource)
+                let value
+                try { value = await this.#persistence.execute(resource) }
+                catch (error) {
+                    const missing = error?.code === 'ENOENT' || error?.code === 'NotFound' || error?.name === 'NotFoundError'
+                    if (!missing || !['read', 'has', 'list'].includes(operation)) throw error
+                    value = operation === 'has' ? false : operation === 'list' ? [] : undefined
+                }
                 return outgoing = { ...request, success: true, data: value ?? null }
             }
             const object = request?.object
