@@ -145,6 +145,14 @@ class DB {
             nodeUsedPercent: 0, hostUsedPercent: 0, peakNodeUsedPercent: 0, harvesting: false, rejecting: false,
             harvestCycles: 0, treesHarvested: 0, harvestError: undefined, lastHarvest: undefined }
         this.trees = new Trees({ persistence, planner: plan, execute: options.execute, diskFirst: mode === 'disk-first',
+            awarenessServer: server,
+            awarenessExecute: async request => {
+                if (this.#closing) return { success: false, error: ['DB is closing'] }
+                const result = await this.send(request)
+                if (result.success && typeof server.send === 'function' && !request.execute.endsWith('.read'))
+                    await server.send(result)
+                return result
+            },
             onHarvest: result => {
                 this.memory.harvestCycles++
                 this.memory.treesHarvested += result.count
