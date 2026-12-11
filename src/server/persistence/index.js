@@ -82,9 +82,9 @@ export async function mirrorAwareness(execute, server, request) {
     if (uuid === awareness.storage) return
     const serverId = String(server.id)
     const workerId = server.workerId ?? 1
-    const identity = 'awareness-' + [serverId, workerId, primary, kind, uuid].map(encodeURIComponent).join('-')
+    const identity = 'awareness-' + encodeURIComponent(JSON.stringify([serverId, primary, kind, uuid]))
     const object = operation === 'delete' ? { uuid: identity } : {
-        uuid: identity, resourceId: uuid, primary, kind, path, serverId, workerId,
+        uuid: identity, resourceId: uuid, primary, kind, path, serverId, '$addToSet.workers': workerId,
         ...(server.clusterId == null ? {} : { clusterId: server.clusterId })
     }
     const result = await execute({
