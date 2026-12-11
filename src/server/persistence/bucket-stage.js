@@ -111,6 +111,7 @@ export function createPersistence(disk, options = {}) {
                 return value
             }
         }
+        if (request.localOnly) return local ?? (request.operation === 'has' ? false : request.operation === 'list' ? [] : undefined)
         const targets = await targetsFor(request)
         if (!Array.isArray(targets)) throw new TypeError('Bucket target resolver must return an array')
         if (request.operation === 'has') {
