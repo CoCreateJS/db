@@ -10,5 +10,5 @@ Three 100K, two-organization, local-disk request/response runs are retained.
 
 Each run uses 50,000 records per organization, the two fixed test organization IDs,
 DB-generated object UUIDs and `_id` values, and local Disk persistence. Each
-process times its own direct `db.send()` calls; the measured request path has no
+process times its own direct `db.execute()` calls; the measured request path has no
 IPC. The fixture covers create, read, update, and delete.

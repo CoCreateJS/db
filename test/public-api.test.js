@@ -43,7 +43,7 @@ test('DB registers a single namespaced request listener and detaches it on close
 
         const response = { ...payload, execute: 'db.object.update', success: true, object: { uuid: 'namespaced', value: 2 } }
         assert.equal(await receive(response), response)
-        const read = await db.send({ ...payload, execute: 'object.read', object: { uuid: 'namespaced' } })
+        const read = await db.execute({ ...payload, execute: 'object.read', object: { uuid: 'namespaced' } })
         assert.equal(read.execute, 'object.read')
         assert.equal(read.object[0].value, 1)
     } finally { await db.close() }
@@ -57,7 +57,7 @@ test('DB.init is the only DB constructor and returns the thin public interface',
     assert.equal(Tree, TreeSubpath)
     const db = await DB.init({}, { prompt: false, persistence: false })
     try {
-        assert.deepEqual(Object.keys(db).sort(), ['availableMemory', 'close', 'config', 'execute', 'getOrganization', 'organizations', 'persistence', 'send'])
+        assert.deepEqual(Object.keys(db).sort(), ['availableMemory', 'close', 'config', 'execute', 'getOrganization', 'organizations', 'persistence'])
         assert.equal(Object.hasOwn(db.config, 'path'), true)
         assert.ok(Number.isFinite(db.availableMemory) && db.availableMemory > 0)
         assert.deepEqual(Object.keys(db.organizations), ['get'])
@@ -77,7 +77,7 @@ test('DB.init is the only DB constructor and returns the thin public interface',
         assert.equal(db.config.memory.resumeAt, 80)
         assert.equal('pruneAt' in db.config.memory, false)
         assert.equal(tree, await db.organizations.get(payload.organizationId))
-        const created = await db.send({ ...payload, execute: 'object.create', object: { value: 1 } })
+        const created = await db.execute({ ...payload, execute: 'object.create', object: { value: 1 } })
         assert.equal(created.success, true)
         const primary = await databaseRuntimes.get(db).trees.get(payload.organizationId, created.object[0].parent)
         assert.ok(primary instanceof Tree)
@@ -90,11 +90,11 @@ test('DB.init is the only DB constructor and returns the thin public interface',
 test('each primary Tree owns replaceable stateless execute and planner functions', async () => {
     const db = await DB.init({}, { prompt: false, persistence: false })
     try {
-        const created = await db.send({ ...payload, execute: 'object.create', object: { value: 'planned' } })
+        const created = await db.execute({ ...payload, execute: 'object.create', object: { value: 'planned' } })
         assert.equal(created.success, true)
         const organization = await db.organizations.get(payload.organizationId)
         const tree = await databaseRuntimes.get(db).trees.get(payload.organizationId, created.object[0].parent)
-        const neighbor = await db.send({ ...payload, array: 'neighbor', execute: 'object.create', object: { value: 'other' } })
+        const neighbor = await db.execute({ ...payload, array: 'neighbor', execute: 'object.create', object: { value: 'other' } })
         const other = await databaseRuntimes.get(db).trees.get(payload.organizationId, neighbor.object[0].parent)
         assert.notEqual(tree, other)
         assert.equal(tree.execute, other.execute)
@@ -108,7 +108,7 @@ test('each primary Tree owns replaceable stateless execute and planner functions
         const planner = tree.planner
         let planned = 0
         tree.planner = (branch, query, filter) => { planned++; return planner(branch, query, filter) }
-        const read = await db.send({ ...payload, execute: 'object.read', filter: { query: { value: 'planned' } } })
+        const read = await db.execute({ ...payload, execute: 'object.read', filter: { query: { value: 'planned' } } })
         assert.equal(read.success, true, read.error?.join('; '))
         assert.equal(read.object[0].uuid, created.object[0].uuid)
         assert.equal(planned, 1)
@@ -146,8 +146,8 @@ test('each worker context owns an independent local DB through the thin API', as
     try {
         const organizations = []
         for (const [value, db] of instances.entries()) {
-            assert.deepEqual(Object.keys(db).sort(), ['availableMemory', 'close', 'config', 'execute', 'getOrganization', 'organizations', 'persistence', 'send'])
-            const created = await db.send({ ...payload, execute: 'object.create', object: { uuid: 'same-id', value } })
+            assert.deepEqual(Object.keys(db).sort(), ['availableMemory', 'close', 'config', 'execute', 'getOrganization', 'organizations', 'persistence'])
+            const created = await db.execute({ ...payload, execute: 'object.create', object: { uuid: 'same-id', value } })
             assert.equal(created.success, true)
             const organization = await db.organizations.get(payload.organizationId)
             organizations.push(organization)
@@ -158,7 +158,7 @@ test('each worker context owns an independent local DB through the thin API', as
         assert.equal(new Set(organizations).size, 3)
         await databaseRuntimes.get(instances[0]).close()
         for (const value of [1, 2]) {
-            const read = await instances[value].send({ ...payload, execute: 'object.read', object: { uuid: 'same-id' } })
+            const read = await instances[value].execute({ ...payload, execute: 'object.read', object: { uuid: 'same-id' } })
             assert.equal(read.object[0].value, value)
         }
     } finally { await Promise.all(instances.map(db => databaseRuntimes.get(db).close())) }
@@ -174,7 +174,7 @@ test('concurrent organization lookups reuse one partition and closing releases i
         assert.equal(partition.organization, records[0])
         assert.equal(partition.trees.size, 0)
 
-        const result = await db.send({ ...payload, organizationId: 'same-org', execute: 'object.create', object: {} })
+        const result = await db.execute({ ...payload, organizationId: 'same-org', execute: 'object.create', object: {} })
         assert.equal(result.success, true, result.error?.join('; '))
         assert.ok(partition.trees.has(result.object[0].parent))
         await trees.close('same-org')
@@ -259,7 +259,7 @@ test('DB close waits for admitted runtime and scoped requests', async () => {
         entered: Promise.withResolvers(), release: Promise.withResolvers()
     }]))
     try {
-        const created = await db.send({ ...payload, execute: 'object.create', object: { name: 'held' } })
+        const created = await db.execute({ ...payload, execute: 'object.create', object: { name: 'held' } })
         assert.equal(created.success, true, created.error?.join('; '))
         const organization = await db.organizations.get(payload.organizationId)
         const tree = await runtime.trees.get(payload.organizationId, created.object[0].parent)
@@ -274,13 +274,13 @@ test('DB close waits for admitted runtime and scoped requests', async () => {
             return execute.call(this, request)
         }
         const request = { ...payload, execute: 'object.read', object: { uuid: created.object[0].uuid } }
-        const direct = db.send({ ...request, uuid: 'runtime' })
+        const direct = db.execute({ ...request, uuid: 'runtime' })
         const scoped = organization.db.execute({ ...request, uuid: 'scoped' })
         await Promise.all([...gates.values()].map(gate => gate.entered.promise))
 
         let closed = false
         const closing = db.close().then(result => { closed = true; return result })
-        assert.equal((await db.send(request)).success, false)
+        assert.equal((await db.execute(request)).success, false)
         assert.throws(() => organization.db.execute(request), /DB is closing/)
         gates.get('runtime').release.resolve()
         assert.equal((await direct).success, true)
@@ -298,11 +298,11 @@ test('Tree reads preserve UUID scope, awareness, and filtered page counts', asyn
     const db = await DB.init({}, { prompt: false, persistence: false })
     const runtime = databaseRuntimes.get(db)
     try {
-        const created = await db.send({ ...payload, execute: 'object.create', object: [
+        const created = await db.execute({ ...payload, execute: 'object.create', object: [
             { uuid: 'read-one', group: 'example', rank: 1 },
             { uuid: 'read-two', group: 'example', rank: 2 }
         ] })
-        const neighbor = await db.send({ ...payload, array: 'neighbor', execute: 'object.create',
+        const neighbor = await db.execute({ ...payload, array: 'neighbor', execute: 'object.create',
             object: { uuid: 'read-other-array', group: 'example', rank: 3 } })
         assert.equal(created.success, true)
         assert.equal(neighbor.success, true)

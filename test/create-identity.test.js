@@ -88,8 +88,8 @@ test('supplied UUID creates do not read persistence to check existence', async (
     const db = await DB.init({}, { prompt: false, persistence })
     const runtime = databaseRuntimes.get(db)
     try {
-        const supplied = await db.send({ ...scope, execute: 'object.create', object: { uuid: 'external' } })
-        const generated = await db.send({ ...scope, execute: 'object.create', object: { value: 'generated' } })
+        const supplied = await db.execute({ ...scope, execute: 'object.create', object: { uuid: 'external' } })
+        const generated = await db.execute({ ...scope, execute: 'object.create', object: { value: 'generated' } })
         assert.equal(supplied.success, true, supplied.error?.join('; '))
         assert.equal(generated.success, true, generated.error?.join('; '))
         assert.equal(persistence.events.includes('leaf-has'), false)
@@ -100,12 +100,12 @@ test('a cold duplicate UUID in another primary is not preflighted against storag
     const persistence = new MemoryDisk(), db = await DB.init({}, { prompt: false, persistence })
     const runtime = databaseRuntimes.get(db)
     try {
-        const created = await db.send({ ...scope, execute: 'object.create', object: { uuid: 'cold-duplicate', _id: 'first' } })
+        const created = await db.execute({ ...scope, execute: 'object.create', object: { uuid: 'cold-duplicate', _id: 'first' } })
         assert.equal(created.success, true)
         await waitForIdle(runtime)
         await databaseRuntimes.get(db).trees.harvest({ organizationId: scope.organizationId })
         persistence.events.length = 0
-        const duplicate = await db.send({ ...scope, array: 'other', execute: 'object.create', object: { uuid: 'cold-duplicate', _id: 'second' } })
+        const duplicate = await db.execute({ ...scope, array: 'other', execute: 'object.create', object: { uuid: 'cold-duplicate', _id: 'second' } })
         assert.equal(duplicate.success, true, duplicate.error?.join('; '))
         assert.equal(persistence.events.includes('leaf-has'), false)
     } finally { await runtime.close(); await persistence.idle() }

@@ -90,14 +90,14 @@ The target architecture preserves supported JavaScript values and binary content
 
 ## 6. Unified operation lifecycle
 
-The public operation interface is `db.send(request)`. A method such as `object.read` or `object.update` selects the configured root and operation. Requests carry addressing, predicates and mutation instructions. Responses preserve the logical envelope and contain success or error information and the target root result.
+The public operation interface is `db.execute(request)`. A method such as `object.read` or `object.update` selects the configured root and operation. Requests carry addressing, predicates and mutation instructions. Responses preserve the logical envelope and contain success or error information and the target root result.
 
 Updates return applied changes and, for existing targets, resulting snapshots under `updated`. Persistence can consume the complete resulting object while communication uses the accepted operation. Create returns created objects; delete returns removed objects. See [CRUD](specifications/crud.md) for exact current semantics and exceptions.
 
 A proposed integration at the CRUD boundary is:
 
 ```js
-let response = await server.db.send(data)
+let response = await server.db.execute(data)
 response = await server.workflow.send({ name: 'crud', data, response })
 return response
 ```

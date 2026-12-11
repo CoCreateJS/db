@@ -25,7 +25,7 @@ Run CoCreateDB:
 npm run benchmark:standard
 ```
 
-The CoCreateDB runner uses the public `DB.init()` entry and sends timed requests through `db.send()` through organization routing to the selected primary's `tree.execute()`. It asserts the thin DB shape, verifies organization routing and independent primary Tree access, and runs direct Tree create/read/update/delete checks after the timed workloads. Queue completion and telemetry are observed through internal diagnostics; request processing uses the public API. Raw metadata records whether the working tree contains uncommitted changes.
+The CoCreateDB runner uses the public `DB.init()` entry and sends timed requests through `db.execute()` through organization routing to the selected primary's `tree.execute()`. It asserts the thin DB shape, verifies organization routing and independent primary Tree access, and runs direct Tree create/read/update/delete checks after the timed workloads. Queue completion and telemetry are observed through internal diagnostics; request processing uses the public API. Raw metadata records whether the working tree contains uncommitted changes.
 
 Run one 100K public API pass with the standard sustained settings:
 
@@ -177,7 +177,7 @@ ENOENT, which Disk translates into `has: false`; these are expected misses.
 
 Use `--id-mode=generated` (or `BENCH_ID_MODE=generated`) to exercise DB-assigned
 identifiers. The fixture omits both `uuid` and `_id` before IPC, and the worker
-checks they are absent before `DB.send`; DB assigns both. Worker counters and
+checks they are absent before `db.execute`; DB assigns both. Worker counters and
 correctness assertions verify that both identifiers were omitted from requests
 and returned by DB; follow-up CRUD uses the returned UUIDs.
 

@@ -57,7 +57,7 @@ async function runOne(size, runIndex, outputFile, uuidMode) {
         db = await createRuntime(undefined, {
             prompt: false, persistence, size: 64
         })
-        const send = request => db.send(request)
+        const send = request => db.execute(request)
 
         // Seed and finish its index first so the measured fixture starts from a ready tree.
         const seed = {

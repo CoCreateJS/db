@@ -404,7 +404,7 @@ Additional workloads should compare a conventional database + file store + CDN a
 
 ### 12.1 Operation interfaces and execution boundaries
 
-CoCreateDB uses `DB.send(object)` as a unified operation interface. The method and operation parameters reside in the payload, which participating components process and enrich through the lifecycle. Read, create, update and delete are operation semantics, not separate public database methods.
+CoCreateDB uses `db.execute(object)` as a unified operation interface. The method and operation parameters reside in the payload, which participating components process and enrich through the lifecycle. Read, create, update and delete are operation semantics, not separate public database methods.
 
 Other systems also offer common protocol or request interfaces: SQL for CockroachDB, HTTP requests for CouchDB, commands for Redis, and key-value or SQL APIs for Ignite. SlateDB exposes a storage-engine interface, while IPFS has content-oriented APIs. The useful comparison is the degree to which an operation representation can be carried across application, worker, primary, query and distribution boundaries without translation or redundant orchestration. A common payload does not eliminate transport serialization or guarantee lower latency.
 

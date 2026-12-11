@@ -1,72 +1,129 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import DB from '../test-support/database.mjs'
-import { waitForIdle } from './benchmarks/shared/wait-for-index.mjs'
+import { executePersistence, mirrorAwareness } from '../src/server/persistence/index.js'
+import { waitForCondition, waitForIdle } from './benchmarks/shared/wait-for-index.mjs'
 import { MemoryDisk } from '../test-support/memory-disk.mjs'
 
-test('CRUD registration records local server and worker through ordinary object CRUD', async () => {
+const localScope = { organizationId: 'org', storage: 'main', database: 'app', array: 'items' }
+
+test('CRUD responds before awareness registration and persists compact resource identities', async () => {
     const propagated = []
-    const db = await DB({ id: 'server-a', clusterId: 'cluster-a', workerId: 3, send: async value => { propagated.push(value); return value } },
-        { persistence: false })
+    const persistence = new MemoryDisk()
+    const server = { id: 'server-a', clusterId: 'cluster-a', workerId: 3,
+        send: async value => { propagated.push(value); return value } }
+    const db = await DB(server, { persistence })
+    const runtime = db
     try {
-        const result = await db.send({ organizationId: 'org', storage: 'main', database: 'app', array: 'items',
-            execute: 'db.object.create', object: { uuid: 'item-a', value: 1 } })
+        const result = await db.execute({ ...localScope, execute: 'db.object.create', object: { uuid: 'item-a', value: 1 } })
         assert.equal(result.success, true, result.error?.join('; '))
-        const registration = propagated.find(value => value.execute === 'db.object.create' &&
-            value.object?.some(item => item.uuid === 'awareness-server-a-item-a'))
-        assert.ok(registration)
-        assert.deepEqual(registration.object[0].workers, [3])
-        assert.equal(registration.object[0].serverId, 'server-a')
-        assert.equal(registration.object[0].clusterId, 'cluster-a')
-        assert.equal(registration.object[0].leafId, 'item-a')
-        await waitForIdle(db)
-        const awarenessArray = await db.send({ organizationId: 'org', storage: 'main', database: 'app',
-            execute: 'db.array.read', filter: { query: { name: 'awareness' }, limit: 1 } })
-        assert.equal(awarenessArray.success, true, awarenessArray.error?.join('; '))
-        assert.equal(awarenessArray.array[0].name, 'awareness')
-        const awarenessRecords = await db.send({ organizationId: 'org', storage: 'main', database: 'app',
-            array: { uuid: awarenessArray.array[0].uuid }, execute: 'db.object.read',
-            filter: { query: { leafId: 'item-a' }, limit: 0 } })
-        assert.equal(awarenessRecords.object[0].serverId, 'server-a')
-        const propagationCount = propagated.length
-        await db.send({ organizationId: 'org', storage: 'main', database: 'app', array: 'items',
-            execute: 'db.object.read', object: { uuid: 'item-a' } })
-        assert.equal(propagated.length, propagationCount, 'a known location is not propagated again on each read')
-        const deleted = await db.send({ organizationId: 'org', storage: 'main', database: 'app', array: 'items',
-            execute: 'db.object.delete', object: { uuid: 'item-a' } })
+        assert.equal(result.object[0].uuid, 'item-a')
+
+        await waitForCondition(() => propagated.some(value => value.execute === 'db.object.update' &&
+            value.object?.some(item => item.resourceId === 'item-a' && item.workers)))
+        const registration = propagated.find(value => value.execute === 'db.object.update' &&
+            value.object?.some(item => item.resourceId === 'item-a' && item.workers))
+        const awareness = registration.object.find(item => item.resourceId === 'item-a')
+        assert.match(awareness.uuid, /^awareness-[a-f0-9]{32}$/)
+        assert.equal(awareness.serverId, 'server-a')
+        assert.equal(awareness.clusterId, 'cluster-a')
+        assert.deepEqual(awareness.workers, [3])
+
+        await waitForCondition(() => persistence.hasLeaf(awareness.uuid))
+        await waitForIdle(runtime)
+        assert.equal(persistence.hasLeaf(awareness.uuid), true, 'awareness resources use ordinary persistence')
+        const awarenessArrayIds = propagated.filter(value => value.execute === 'db.array.create')
+            .map(value => value.array?.[0]).filter(Boolean)
+        assert.deepEqual(awarenessArrayIds.map(value => value.name).sort(),
+            ['branches', 'leaves', 'rootBranches', 'roots'])
+        assert.equal(new Set(awarenessArrayIds.map(value => value.uuid)).size, 4)
+        assert.ok(awarenessArrayIds.every(value => value.parent === awarenessArrayIds[0].parent))
+        const databaseUuid = awarenessArrayIds[0].parent
+        const database = await db.execute({ organizationId: 'org', storage: 'system', execute: 'db.database.read',
+            database: { uuid: databaseUuid } })
+        assert.equal(database.success, true, database.error?.join('; '))
+        assert.equal(database.database[0].name, 'awareness')
+        assert.ok(database.database[0].parent, 'database parent is the system storage UUID')
+
+        const selfResources = new Set([...awarenessArrayIds.map(value => value.uuid), databaseUuid, database.database[0].parent])
+        assert.equal(propagated.some(value => value.object?.some(item => selfResources.has(item.resourceId))), false,
+            'awareness-owned hierarchy resources do not register themselves')
+        const organizationEntry = runtime.trees.organizations.get('org')
+        const identity = { kind: 'leaf', primary: databaseUuid, uuid: awarenessArrayIds[0].uuid,
+            organizationId: 'org', operation: 'write' }
+        const sentBeforeSelfChecks = propagated.length
+        for (const resource of [
+            { ...identity, uuid: awarenessArrayIds[0].uuid },
+            { ...identity, kind: 'branch', uuid: awarenessArrayIds[1].uuid },
+            { ...identity, primary: awarenessArrayIds.find(value => value.name === 'leaves').uuid, uuid: 'awareness-owned-leaf' },
+            { ...identity, kind: 'config', primary: database.database[0].parent, uuid: databaseUuid },
+            { ...identity, kind: 'config', primary: 'org', uuid: database.database[0].parent }
+        ]) await mirrorAwareness(organizationEntry.awarenessExecute, server, resource)
+        assert.equal(propagated.length, sentBeforeSelfChecks, 'identity checks suppress registration for awareness resources')
+        const missOnlyAdapter = { queue: Object.create(null), async execute(request) {
+            if (request.operation === 'read') { const error = new Error('missing'); error.code = 'ENOENT'; throw error }
+            return true
+        } }
+        const beforeSelfDiscovery = propagated.length
+        await executePersistence({ uuid: databaseUuid, organizationId: 'org', persistence: missOnlyAdapter,
+            awarenessExecute: organizationEntry.awarenessExecute, awarenessServer: server },
+        { operation: 'read', kind: 'leaf', primary: databaseUuid, uuid: awarenessArrayIds[0].uuid })
+        assert.equal(propagated.length, beforeSelfDiscovery, 'awareness resources do not trigger peer discovery')
+
+        const count = propagated.length
+        await db.execute({ ...localScope, execute: 'db.object.read', object: { uuid: 'item-a' } })
+        await waitForIdle(runtime)
+        assert.equal(propagated.length, count, 'a known resource is not registered again on read')
+
+        const deleted = await db.execute({ ...localScope, execute: 'db.object.delete', object: { uuid: 'item-a' } })
         assert.equal(deleted.success, true, deleted.error?.join('; '))
-        assert.ok(propagated.some(value => value.execute === 'db.object.delete' &&
-            value.object?.some(item => item.uuid === 'awareness-server-a-item-a')))
+        await waitForCondition(() => propagated.some(value => value.execute === 'db.object.delete' &&
+            value.object?.some(item => item.uuid === awareness.uuid)))
     } finally { await db.close() }
 })
 
-test('a direct UUID miss acquires from the bootstrap broadcast and restores through CRUD', async () => {
-    const snapshot = { uuid: 'remote-item', value: 'restored', _tree: 'object', parent: 'remote-array', _id: 'remote-id' }
+test('an available awareness peer supplies and locally caches a missing resource', async () => {
+    const snapshot = { uuid: 'remote-item', value: 'restored', _tree: 'object', parent: undefined, _id: 'remote-id' }
     const sent = []
     const persistence = new MemoryDisk()
-    const db = await DB({ id: 'server-b', send: async value => {
+    const db = await DB({ id: 'server-b', workerId: 1, send: async value => {
         sent.push(value)
-        if (value.broadcast && value.execute === 'db.object.read') return { ...value, object: [snapshot], success: true }
+        if (value.execute === 'db.persistence.read' && value.server === 'server-peer')
+            return { ...value, data: JSON.stringify({ object: snapshot }), success: true }
         return value
     } }, { persistence })
+    const runtime = db
     try {
-        const result = await db.send({ organizationId: 'org', storage: 'main', database: 'app', array: 'items',
-            execute: 'db.object.read', object: { uuid: snapshot.uuid } })
+        const local = await db.execute({ ...localScope, execute: 'db.object.create', object: { uuid: 'local-item', value: 1 } })
+        assert.equal(local.success, true, local.error?.join('; '))
+        await waitForCondition(() => sent.some(value => value.execute === 'db.object.update' &&
+            value.object?.some(item => item.resourceId === 'local-item')))
+        const localRegistration = sent.find(value => value.execute === 'db.object.update' &&
+            value.object?.some(item => item.resourceId === 'local-item')).object.find(item => item.resourceId === 'local-item')
+        snapshot.parent = local.object[0].parent
+        const leavesArray = sent.find(value => value.execute === 'db.array.create' && value.array?.[0]?.name === 'leaves').array[0]
+        const peerAwareness = await db.execute({ organizationId: 'org', storage: 'system', database: 'awareness',
+            array: { uuid: leavesArray.uuid }, execute: 'db.object.create', object: {
+                uuid: 'peer-awareness-entry', resourceId: snapshot.uuid, primary: localRegistration.primary,
+                kind: 'leaf', serverId: 'server-peer', workers: [1]
+            } })
+        assert.equal(peerAwareness.success, true, peerAwareness.error?.join('; '))
+        await waitForIdle(runtime)
+        await new Promise(resolve => setTimeout(resolve, 25))
+        const peerLookup = await db.execute({ organizationId: 'org', storage: 'system', database: 'awareness',
+            array: { uuid: leavesArray.uuid }, execute: 'db.object.read',
+            filter: { query: { primary: localRegistration.primary, resourceId: snapshot.uuid, kind: 'leaf' }, limit: 0 } })
+        assert.equal(peerLookup.object.length, 1, JSON.stringify(peerLookup))
+
+        const result = await db.execute({ ...localScope, execute: 'db.object.read', object: { uuid: snapshot.uuid } })
         assert.equal(result.success, true, result.error?.join('; '))
-        assert.equal(result.object[0].uuid, snapshot.uuid)
+        assert.ok(sent.some(value => value.execute === 'db.persistence.read' && value.server === 'server-peer'),
+            JSON.stringify(sent.filter(value => value.execute === 'db.persistence.read')))
         assert.equal(result.object[0].value, snapshot.value)
         assert.equal(result.object[0]._id, snapshot._id)
-        assert.ok(sent.some(value => value.broadcast && value._dbAcquire === true))
-        assert.ok(sent.some(value => value.execute === 'db.object.create' &&
-            value.object?.some(item => item.uuid === 'awareness-server-b-remote-item')))
-
-        await waitForIdle(db)
-        assert.equal(persistence.hasLeaf(snapshot.uuid), true)
+        await waitForIdle(runtime)
+        await persistence.idle()
+        assert.equal(persistence.hasLeaf(snapshot.uuid), true, JSON.stringify(persistence.events.slice(-20)))
         assert.equal(JSON.parse(persistence.readLeaf(snapshot.uuid)).object._id, snapshot._id)
-        assert.equal(persistence.hasLeaf('awareness-server-b-remote-item'), false)
-        const awarenessRecord = sent.find(value => Array.isArray(value.object) &&
-            value.object.some(item => item.uuid === 'awareness-server-b-remote-item'))
-        assert.equal('clusterId' in awarenessRecord.object[0], false)
-        assert.equal(persistence.hasLeaf(awarenessRecord.object[0].parent), false)
-    } finally { if (db) await db.close() }
+    } finally { await db.close() }
 })

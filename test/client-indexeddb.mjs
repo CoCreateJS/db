@@ -13,7 +13,7 @@ const scope = { organizationId: 'first', execute: 'object.read' }
 let db
 
 async function ok(payload) {
-    const result = await db.send({ ...scope, ...payload })
+    const result = await db.execute({ ...scope, ...payload })
     if (!result.success) throw new Error(result.error.join(', '))
     return result
 }
@@ -81,7 +81,7 @@ async function run() {
     await ok({ execute: 'object.delete', object: { uuid: 'middle' } })
     equal((await read({ score: 95 })).object, [])
 
-    const failed = await db.send({ ...scope, execute: 'object.create',
+    const failed = await db.execute({ ...scope, execute: 'object.create',
         object: [{ uuid: 'rolled-back', score: 10 }, { uuid: ids[0], score: 200 }] })
     equal(failed.success, false)
     equal((await ok({ object: { uuid: 'rolled-back' } })).object, [])

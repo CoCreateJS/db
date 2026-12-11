@@ -64,7 +64,7 @@ try {
             hash.update(JSON.stringify(values))
             stats.fixtureGenerationMs += performance.now() - generation
             const before = performance.now()
-            const response = checked(await db.send({ ...root, execute: 'object.create', object: values }))
+            const response = checked(await db.execute({ ...root, execute: 'object.create', object: values }))
             stats.acknowledgementMs += performance.now() - before
             assert.equal(response.object.length, values.length)
             const completed = offset + values.length
@@ -93,10 +93,10 @@ try {
         for (const { root } of states) result.harvestedBeforeReads.push(await db.trees.harvest({ organizationId: root.organizationId }))
     }
     for (const { root } of states) {
-        const read = checked(await db.send({ ...root, execute: 'object.read', object: { uuid: benchmarkUuid(0) } }))
+        const read = checked(await db.execute({ ...root, execute: 'object.read', object: { uuid: benchmarkUuid(0) } }))
         assert.equal(read.object.length, 1)
         assert.equal(read.object[0].organizationId, root.organizationId)
-        const indexed = checked(await db.send({ ...root, execute: 'object.read', filter: { query: { group: 'group-3' }, limit: 100 } }))
+        const indexed = checked(await db.execute({ ...root, execute: 'object.read', filter: { query: { group: 'group-3' }, limit: 100 } }))
         assert.equal(indexed.object.length, Math.min(100, Math.floor((size + 6) / 10)))
         assert.ok(indexed.object.every(leaf => leaf.organizationId === root.organizationId && leaf.group === 'group-3'))
         const files = await readdir(join(directory, root.organizationId, 'leaves'))
@@ -105,15 +105,15 @@ try {
         assert.ok(stats.leafFiles >= size)
     }
     result.pendingAfterReadChecks = db.pendingIndexCount
-    checked(await db.send({ ...states[0].root, execute: 'object.update', object: { uuid: benchmarkUuid(0), '$inc.revision': 1 } }))
+    checked(await db.execute({ ...states[0].root, execute: 'object.update', object: { uuid: benchmarkUuid(0), '$inc.revision': 1 } }))
     for (const { root, number } of states) {
-        const read = checked(await db.send({ ...root, execute: 'object.read', object: { uuid: benchmarkUuid(0) } }))
+        const read = checked(await db.execute({ ...root, execute: 'object.read', object: { uuid: benchmarkUuid(0) } }))
         assert.equal(read.object[0].revision, number === 1 ? 1 : 0)
     }
-    checked(await db.send({ ...states[0].root, execute: 'object.delete', object: { uuid: benchmarkUuid(0) } }))
-    assert.equal(checked(await db.send({ ...states[0].root, execute: 'object.read', object: { uuid: benchmarkUuid(0) } })).object.length, 0)
+    checked(await db.execute({ ...states[0].root, execute: 'object.delete', object: { uuid: benchmarkUuid(0) } }))
+    assert.equal(checked(await db.execute({ ...states[0].root, execute: 'object.read', object: { uuid: benchmarkUuid(0) } })).object.length, 0)
     for (const { root, number } of states.slice(1)) {
-        const read = checked(await db.send({ ...root, execute: 'object.read', object: { uuid: benchmarkUuid(0) } }))
+        const read = checked(await db.execute({ ...root, execute: 'object.read', object: { uuid: benchmarkUuid(0) } }))
         assert.equal(read.object.length, 1, `delete in organization 1 must not affect organization ${number}`)
     }
     result.pendingBeforeFinalWait = db.pendingIndexCount

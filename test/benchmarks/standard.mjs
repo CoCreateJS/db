@@ -186,9 +186,9 @@ async function runOne(size, runIndex, outputFile, { samples, warmups, sustainMs,
         server.organizationId = root.organizationId
         db = await DB.init(server, { prompt: false, persistence,
             config: { roots: defaultConfiguration().roots, memory: memoryPolicy }, size: 64 })
-        assert.deepEqual(Object.keys(db).sort(), ['availableMemory', 'close', 'config', 'execute', 'getOrganization', 'organizations', 'persistence', 'send'])
+        assert.deepEqual(Object.keys(db).sort(), ['availableMemory', 'close', 'config', 'execute', 'getOrganization', 'organizations', 'persistence'])
         runtime = databaseRuntimes.get(db) // Observation and process cleanup only; requests use the public API.
-        result.configuration.entryPoint = 'DB.init -> db.send -> tree.execute'
+        result.configuration.entryPoint = 'DB.init -> db.execute -> tree.execute'
         const emitTelemetry = () => server.emit('telemetry', { data: {
             serverId: server.id,
             workerId: 0,
@@ -205,7 +205,7 @@ async function runOne(size, runIndex, outputFile, { samples, warmups, sustainMs,
             initialNodeUsedPercent: runtime.memory.nodeUsedPercent
         }
         result.initializationMs = performance.now() - initStart
-        const send = request => db.send(request)
+        const send = request => db.execute(request)
         const idleMemory = process.memoryUsage()
         const readyStart = performance.now()
         assertResponse(await send({ ...root, execute: 'object.read', object: { uuid: 'readiness-probe' } }), 'database readiness')
@@ -494,7 +494,7 @@ async function orchestrate() {
         sampleCount: samples, warmupCount: warmups, sustainedDurationMs: sustainMs,
         concurrencyLevels: concurrency, results: [],
         stallTimeoutMs: Number(process.env.BENCH_STALL_MS ?? 10 * 60 * 1000),
-        configuration: { mode: 'adaptive', acknowledgement: 'memory', memory: memoryPolicy, indexing: 'queued and batched', entryPoint: 'DB.init -> db.send -> tree.execute' },
+        configuration: { mode: 'adaptive', acknowledgement: 'memory', memory: memoryPolicy, indexing: 'queued and batched', entryPoint: 'DB.init -> db.execute -> tree.execute' },
         legacyCompatibility: { status: 'not-run', fixture: 'lifecycle fixture v2', runs: [] }
     }
     let stopLargerSizes = false

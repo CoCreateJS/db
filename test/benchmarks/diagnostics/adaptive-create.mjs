@@ -58,7 +58,7 @@ try {
         preparationMs += performance.now() - prepareStart
 
         const requestStart = performance.now()
-        const response = await db.send({ ...root, execute: 'object.create', object })
+        const response = await db.execute({ ...root, execute: 'object.create', object })
         acknowledgementMs += performance.now() - requestStart
         assert.equal(response.success, true, JSON.stringify(response.error))
         assert.equal(response.object.length, object.length)

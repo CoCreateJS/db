@@ -3,7 +3,7 @@
 ## Composition and ownership
 
 `import DB from '@cocreate/db'` and `await DB.init(server, options)` expose
-`config`, `organizations`, `persistence`, `send(payload)`, lifecycle `close()`, and
+`config`, `organizations`, `persistence`, `execute(payload)`, lifecycle `close()`, and
 memory diagnostics. Tree is also exported for standalone
 composition. There is no separate clustered DB API or compatibility execution path.
 
@@ -12,7 +12,7 @@ The host initializes DB in worker processes; DB does not inspect process roles,
 forward requests, assign workers or coordinate other instances. Network affinity
 and distributed delivery belong to the host.
 
-`db.organizations.get(id)` returns the internal organization context, resolving tenant records through the platform organization. `db.send(payload)` uses the payload organization ID to select that context. DB startup roots bootstrap the platform organization; tenant roots and persistence API records are resolved inside DB. Memory thresholds and other engine policy remain DB-wide.
+`db.organizations.get(id)` returns the internal organization context, resolving tenant records through the platform organization. `db.execute(payload)` uses the payload organization ID to select that context. DB startup roots bootstrap the platform organization; tenant roots and persistence API records are resolved inside DB. Memory thresholds and other engine policy remain DB-wide.
 
 Runtime configuration can set `db.storage` and `db.database` for platform organization lookups and for requests that omit their scope. These default to `production` and `app`. An explicit request scope or a resolved tenant host mapping takes precedence for ordinary requests.
 The Trees registry keeps one partition per organization UUID. Each partition keeps its resolved roots and resident Trees together. The organization record returned by DB keeps `_id`, `roots`, resolved `persistence`, and
@@ -88,7 +88,7 @@ Memory configuration defaults to `{ harvestAt: 75, retainAt: 50, rejectAt: 85, r
 Telemetry activates rejection at or above `memory.rejectAt` and deactivates it at
 or below `memory.resumeAt`, preserving the previous state between the thresholds.
 Configuration requires `0 <= resumeAt < rejectAt <= 100`, independently of the
-harvesting thresholds. With persistence attached, the centralized `db.send` entry
+harvesting thresholds. With persistence attached, the centralized `db.execute` entry
 rejects all incoming CRUD while this state is active. It returns an unsuccessful
 response with `Memory capacity exceeded` before routing or mutating the request.
 Memory-only admission is unchanged. Direct organization/standalone Tree execution

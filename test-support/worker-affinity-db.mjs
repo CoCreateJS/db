@@ -162,7 +162,7 @@ const sendEnvelope = request => {
         throw new Error(`Worker ${workerId} must send organizationId ${organizationId} on every DB envelope`)
     if (Array.isArray(request.object) && request.object.some(object => object?.organizationId !== organizationId))
         throw new Error(`Worker ${workerId} create records must carry organizationId ${organizationId}`)
-    return db.send(request)
+    return db.execute(request)
 }
 const createOperations = new IdempotentOperationLedger(64)
 const cpuStart = process.cpuUsage()

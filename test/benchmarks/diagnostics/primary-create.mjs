@@ -29,14 +29,14 @@ try {
     for (let offset = 0; offset < 10000; offset += 1000) {
         const object = Array.from({ length: 1000 }, (_, i) => createBenchmarkRecord(offset + i, 10000, envelope.organizationId))
         const before = performance.now()
-        const result = await db.send({ ...envelope, execute: 'object.create', object })
+        const result = await db.execute({ ...envelope, execute: 'object.create', object })
         acknowledgementMs += performance.now() - before
         assert.equal(result.success, true, result.error?.join('; '))
     }
     const acknowledgedAtMs = performance.now() - start
     let found
     do {
-        found = await db.send({ ...envelope, execute: 'object.read', filter: { query: { rank: 9999 }, limit: 1 } })
+        found = await db.execute({ ...envelope, execute: 'object.read', filter: { query: { rank: 9999 }, limit: 1 } })
         if (performance.now() - start > 120000) throw Error('Index did not become searchable')
         if (!found.object.length) await new Promise(resolve => setTimeout(resolve, 1))
     } while (!found.object.length)
@@ -45,7 +45,7 @@ try {
     const pendingPersistenceAtSearchable = db.pendingPersistenceCount ?? null
     await waitForIdle(db, { timeoutMs: 120000 })
     const storageCompleteMs = performance.now() - start
-    const all = await db.send({ ...envelope, execute: 'object.read', filter: { query: { rank: { $gte: 0 } }, limit: 0 } })
+    const all = await db.execute({ ...envelope, execute: 'object.read', filter: { query: { rank: { $gte: 0 } }, limit: 0 } })
     assert.equal(all.object.length, 10000)
     const result = { source, node: process.version, records: 10000, fixtureHash: benchmarkFixtureHash(10000), acknowledgementMs, acknowledgedAtMs,
         searchableMs, pendingPersistenceAtSearchable, storageCompleteMs, peakRssBytes: process.resourceUsage().maxRSS * 1024,

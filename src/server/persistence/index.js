@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+
 /** Initialize the local adapter for the current runtime. */
 export async function initPersistence(options) {
     const { init } = await import('#db-persistence')
@@ -21,6 +23,8 @@ const awarenessArray = ({ kind, uuid, primary }) => kind === 'config' ? 'roots' 
     kind === 'branch' ? (uuid === primary ? 'rootBranches' : 'branches') :
     kind === 'leaf' ? 'leaves' : undefined
 const awarenessArrays = ['roots', 'rootBranches', 'branches', 'leaves']
+const awarenessUuid = (...identity) => 'awareness-' + createHash('sha256')
+    .update(JSON.stringify(identity)).digest('hex').slice(0, 32)
 
 function isAwarenessResource(awareness, { kind, primary, uuid }, rootPrimary) {
     return awareness.primaries.has(primary) || awareness.primaries.has(uuid) ||
@@ -36,30 +40,33 @@ export async function resolveAwareness(execute, organizationId) {
     if (!organizations) awarenessIdentities.set(execute, organizations = new Map())
     if (organizations.has(organizationId)) return organizations.get(organizationId)
     const pending = Promise.resolve().then(async () => {
-        const scope = { storage: 'system', database: 'awareness', organizationId, _dbAwareness: true }
+        const scope = { storage: 'system', organizationId, _dbAwareness: true }
         const arrays = {}
         const primaries = new Set()
         for (const name of awarenessArrays) {
-            let result = await execute({ ...scope, execute: 'db.array.read', array: { name } })
+            const arrayRequest = { ...scope, storage: 'system', database: 'awareness',
+                execute: 'db.array.read', array: { name } }
+            let result = await execute(arrayRequest)
             let array = result.success && result.array?.find(value => value.name === name)
             if (!array) {
-                result = await execute({ ...scope, execute: 'db.array.create', array: { name } })
+                result = await execute({ ...arrayRequest, execute: 'db.array.create' })
                 array = result.success && result.array?.find(value => value.name === name)
             }
-            if (!array) {
-                result = await execute({ ...scope, execute: 'db.array.read', array: { name } })
-                array = result.success && result.array?.find(value => value.name === name)
-            }
-            if (!array?.uuid) throw new Error('Cannot resolve awareness array: ' + name)
+            if (!array?.uuid) throw new Error(result?.error?.join?.(', ') || 'Cannot resolve awareness array: ' + name)
             arrays[name] = { uuid: array.uuid, primary: array.uuid, parent: array.parent }
             primaries.add(array.uuid)
         }
-        const result = await execute({ ...scope, execute: 'db.database.read', database: { name: 'awareness' } })
-        const database = result.success && result.database?.find(value => value.name === 'awareness')
-        if (!database?.uuid || !database.parent) throw new Error('Cannot resolve awareness database parent')
+        const databaseUuid = arrays.roots.parent
+        if (!databaseUuid || awarenessArrays.some(name => arrays[name].parent !== databaseUuid))
+            throw new Error('Awareness arrays do not share a database parent')
+        const databaseResult = await execute({ ...scope, storage: 'system', execute: 'db.database.read',
+            database: { uuid: databaseUuid } })
+        const database = databaseResult.success && databaseResult.database?.find(value => value.uuid === databaseUuid)
+        if (!database?.parent) throw new Error(databaseResult?.error?.join?.(', ') || 'Cannot resolve awareness storage parent')
         primaries.add(database.uuid)
-        const storage = { uuid: database.parent }
-        return { storage: storage.uuid, database: database.uuid, arrays, primaries, parentPrimaries: new Set([storage.uuid, storage.parent, database.parent].filter(Boolean)) }
+        primaries.add(database.parent)
+        return { storage: database.parent, database: database.uuid, arrays, primaries,
+            parentPrimaries: new Set([database.parent]) }
     })
     organizations.set(organizationId, pending)
     try {
@@ -88,9 +95,9 @@ export async function mirrorAwareness(execute, server, request, rootPrimary) {
     if (isAwarenessResource(awareness, request, rootPrimary)) return
     const serverId = String(server.id)
     const workerId = server.workerId ?? 1
-    const identity = 'awareness-' + encodeURIComponent(JSON.stringify([serverId, primary, kind, uuid]))
+    const identity = awarenessUuid(serverId, primary, kind, uuid)
     const object = operation === 'delete' ? { uuid: identity } : {
-        uuid: identity, resourceId: uuid, primary, kind, path, serverId, '$addToSet.workers': workerId,
+        uuid: identity, resourceId: uuid, primary, kind, path, serverId,
         ...(server.clusterId == null ? {} : { clusterId: server.clusterId })
     }
     const result = await execute({
@@ -102,6 +109,13 @@ export async function mirrorAwareness(execute, server, request, rootPrimary) {
         object
     })
     if (!result?.success) throw new Error(result?.error?.join?.(', ') || 'Awareness CRUD failed')
+    if (operation !== 'delete') {
+        const workers = await execute({ execute: 'db.object.update', organizationId, storage: 'system',
+            database: 'awareness', array: { uuid: awareness.arrays[array].uuid }, _dbAwareness: true,
+            object: { uuid: identity, $addToSet: { workers: workerId } } })
+        if (!workers?.success) throw new Error(workers?.error?.join?.(', ') || 'Awareness worker update failed')
+        return workers
+    }
     return result
 }
 
@@ -141,8 +155,9 @@ async function acquireAwareness(context, request) {
 function notifyAwareness(context, request) {
     // Opt-in until runtime binding and bootstrap validation are complete.
     if (typeof context.awarenessExecute !== 'function') return
+    if (!context.awarenessRootPrimary) return
     Promise.resolve().then(() => mirrorAwareness(context.awarenessExecute, context.awarenessServer, request, context.awarenessRootPrimary))
-        .catch(console.error)
+        .catch(error => { if (error?.message !== 'DB is closing') console.error(error) })
 }
 
 
@@ -189,13 +204,16 @@ export const emptyPersistence = Object.freeze({
 export function submitPersistence(context, operation, resource, path) {
     try {
         const adapter = resourceOf(context, resource)
-        if (adapter !== emptyPersistence) {
-            const request = persistenceRequest(context, operation, path)
-            const accepted = adapter.execute(request)
-            Promise.resolve(accepted).then(result => {
-                if (result !== false && result?.accepted !== false) notifyAwareness(context, request)
-            }).catch(console.error)
+        if (adapter === emptyPersistence && typeof context.awarenessExecute !== 'function') return
+        const request = persistenceRequest(context, operation, path)
+        if (adapter === emptyPersistence) {
+            notifyAwareness(context, request)
+            return
         }
+        const accepted = adapter.execute(request)
+        Promise.resolve(accepted).then(result => {
+            if (result !== false && result?.accepted !== false) notifyAwareness(context, request)
+        }).catch(console.error)
     }
     catch (error) { console.error(error) }
 }

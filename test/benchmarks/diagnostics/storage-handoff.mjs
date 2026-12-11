@@ -34,7 +34,7 @@ adapter.access = async request => {
 const db = await createRuntime({}, { size: 64,
     persistence: mode === 'blocked-persistence' ? adapter : false })
 const scope = lifecycleRoot(records)
-const send = async request => { const result = await db.send({ ...scope, ...request }); assert.equal(result.success, true, result.error?.join('; ')); return result }
+const send = async request => { const result = await db.execute({ ...scope, ...request }); assert.equal(result.success, true, result.error?.join('; ')); return result }
 const queued = () => Object.values(adapter.queue).reduce((sum, group) => sum + group.size, 0)
 let peakHeap = 0, peakRss = 0
 const sample = () => { const m = process.memoryUsage(); peakHeap = Math.max(peakHeap, m.heapUsed); peakRss = Math.max(peakRss, m.rss); return m }

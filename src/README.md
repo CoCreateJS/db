@@ -10,8 +10,8 @@ subpaths resolve to the same Tree and browser implementations.
 import DB, { Tree } from '@cocreate/db'
 
 const db = await DB.init(server, { prompt: false, basePath: '/var/lib/cocreate/db' })
-// Public DB: config, organizations, persistence, send.
-await db.send(payload)
+// Public DB: config, organizations, persistence, execute.
+await db.execute(payload)
 
 const tree = new Tree()
 tree.organizationId = organizationId

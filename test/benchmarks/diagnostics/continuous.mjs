@@ -29,7 +29,7 @@ const db = await createRuntime({}, {
     config: { memory: 25 },
     memoryPolicy: { systemMemory, interval: 1000 }
 })
-const send = (method, extra) => db.send({ ...root, execute: `object.${method}`, ...extra })
+const send = (method, extra) => db.execute({ ...root, execute: `object.${method}`, ...extra })
 const createdProgress = createProgressReporter('cocreatedb-continuous', target)
 const live = []
 const expectedRevision = new Map()

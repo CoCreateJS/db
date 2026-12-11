@@ -7,8 +7,8 @@ import { createStorage } from '../src/server/persistence/core.js'
 import { waitForIndex, waitForIdle, waitForCondition } from './benchmarks/shared/wait-for-index.mjs'
 
 const scope = { organizationId: 'queue-org', storage: 'main', database: 'app', array: 'items' }
-const create = (db, object) => db.send({ ...scope, execute: 'object.create', object })
-const read = (db, query) => db.send({ ...scope, execute: 'object.read', filter: { query, limit: 0 } })
+const create = (db, object) => db.execute({ ...scope, execute: 'object.create', object })
+const read = (db, query) => db.execute({ ...scope, execute: 'object.read', filter: { query, limit: 0 } })
 const gate = () => {
     let release, enter
     return { blocked: new Promise(resolve => { release = resolve }), started: new Promise(resolve => { enter = resolve }),
@@ -66,7 +66,7 @@ test('new updates coalesce separately from an in-flight write and the latest byt
         assert.equal((await create(db, { uuid: 'live', score: 0 })).success, true)
         await hold.started
         for (const score of [1, 2]) {
-            assert.equal((await db.send({ ...scope, execute: 'object.update', object: { uuid: 'live', score } })).success, true)
+            assert.equal((await db.execute({ ...scope, execute: 'object.update', object: { uuid: 'live', score } })).success, true)
             await waitForIndex(db)
         }
         assert.equal(JSON.parse(writes[0]).object.score, 0, 'later mutations cannot change bytes already handed to persistence')
@@ -96,10 +96,10 @@ test('delete during an in-flight write remains the final intent and UUID reuse p
     try {
         assert.equal((await create(db, { uuid: 'gone', score: 1 })).success, true)
         await hold.started
-        assert.equal((await db.send({ ...scope, execute: 'object.delete', object: { uuid: 'gone' } })).success, true)
+        assert.equal((await db.execute({ ...scope, execute: 'object.delete', object: { uuid: 'gone' } })).success, true)
         await waitForIndex(db)
         assert.equal((await read(db, { score: 1 })).object.length, 0)
-        const reuse = await db.send({ ...scope, array: 'neighbor', execute: 'object.create', object: { uuid: 'gone', score: 3 } })
+        const reuse = await db.execute({ ...scope, array: 'neighbor', execute: 'object.create', object: { uuid: 'gone', score: 3 } })
         assert.equal(reuse.success, true, reuse.error?.join('; '))
         await waitForIndex(db)
         hold.release()
@@ -122,7 +122,7 @@ test('DB close waits for in-flight and queued persistence writes to finish', asy
     }
     const db = await createRuntime({}, { persistence })
     try {
-        await Promise.all(Array.from({ length: 32 }, (_, index) => db.send({ ...scope,
+        await Promise.all(Array.from({ length: 32 }, (_, index) => db.execute({ ...scope,
             array: `items-${index}`, execute: 'object.create', object: { value: index } })))
         await hold.started
         assert.equal(peak, 16)
@@ -204,11 +204,11 @@ test('queued or failed deletes suppress older stored leaves through the same per
         const created = await create(db, { uuid: 'external-delete', score: 7 })
         await waitForIdle(db)
         const primary = created.object[0].parent
-        assert.equal((await db.send({ ...scope, execute: 'object.delete', object: { uuid: 'external-delete' } })).success, true)
+        assert.equal((await db.execute({ ...scope, execute: 'object.delete', object: { uuid: 'external-delete' } })).success, true)
         await hold.started
         await waitForIndex(db)
         assert.ok(persistence.hasLeaf('external-delete'))
-        assert.equal((await db.send({ ...scope, execute: 'object.read', object: { uuid: 'external-delete' } })).object.length, 0)
+        assert.equal((await db.execute({ ...scope, execute: 'object.read', object: { uuid: 'external-delete' } })).object.length, 0)
         assert.deepEqual(await db.trees.harvest({ organizationId: scope.organizationId, uuid: primary }), { count: 0 })
         const closing = db.close()
         hold.release()

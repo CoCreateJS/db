@@ -167,15 +167,12 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
             for (const {leaf,changedPaths} of batch) await flushLeaf(leaf,changedPaths,collectEntry)
             if (insertBatch.length) await insertEntries(insertBatch)
             syncRootBranchRefs()
-            let leaves
-            if (owner.persistence !== emptyPersistence) {
-                leaves = Object.create(null)
-                for (const { leaf } of batch) {
-                    // Awareness is runtime location state, never durable data.
-                    leaves[leaf.uuid] = deleted.get(leaf.uuid) === leaf
-                        ? { operation: 'delete' }
+            const leaves = Object.create(null)
+            for (const { leaf } of batch) {
+                leaves[leaf.uuid] = deleted.get(leaf.uuid) === leaf
+                    ? { operation: 'delete' }
+                    : owner.persistence === emptyPersistence ? { operation: 'write' }
                         : { operation: 'write', data: JSON.stringify({ object: leaf }) }
-                }
             }
             storeChanges(leaves, db.local?.takeChanges(), configurationFile())
             indexed = true
@@ -391,6 +388,8 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
     }
     async function hasLeaf(id) {
         if (typeof id !== 'string' || !id || deleted.has(id)) return false
+        const pending = owner.persistence.queue[owner.uuid]?.leaves[id]
+        if (pending) return pending.operation !== 'delete'
         if (hasKnownLeaf(id)) return true
         // A miss in a partial index/queue cannot establish organization-wide absence.
         const exists = await db.leaves.has(id)

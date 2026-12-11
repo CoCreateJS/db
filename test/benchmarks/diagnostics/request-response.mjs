@@ -204,7 +204,7 @@ async function runInstance(instance, outputPath, totalRecords, instanceCount, pe
     try {
         const sendMeasured = async (operation, request) => {
             const before = performance.now()
-            const response = await db.send(request)
+            const response = await db.execute(request)
             const elapsed = performance.now() - before
             if (response?.success !== true)
                 throw new Error(`${operation} failed: ${JSON.stringify(response?.error ?? response)}`)
@@ -278,7 +278,7 @@ async function runInstance(instance, outputPath, totalRecords, instanceCount, pe
             for (let rank = 0; rank < operationCount; rank++) {
                 let request
                 if (operation === 'create') {
-                    // Generate the fixture outside the timed db.send() call.
+                    // Generate the fixture outside the timed db.execute() call.
                     const object = createBenchmarkRecord(rank, recordsPerInstance, organizationId,
                         { includeIdentity: false })
                     request = { ...root, execute: 'object.create', object }
@@ -352,7 +352,7 @@ async function runInstance(instance, outputPath, totalRecords, instanceCount, pe
             persistenceRoot: persistenceKind === 'disabled' ? null : persistenceRoot,
             persistenceBucket: persistenceKind === 's3' ? persistenceBucket : null,
             persistencePrefix: persistenceKind === 's3' ? persistencePrefix : null,
-            timingBoundary: 'each local db.send CRUD call; no IPC',
+            timingBoundary: 'each local db.execute CRUD call; no IPC',
             ioCompletionMeaning: persistenceKind === 's3'
                 ? 'Disk and Bucket queues resolved; this is not an independent remote read-after-write durability audit.'
                 : 'Local persistence file operations returned successfully and idle() resolved; this is not an fsync durability guarantee.'
@@ -485,7 +485,7 @@ if (process.argv[2] === '--instance') {
         persistencePrefixes,
         dbRoles: 'none; every process initializes a standalone DB instance',
         communication: 'no IPC in the request path; parent only starts processes and reads summaries after exit',
-        timingBoundary: 'each local db.send CRUD call; create fixture construction excluded',
+        timingBoundary: 'each local db.execute CRUD call; create fixture construction excluded',
         crudElapsedMs,
         indexDrainMs,
         diskDrainMs,
@@ -508,7 +508,7 @@ if (process.argv[2] === '--instance') {
         '# Local DB CRUD request/response benchmark', '',
         `Status: ${summary.status}. Dataset: ${totalRecords.toLocaleString()} records across ${instanceCount} independent DB instances (${recordsPerInstance.toLocaleString()} records per organization). Operations: ${operations.join(', ')}. Identity mode: ${summary.identityMode}.`,
         `Each process initialized its own standalone DB. There are no primary/worker roles and no IPC in the measured request path. Persistence: ${summary.persistence}${persistenceKind === 'disabled' ? '.' : persistenceKind === 's3' ? ` at ${persistenceBuckets.map((bucket, index) => `instance ${index + 1}: s3://${bucket}/${persistencePrefixes[index]}`).join('; ')}.` : ` at ${persistenceRoots.map((root, index) => `instance ${index + 1}: \`${root}\``).join('; ')}.`}`,
-        'Each individual local `db.send()` CRUD request was timed. Create fixture construction was outside its timing interval.', '',
+        'Each individual local `db.execute()` CRUD request was timed. Create fixture construction was outside its timing interval.', '',
         `- Total acknowledged CRUD requests: ${totalRequests.toLocaleString()}`,
         `- Sum of CRUD phase loop times (drain intervals excluded): ${crudElapsedMs.toFixed(2)} ms`,
         `- Sum of index drain intervals after create, update, and delete: ${indexDrainMs.toFixed(2)} ms`,

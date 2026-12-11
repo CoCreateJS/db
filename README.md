@@ -173,7 +173,7 @@ Each organization owns its root definitions. DB resolves missing UUIDs and store
 
 Each primary Tree maintains its own UUID-keyed leaf Map, field/type indexes, queue and weight. Trees do not share leaves or reference other Trees. Index entries reference their original object rather than storing a second complete copy. Each tree has a root branch and index branches that organize scalar values and support ordered range traversal. Query planning selects an available candidate index and verifies matching objects against the query.
 
-A live leaf internally exposes `getValue`, `setValue`, `getIndex` and `delete` methods through its prototype. Use `tree.execute(payload)` or `db.send(payload)` for supported mutations; direct property assignment bypasses index maintenance. UUID, root and parent are immutable through updates; structural names are also protected.
+A live leaf internally exposes `getValue`, `setValue`, `getIndex` and `delete` methods through its prototype. Use `tree.execute(payload)` or `db.execute(payload)` for supported mutations; direct property assignment bypasses index maintenance. UUID, root and parent are immutable through updates; structural names are also protected.
 
 The index primitives are independently usable from the source modules. Their low-level interfaces are not yet a stable package-level contract. The stateless Tree execution function applies updates through Utils. Ordinary updates mutate live leaves directly; timestamp reconciliation uses cloning only when required by its merge semantics.
 
@@ -183,10 +183,10 @@ Harvesting removes an entire resident Tree, including its branches and leaves.
 Pruning is reserved for possible future removal of individual branches or leaves; no pruning API is implemented.
 
 The public entry is `import DB from '@cocreate/db'` and `await DB.init(server, options)`.
-The result exposes `config`, `organizations`, `getOrganization`, `persistence`, `execute`, `send`, lifecycle
+The result exposes `config`, `organizations`, `getOrganization`, `persistence`, `execute`, lifecycle
 `close`, and `availableMemory`. In Node, `availableMemory` is the fixed number of host
 available-memory bytes captured when that DB instance starts.
-`db.send(payload)` resolves the organization from the payload ID. DB startup roots
+`db.execute(payload)` resolves the organization from the payload ID. DB startup roots
 initialize the platform context; DB reads tenant records and persistence API
 records through that context and initializes each tenant internally. Root
 definitions and persistence configuration live at the top level of the internal
@@ -261,7 +261,7 @@ its own lowest-weight eligible Trees at 75% and stops at 50%. Active operations,
 indexing and `persistence.queue` protect pending work. Absent adapters add no
 storage blocker; harvesting memory-only Trees discards their data.
 
-Memory defaults to `{ harvestAt: 75, retainAt: 50, rejectAt: 85, resumeAt: 80 }`. With persistence enabled, `db.send` starts rejecting all incoming CRUD when Telemetry utilization reaches `memory.rejectAt`, returning `success: false` with `error: ['Memory capacity exceeded']`. Rejection remains active until utilization falls to or below `memory.resumeAt`. Between these thresholds, the previous acceptance/rejection state is preserved. This check does not invoke harvesting or depend on reclaimable Trees. Existing operations, indexing, persistence and LFU harvesting continue independently. Memory-only admission is unchanged, and direct organization/standalone Tree APIs retain host-controlled admission. No recovery timer is used.
+Memory defaults to `{ harvestAt: 75, retainAt: 50, rejectAt: 85, resumeAt: 80 }`. With persistence enabled, `db.execute` starts rejecting all incoming CRUD when Telemetry utilization reaches `memory.rejectAt`, returning `success: false` with `error: ['Memory capacity exceeded']`. Rejection remains active until utilization falls to or below `memory.resumeAt`. Between these thresholds, the previous acceptance/rejection state is preserved. This check does not invoke harvesting or depend on reclaimable Trees. Existing operations, indexing, persistence and LFU harvesting continue independently. Memory-only admission is unchanged, and direct organization/standalone Tree APIs retain host-controlled admission. No recovery timer is used.
 
 Eligible Tree engines are persisted and evicted through DB's internal lifecycle. Later requests hydrate the required indexes and payloads from stored roots and files. Traffic routing and node protection remain external.
 

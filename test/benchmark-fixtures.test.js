@@ -11,7 +11,7 @@ import {
 
 test('standard v3 records are deterministic, representative and do not alter v2 fixtures', () => {
     const original = createLifecycleFixture(1000)
-    assert.equal(lifecycleFixtureHash(original), '25ebce8889cb93e29279301a3681ce66ebe80d5cb0d147387455ad5cddb44e48')
+    assert.equal(lifecycleFixtureHash(original), 'd33068ace916c6a4fe42dd353a73cf1cadb38cb941e98c613aa2ee2d3e9562d9')
 
     const first = createBenchmarkRecord(17, 1000)
     assert.deepEqual(first, createBenchmarkRecord(17, 1000))

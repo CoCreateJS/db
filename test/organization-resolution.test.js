@@ -25,7 +25,7 @@ test('DB resolves tenant roots from the platform organization using payload orga
         assert.equal(typeof platform.db.execute, 'function')
         assert.equal(typeof platform.db.root.get, 'function')
 
-        const platformWrite = await db.send({
+        const platformWrite = await db.execute({
             organizationId: platformId, storage: 'production', database: 'app', array: 'organizations',
             execute: 'object.create', object: { _id: tenantId, name: 'Tenant',
                 host: [{ name: 'tenant.example.com', storage: 'development', database: 'site' }], roots: roots() }
@@ -33,7 +33,7 @@ test('DB resolves tenant roots from the platform organization using payload orga
         assert.equal(platformWrite.success, true, platformWrite.error?.join('; '))
         await waitForIdle(db)
 
-        const created = await db.send({
+        const created = await db.execute({
             organizationId: tenantId, storage: 'production', database: 'app', array: 'products',
             execute: 'object.create', object: { value: 'resolved' }
         })
@@ -45,24 +45,24 @@ test('DB resolves tenant roots from the platform organization using payload orga
         assert.ok(organization.roots.object.uuid)
         assert.equal('config' in organization, false)
         await waitForIdle(db)
-        const platformRecord = await db.send({
+        const platformRecord = await db.execute({
             organizationId: platformId, storage: 'production', database: 'app', array: 'organizations',
             execute: 'object.read', filter: { query: { _id: tenantId }, limit: 1 }
         })
         assert.ok(platformRecord.object[0]?.roots?.object?.uuid, 'resolved roots are saved to the platform organization record')
 
-        const missing = await db.send({
+        const missing = await db.execute({
             organizationId: 'unknown-tenant', storage: 'production', database: 'app', array: 'products',
             execute: 'object.read', filter: { query: {} }
         })
         assert.equal(missing.success, false)
         assert.match(missing.error.join('; '), /Organization not found/)
-        assert.equal((await db.send({
+        assert.equal((await db.execute({
             organizationId: tenantId, storage: 'production', database: 'app', array: 'products',
             execute: 'object.read', object: { uuid: created.object[0].uuid }
         })).object[0].value, 'resolved')
 
-        const hosted = await db.send({
+        const hosted = await db.execute({
             organizationId: tenantId, host: 'tenant.example.com', array: 'hosted',
             execute: 'object.create', object: { value: 'host-routed' }
         })
@@ -82,7 +82,7 @@ test('DB resolves optional persistence API records inside the organization conte
     const seed = await createRuntime({}, { persistence, roots: rootsConfig })
     const platformId = 'platform-persistence'
     try {
-        const saved = await seed.send({
+        const saved = await seed.execute({
             organizationId: tenantId, storage: 'production', database: tenantId, array: 'apis',
             execute: 'object.create', object: { name: 'archive', type: 'persistence', enabled: true, endpoint: 's3://example' }
         })
@@ -95,13 +95,13 @@ test('DB resolves optional persistence API records inside the organization conte
 
     const db = await createRuntime({ organizationId: platformId }, { persistence })
     try {
-        const platformWrite = await db.send({
+        const platformWrite = await db.execute({
             organizationId: platformId, storage: 'production', database: 'app', array: 'organizations',
             execute: 'object.create', object: { _id: tenantId, roots: rootsConfig }
         })
         assert.equal(platformWrite.success, true, platformWrite.error?.join('; '))
         await waitForIdle(db)
-        const tenantRead = await db.send({
+        const tenantRead = await db.execute({
             organizationId: tenantId, storage: 'production', database: tenantId, array: 'products',
             execute: 'object.read', filter: { query: {} }
         })

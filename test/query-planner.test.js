@@ -167,7 +167,7 @@ test('cold indexed query hydrates only the requested page and never writes or re
     const { tree, persistence, values, primary } = await fixture(120)
     try {
         await tree.harvest({ uuid: primary })
-        const paths = new Set(values.map(value => leafPath(value.uuid)))
+        const paths = new Set(values.map(value => leafPath(value.uuid, primary)))
         const accessed = [], execute = persistence.access.bind(persistence)
         persistence.access = async request => { accessed.push(request); return execute(request) }
         const filter = { query: { rank: { $gte: 90 }, team: 'blue' }, sort: [{ key: 'score', direction: 'desc' }, { key: 'rank', direction: 'asc' }], index: 1, limit: 3 }

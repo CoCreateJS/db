@@ -76,7 +76,7 @@ async function child() {
     const db = await createRuntime({}, { persistence, size: 64 })
     const scope = lifecycleRoot(records), phases = []
     const send = async request => {
-        const result = await db.send({ ...scope, ...request })
+        const result = await db.execute({ ...scope, ...request })
         assert.equal(result.success, true, result.error?.join('; '))
         return result
     }

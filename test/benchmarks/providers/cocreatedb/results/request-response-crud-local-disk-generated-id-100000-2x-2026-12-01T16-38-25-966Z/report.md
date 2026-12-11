@@ -2,7 +2,7 @@
 
 Status: passed. Dataset: 100,000 records across 2 independent DB instances (50,000 records per organization). Operations: create, read, update, delete. Identity mode: DB-generated UUID and _id; fixture supplied neither.
 Each process initialized its own standalone DB. There are no primary/worker roles and no IPC in the measured request path. Persistence: local-disk Disk adapter at instance 1: `/home/ubuntu/.cocreate/db/benchmarks/CoCreateDB/request-response-crud-100000-2x-2026-12-01T16-38-25-966Z`; instance 2: `/home/ubuntu/.cocreate/db/benchmarks/CoCreateDB/request-response-crud-100000-2x-2026-12-01T16-38-25-966Z`.
-Each individual local `db.send()` CRUD request was timed. Create fixture construction was outside its timing interval.
+Each individual local `db.execute()` CRUD request was timed. Create fixture construction was outside its timing interval.
 
 - Total acknowledged CRUD requests: 400,000
 - Sum of CRUD phase loop times (drain intervals excluded): 121329.15 ms

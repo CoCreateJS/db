@@ -19,7 +19,7 @@ test('unavailable and rejecting optional consumers do not change memory CRUD or 
             } }
             const db = await createRuntime({}, { persistence: consumer })
             try {
-                const send = payload => db.send({ ...scope, ...payload })
+                const send = payload => db.execute({ ...scope, ...payload })
                 assert.equal((await send({ execute: 'object.create', object: { uuid: 'live', score: 1 } })).success, true)
                 await waitForIndex(db)
                 assert.equal((await send({ execute: 'object.read', object: { uuid: 'live' } })).object[0].score, 1)

@@ -221,7 +221,7 @@ function requestLatencies(label, time) {
 async function send(method, input, label = method) {
     const begin = performance.now()
     action = label
-    const pending = db.send({ ...root, execute: 'object.' + method, ...input })
+    const pending = db.execute({ ...root, execute: 'object.' + method, ...input })
     // CRUD handles the synchronous tree scan before yielding. Deferred work
     // that runs later is counted separately as background.
     action = 'background'
