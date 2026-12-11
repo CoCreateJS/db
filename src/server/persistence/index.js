@@ -65,7 +65,9 @@ export async function mirrorAwareness(execute, server, request) {
     if (typeof execute !== 'function' || server?.id == null || !request.organizationId) return
     const { operation, kind, uuid, primary, organizationId, path } = request
     if (!['read', 'write', 'delete'].includes(operation)) return
-    const array = kind === 'leaf' ? 'leaves' : kind === 'branch' ? 'branches' : kind === 'config' ? 'roots' : undefined
+    const array = kind === 'config' ? 'roots' :
+        kind === 'branch' ? (uuid === primary ? 'rootBranches' : 'branches') :
+        kind === 'leaf' ? 'leaves' : undefined
     if (!array) return
     const awareness = await resolveAwareness(execute, organizationId)
     if (!awareness) return
