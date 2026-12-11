@@ -393,20 +393,11 @@ class DB {
                 throw new Error(`Unable to resolve storage and database${target}; provide them explicitly or configure the organization host mapping`)
             }
             if (typeof execute !== 'string' || !execute.startsWith(requestPrefix)) {
-                let response = await this.trees.executeRequest(entry, request)
-                if (response.success && request._dbAwareness !== true) {
-                    if (response.success) await this.#awareness.register(request, entry, response)
-                }
-                return outgoing = response
+                return outgoing = await this.trees.executeRequest(entry, request)
             }
             request.execute = execute.slice(requestPrefix.length)
             const result = await this.trees.executeRequest(entry, request)
-            let response = { ...result, execute }
-            const lifecycleRequest = { ...request, execute }
-            if (response.success && request._dbAwareness !== true) {
-                if (response.success) await this.#awareness.register(lifecycleRequest, entry, response)
-            }
-            return outgoing = response
+            return outgoing = { ...result, execute }
         }
         catch (error) { return outgoing = { ...request, ...(request.execute !== execute && { execute }), success: false, error: [error.message],
             errorCode: error.code ?? 'DB_OPERATION_FAILED', retryable: error.retryable === true,
