@@ -26,9 +26,8 @@ export async function resolveAwareness(execute, organizationId) {
     if (!organizations) awarenessIdentities.set(execute, organizations = new Map())
     if (organizations.has(organizationId)) return organizations.get(organizationId)
     const pending = (async () => {
-        const scope = { organizationId, storage: 'system', database: 'awareness', _dbAwareness: true }
         const resolve = async (target, name, parentScope) => {
-            const request = { ...parentScope, organizationId, _dbAwareness: true }
+            const request = { storage: 'system', database: 'awareness', ...parentScope, organizationId, _dbAwareness: true }
             let result = await execute({ ...request, execute: 'db.' + target + '.read', [target]: { name } })
             let item = result.success && result[target]?.find(value => value.name === name)
             if (!item) {
@@ -43,12 +42,12 @@ export async function resolveAwareness(execute, organizationId) {
             return item
         }
         const storage = await resolve('storage', 'system', {})
-        const database = await resolve('database', 'awareness', { storage: { uuid: storage.uuid } })
+        const database = await resolve('database', 'awareness', { storage: 'system' })
         const arrays = {}
         const primaries = new Set([database.uuid])
         for (const name of awarenessArrays) {
             const array = await resolve('array', name, {
-                storage: { uuid: storage.uuid }, database: { uuid: database.uuid }
+                storage: 'system', database: 'awareness'
             })
             arrays[name] = { uuid: array.uuid, primary: array.uuid, parent: array.parent }
             primaries.add(array.uuid)
@@ -64,7 +63,7 @@ export async function resolveAwareness(execute, organizationId) {
 }
 
 // Phase one: mirror native resource operations through ordinary DB CRUD.
-// The runtime binding and recursion exclusion are follow-up integration work.
+// Runtime binding remains deferred until initialization and shared-parent handling are validated.
 export async function mirrorAwareness(execute, server, request) {
     if (typeof execute !== 'function' || server?.id == null || !request.organizationId) return
     const { operation, kind, uuid, primary, organizationId, path } = request
@@ -73,6 +72,9 @@ export async function mirrorAwareness(execute, server, request) {
     if (!array) return
     const awareness = await resolveAwareness(execute, organizationId)
     if (!awareness) return
+    // Exclude only awareness-owned resources, not the shared system storage Tree.
+    if (awareness.primaries.has(primary) || uuid === awareness.database ||
+        awareness.primaries.has(uuid)) return
     const serverId = String(server.id)
     const workerId = server.workerId ?? 1
     const identity = 'awareness-' + [serverId, workerId, primary, kind, uuid].map(encodeURIComponent).join('-')
@@ -80,18 +82,20 @@ export async function mirrorAwareness(execute, server, request) {
         uuid: identity, resourceId: uuid, primary, kind, path, serverId, workerId,
         ...(server.clusterId == null ? {} : { clusterId: server.clusterId })
     }
-    return execute({
+    const result = await execute({
         execute: operation === 'delete' ? 'db.object.delete' : 'db.object.update',
-        organizationId, storage: { uuid: awareness.storage }, database: { uuid: awareness.database },
+        organizationId, storage: 'system', database: 'awareness',
         array: { uuid: awareness.arrays[array].uuid },
         _dbAwareness: true,
         ...(operation === 'delete' ? {} : { upsert: true }),
         object
     })
+    if (!result?.success) throw new Error(result?.error?.join?.(', ') || 'Awareness CRUD failed')
+    return result
 }
 
 function notifyAwareness(context, request) {
-    // Opt-in until the runtime binding and self-registration guard are complete.
+    // Opt-in until runtime binding and bootstrap validation are complete.
     if (typeof context.awarenessExecute !== 'function') return
     Promise.resolve().then(() => mirrorAwareness(context.awarenessExecute, context.awarenessServer, request))
         .catch(console.error)
