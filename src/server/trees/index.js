@@ -134,8 +134,7 @@ export class Trees {
             tree.awarenessExecute = entry.awarenessExecute
             tree.awarenessServer = entry.awarenessServer
             tree.awarenessRootPrimary = entry.roots?.storage?.uuid
-            const volatile = uuid === entry.awarenessPrimary
-            if (this.options.persistence && !volatile) tree.persistence = this.options.persistence
+            if (this.options.persistence) tree.persistence = this.options.persistence
             if (this.options.planner) tree.planner = this.options.planner
             if (this.options.execute) tree.execute = this.options.execute
             tables.set(uuid, tree)
@@ -155,7 +154,6 @@ export class Trees {
 
     #idle(entry, tree) {
         const context = treeContexts.get(tree)
-        if (tree.uuid === entry.awarenessPrimary || tree.uuid === entry.awarenessParentPrimary) return
         if ((this.options.diskFirst || context.diskFirst) && context.canDrop && entry.trees.get(tree.uuid) === tree)
             entry.trees.delete(tree.uuid)
         this.scheduleHarvest()
