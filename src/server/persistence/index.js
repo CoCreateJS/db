@@ -23,6 +23,12 @@ const awarenessArray = ({ kind, uuid, primary }) => kind === 'config' ? 'roots' 
     kind === 'leaf' ? 'leaves' : undefined
 const awarenessArrays = ['roots', 'rootBranches', 'branches', 'leaves']
 
+function isAwarenessResource(awareness, { kind, primary, uuid }) {
+    return awareness.primaries.has(primary) || awareness.primaries.has(uuid) ||
+        uuid === awareness.storage || uuid === awareness.database ||
+        (kind === 'branch' && awareness.parentPrimaries.has(primary))
+}
+
 // Resolve native hierarchy identities per runtime and organization.
 // Keep the shared storage Tree distinct from awareness-owned Trees.
 export async function resolveAwareness(execute, organizationId) {
@@ -80,14 +86,7 @@ export async function mirrorAwareness(execute, server, request) {
     if (!array) return
     const awareness = await resolveAwareness(execute, organizationId)
     if (!awareness) return
-    // Exclude only awareness-owned resources, not the shared system storage Tree.
-    if (awareness.primaries.has(primary) || uuid === awareness.database ||
-        awareness.primaries.has(uuid)) return
-    // Awareness resolution traverses shared ancestor indexes. Do not mirror
-    // those structural resources: doing so would re-enter the same traversal.
-    // Ordinary leaves in the shared parent Trees remain eligible.
-    if (kind === 'branch' && awareness.parentPrimaries.has(primary)) return
-    if (uuid === awareness.storage) return
+    if (isAwarenessResource(awareness, request)) return
     const serverId = String(server.id)
     const workerId = server.workerId ?? 1
     const identity = 'awareness-' + encodeURIComponent(JSON.stringify([serverId, primary, kind, uuid]))
@@ -116,10 +115,8 @@ async function acquireAwareness(context, request) {
     const array = awarenessArray(request)
     const awareness = resolvedAwareness.get(execute)?.get(organizationId)
     if (!array || !awareness || typeof server?.send !== 'function' || server.id == null) return
-    if (awareness.primaries.has(primary) || awareness.primaries.has(uuid) ||
-        uuid === awareness.storage || uuid === awareness.database ||
-        (kind === 'branch' && (awareness.parentPrimaries.has(primary) ||
-            context.awarenessRootPrimary === primary))) return
+    if (isAwarenessResource(awareness, request) ||
+        (kind === 'branch' && context.awarenessRootPrimary === primary)) return
     let active = activeLookups.get(execute)
     if (!active) activeLookups.set(execute, active = new Set())
     if (active.has(organizationId)) return
