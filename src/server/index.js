@@ -322,6 +322,29 @@ class DB {
             started = true
             if (this.#persistence && this.memory.rejecting)
                 throw capacityError(this.memory.nodeUsedPercent, this.initialConfig.memory.rejectAt)
+            if (typeof execute === 'string' && execute.startsWith('db.persistence.')) {
+                const operation = execute.slice('db.persistence.'.length)
+                if (!['read', 'write', 'delete', 'has', 'list'].includes(operation))
+                    throw new Error('Unsupported persistence operation: ' + operation)
+                if (!this.#persistence) throw new Error('Persistence is disabled')
+                const { organizationId, kind, primary, uuid, data } = request
+                if (typeof organizationId !== 'string' || !organizationId)
+                    throw new TypeError('organizationId UUID is required')
+                const resource = { operation, organizationId, kind, primary, uuid, path: this.#treeOptions.path, localOnly: true }
+                if (operation === 'list') {
+                    if (kind !== 'directory') throw new Error('Persistence list requires directory kind')
+                    resource.path = encodeURIComponent(organizationId).replaceAll('.', '%2E')
+                    if (primary) resource.path += '/' + encodeURIComponent(primary).replaceAll('.', '%2E')
+                } else if (!['config', 'branch', 'leaf'].includes(kind)) {
+                    throw new Error('Unsupported persistence resource kind')
+                }
+                if (operation === 'write') {
+                    if (typeof data !== 'string') throw new TypeError('Persistence write requires string data')
+                    resource.data = data
+                }
+                const value = await this.#persistence.execute(resource)
+                return outgoing = { ...request, success: true, data: value ?? null }
+            }
             const object = request?.object
             let organizationId = request?.organizationId ?? object?.organizationId ??
                 (Array.isArray(object) ? object.find(item => item?.organizationId)?.organizationId : undefined)
