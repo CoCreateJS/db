@@ -3,7 +3,6 @@ import planner from './trees/planner.js'
 import { Trees } from './trees/index.js'
 import { createConfiguration, defaultConfiguration } from './configuration.js'
 import { databaseRuntimes } from './context.js'
-import { createAwareness } from './awareness.js'
 
 export { Tree } from './trees/tree/index.js'
 
@@ -95,7 +94,6 @@ async function init(server = {}, options = {}) {
 
 class DB {
     #server
-    #awareness
     #telemetryListener
     #requestListener
     #persistence
@@ -125,7 +123,6 @@ class DB {
         this.mode = mode
         this.planner = plan
         this.#server = server
-        this.#awareness = createAwareness(server, request => this.execute(request))
         this.#persistence = persistence
         this.#platformOrganizationUuid = server.organizationId ?? config.organizationId
         this.#treeOptions = { ...options.treeOptions, path: config.path,
