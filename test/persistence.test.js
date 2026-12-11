@@ -94,7 +94,7 @@ test('DB defaults to internal persistence, keeps paths adapter-owned, and reopen
         const stored = JSON.parse(await readFile(join(basePath, scope.organizationId, primary, 'leaf', Buffer.from('record').toString('hex') + '.json'), 'utf8'))
         assert.equal(stored.object.score, 7)
         const storedConfig = JSON.parse(await readFile(join(basePath, scope.organizationId, 'roots.json'), 'utf8'))
-        assert.ok(storedConfig.roots.storage.uuid)
+        assert.ok(storedConfig.storage.uuid)
         assert.equal(Object.hasOwn(storedConfig, 'top'), false)
         assert.equal(Object.hasOwn(storedConfig, 'leaves'), false)
         const catalog = JSON.parse(await readFile(join(basePath, scope.organizationId, primary, 'root.json'), 'utf8'))
@@ -123,7 +123,7 @@ test('DB defaults to internal persistence, keeps paths adapter-owned, and reopen
     } finally { if (db) { await close(db); await db.persistence.idle() }; await rm(directory, { recursive: true, force: true }) }
 })
 
-test('DB supplies configured scope and logical identities without physical artifact paths', async () => {
+test('DB supplies configured scope and logical identities without physical persistence paths', async () => {
     const persistence = new MemoryDisk(), requests = []
     const execute = persistence.execute.bind(persistence)
     persistence.execute = request => { requests.push(request); return execute(request) }
@@ -134,9 +134,9 @@ test('DB supplies configured scope and logical identities without physical artif
         await waitForIdle(databaseRuntimes.get(db))
         const primary = created.object[0].parent
         assert.ok(requests.every(request => request.path === 'configured-store'))
-        assert.ok(requests.every(request => ['leaf', 'branch', 'config'].includes(request.kind)))
-        assert.ok(requests.some(request => request.kind === 'config' && request.uuid === scope.organizationId))
-        assert.ok(requests.some(request => request.kind === 'branch' && request.uuid === primary && JSON.parse(request.data ?? '{}').indexes?.length))
+        assert.ok(requests.every(request => ['roots', 'root', 'branch', 'leaf'].includes(request.kind)))
+        assert.ok(requests.some(request => request.kind === 'roots' && request.uuid === scope.organizationId))
+        assert.ok(requests.some(request => request.kind === 'root' && request.uuid === primary && JSON.parse(request.data ?? '{}').indexes?.length))
         assert.ok(requests.some(request => request.kind === 'leaf' && request.uuid === 'record' && request.primary === primary))
         await databaseRuntimes.get(db).trees.harvest({ organizationId: scope.organizationId })
         const read = await db.execute({ ...scope, execute: 'object.read', filter: { query: { score: 7 } } })
@@ -164,7 +164,7 @@ test('organization initialization distinguishes persistence failures from missin
         fail = false
         const organization = await db.organizations.get(scope.organizationId)
         assert.ok(organization.roots.storage.uuid)
-        assert.ok(requests.some(request => request.operation === 'write' && request.kind === 'config'))
+        assert.ok(requests.some(request => request.operation === 'write' && request.kind === 'roots'))
     } finally { await db.close() }
 })
 
@@ -244,7 +244,7 @@ test('harvesting stores pending leaves as a log and drops the Tree before leaf m
     let held = false
     const access = async (request, path) => {
         if (request.operation === 'write') {
-            if (!held && request.kind === 'config') { held = true; started(); await gate }
+            if (!held && request.kind === 'roots') { held = true; started(); await gate }
             files.set(path, request.data); return true
         }
         if (request.operation === 'delete') { files.delete(path); return true }

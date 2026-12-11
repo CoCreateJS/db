@@ -55,7 +55,7 @@ test('CRUD responds before awareness registration and persists compact resource 
         for (const resource of [
             { ...identity, uuid: awarenessArrayIds[0].uuid },
             { ...identity, kind: 'branch', uuid: awarenessArrayIds[1].uuid },
-            { ...identity, primary: awarenessArrayIds.find(value => value.name === 'leaves').uuid, uuid: 'awareness-owned-leaf' },
+            { ...identity, primary: awarenessArrayIds.find(value => value.name === 'leaf').uuid, uuid: 'awareness-owned-leaf' },
             { ...identity, kind: 'roots', primary: database.database[0].parent, uuid: databaseUuid },
             { ...identity, kind: 'roots', primary: 'org', uuid: database.database[0].parent }
         ]) await mirrorAwareness(organizationEntry.awarenessExecute, server, resource)
@@ -101,7 +101,7 @@ test('an available awareness peer supplies and locally caches a missing resource
         const localRegistration = sent.find(value => value.execute === 'db.object.update' &&
             value.object?.some(item => item.resourceId === 'local-item')).object.find(item => item.resourceId === 'local-item')
         snapshot.parent = local.object[0].parent
-        const leavesArray = sent.find(value => value.execute === 'db.array.create' && value.array?.[0]?.name === 'leaves').array[0]
+        const leavesArray = sent.find(value => value.execute === 'db.array.create' && value.array?.[0]?.name === 'leaf').array[0]
         const peerAwareness = await db.execute({ organizationId: 'org', storage: 'system', database: 'awareness',
             array: { uuid: leavesArray.uuid }, execute: 'db.object.create', object: {
                 uuid: 'peer-awareness-entry', resourceId: snapshot.uuid, primary: localRegistration.primary,

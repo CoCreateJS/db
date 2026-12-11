@@ -36,12 +36,14 @@ test('explicit superseded/cancelled results stay separate from actual file compl
     assert.equal(rows.branch.filesystemWritePayloadBytesCompleted, 512)
 })
 
-test('configuration accounting includes roots and catalogs counted by the filesystem probe', () => {
+test('roots and root accounting remain independent', () => {
     const rows = writeAccounting({
-        submittedRequestsByKind: { 'config.write': 5, 'roots.write': 2 },
-        submittedWriteBytesByKind: { 'config.write': 500, 'roots.write': 200 }
-    }, { 'config.writeFile': { startedCalls: 7, completedCalls: 7, payloadBytesCompleted: 700 } })
-    assert.equal(rows.config.submittedWriteRequests, 7)
-    assert.equal(rows.config.submittedWriteBytes, 700)
-    assert.equal(rows.config.filesystemWritesCompleted, 7)
+        submittedRequestsByKind: { 'root.write': 5, 'roots.write': 2 },
+        submittedWriteBytesByKind: { 'root.write': 500, 'roots.write': 200 }
+    }, { 'root.writeFile': { startedCalls: 5, completedCalls: 5, payloadBytesCompleted: 500 },
+        'roots.writeFile': { startedCalls: 2, completedCalls: 2, payloadBytesCompleted: 200 } })
+    assert.equal(rows.root.submittedWriteRequests, 5)
+    assert.equal(rows.roots.submittedWriteRequests, 2)
+    assert.equal(rows.root.filesystemWritesCompleted, 5)
+    assert.equal(rows.roots.filesystemWritesCompleted, 2)
 })

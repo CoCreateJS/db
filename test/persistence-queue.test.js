@@ -55,7 +55,7 @@ test('new updates coalesce separately from an in-flight write and the latest byt
     const persistence = new MemoryDisk(), hold = gate(), writes = []
     const execute = persistence.access.bind(persistence)
     persistence.access = async request => {
-        if (request.operation === 'write' && request.path === leafPath('live', scope.organizationId)) {
+        if (request.operation === 'write' && request.path.endsWith('/' + leafPath('live')) && request.organizationId === scope.organizationId) {
             writes.push(request.data)
             if (writes.length === 1) { hold.enter(); await hold.blocked }
         }
@@ -87,7 +87,7 @@ test('delete during an in-flight write remains the final intent and UUID reuse p
     const execute = persistence.access.bind(persistence)
     let first = true
     persistence.access = async request => {
-        if (first && request.operation === 'write' && request.path === leafPath('gone', scope.organizationId)) {
+        if (first && request.operation === 'write' && request.path.endsWith('/' + leafPath('gone')) && request.organizationId === scope.organizationId) {
             first = false; hold.enter(); await hold.blocked
         }
         return await execute(request)
@@ -147,7 +147,7 @@ test('a persistence failure leaves storage pending without blocking indexed read
     const persistence = new MemoryDisk(), fail = gate()
     const execute = persistence.access.bind(persistence)
     persistence.access = async request => {
-        if (request.operation === 'write' && request.path === leafPath('failed', scope.organizationId)) {
+        if (request.operation === 'write' && request.path.endsWith('/' + leafPath('failed')) && request.organizationId === scope.organizationId) {
             fail.enter(); throw new Error('test persistence failure')
         }
         return await execute(request)

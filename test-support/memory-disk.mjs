@@ -7,7 +7,7 @@ export class MemoryDisk {
         Object.assign(this, createStorage((request, path) => this.access({ ...request, path })))
         this.files = new Map()
         this.events = []
-        if (config !== undefined) this.files.set('config.json', JSON.stringify(config))
+        if (config !== undefined) this.files.set('roots.json', JSON.stringify(config.roots ?? config))
     }
 
     async access({ operation, kind, path, data }) {
