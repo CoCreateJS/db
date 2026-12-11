@@ -163,8 +163,17 @@ export async function executePersistence(context, request, resource, path) {
         const adapter = resourceOf(context, resource)
         const discover = normalized.operation === 'read' && adapter !== emptyPersistence &&
             typeof context.awarenessExecute === 'function' ? () => acquireAwareness(context, normalized) : undefined
-        let result = await adapter.execute(discover && adapter.awarenessRead ? { ...normalized, awarenessRead: discover } : normalized)
-        if (discover && !adapter.awarenessRead && result == null) result = await discover()
+        let result
+        try {
+            result = await adapter.execute(discover && adapter.awarenessRead ? { ...normalized, awarenessRead: discover } : normalized)
+        } catch (error) {
+            const missing = error?.code === 'ENOENT' || error?.code === 'NotFound' || error?.name === 'NotFoundError'
+            if (!discover || adapter.awarenessRead || !missing) throw error
+        }
+        if (discover && !adapter.awarenessRead && result == null) {
+            result = await discover()
+            if (result != null) await adapter.execute({ ...normalized, operation: 'write', data: result, bucketCache: true })
+        }
         if (normalized.operation === 'read' && result != null && result !== '') notifyAwareness(context, normalized)
         return result
     }
