@@ -95,7 +95,8 @@ export class Trees {
     #entry(uuid) {
         let entry = this.organizations.get(uuid)
         if (!entry) {
-            entry = { uuid, trees: new Map() }
+            entry = { uuid, trees: new Map(), awarenessExecute: this.options.awarenessExecute,
+                awarenessServer: this.options.awarenessServer }
             this.organizations.set(uuid, entry)
         }
         return entry
@@ -130,6 +131,9 @@ export class Trees {
             tree = new Tree()
             tree.uuid = uuid
             tree.organizationId = entry.uuid
+            tree.awarenessExecute = entry.awarenessExecute
+            tree.awarenessServer = entry.awarenessServer
+            tree.awarenessRootPrimary = entry.roots?.storage?.uuid
             const volatile = uuid === entry.awarenessPrimary
             if (this.options.persistence && !volatile) tree.persistence = this.options.persistence
             if (this.options.planner) tree.planner = this.options.planner
