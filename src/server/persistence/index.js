@@ -15,14 +15,64 @@ export function persistenceRequest(context, { operation, kind, uuid, primary, da
 
 const resourceOf = (context, resource) => resource ?? context.persistence
 
+const awarenessIdentities = new WeakMap()
+const awarenessArrays = ['roots', 'rootBranches', 'branches', 'leaves']
+
+// Resolve native hierarchy identities per runtime and organization.
+// Keep the shared storage Tree distinct from awareness-owned Trees.
+export async function resolveAwareness(execute, organizationId) {
+    if (typeof execute !== 'function' || !organizationId) return
+    let organizations = awarenessIdentities.get(execute)
+    if (!organizations) awarenessIdentities.set(execute, organizations = new Map())
+    if (organizations.has(organizationId)) return organizations.get(organizationId)
+    const pending = (async () => {
+        const scope = { organizationId, storage: 'system', database: 'awareness', _dbAwareness: true }
+        const resolve = async (target, name, parentScope) => {
+            const request = { ...parentScope, organizationId, _dbAwareness: true }
+            let result = await execute({ ...request, execute: 'db.' + target + '.read', [target]: { name } })
+            let item = result.success && result[target]?.find(value => value.name === name)
+            if (!item) {
+                result = await execute({ ...request, execute: 'db.' + target + '.create', [target]: { name } })
+                item = result.success && result[target]?.find(value => value.name === name)
+            }
+            if (!item) {
+                result = await execute({ ...request, execute: 'db.' + target + '.read', [target]: { name } })
+                item = result.success && result[target]?.find(value => value.name === name)
+            }
+            if (!item?.uuid) throw new Error('Cannot resolve awareness ' + target + ': ' + name)
+            return item
+        }
+        const storage = await resolve('storage', 'system', {})
+        const database = await resolve('database', 'awareness', { storage: { uuid: storage.uuid } })
+        const arrays = {}
+        const primaries = new Set([database.uuid])
+        for (const name of awarenessArrays) {
+            const array = await resolve('array', name, {
+                storage: { uuid: storage.uuid }, database: { uuid: database.uuid }
+            })
+            arrays[name] = { uuid: array.uuid, primary: array.uuid, parent: array.parent }
+            primaries.add(array.uuid)
+        }
+        return { storage: storage.uuid, database: database.uuid, arrays, primaries }
+    })()
+    organizations.set(organizationId, pending)
+    try { return await pending }
+    catch (error) {
+        if (organizations.get(organizationId) === pending) organizations.delete(organizationId)
+        throw error
+    }
+}
+
 // Phase one: mirror native resource operations through ordinary DB CRUD.
 // The runtime binding and recursion exclusion are follow-up integration work.
-export function mirrorAwareness(execute, server, request) {
+export async function mirrorAwareness(execute, server, request) {
     if (typeof execute !== 'function' || server?.id == null || !request.organizationId) return
     const { operation, kind, uuid, primary, organizationId, path } = request
     if (!['read', 'write', 'delete'].includes(operation)) return
     const array = kind === 'leaf' ? 'leaves' : kind === 'branch' ? 'branches' : kind === 'config' ? 'roots' : undefined
     if (!array) return
+    const awareness = await resolveAwareness(execute, organizationId)
+    if (!awareness) return
     const serverId = String(server.id)
     const workerId = server.workerId ?? 1
     const identity = 'awareness-' + [serverId, workerId, primary, kind, uuid].map(encodeURIComponent).join('-')
@@ -32,7 +82,8 @@ export function mirrorAwareness(execute, server, request) {
     }
     return execute({
         execute: operation === 'delete' ? 'db.object.delete' : 'db.object.update',
-        organizationId, storage: 'system', database: 'awareness', array,
+        organizationId, storage: { uuid: awareness.storage }, database: { uuid: awareness.database },
+        array: { uuid: awareness.arrays[array].uuid },
         _dbAwareness: true,
         ...(operation === 'delete' ? {} : { upsert: true }),
         object
