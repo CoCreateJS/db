@@ -39,10 +39,8 @@ async function createRuntime(server = {}, options = {}) {
     const memoryBaseline = options.memoryBaselineBytes === undefined ? await readAvailableMemory() :
         { total: undefined, available: options.memoryBaselineBytes }
     const config = createConfiguration({ ...options.config,
-        ...(options.basePath === undefined ? {} : { basePath: options.basePath }),
         ...(options.roots === undefined ? {} : { roots: options.roots }) })
-    const path = options.basePath ?? options.directory ?? config.path ?? config.basePath ?? config.directory
-    config.path = path
+    const path = config.persistencePath
     const configured = options.persistence ?? (config.persistence === false ? false : server.persistence)
     let persistence = configured === false ? undefined : configured
     if (!persistence && configured !== false) {
@@ -67,12 +65,7 @@ async function createRuntime(server = {}, options = {}) {
 }
 
 async function init(server = {}, options = {}) {
-    let config = options.config
-    if (config === undefined && options.prompt !== false) {
-        const { default: Config } = await import('@cocreate/config')
-        const result = await Config.prompt(options.questions ?? { db: {} }, true, options.questions !== undefined)
-        config = result?.db
-    }
+    const config = options.config ?? server.config?.get('db')
     const runtime = await createRuntime(server, { ...options, config })
     runtime.listen()
     const db = {
@@ -138,7 +131,7 @@ class DB {
                 if (this.#closing) return { success: false, error: ['DB is closing'] }
                 const result = await this.execute(request)
                 if (result.success && typeof server.send === 'function' && !request.execute.endsWith('.read'))
-                    await server.send(result)
+                    try { await server.send(result) } catch {}
                 return result
             },
             onHarvest: result => {

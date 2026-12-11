@@ -161,7 +161,7 @@ function notifyAwareness(context, request) {
     if (typeof context.awarenessExecute !== 'function') return
     if (!context.awarenessRootPrimary) return
     Promise.resolve().then(() => mirrorAwareness(context.awarenessExecute, context.awarenessServer, request, context.awarenessRootPrimary))
-        .catch(error => { if (error?.message !== 'DB is closing') console.error(error) })
+        .catch(() => {})
 }
 
 
