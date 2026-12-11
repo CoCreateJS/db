@@ -25,7 +25,7 @@ export async function resolveAwareness(execute, organizationId) {
     let organizations = awarenessIdentities.get(execute)
     if (!organizations) awarenessIdentities.set(execute, organizations = new Map())
     if (organizations.has(organizationId)) return organizations.get(organizationId)
-    const pending = (async () => {
+    const pending = Promise.resolve().then(async () => {
         const resolve = async (target, name, parentScope) => {
             const request = { storage: 'system', database: 'awareness', ...parentScope, organizationId, _dbAwareness: true }
             let result = await execute({ ...request, execute: 'db.' + target + '.read', [target]: { name } })
@@ -52,8 +52,8 @@ export async function resolveAwareness(execute, organizationId) {
             arrays[name] = { uuid: array.uuid, primary: array.uuid, parent: array.parent }
             primaries.add(array.uuid)
         }
-        return { storage: storage.uuid, database: database.uuid, arrays, primaries }
-    })()
+        return { storage: storage.uuid, database: database.uuid, arrays, primaries, locations: new Map() }
+    })
     organizations.set(organizationId, pending)
     try { return await pending }
     catch (error) {
@@ -82,16 +82,32 @@ export async function mirrorAwareness(execute, server, request) {
         uuid: identity, resourceId: uuid, primary, kind, path, serverId, workerId,
         ...(server.clusterId == null ? {} : { clusterId: server.clusterId })
     }
-    const result = await execute({
-        execute: operation === 'delete' ? 'db.object.delete' : 'db.object.update',
-        organizationId, storage: 'system', database: 'awareness',
-        array: { uuid: awareness.arrays[array].uuid },
-        _dbAwareness: true,
-        ...(operation === 'delete' ? {} : { upsert: true }),
-        object
-    })
-    if (!result?.success) throw new Error(result?.error?.join?.(', ') || 'Awareness CRUD failed')
-    return result
+    // Shared ancestor branches can be read or rewritten by awareness CRUD.
+    // Their location has not changed merely because their contents changed.
+    // Coalesce identical location transitions, including in-flight CRUD.
+    const signature = operation === 'delete' ? null : JSON.stringify(object)
+    let location = awareness.locations.get(identity)
+    if (!location) {
+        location = { signature: undefined, tail: Promise.resolve() }
+        awareness.locations.set(identity, location)
+    }
+    const apply = async () => {
+        if (location.signature === signature) return
+        const result = await execute({
+            execute: operation === 'delete' ? 'db.object.delete' : 'db.object.update',
+            organizationId, storage: 'system', database: 'awareness',
+            array: { uuid: awareness.arrays[array].uuid },
+            _dbAwareness: true,
+            ...(operation === 'delete' ? {} : { upsert: true }),
+            object
+        })
+        if (!result?.success) throw new Error(result?.error?.join?.(', ') || 'Awareness CRUD failed')
+        location.signature = signature
+        return result
+    }
+    const pending = location.tail.then(apply)
+    location.tail = pending.catch(() => {})
+    return pending
 }
 
 function notifyAwareness(context, request) {
