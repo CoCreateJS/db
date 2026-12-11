@@ -86,16 +86,7 @@ async function init(server = {}, options = {}) {
         },
         get persistence() { return runtime.persistence },
         set persistence(resource) { runtime.persistence = resource },
-        async execute(request, { send = false } = {}) {
-            if (!send) return runtime.send(request)
-            const { response, ...data } = request ?? {}
-            const result = typeof data.execute === 'string' && data.execute.startsWith(requestPrefix)
-                ? await runtime.send(data)
-                : { ...data, success: false, error: ['Expected a db.* execute operation'] }
-            if (typeof server.send === 'function') await server.send(result)
-            return result
-        },
-        send: runtime.send.bind(runtime),
+        execute: runtime.execute.bind(runtime),
         close: runtime.close.bind(runtime)
     }
     databaseRuntimes.set(db, runtime)
@@ -134,7 +125,7 @@ class DB {
         this.mode = mode
         this.planner = plan
         this.#server = server
-        this.#awareness = createAwareness(server, request => this.send(request))
+        this.#awareness = createAwareness(server, request => this.execute(request))
         this.#persistence = persistence
         this.#platformOrganizationUuid = server.organizationId ?? config.organizationId
         this.#treeOptions = { ...options.treeOptions, path: config.path,
@@ -148,7 +139,7 @@ class DB {
             awarenessServer: server,
             awarenessExecute: async request => {
                 if (this.#closing) return { success: false, error: ['DB is closing'] }
-                const result = await this.send(request)
+                const result = await this.execute(request)
                 if (result.success && typeof server.send === 'function' && !request.execute.endsWith('.read'))
                     await server.send(result)
                 return result
@@ -177,7 +168,7 @@ class DB {
         this.#requestListener = request => {
             if (typeof request?.execute !== 'string' || !request.execute.startsWith(requestPrefix) ||
                 request.response === true || typeof request.success === 'boolean') return request
-            return this.send(request)
+            return this.execute(request)
         }
         this.#server.on(requestEvent, this.#requestListener)
     }
@@ -316,12 +307,17 @@ class DB {
         return this.trees.options.diskFirst
     }
 
-    async send(request) {
+    async execute(request, { send = false } = {}) {
         request = { ...request }
+        if (send) delete request.response
+        let outgoing
         request.timeStamp ||= new Date().toISOString()
         const execute = request.execute
         let started = false
         try {
+            if (send && (typeof execute !== 'string' || !execute.startsWith(requestPrefix))) {
+                return outgoing = { ...request, success: false, error: ['Expected a db.* execute operation'] }
+            }
             this.#beginSend()
             started = true
             if (this.#persistence && this.memory.rejecting)
@@ -374,7 +370,7 @@ class DB {
                         response = await this.#awareness.acquire(request, entry, response)
                     if (response.success) await this.#awareness.register(request, entry, response)
                 }
-                return response
+                return outgoing = response
             }
             request.execute = execute.slice(requestPrefix.length)
             const result = await this.trees.executeRequest(entry, request)
@@ -385,12 +381,15 @@ class DB {
                     response = await this.#awareness.acquire(lifecycleRequest, entry, response)
                 if (response.success) await this.#awareness.register(lifecycleRequest, entry, response)
             }
-            return response
+            return outgoing = response
         }
-        catch (error) { return { ...request, ...(request.execute !== execute && { execute }), success: false, error: [error.message],
+        catch (error) { return outgoing = { ...request, ...(request.execute !== execute && { execute }), success: false, error: [error.message],
             errorCode: error.code ?? 'DB_OPERATION_FAILED', retryable: error.retryable === true,
             ...(error.capacity ? { capacity: error.capacity } : {}) } }
-        finally { if (started) this.#endSend() }
+        finally {
+            if (started) this.#endSend()
+            if (send && outgoing && typeof this.#server.send === 'function') await this.#server.send(outgoing)
+        }
     }
 
     #track(operation) {
