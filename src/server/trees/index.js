@@ -142,9 +142,6 @@ export class Trees {
         try {
             if (!treeContexts.has(tree)) await tree.init(config)
             const context = treeContexts.get(tree)
-            if (config && (!ownedLayout || this.#treeLayouts.get(tree) !== config.roots)) {
-                if (!context.matchesRoots(config.roots)) await context.configureRoots(config.roots)
-            }
             if (!this.#treeLayouts.has(tree)) context.onIndexed = () => this.#idle(entry, tree)
             this.#treeLayouts.set(tree, ownedLayout ? config?.roots : undefined)
         }
@@ -262,7 +259,6 @@ export class Trees {
             }
             return found
         }
-        if (operation === 'configure' && !tables.has(uuid)) return
         if (operation === 'drop') { tables.delete(uuid); return }
         let tree = tables.get(uuid)
         let context = treeContexts.get(tree)
@@ -286,7 +282,11 @@ export class Trees {
                 case 'hasRoot': return await context.hasRoot(request)
                 case 'findRoot': return await context.findRoot(root, name)
                 case 'listRoots': return await context.listRoots(root)
-                case 'configure': return await context.configureRoots(roots)
+                case 'configure': {
+                    await context.configureRoots(roots)
+                    this.#treeLayouts.set(tree, layout)
+                    return
+                }
                 case 'occupied': return context.pendingIndexCount > 0 || context.pendingPersistenceCount > 0 || tree.active > 1 || context.leafCount > 0 ||
                     tree.config.indexes.some(index => index.key === '_tree' && index.count > 0)
                 default: throw new Error(`Unsupported Tree operation: ${operation}`)
@@ -411,6 +411,8 @@ export class Trees {
             const config = this.#treeConfiguration(entry, primary, rootName)
             await this.#executeTree(entry, { operation: 'configure', uuid: primary, config, roots: config.roots })
         }
+        const persistence = this.options.persistence ?? emptyPersistence
+        await (persistence.localIdle ?? persistence.idle)?.()
         return structuredClone(path === undefined ? entry.roots : entry.roots[path])
     }
 

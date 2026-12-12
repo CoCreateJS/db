@@ -67,7 +67,7 @@ async function createRuntime(server = {}, options = {}) {
 async function init(server = {}, options = {}) {
     const config = options.config ?? server.config?.get('db')
     const runtime = await createRuntime(server, { ...options, config })
-    if (server.organizationId) await runtime.organizations.get(server.organizationId)
+    if (server.organizationId) await runtime.initializeLocalOrganization()
     runtime.listen()
     const db = {
         get config() { return runtime.config },
@@ -152,6 +152,10 @@ class DB {
             this.#telemetryListener = message => this.#onTelemetry(message.data)
             server.on('telemetry', this.#telemetryListener)
         }
+    }
+
+    async initializeLocalOrganization() {
+        await this.#getOrganization(this.#platformOrganizationUuid)
     }
 
     listen() {
