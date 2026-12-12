@@ -167,7 +167,7 @@ test('cold indexed query hydrates only the requested page and never writes or re
     const { tree, persistence, values, primary } = await fixture(120)
     try {
         await tree.harvest({ uuid: primary })
-        const paths = new Set(values.map(value => leafPath(value.uuid, primary)))
+        const paths = new Set(values.map(value => leafPath(value.uuid, primary, primary)))
         const accessed = [], execute = persistence.access.bind(persistence)
         persistence.access = async request => { accessed.push(request); return execute(request) }
         const filter = { query: { rank: { $gte: 90 }, team: 'blue' }, sort: [{ key: 'score', direction: 'desc' }, { key: 'rank', direction: 'asc' }], index: 1, limit: 3 }
@@ -212,7 +212,7 @@ test('active reads protect their primary Tree, concurrent counts release indepen
     const neighbor = (await tree.execute({ ...scope, array: 'neighbor', execute: 'object.create', object: { rank: 0 } })).object[0]
     await waitForIdle(tree)
     await tree.harvest({ uuid: primary })
-    const targetPath = leafPath(values[0].uuid)
+        const targetPath = leafPath(values[0].uuid, primary, primary)
     let release, entered
     const gate = new Promise(resolve => { release = resolve })
     const started = new Promise(resolve => { entered = resolve })
@@ -279,7 +279,7 @@ test('root-only and equality scans stop at their page without restoring other co
     try {
         for (const query of [{}, { team: 'blue' }]) {
             await tree.harvest({ uuid: primary })
-            const files = new Set(values.map(value => leafPath(value.uuid)))
+            const files = new Set(values.map(value => leafPath(value.uuid, primary, primary)))
             const accessed = [], execute = persistence.access.bind(persistence)
             persistence.access = async request => { accessed.push(request); return execute(request) }
             const result = await read(tree, { query, index: 2, limit: 3 })
@@ -365,7 +365,7 @@ test('filtered mutations retain their UUID selection while background indexing m
     try {
         await tree.harvest({ uuid: primary })
         const execute = persistence.access.bind(persistence)
-        const leaves = new Set(values.map(value => leafPath(value.uuid)))
+        const leaves = new Set(values.map(value => leafPath(value.uuid, primary, primary)))
         persistence.access = async request => {
             if (request.operation === 'read' && leaves.has(request.path)) await new Promise(resolve => setImmediate(resolve))
             return execute(request)

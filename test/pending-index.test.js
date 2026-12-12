@@ -125,7 +125,7 @@ test('deleted leaves release per completed index batch, independently of other i
         assert.deepEqual(intermediate, { pending: 1, deleted: 1 })
         assert.equal(db.deleted.size, 0)
         assert.equal(db.leaves.size, 0)
-        assert.equal(persistence.queue.primary.leaves[leaves[0].uuid].operation, 'delete')
+        assert.equal(persistence.queue.primary.leaf[leaves[0].uuid].operation, 'delete')
         await manager.close()
         assert.ok(persistence.queue.primary, 'storage is still entirely blocked after DB close')
     } finally { release(); await manager.close(); await persistence.idle() }

@@ -28,7 +28,9 @@ const configuredPersistenceRoot = process.env.BENCH_PERSISTENCE_ROOT
 const persistenceDirectory = configuredPersistenceRoot ? resolve(configuredPersistenceRoot) :
     await mkdtemp(join(tmpdir(), `cocreate-db-worker-affinity-${workerId}-`))
 const filesystemStats = {}
-const fileKind = path => /\/leaves\.log(?:\.|$)/.test(path) ? 'log' : path.includes('/leaf/') ? 'leaf' : path.includes('/branch/') ? 'branch' : 'config'
+const fileKind = path => /\/leaves\.log(?:\.|$)/.test(path) ? 'log' :
+    path.endsWith('/roots.json') ? 'roots' : path.endsWith('/root.json') ? 'root' :
+    path.includes('/branch/') ? 'branch' : path.includes('/leaf/') ? 'leaf' : 'other'
 const fileMethods = ['writeFile', 'rename', 'access', 'readFile', 'unlink', 'mkdir', 'open']
 const nativeFileMethods = Object.fromEntries(fileMethods.map(method => [method, fs[method]]))
 for (const method of fileMethods) {
@@ -110,7 +112,7 @@ const persistence = adapter ? { queue: adapter.queue, execute(request) {
         throw error
     }
     // Count the old intent being replaced, not the new request doing replacement.
-    const bucket = request.kind === 'leaf' ? 'leaves' : request.kind === 'branch' ? 'branches' : 'roots'
+    const bucket = request.kind
     const previous = adapter.queue[request.primary]?.[bucket]?.[request.uuid]
     let value
     try { value = adapter.execute(request) } catch (error) { return failure(error) }
@@ -133,7 +135,7 @@ const persistence = adapter ? { queue: adapter.queue, execute(request) {
 const persistenceSnapshot = (queueDetails = true) => {
     const value = structuredClone(persistenceStats), queued = {}
     if (queueDetails) for (const group of Object.values(adapter?.queue ?? {}))
-        for (const bucket of ['leaves', 'branches', 'roots']) for (const request of Object.values(group[bucket])) {
+        for (const bucket of ['roots', 'root', 'branch', 'leaf']) for (const request of Object.values(group[bucket] ?? {})) {
             const key = `${request.kind}.${request.operation}`
             queued[key] = (queued[key] ?? 0) + 1
         }

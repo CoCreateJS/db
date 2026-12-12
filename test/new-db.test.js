@@ -30,7 +30,7 @@ test('DB composes Tree, Query Planner, and CRUD and delegates requests', async (
     assert.equal(read.success, true, read.error?.join('; '))
     assert.equal(read.object[0].label, 'from-index')
     const tree = inspectTree(await testOrganization(index, envelope.organizationId))
-    assert.equal(tree.organizationId, envelope.organizationId)
+    assert.equal(tree.uuid, envelope.organizationId)
     assert.equal(typeof index.planner, 'function')
     await index.close()
 })
@@ -51,12 +51,12 @@ test('DB composes organization Trees from its supplied defaults rather than stor
         roots: { storage: {}, database: { parent: 'storage' }, array: { parent: 'database' }, object: { parent: 'array' } }
     }
     const persistence = new MemoryDisk(stored)
-    persistence.files.delete('config.json')
-    persistence.files.set(`${envelope.organizationId}/config.json`, JSON.stringify(stored))
+    persistence.files.set(`${envelope.organizationId}/roots.json`, JSON.stringify(stored.roots))
     const index = await createDatabase({ persistence })
 
-    await testOrganization(index, envelope.organizationId)
-    assert.equal((await treeFor(index)).config.version, '1.0.0')
+    const organization = await testOrganization(index, envelope.organizationId)
+    assert.ok(organization.roots.storage.uuid)
+    assert.equal(organization.roots.$tenant_id, undefined, 'default roots take precedence over saved roots')
     await index.close()
 })
 
@@ -64,10 +64,14 @@ test('DB composes a custom execution function onto each selected primary Tree', 
     const index = await createDatabase()
     const created = await index.execute({ ...envelope, execute: 'object.create', object: { value: 1 } })
     const organization = await testOrganization(index, envelope.organizationId)
-    const tree = await organization.getTree(created.object[0].parent)
+    const tree = await index.trees.get(envelope.organizationId, created.object[0].parent)
     const request = { ...envelope, execute: 'object.read' }
-    tree.execute = async value => { assert.equal(value, request); return { success: true } }
-    assert.deepEqual(await index.execute(request), { success: true })
+    let received
+    tree.execute = async value => { received = value; return { success: true } }
+    assert.equal((await index.execute(request)).success, true)
+    assert.equal(received.execute, request.execute)
+    assert.equal(received.organizationId, request.organizationId)
+    assert.equal(typeof received.timeStamp, 'string')
     await index.close()
 })
 
@@ -126,13 +130,14 @@ test('DB attaches the Disk resource to Tree and Tree can replace it', async () =
     const persistence = new MemoryDisk()
     const requests = []
     const index = await createDatabase({ persistence, config: { roots: { storage: {}, database: { parent: 'storage' }, array: { parent: 'database' }, object: { parent: 'array' } } } })
-    assert.equal((await treeFor(index)).persistence, persistence)
     const execute = persistence.execute.bind(persistence)
     persistence.execute = async request => { requests.push(request); return await execute(request) }
 
     const created = await index.execute({ ...envelope, execute: 'object.create', object: { value: 'persistence-hook' } })
     await waitForIdle(index)
     assert.equal(created.success, true, created.error?.join('; '))
+    const primaryTree = await index.trees.get(envelope.organizationId, created.object[0].parent)
+    assert.equal(primaryTree.persistence, persistence)
     assert.ok(requests.every(request => typeof request.operation === 'string' && typeof request.kind === 'string'))
     assert.ok(requests.some(request => request.operation === 'write' && request.kind === 'leaf'))
     assert.ok(requests.some(request => request.operation === 'write' && request.kind === 'branch'))
@@ -251,7 +256,7 @@ test('update and delete acknowledge their map mutation before local persistence 
     await leafWriteStarted
     releaseLeafWrite()
     await waitForIdle(index)
-    assert.equal(JSON.parse(persistence.files.get(leafPath(uuid, envelope.organizationId))).object.value, 'after')
+    assert.equal(JSON.parse(persistence.files.get(leafPath(uuid, envelope.organizationId, created.object[0].parent))).object.value, 'after')
 
     let releaseLeafDelete
     let beginLeafDelete
@@ -286,9 +291,9 @@ test('UUID reads hydrate serialized files through the single persistence interfa
     persistence.execute = request => { requests.push(request); return execute(request) }
     const index = await createDatabase({ persistence })
     const seed = await index.execute({ ...envelope, execute: 'object.create', object: { value: 'local' } })
-    const leaf = { uuid: 'external-leaf', root: 'object', value: 'from-persistence', parent: seed.object[0].parent }
+    const leaf = { uuid: 'external-leaf', _tree: 'object', value: 'from-persistence', parent: seed.object[0].parent }
     await waitForIdle(index)
-    persistence.files.set(leafPath(leaf.uuid, envelope.organizationId), JSON.stringify({ object: leaf }))
+    persistence.files.set(leafPath(leaf.uuid, envelope.organizationId, leaf.parent), JSON.stringify({ object: leaf }))
     requests.length = 0
     const first = await index.execute({ ...envelope, execute: 'object.read', object: { uuid: leaf.uuid } })
     assert.equal(first.success, true, first.error?.join('; '))
@@ -316,7 +321,7 @@ test('Tree sends serialized changes once to persistence after indexing', async (
     const leaf = created.object[0]
 
     assert.equal(created.success, true, created.error?.join('; '))
-    assert.equal((await treeFor(index)).persistence, persistence)
+    assert.equal((await index.trees.get(envelope.organizationId, leaf.parent)).persistence, persistence)
     const leafOperations = () => sent.filter(operation => operation.uuid === leaf.uuid)
     assert.equal(leafOperations().length, 0, 'Persistence is notified only after indexing')
     await waitForIdle(index)
@@ -358,25 +363,25 @@ test('Tree emits no Persistence operations when no resource is attached', async 
     const index = await createDatabase()
     const created = await index.execute({ ...envelope, execute: 'object.create', object: { value: 'local-only' } })
     assert.equal(created.success, true, created.error?.join('; '))
-    const tree = await treeFor(index)
-    const request = { operation: 'write', kind: 'leaf', uuid: 'unattached' }
-    assert.equal(await tree.persistence.execute(request), request)
-    assert.equal(await tree.persistence.execute({ operation: 'read', kind: 'leaf', uuid: 'missing' }), undefined)
-    assert.equal(await tree.persistence.execute({ operation: 'has', kind: 'file', path: 'missing' }), false)
-    assert.deepEqual(await tree.persistence.execute({ operation: 'list', kind: 'directory' }), [])
-    const primary = await tree.getTree(created.object[0].parent)
+    const organization = await treeFor(index)
+    const primary = await index.trees.get(envelope.organizationId, created.object[0].parent)
+    const request = { operation: 'write', kind: 'leaf', primary: primary.uuid, uuid: 'unattached' }
+    assert.equal(await primary.persistence.execute(request), request)
+    assert.equal(await primary.persistence.execute({ operation: 'read', kind: 'leaf', primary: primary.uuid, uuid: 'missing' }), undefined)
+    assert.equal(await primary.persistence.execute({ operation: 'has', kind: 'file', path: 'missing' }), false)
+    assert.deepEqual(await primary.persistence.execute({ operation: 'list', kind: 'directory' }), [])
     assert.throws(() => primary.setDiskFirst(true), /requires persistence/)
-    assert.equal(index.persistence, tree.persistence)
+    assert.equal(primary.persistence, index.persistence)
     assert.deepEqual(await primary.persist(), { success: false, skipped: true })
     await index.close()
 })
 
 test('disk-first requests acknowledge the live leaf and release it after queued index work', async () => {
     const persistence = new MemoryDisk()
-    let leafReads = 0
+    const leafReads = []
     const execute = persistence.execute.bind(persistence)
     persistence.execute = async request => {
-        if (request.operation === 'read' && request.kind === 'leaf') leafReads++
+        if (request.operation === 'read' && request.kind === 'leaf') leafReads.push(request.uuid)
         return await execute(request)
     }
     const index = await createDatabase({
@@ -391,8 +396,9 @@ test('disk-first requests acknowledge the live leaf and release it after queued 
     assert.equal(typeof response.object[0].getFile, 'function', 'response returns the live Tree leaf')
     await waitForIdle(index)
     assert.equal(persistence.hasLeaf(response.object[0].uuid), true)
-    assert.equal(leafReads, 0, 'index completion releases the in-memory leaf without rereading it')
+    assert.deepEqual(leafReads, [], 'index completion releases the in-memory leaf without rereading it')
     const hydrated = await index.execute({ ...envelope, execute: 'object.read', object: { uuid: response.object[0].uuid } })
     assert.equal(hydrated.object[0].value, 'disk-first')
-    assert.equal(leafReads, 1, 'the next access hydrates the released leaf from persistence')
+    assert.equal(leafReads.at(-1), response.object[0].uuid, 'the requested leaf is hydrated from persistence')
+    assert.equal(leafReads.length, 4, 'the three scoped ancestor records and requested leaf are resolved cold')
 })

@@ -93,7 +93,7 @@ Each run ends after acknowledgement/index and CRUD validation, without waiting f
 - Cold UUID/query reads await the requested data; resident reads do not perform persistence acquisition.
 - A restored Tree can require an _id index lookup to validate an unknown external identity.
 - Cold updates/deletes may need old index positions hydrated to apply correct deltas. Repeated resident-leaf lookups do not imply repeated disk reads.
-- Post-index leaf/branch/config writes and deletes remain fire-and-forget. No storage completion wait was added to CRUD or indexing.
+- Post-index roots/root/branch/leaf writes and deletes remain fire-and-forget. No storage completion wait was added to CRUD or indexing.
 
 Regression tests cover generated and null UUIDs, known resident/indexed/queued duplicates, queued deletion, required/awaited external checks, cold cross-primary duplication, and early _id rejection. No new negative cache, identity registry, trust flag or weakened duplicate policy was introduced.
 

@@ -168,7 +168,7 @@ test('a persistence failure leaves storage pending without blocking indexed read
 })
 
 
-test('Persistence receives leaf, branch and config data without the local backend', async () => {
+test('Persistence receives leaf, branch and root data without the local backend', async () => {
     const received = []
     const persistence = createStorage(async request => {
         if (request.operation === 'read') return undefined

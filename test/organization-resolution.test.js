@@ -27,7 +27,7 @@ test('DB resolves tenant roots from the platform organization using payload orga
 
         const platformWrite = await db.execute({
             organizationId: platformId, storage: 'production', database: 'app', array: 'organizations',
-            execute: 'object.create', object: { _id: tenantId, name: 'Tenant',
+            execute: 'object.create', object: { uuid: tenantId, _id: tenantId, name: 'Tenant',
                 host: [{ name: 'tenant.example.com', storage: 'development', database: 'site' }], roots: roots() }
         })
         assert.equal(platformWrite.success, true, platformWrite.error?.join('; '))
@@ -97,7 +97,7 @@ test('DB resolves optional persistence API records inside the organization conte
     try {
         const platformWrite = await db.execute({
             organizationId: platformId, storage: 'production', database: 'app', array: 'organizations',
-            execute: 'object.create', object: { _id: tenantId, roots: rootsConfig }
+            execute: 'object.create', object: { uuid: tenantId, _id: tenantId, roots: rootsConfig }
         })
         assert.equal(platformWrite.success, true, platformWrite.error?.join('; '))
         await waitForIdle(db)

@@ -13,22 +13,23 @@ test('unavailable and rejecting optional consumers do not change memory CRUD or 
     try {
         for (const asynchronous of [false, true]) {
             const failure = new Error('unavailable')
-            const consumer = { queue: {}, execute() {
+            const consumer = { queue: {}, execute(request) {
+                if (request.operation !== 'write') return request.operation === 'has' ? false : undefined
                 if (asynchronous) return Promise.reject(failure)
                 throw failure
             } }
             const db = await createRuntime({}, { persistence: consumer })
             try {
                 const send = payload => db.execute({ ...scope, ...payload })
-                assert.equal((await send({ execute: 'object.create', object: { uuid: 'live', score: 1 } })).success, true)
+                assert.equal((await send({ execute: 'db.object.create', object: { uuid: 'live', score: 1 } })).success, true)
                 await waitForIndex(db)
-                assert.equal((await send({ execute: 'object.read', object: { uuid: 'live' } })).object[0].score, 1)
-                assert.equal((await send({ execute: 'object.update', object: { uuid: 'live', score: 2 } })).success, true)
+                assert.equal((await send({ execute: 'db.object.read', object: { uuid: 'live' } })).object[0].score, 1)
+                assert.equal((await send({ execute: 'db.object.update', object: { uuid: 'live', score: 2 } })).success, true)
                 await waitForIndex(db)
-                assert.equal((await send({ execute: 'object.read', filter: { query: { score: 2 } } })).object.length, 1)
-                assert.equal((await send({ execute: 'object.delete', object: { uuid: 'live' } })).success, true)
+                assert.equal((await send({ execute: 'db.object.read', filter: { query: { score: 2 } } })).object.length, 1)
+                assert.equal((await send({ execute: 'db.object.delete', object: { uuid: 'live' } })).success, true)
                 await waitForIndex(db)
-                assert.equal((await send({ execute: 'object.read', object: { uuid: 'live' } })).object.length, 0)
+                assert.equal((await send({ execute: 'db.object.read', object: { uuid: 'live' } })).object.length, 0)
             } finally { await db.close() }
         }
     } finally { console.error = report }

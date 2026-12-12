@@ -122,7 +122,7 @@ the same path and bounds concurrent I/O across groups. A pending request can be
 cancelled; a request already taken by the writer finishes normally. Other stores can be composed behind this one resource. Memory acknowledgement
 does not certify durability; no public flush endpoints exist.
 
-Organization metadata and engine leaf/index/config writes are owned by the
+Organization `roots` and engine `root`/`branch`/`leaf` writes are owned by the
 local DB instance. Disk namespace selection remains the adapter/composer
 responsibility; shared-disk coordination is outside this change. The UUID layout under an encoded organization is:
 

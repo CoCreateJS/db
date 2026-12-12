@@ -173,10 +173,16 @@ class DB {
         const host = isRecord(selector) ? selector.host : undefined
         let record
         if (host && this.#platformOrganizationUuid) {
-            record = await this.#readPlatformOrganization({ host })
-            if (!record || uuid && String(record.uuid) !== String(uuid))
-                throw new Error(`Organization not found for host: ${host}`)
-            uuid = record.uuid
+            const isPlatformHost = matchesHostname(host, this.#server.host) &&
+                (!uuid || String(uuid) === String(this.#platformOrganizationUuid))
+            if (isPlatformHost) {
+                uuid = this.#platformOrganizationUuid
+            } else {
+                record = await this.#readPlatformOrganization({ host })
+                if (!record || uuid && String(record.uuid) !== String(uuid))
+                    throw new Error(`Organization not found for host: ${host}`)
+                uuid = record.uuid
+            }
         } else if (typeof uuid !== 'string' || !uuid) {
             throw new TypeError('organizationId UUID is required to select a database')
         }

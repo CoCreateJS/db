@@ -37,6 +37,19 @@ test('concurrent Bucket idle calls complete after a shared drain', { timeout: 30
     assert.equal(persistence.bucketStatus.pending + persistence.bucketStatus.inFlight, 0)
 })
 
+test('a missing awareness peer falls through to Bucket and caches the result locally', async () => {
+    const events = []
+    const persistence = stage({ targets: [target('mock', async (_url, init) => {
+        events.push(`bucket-${init.method.toLowerCase()}`)
+        return new Response('bucket-value', { status: 200 })
+    })] })
+    const value = await persistence.execute({ ...leaf, operation: 'read', path: undefined,
+        awarenessRead: async () => { events.push('awareness'); return undefined } })
+    assert.equal(value, 'bucket-value')
+    assert.deepEqual(events, ['awareness', 'bucket-get'])
+    assert.equal(await persistence.execute({ ...leaf, operation: 'read', path: undefined }), 'bucket-value')
+})
+
 test('Bucket dispatch retries only the failed target and respects its retry deadline', { timeout: 3000 }, async () => {
     const calls = [], errors = []
     const persistence = stage({

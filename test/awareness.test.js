@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import DB from '../test-support/database.mjs'
-import { executePersistence, mirrorAwareness } from '../src/server/persistence/index.js'
+import { executePersistence, mirrorAwareness, resolveAwareness } from '../src/server/persistence/index.js'
 import { waitForCondition, waitForIdle } from './benchmarks/shared/wait-for-index.mjs'
 import { MemoryDisk } from '../test-support/memory-disk.mjs'
 
@@ -125,5 +125,81 @@ test('an available awareness peer supplies and locally caches a missing resource
         await persistence.idle()
         assert.equal(persistence.hasLeaf(snapshot.uuid), true, JSON.stringify(persistence.events.slice(-20)))
         assert.equal(JSON.parse(persistence.readLeaf(snapshot.uuid)).object._id, snapshot._id)
+    } finally { await db.close() }
+})
+
+test('awareness mirrors each canonical persistence kind into its matching array', async () => {
+    const propagated = []
+    const db = await DB({ id: 'server-kinds', workerId: 2, send: async value => { propagated.push(value); return value } },
+        { persistence: new MemoryDisk() })
+    const runtime = db
+    try {
+        await db.execute({ ...localScope, execute: 'db.object.create', object: { uuid: 'seed', value: 1 } })
+        const organizationEntry = runtime.trees.organizations.get('org')
+        const awareness = await resolveAwareness(organizationEntry.awarenessExecute, 'org')
+        for (const kind of ['roots', 'root', 'branch', 'leaf']) {
+            const resource = { kind, organizationId: 'org', primary: 'resource-primary', uuid: `resource-${kind}`, operation: 'write' }
+            await mirrorAwareness(organizationEntry.awarenessExecute, { id: 'server-kinds', workerId: 2 }, resource,
+                awareness.storage)
+            await waitForIdle(runtime)
+            const array = awareness.arrays[kind]
+            const result = await db.execute({ organizationId: 'org', storage: 'system', database: 'awareness',
+                array: { uuid: array.uuid }, execute: 'db.object.read',
+                filter: { query: { kind, primary: resource.primary, resourceId: resource.uuid }, limit: 0 } })
+            assert.equal(result.success, true, result.error?.join('; '))
+            assert.equal(result.object.length, 1, `${kind} registration exists in matching awareness array`)
+            assert.equal(result.object[0].kind, kind)
+        }
+        const mirrored = new Set(propagated.filter(value => value.execute === 'db.object.update')
+            .flatMap(value => value.object ?? []).map(item => item.resourceId).filter(value => value?.startsWith('resource-')))
+        assert.deepEqual([...mirrored].sort(), ['resource-branch', 'resource-leaf', 'resource-root', 'resource-roots'])
+    } finally { await db.close() }
+})
+
+test('awareness discovers and caches peer data for every canonical persistence kind', async () => {
+    const peerReads = []
+    const persistence = new MemoryDisk()
+    const server = { id: 'server-local', workerId: 1, send: async request => {
+        if (request.execute !== 'db.persistence.read' || request.server !== 'server-peer') return request
+        peerReads.push(request)
+        return { success: true, data: JSON.stringify({ [request.kind]: request.uuid, source: 'peer' }) }
+    } }
+    const db = await DB(server, { persistence })
+    const runtime = db
+    try {
+        await db.execute({ ...localScope, execute: 'db.object.create', object: { uuid: 'discovery-seed', value: 1 } })
+        const organizationEntry = runtime.trees.organizations.get('org')
+        const awareness = await resolveAwareness(organizationEntry.awarenessExecute, 'org')
+        const cached = []
+        const cache = { queue: {}, execute(request) {
+            if (request.operation === 'read') return undefined
+            if (request.operation === 'write') cached.push(request)
+            return true
+        } }
+        const resources = [
+            { kind: 'roots', primary: 'peer-org', uuid: 'peer-org' },
+            { kind: 'root', primary: 'peer-primary', uuid: 'peer-primary' },
+            { kind: 'branch', primary: 'peer-primary', uuid: 'peer-branch' },
+            { kind: 'leaf', primary: 'peer-primary', uuid: 'peer-leaf' }
+        ]
+        for (const resource of resources) {
+            await db.execute({ execute: 'db.object.create', organizationId: 'org', storage: 'system', database: 'awareness',
+                array: { uuid: awareness.arrays[resource.kind].uuid }, object: {
+                    uuid: `peer-location-${resource.kind}`, resourceId: resource.uuid,
+                    primary: resource.primary, kind: resource.kind, serverId: 'server-peer', workers: [4]
+                } })
+        }
+        await waitForIdle(runtime)
+        const context = { organizationId: 'org', persistence: cache, awarenessExecute: organizationEntry.awarenessExecute,
+            awarenessServer: server }
+        for (const resource of resources) {
+            const value = await executePersistence(context, { operation: 'read', ...resource })
+            assert.equal(value, JSON.stringify({ [resource.kind]: resource.uuid, source: 'peer' }))
+            assert.equal(peerReads.at(-1).kind, resource.kind)
+        }
+        assert.deepEqual(peerReads.map(request => request.kind), ['roots', 'root', 'branch', 'leaf'])
+        assert.equal(peerReads.every(request => request.server === 'server-peer' && request.worker === 4), true)
+        assert.deepEqual(cached.map(request => request.kind), ['roots', 'root', 'branch', 'leaf'],
+            'peer results are cached through the normal persistence interface')
     } finally { await db.close() }
 })

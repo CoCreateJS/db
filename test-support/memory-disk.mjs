@@ -1,6 +1,6 @@
 import { createStorage } from '../src/server/persistence/core.js'
 
-export const leafPath = (uuid, organizationId) => `${organizationId === undefined ? '' : `${encodeURIComponent(organizationId).replaceAll('.', '%2E')}/`}leaf/${Buffer.from(uuid).toString('hex')}.json`
+export const leafPath = (uuid, organizationId, primary) => `${organizationId === undefined ? '' : `${encodeURIComponent(organizationId).replaceAll('.', '%2E')}/`}${primary === undefined ? '' : `${encodeURIComponent(primary).replaceAll('.', '%2E')}/`}leaf/${Buffer.from(uuid).toString('hex')}.json`
 
 export class MemoryDisk {
     constructor(config) {

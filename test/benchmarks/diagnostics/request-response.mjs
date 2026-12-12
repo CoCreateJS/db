@@ -180,6 +180,8 @@ async function runInstance(instance, outputPath, totalRecords, instanceCount, pe
     const trackedPersistence = adapter ? createTrackedPersistence(adapter) : undefined
     const db = await createRuntime(undefined, { prompt: false,
         persistence: trackedPersistence?.resource ?? false, mode: 'adaptive', size: 64 })
+    const cpuStarted = process.cpuUsage()
+    const memoryAtStart = process.memoryUsage()
     const started = performance.now()
     const operationLoopMs = Object.create(null)
     const phaseSnapshots = []
@@ -320,6 +322,9 @@ async function runInstance(instance, outputPath, totalRecords, instanceCount, pe
         const diskDrainMs = phaseSnapshots.reduce((sum, item) => sum + item.diskDrainMs, 0)
         const diskDrainError = phaseSnapshots.find(item => item.diskDrainError)?.diskDrainError
         const finalPhase = phaseSnapshots.at(-1)
+        const cpuUsageUs = process.cpuUsage(cpuStarted)
+        const memoryAtEnd = process.memoryUsage()
+        const peakRssBytes = process.resourceUsage().maxRSS * (process.platform === 'darwin' ? 1 : 1024)
         const result = {
             instance: instance + 1,
             organizationId,
@@ -340,6 +345,11 @@ async function runInstance(instance, outputPath, totalRecords, instanceCount, pe
             diskQueueGroupsAtDiskEnd,
             persistenceBacklogAtDiskEnd,
             diskErrorsAtDiskEnd,
+            cpuUsageUs,
+            cpuUtilizationPercent: (cpuUsageUs.user + cpuUsageUs.system) / 1000 / elapsedThroughDiskMs * 100,
+            memoryAtStart,
+            memoryAtEnd,
+            peakRssBytes,
             diskDrainError: diskDrainError ? { name: diskDrainError.name, code: diskDrainError.code, message: diskDrainError.message } : null,
             diskIOAtDiskEnd,
             phaseSnapshots,
@@ -536,6 +546,10 @@ if (process.argv[2] === '--instance') {
         '| Instance | Organization | Requests | Elapsed (ms) | Throughput (ops/s) |',
         '|---:|---|---:|---:|---:|',
         ...summary.instances.map(instance => `| ${instance.instance} | ${instance.organizationId} | ${instance.totalAcknowledgedRequests} | ${instance.crudElapsedMs.toFixed(2)} | ${instance.crudThroughputOpsPerSecond.toFixed(2)} |`),
+        '', '## Per-instance CPU and memory', '',
+        '| Instance | CPU user + system (ms) | CPU / elapsed (%) | Start heap (MiB) | End heap (MiB) | Peak RSS (MiB) |',
+        '|---:|---:|---:|---:|---:|---:|',
+        ...summary.instances.map(instance => `| ${instance.instance} | ${(((instance.cpuUsageUs?.user ?? 0) + (instance.cpuUsageUs?.system ?? 0)) / 1000).toFixed(2)} | ${(instance.cpuUtilizationPercent ?? 0).toFixed(2)} | ${((instance.memoryAtStart?.heapUsed ?? 0) / 1048576).toFixed(2)} | ${((instance.memoryAtEnd?.heapUsed ?? 0) / 1048576).toFixed(2)} | ${((instance.peakRssBytes ?? 0) / 1048576).toFixed(2)} |`),
         '', '## Pooled operation results', '',
         '| CRUD | Acknowledged | Mean (ms) | p50 (ms) | p95 (ms) | p99 (ms) | Min (ms) | Max (ms) | Request/response throughput (ops/s) |',
         '|---|---:|---:|---:|---:|---:|---:|---:|---:|',

@@ -114,7 +114,7 @@ test('restart hydrates the requested primary and preserves index UUIDs without a
     try {
         const org = await testOrganization(db, scope.organizationId)
         assert.equal(org.trees.size, 0, 'root discovery does not initialize Trees')
-        const read = await db.execute({ organizationId: scope.organizationId, execute: 'object.read', object: { uuid: id } })
+        const read = await db.execute({ ...scope, execute: 'object.read', object: { uuid: id } })
         assert.equal(read.success, true, read.error?.join('; '))
         assert.equal(read.object[0].value, 1)
         assert.ok(org.trees.has(primary))
@@ -188,7 +188,7 @@ test('structural deletion checks the child table for direct and filtered request
 test('root edits protect ordinary rows even when their primary is cold', async () => {
     const db = await DB.init({}, { prompt: false, persistence: new MemoryDisk(), roots: { object: {}, unused: {} } })
     try {
-        const result = await db.execute({ organizationId: scope.organizationId, execute: 'object.create', object: { value: 1 } })
+        const result = await db.execute({ ...scope, execute: 'object.create', object: { value: 1 } })
         assert.equal(result.success, true)
         const org = await testOrganization(db, scope.organizationId)
         await waitForIdle(org)

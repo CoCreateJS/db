@@ -17,6 +17,16 @@ const scope = { organizationId: 'persistence-org', storage: 'main', database: 'a
 const create = db => db.execute({ ...scope, execute: 'object.create', object: { uuid: 'record', score: 7 } })
 const close = db => databaseRuntimes.get(db).close()
 
+test('persistencePath maps the four canonical kinds and enforces primary roots', () => {
+    const common = { organizationId: 'org.a', primary: 'primary.1', path: 'store' }
+    assert.equal(persistencePath({ ...common, operation: 'write', kind: 'roots', uuid: 'org.a' }), 'org%2Ea/roots.json')
+    assert.equal(persistencePath({ ...common, operation: 'write', kind: 'root', uuid: common.primary }), 'org%2Ea/primary%2E1/root.json')
+    assert.equal(persistencePath({ ...common, operation: 'write', kind: 'branch', uuid: 'branch.1' }), 'org%2Ea/primary%2E1/branch/branch%2E1.json')
+    assert.equal(persistencePath({ ...common, operation: 'write', kind: 'leaf', uuid: 'leaf' }), 'org%2Ea/primary%2E1/leaf/6c656166.json')
+    assert.throws(() => persistencePath({ ...common, operation: 'write', kind: 'root', uuid: 'wrong' }), /uuid must equal primary/)
+    assert.throws(() => persistencePath({ ...common, operation: 'write', kind: 'unknown', uuid: 'old' }), /requires kind/)
+})
+
 test('rebuilds missing and empty field index roots from the persisted catalog', async t => {
     const basePath = await mkdtemp(join(tmpdir(), 'db-index-recovery-'))
     const open = () => DB.init({}, { prompt: false, basePath, size: 4 })

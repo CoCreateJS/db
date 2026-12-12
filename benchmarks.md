@@ -216,7 +216,7 @@ Provisional configuration: harvest at 75%, initiate horizontal scaling at 75%, r
 2. Measure CPU, GC, swap activity, harvest duration and actual memory reclamation during pressure episodes.
 3. Record capacity reopening and successful requester resumption separately to quantify avoidable retry delay.
 4. Repeat threshold and retry comparisons with identical software revision, swap configuration, startup memory and workload.
-5. Evaluate batched temporary persistence (head log) followed by individual artifact materialization as a potential reduction in write overhead; verify crash recovery, read visibility and durability before adopting it.
+5. Evaluate batched temporary persistence (head log) followed by individual leaf-file materialization as a potential reduction in write overhead; verify crash recovery, read visibility and durability before adopting it.
 6. Restore complete operation-level coverage: create with and without supplied UUID, create + index, UUID read, indexed read, update and delete, including reads after harvesting.
 
 ## Benchmark provenance and limitations

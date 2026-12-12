@@ -99,9 +99,10 @@ is not durability. Adapters must not mutate requests or their serialized data.
 
 ```js
 persistence.queue[primaryUuid] = {
-    leaves: { [leafUuid]: request },
-    branches: { [branchUuid]: request },
-    roots: { [configUuid]: request }
+    leaf: { [leafUuid]: request },
+    branch: { [branchUuid]: request },
+    root: { [primaryUuid]: request },
+    roots: { [organizationUuid]: request }
 }
 ```
 
@@ -118,8 +119,8 @@ execute concurrently. Error reporting and retries remain adapter-owned.
 
 ## Staged durability and ownership
 
-The built-in local adapter has two write queues. Configuration, root, and
-index/branch writes use the priority queue. Leaf writes use the lower-priority
+The built-in local adapter has two write queues. `roots`, `root`, and `branch`
+writes use the priority queue. `leaf` writes use the lower-priority
 queue and start only when no priority write is waiting or active. Harvest may
 snapshot a primary's queued leaves into its length-indexed `leaves.log`; reads
 can resolve those entries by byte offset while the adapter later materializes them as

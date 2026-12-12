@@ -64,11 +64,11 @@ test('resident leaves, resident UUID index entries and queued writes protect sup
         assert.equal(await manager.hasLeaf(leaf.uuid), true)
         await assert.rejects(manager.create('object', { uuid: leaf.uuid, _id: 'different' }), /already exists/)
         assert.equal(fixture.checks, before)
-        persistence.queue.primary = { leaves: { pending: { operation: 'write' } } }
+        persistence.queue.primary = { leaf: { pending: { operation: 'write' } } }
         assert.equal(await manager.hasLeaf('pending'), true)
         await assert.rejects(manager.create('object', { uuid: 'pending', _id: 'another' }), /already exists/)
         assert.equal(fixture.checks, before)
-        persistence.queue.primary.leaves.pending = { operation: 'delete' }
+        persistence.queue.primary.leaf.pending = { operation: 'delete' }
         assert.equal(await manager.hasLeaf('pending'), false)
         assert.equal(fixture.checks, before)
         // A cached-index miss is not proof of absence in the rest of persistence.
