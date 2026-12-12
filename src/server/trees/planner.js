@@ -113,9 +113,9 @@ export default function planner(branch, query = {}, filter = { limit: 0 }) {
     if (!Number.isSafeInteger(start) || start < 0 || !Number.isSafeInteger(limit) || limit < 0)
         throw new Error('invalid pagination')
     if (filter.sort !== undefined && !Array.isArray(filter.sort)) throw new TypeError('filter.sort must be an array')
-    const sort = (filter.sort ?? []).filter(item => item?.key).map(({ key, direction, near }) => {
+    const sort = (filter.sort ?? []).filter(item => item?.key).map(({ key, direction, near, metric, similarity }) => {
         if (typeof key !== 'string') throw new TypeError('Sort keys must be strings')
-        return { key, direction: direction === 'desc' ? 'desc' : 'asc', ...(near !== undefined ? { near } : {}) }
+        return { key, ...(direction !== undefined ? { direction: direction === 'desc' ? 'desc' : 'asc' } : {}), ...(near !== undefined ? { near, ...(metric !== undefined ? { metric } : {}), ...(similarity !== undefined ? { similarity } : {}) } : {}) }
     })
     const fields = branch?.fields ?? []
     return {

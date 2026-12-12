@@ -1,4 +1,4 @@
-import { queryData, searchData, sortData, dotNotationToObject } from '@cocreate/utils'
+import { compileQuery, queryData, searchData, sortData, dotNotationToObject } from '@cocreate/utils'
 
 const path = key => key.replace(/\[(\d+)\]/g, '.$1').split('.').filter(Boolean).join('.')
 const scalar = value => value === null || ['string', 'number', 'boolean'].includes(typeof value)
@@ -178,6 +178,7 @@ export default async function* getLeaves(plan, operation) {
             return !plan.fields.some(field => path(field.key).startsWith(prefix))
         })
         const residual = !selected.exact || plan.search !== undefined
+        const matches = residual || plan.sort.length && !sortCovered || this.pendingIndex.size ? compileQuery(plan.query) : undefined
         plan.exact = selected.exact
         plan.matched = 0
         if (plan.sort.length && (!sortCovered || residual)) {
@@ -187,7 +188,7 @@ export default async function* getLeaves(plan, operation) {
                 const member = inScope(uuid)
                 if (member !== true && !(await member)) continue
                 const leaf = await this.getLeaf(uuid)
-                if (leaf && !this.deleted.has(uuid) && queryData(leaf, plan.query) && searchData(leaf, plan.search)) leaves.push(leaf)
+                if (leaf && !this.deleted.has(uuid) && (matches ?? (leaf => queryData(leaf, plan.query)))(leaf) && searchData(leaf, plan.search)) leaves.push(leaf)
             }
             sortData(leaves, [...plan.sort, { key: 'uuid', direction: 'asc' }])
             plan.matched = leaves.length
@@ -226,7 +227,7 @@ export default async function* getLeaves(plan, operation) {
             let leaf
             if (residual || pending) {
                 leaf = await this.getLeaf(uuid)
-                if (!leaf || this.deleted.has(uuid) || !queryData(leaf, plan.query) || !searchData(leaf, plan.search)) continue
+                if (!leaf || this.deleted.has(uuid) || !(matches ?? (leaf => queryData(leaf, plan.query)))(leaf) || !searchData(leaf, plan.search)) continue
             }
             plan.matched++
             if (plan.matched <= plan.start || returned >= plan.limit) continue

@@ -412,3 +412,29 @@ test('unwrapped index cursors keep mixed-root scope and exact counts hot and col
         }
     } finally { await tree.close() }
 })
+
+test('vector predicates and metric sorting preserve Utils semantics across pages', async () => {
+    const { tree, values, primary } = await fixture(24)
+    try {
+        for (const value of values) {
+            value.embedding = [value.rank, value.score, 1]
+            const result = await tree.execute({ ...scope, execute: 'object.update', object: { uuid: value.uuid, embedding: value.embedding } })
+            assert.equal(result.success, true, result.error?.join('; '))
+        }
+        await waitForIdle(tree)
+        const center = [4, 2, 1]
+        const filters = [
+            { query: { active: true, embedding: { $distance: { center, metric: 'euclidean', $lte: 10 } } }, sort: [{ key: 'embedding', near: center, metric: 'euclidean' }] },
+            { query: { embedding: { $similarity: { center, metric: 'dot', $gte: 10 } } }, sort: [{ key: 'embedding', near: center, metric: 'dot' }] },
+            { query: { $or: [{ embedding: { $similarity: { center, $gte: 0.9 } } }, { rank: 0 }] }, sort: [{ key: 'embedding', near: center, metric: 'cosine', similarity: true }] }
+        ]
+        for (const cold of [false, true]) for (const input of filters) {
+            if (cold) await tree.harvest({ uuid: primary })
+            const filter = { ...input, index: 1, limit: 3 }
+            const result = await read(tree, filter)
+            assert.equal(result.success, true, result.error?.join('; '))
+            assert.deepEqual(ids(result.object), ids(expected(values, filter)))
+            assert.equal(result.filter.count, values.filter(value => queryData(value, filter.query)).length)
+        }
+    } finally { await tree.close() }
+})
