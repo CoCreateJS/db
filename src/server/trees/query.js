@@ -26,6 +26,28 @@ function ranges(condition, sourceType) {
     return [[undefined, undefined]]
 }
 
+// Keep a bounded sorted prefix using the canonical Utils comparator.
+// Batch compaction avoids sorting on every insertion and preserves tie order.
+export function boundedResults(sort, capacity) {
+    const rows = []
+    const bounded = Number.isSafeInteger(capacity) && capacity > 0
+    const batch = bounded ? Math.max(64, capacity) : Infinity
+    let count = 0
+    const compact = () => {
+        sortData(rows, sort)
+        if (bounded && rows.length > capacity) rows.length = capacity
+    }
+    return {
+        add(row) {
+            count++
+            rows.push(row)
+            if (bounded && rows.length - capacity >= batch) compact()
+        },
+        finish() { compact(); return rows },
+        get count() { return count }
+    }
+}
+
 /** Execute index algebra, ordering and pagination before fetching payloads. */
 export default async function* getLeaves(plan, operation) {
     if (plan?.kind !== 'query') throw new TypeError('Tree.getLeaves requires a query plan')
@@ -183,16 +205,15 @@ export default async function* getLeaves(plan, operation) {
         plan.matched = 0
         if (plan.sort.length && (!sortCovered || residual)) {
             // Unsupported predicates/container sort keys require document values.
-            const leaves = []
+            const results = boundedResults([...plan.sort, { key: 'uuid', direction: 'asc' }], plan.start + plan.limit)
             for (const uuid of ids) {
                 const member = inScope(uuid)
                 if (member !== true && !(await member)) continue
                 const leaf = await this.getLeaf(uuid)
-                if (leaf && !this.deleted.has(uuid) && (matches ?? (leaf => queryData(leaf, plan.query)))(leaf) && searchData(leaf, plan.search)) leaves.push(leaf)
+                if (leaf && !this.deleted.has(uuid) && (matches ?? (leaf => queryData(leaf, plan.query)))(leaf) && searchData(leaf, plan.search)) results.add(leaf)
             }
-            sortData(leaves, [...plan.sort, { key: 'uuid', direction: 'asc' }])
-            plan.matched = leaves.length
-            yield* leaves.slice(plan.start, plan.start + plan.limit)
+            plan.matched = results.count
+            yield* results.finish().slice(plan.start, plan.start + plan.limit)
             return
         }
         let ordered = cursor

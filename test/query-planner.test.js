@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { boundedResults } from '../src/server/trees/query.js'
 import assert from 'node:assert/strict'
 import { queryData, sortData, searchData } from '@cocreate/utils'
 import { createTestTree } from '../test-support/tree.mjs'
@@ -469,4 +470,26 @@ test('bounded vector distance uses existing numeric columns and preserves exact 
             }
         }
     } finally { await tree.close() }
+})
+
+test('bounded sorted prefix agrees with full Utils sorting and retains total count', () => {
+    const values = Array.from({ length: 1500 }, (_, i) => ({
+        uuid: String(i).padStart(5, '0'), rank: i % 7,
+        embedding: i % 17 === 0 ? null : [Math.sin(i), Math.cos(i), i % 5]
+    }))
+    for (const descriptor of [
+        { key: 'embedding', near: [1, 2, 3], metric: 'euclidean' },
+        { key: 'embedding', near: [1, 2, 3], metric: 'cosine', similarity: true },
+        { key: 'embedding', near: [1, 2, 3], metric: 'dot', direction: 'asc' },
+        { key: 'rank', direction: 'desc' }
+    ]) {
+        const sort = [descriptor, { key: 'uuid', direction: 'asc' }]
+        const full = sortData([...values], sort)
+        for (const capacity of [1, 10, 50, 100, 500, 2000, Infinity]) {
+            const results = boundedResults(sort, capacity)
+            for (const value of values) results.add(value)
+            assert.equal(results.count, values.length)
+            assert.deepEqual(ids(results.finish()), ids(full.slice(0, capacity)))
+        }
+    }
 })
