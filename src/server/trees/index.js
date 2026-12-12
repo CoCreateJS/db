@@ -296,14 +296,33 @@ export class Trees {
 
     async initializeOrganization(entry, config, { _id, path, treeOptions, guard } = {}) {
         const stored = await executePersistence(entry, { operation: 'read', kind: 'roots' }, this.options.persistence ?? emptyPersistence, path)
-        const roots = normalizeRoots(config.roots, stored ? JSON.parse(stored) : undefined)
+        const persistence = this.options.persistence ?? emptyPersistence
+        const restore = data => {
+            const value = JSON.parse(data)
+            if (!isRecord(value) || Object.values(value).some(root => !isRecord(root) || typeof root.uuid !== 'string' || !root.uuid))
+                throw new Error(`Invalid persisted roots for ${entry.uuid}`)
+            const roots = normalizeRoots(value)
+            for (const name of Object.keys(roots)) if (roots[name].parent !== value[name].parent)
+                throw new Error(`Unresolved persisted parent for ${name}`)
+            return roots
+        }
+        let roots
+        if (stored !== undefined) roots = restore(stored)
+        else {
+            roots = normalizeRoots(config.roots)
+            const request = persistenceRequest(entry, { operation: 'write', kind: 'roots', data: JSON.stringify(roots) }, path)
+            if (persistence.initializeRoots) roots = restore(await persistence.initializeRoots(request))
+            else if (persistence !== emptyPersistence) {
+                const accepted = await persistence.execute(request)
+                if (accepted === false || accepted?.accepted === false) throw new Error('Root persistence rejected')
+                await persistence.idle?.()
+            }
+        }
         Object.assign(entry, {
             path, treeOptions, roots, schema: rootSchema(roots),
             rootNamesByUuid: new Map(Object.entries(roots).map(([name, root]) => [root.uuid, name])),
             rootPaths: new Map(), rootLayouts: new Map(), resolving: new Map(), creating: new Set()
         })
-        this.#save(entry)
-
         const root = Object.freeze({
             get: name => structuredClone(name === undefined ? entry.roots : entry.roots[name]),
             execute: request => guard ? guard(() => this.#setRoots(entry, request)) : this.#setRoots(entry, request)
@@ -315,9 +334,12 @@ export class Trees {
         return { _id, uuid: entry.uuid, persistence: [], db, get roots() { return root.get() } }
     }
 
-    #save(entry) {
-        submitPersistence(entry, { operation: 'write', kind: 'roots', data: JSON.stringify(entry.roots) },
-            this.options.persistence ?? emptyPersistence)
+    async #save(entry) {
+        const persistence = this.options.persistence ?? emptyPersistence
+        const request = persistenceRequest(entry, { operation: 'write', kind: 'roots', data: JSON.stringify(entry.roots) })
+        const accepted = await persistence.execute(request)
+        if (accepted === false || accepted?.accepted === false) throw new Error('Root persistence rejected')
+        await (persistence.localIdle ?? persistence.idle)?.()
     }
 
     async #setRoots(entry, { operation, path, data } = {}) {
@@ -373,7 +395,7 @@ export class Trees {
         entry.rootPaths.clear()
         entry.rootLayouts.clear()
         entry.rootNamesByUuid = namesByUuid
-        this.#save(entry)
+        await this.#save(entry)
         const trees = new Map()
         for (const { primary, rootName } of entries) {
             let names = trees.get(primary)

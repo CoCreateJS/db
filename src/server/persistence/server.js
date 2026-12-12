@@ -1,5 +1,5 @@
 import { createLeafLogs } from './log.js'
-import { access, open, mkdir, readFile, readdir, rename, rm, unlink, writeFile } from 'node:fs/promises'
+import { access, open, link, mkdir, readFile, readdir, rename, rm, unlink, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { createStorage, persistencePath } from './core.js'
@@ -141,6 +141,20 @@ export async function init(options = {}) {
         }
     })
     const disk = createStorage(accessDisk, { ...options, resolvePath, logs })
+    // Publish a complete initial roots file without replacing a competing initializer.
+    disk.initializeRoots = async request => {
+        const file = resolvePath(request)
+        await ensureDirectory(dirname(file))
+        const temporary = `${file}.${process.pid}.${temporaryId++}.tmp`
+        try {
+            await writeFile(temporary, request.data, { flag: 'wx' })
+            try {
+                await link(temporary, file)
+                if (mirrorsToBucket) persistence.onDiskComplete(request)
+            } catch (error) { if (error.code !== 'EEXIST') throw error }
+            return await readFile(file, 'utf8')
+        } finally { await unlink(temporary).catch(error => { if (error.code !== 'ENOENT') throw error }) }
+    }
     if (!mirrorsToBucket) return disk
     persistence = createPersistence(disk, bucketOptions)
     return persistence

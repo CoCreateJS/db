@@ -67,6 +67,7 @@ async function createRuntime(server = {}, options = {}) {
 async function init(server = {}, options = {}) {
     const config = options.config ?? server.config?.get('db')
     const runtime = await createRuntime(server, { ...options, config })
+    if (server.organizationId) await runtime.organizations.get(server.organizationId)
     runtime.listen()
     const db = {
         get config() { return runtime.config },
@@ -118,7 +119,7 @@ class DB {
         this.#server = server
         this.#persistence = persistence
         this.#platformOrganizationUuid = server.organizationId ?? config.organizationId
-        this.#treeOptions = { ...options.treeOptions, path: config.path,
+        this.#treeOptions = { ...options.treeOptions, path: config.persistencePath,
             size: options.treeOptions?.size ?? options.size,
             leafSize: options.treeOptions?.leafSize ?? options.leafSize }
         const availableMemory = options.memoryBaseline?.available
