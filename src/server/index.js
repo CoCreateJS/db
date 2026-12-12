@@ -201,8 +201,7 @@ class DB {
 
     async #initializeOrganization(entry, record, platform) {
         const uuid = entry.uuid
-        if (record && !isRecord(record.roots)) throw new Error(`Organization ${uuid} does not define roots`)
-        const roots = record?.roots ?? this.initialConfig.roots
+        const roots = record ? record.roots : this.initialConfig.roots
         const organization = await this.trees.initializeOrganization(entry, { roots }, {
             _id: record?._id, path: this.#treeOptions.path, treeOptions: this.#treeOptions,
             guard: operation => this.#track(operation)

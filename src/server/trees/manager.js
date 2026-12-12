@@ -362,6 +362,11 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
             delete value.root
         }
         const structuralLeaf=structural(value._tree)
+        if (structuralLeaf) {
+            const existing = names.get(JSON.stringify([value._tree, value.name]))
+            if (existing !== undefined && existing !== value.uuid)
+                throw new Error(`Conflicting structural identity: ${value._tree}/${value.name}`)
+        }
         const leaf=createLeaf(value,structuralLeaf)
         db.leaves.set(leaf.uuid,leaf)
         if(leaf._tree==='object')identities.set(leaf._id,leaf.uuid)

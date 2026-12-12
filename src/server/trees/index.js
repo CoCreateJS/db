@@ -483,6 +483,7 @@ export class Trees {
                     const found = await this.#run(entry, primary, { execute: `${root}.read`, [root]: { name: ref.name } }, root)
                     if (!found.success) throw new Error(found.error.join(', '))
                     leaves = found[root]
+                    if (leaves.length > 1) throw new Error(`Conflicting structural identity: ${root}/${ref.name}`)
                 } else if (!ref) {
                     const resident = await this.#executeTree(entry, { operation: 'listRoots', uuid: primary,
                         root })
