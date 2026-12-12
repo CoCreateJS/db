@@ -74,6 +74,41 @@ function geoCandidate(key, condition, fields) {
     return alternatives.length ? { kind: 'or', nodes: alternatives, estimate: alternatives.reduce((sum, node) => sum + (node.estimate ?? Infinity), 0) } : undefined
 }
 
+// A bounded L1/L2/L-infinity distance implies a bound on each component.
+// Keep the exact predicate residual; select at most four inexpensive columns.
+function vectorCandidate(key, condition, fields) {
+    const distance = condition?.$distance
+    if (!distance || typeof distance !== 'object') return
+    const { center, metric = 'euclidean' } = distance
+    if (!['euclidean', 'manhattan', 'chebyshev'].includes(metric) ||
+        !Array.isArray(center) || !center.length) return
+    for (let i = 0; i < center.length; i++) if (!Number.isFinite(center[i])) return
+    const upper = ['$eq', '$lt', '$lte'].filter(op => Object.hasOwn(distance, op)).map(op => distance[op])
+    if (!upper.length || upper.some(value => !Number.isFinite(value) || value < 0)) return
+    const radius = Math.min(...upper)
+    // Squared subnormal differences can round down in the shared L2 metric.
+    if (metric === 'euclidean' && radius < 1e-150) return
+    const candidates = []
+    for (let i = 0; i < center.length; i++) {
+        const keyPath = path(`${key}.${i}`)
+        const sources = (fields.exact.get(keyPath) ?? []).filter(field => field.type === 'number')
+        if (!sources.length) continue
+        // Expand outward to account for floating-point subtraction and rounding.
+        const padding = Math.max(Math.abs(center[i]), radius) * Number.EPSILON * 8 + Number.MIN_VALUE
+        const min = center[i] - radius - padding, max = center[i] + radius + padding
+        if (!Number.isFinite(min) || !Number.isFinite(max)) continue
+        const estimate = sources.reduce((sum, field) => {
+            const span = field.max - field.min
+            const fraction = Number.isFinite(span) && span > 0
+                ? Math.min(1, (max - min) / span) : 1
+            return sum + (field.count ?? Infinity) * Math.max(fraction, Number.EPSILON)
+        }, 0)
+        candidates.push({ kind: 'field', key: keyPath, condition: { $gte: min, $lte: max }, sources, estimate })
+    }
+    candidates.sort((a, b) => a.estimate - b.estimate)
+    return candidates.length ? every(candidates.slice(0, 4)) : undefined
+}
+
 function expression(query, fields) {
     if (query == null) return { kind: 'all' }
     if (Array.isArray(query)) return every(query.map(part => expression(part, fields)))
@@ -93,7 +128,8 @@ function expression(query, fields) {
                 const candidate = geoCandidate(key, condition, fields)
                 return candidate ? every([{ kind: 'residual' }, candidate]) : { kind: 'residual' }
             }
-            return { kind: 'residual' }
+            const candidate = vectorCandidate(key, condition, fields)
+            return candidate ? every([{ kind: 'residual' }, candidate]) : { kind: 'residual' }
         }
         const fieldPath = path(key)
         const members = condition && !Array.isArray(condition) && Object.hasOwn(condition, '$in')
