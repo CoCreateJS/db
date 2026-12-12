@@ -473,7 +473,7 @@ test('bounded vector distance uses existing numeric columns and preserves exact 
 })
 
 test('bounded sorted prefix agrees with full Utils sorting and retains total count', () => {
-    const values = Array.from({ length: 1500 }, (_, i) => ({
+    const values = Array.from({ length: 6000 }, (_, i) => ({
         uuid: String(i).padStart(5, '0'), rank: i % 7,
         embedding: i % 17 === 0 ? null : [Math.sin(i), Math.cos(i), i % 5]
     }))

@@ -31,7 +31,10 @@ function ranges(condition, sourceType) {
 export function boundedResults(sort, capacity) {
     const rows = []
     const bounded = Number.isSafeInteger(capacity) && capacity > 0
-    const batch = bounded ? Math.max(64, capacity) : Infinity
+    // Keep small pages bounded without repeatedly sorting tiny batches when
+    // many documents match. The fixed floor limits compaction work while the
+    // retained set remains independent of the total candidate count.
+    const batch = bounded ? Math.max(4096, capacity) : Infinity
     let count = 0
     const compact = () => {
         sortData(rows, sort)

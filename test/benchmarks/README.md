@@ -61,6 +61,12 @@ The standard CoCreateDB lane is memory-only and in-process. Provider lanes use t
 
 Diagnostic benchmarks are separate from provider summaries and do not alter the standard fixture or its results.
 
+### Bounded query-sort follow-up
+
+The 4,096-candidate compaction floor has correctness coverage, but its memory and latency effects above that threshold still need a controlled benchmark. The exploratory 1K/5K sweep did not cross the floor, and the 20K run did not finish all cases while index queues were draining under concurrent host load.
+
+For the follow-up, compare the current implementation with DB `1f32c7d` (full result sorting) and `18ca183` (the earlier 64-candidate compaction), keeping the Utils revision, Node version, fixture, and host load matched. Measure public `DB.execute()` read response latency, heap and RSS, candidate document hydration and persistence reads for candidate sets below and above 4,096. Vary collection size, vector dimensions, indexed filter selectivity, and hot versus cold documents. Repeat trials and report latency distributions; retain exact result ordering, pagination, and total-count checks in every case. This is a benchmark follow-up only; keep the existing index and hydration design in scope.
+
 ```sh
 npm run benchmark:ranges
 npm run benchmark:weighted-eviction -- 10000 0.5
