@@ -8,6 +8,8 @@ const uuidValue = () => uuid().replaceAll('-', '')
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 const STOP = Symbol.for('cocreate.db.tree.stop')
 const INDEX_BATCH_SIZE = 1024
+const revision = Symbol.for('cocreate.db.resourceRevision')
+let nextRevision = 0
 
 const defer = callback => typeof globalThis.setImmediate === 'function'
     ? { handle: globalThis.setImmediate(callback), immediate: true }
@@ -137,6 +139,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         }
     }
     function queueIndex(leaf, changedPaths) {
+        leaf[revision] = ++nextRevision
         enqueue(leaf, {
             operation: deleted.get(leaf.uuid) === leaf ? 'delete' : 'write',
             paths: changedPaths === undefined ? null : [...changedPaths]
@@ -171,8 +174,8 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
             const leaves = Object.create(null)
             for (const { leaf } of batch) {
                 leaves[leaf.uuid] = deleted.get(leaf.uuid) === leaf
-                    ? { operation: 'delete' }
-                    : { operation: 'write' }
+                    ? { operation: 'delete', revision: leaf[revision] }
+                    : { operation: 'write', revision: leaf[revision] }
             }
             storeChanges(leaves, db.local?.takeChanges(), configurationChanged())
             indexed = true
@@ -351,6 +354,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         return leaf
     }
     function bindLeaf(leaf) {
+        Object.defineProperty(leaf, revision, { value: ++nextRevision, writable: true })
         deferLeaf(leaf,handler)
         Object.defineProperty(leaf, Symbol.for("cocreate.deleteLeaf"), {value:()=>remove(leaf)})
         Object.defineProperty(leaf, Symbol.for("cocreate.isLiveLeaf"), {value:async()=>await getLeaf(leaf.uuid)===leaf})
