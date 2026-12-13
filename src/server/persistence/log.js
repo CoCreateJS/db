@@ -165,6 +165,10 @@ export function createLeafLogs(access, resolvePath, readRange, withReader) {
                 while (!await logs.materialize(request)) {}
             return await access(request, path)
         },
+        async deleted(request) {
+            if (request.kind !== 'leaf') return false
+            return (await load(address(request))).leaves.get(request.uuid)?.operation === 'delete'
+        },
         async recover(request) {
             const state = await load(address(request))
             return state.remaining.length > 0
