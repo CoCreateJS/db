@@ -48,7 +48,7 @@ export function pathSegments(value) { return relativePath(value).split('/').filt
 export const isMissingDiskError = error => error?.code === 'ENOENT' || error?.name === 'NotFoundError'
 
 /** Adapter-owned write queue. Mutations return after insertion, never after I/O. */
-export function createStorage(access, { concurrency = 16, onError = console.error, resolvePath = persistencePath, logs } = {}) {
+export function createStorage(access, { concurrency = 16, onError = console.error, resolvePath = persistencePath, logs, resolveResident } = {}) {
     if (!Number.isInteger(concurrency) || concurrency < 1) throw new TypeError('Disk concurrency must be a positive integer')
     const queue = new Map(), pending = new Map(), running = new Map(), failed = new Map()
     const leaves = new Map(), materializations = new Map(), materializing = new Set(), logFailures = new Map(), harvesting = new Map(), changes = new Set()
@@ -87,13 +87,26 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
         scheduled = true
         defer(() => { scheduled = false; pump() })
     }
+    async function resolveData(request) {
+        if (request.operation !== 'write') return undefined
+        if (request.data !== undefined) return request.data
+        const data = await resolveResident?.(request) ?? await logs?.resolve(request)
+        if (data === undefined) throw new Error(`Missing pending resource: ${resolvePath(request)}`)
+        return data
+    }
+    async function write(job) {
+        const request = job.request.operation === 'write'
+            ? { ...job.request, data: await resolveData(job.request) }
+            : job.request
+        return logs ? logs.write(request, job.path) : access(request, job.path)
+    }
     function start(job, source) {
         const { path } = job
         source.delete(path)
         running.set(path, job)
         active++
         if (job.request.kind !== 'leaf') activePriority++
-        Promise.resolve().then(() => logs ? logs.write(job.request, path) : access(job.request, path)).then(() => {
+        Promise.resolve().then(() => write(job)).then(() => {
             running.delete(path)
             release(job)
         }, error => {
@@ -165,7 +178,7 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
                 running.set(job.path, job)
             }
             active++; activePriority++
-            try { await logs.save(request, jobs) }
+            try { await logs.save(request, jobs, resolveData) }
             catch (error) {
                 for (const job of jobs) if (!queued(job.path)) { failed.set(job.path, job); errors.set(job.path, error) }
                 throw error
@@ -189,9 +202,12 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
                 if (queued) {
                     if (request.operation === 'has') return queued.operation !== 'delete'
                     if (queued.operation === 'delete') return undefined
-                    if (typeof queued.data === 'string') return queued.data
-                    if (ArrayBuffer.isView(queued.data) || queued.data instanceof ArrayBuffer)
-                        return new TextDecoder('utf-8', { ignoreBOM: true }).decode(queued.data)
+                    const version = reader.version
+                    const data = await resolveData(queued)
+                    if (version !== reader.version) continue
+                    if (typeof data === 'string') return data
+                    if (ArrayBuffer.isView(data) || data instanceof ArrayBuffer)
+                        return new TextDecoder('utf-8', { ignoreBOM: true }).decode(data)
                     // Streams/Blobs are owned by the writer, not consumed twice.
                     await idle()
                     continue
