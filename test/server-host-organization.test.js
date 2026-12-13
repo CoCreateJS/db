@@ -32,3 +32,41 @@ test('the configured server hostname resolves to the platform organization witho
         await db.persistence.idle()
     }
 })
+
+test('the configured server hostname applies stored platform host routing metadata', async () => {
+    const organizationId = 'platform-server-host-mapping'
+    const host = 'dev.example.test'
+    const db = await createRuntime({ organizationId, host }, { persistence: new MemoryDisk() })
+
+    try {
+        const platform = await db.organizations.get(organizationId)
+        const saved = await db.execute({
+            execute: 'db.object.create',
+            organizationId,
+            storage: 'production',
+            database: 'app',
+            array: 'organizations',
+            object: {
+                uuid: organizationId,
+                roots: platform.roots,
+                host: [{ name: host, storage: 'dev', database: 'app' }]
+            }
+        })
+        assert.equal(saved.success, true, saved.error?.join('; '))
+        await db.persistence.idle()
+
+        const read = await db.execute({
+            execute: 'db.object.read',
+            organizationId,
+            host,
+            array: 'keys',
+            filter: { query: {}, limit: 1 }
+        })
+        assert.equal(read.success, true, read.error?.join('; '))
+        assert.equal(read.storage, 'dev')
+        assert.equal(read.database, 'app')
+    } finally {
+        await db.close()
+        await db.persistence.idle()
+    }
+})

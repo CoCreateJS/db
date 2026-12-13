@@ -177,6 +177,12 @@ class DB {
                 (!uuid || String(uuid) === String(this.#platformOrganizationUuid))
             if (isPlatformHost) {
                 uuid = this.#platformOrganizationUuid
+                const resident = this.trees.organizations.get(uuid)
+                const hostMappings = resident?.organization?.host
+                if (!Array.isArray(hostMappings) ||
+                    !hostMappings.some(entry => matchesHostname(entry?.name, host))) {
+                    record = await this.#readPlatformOrganization({ uuid })
+                }
             } else {
                 record = await this.#readPlatformOrganization({ host })
                 if (!record || uuid && String(record.uuid) !== String(uuid))
@@ -236,13 +242,13 @@ class DB {
     async #readPlatformOrganization({ uuid, host } = {}) {
         const platform = await this.#getOrganization(this.#platformOrganizationUuid)
         const hostnamePattern = host && `^${host.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`
-        const query = host
-            ? { host: { $elemMatch: { name: { $regex: hostnamePattern, $options: 'i' } } } }
-            : { uuid }
+        const selection = host
+            ? { filter: { query: { host: { $elemMatch: { name: { $regex: hostnamePattern, $options: 'i' } } } }, limit: 1 } }
+            : { object: { uuid } }
         const result = await this.trees.executeRequest(platform, {
             execute: 'object.read', organizationId: platform.uuid,
             ...this.#platformScope(), array: 'organizations',
-            filter: { query, limit: 1 }
+            ...selection
         })
         if (!result.success) throw new Error(result.error?.join('; ') || 'Unable to resolve organization from the platform')
         return result.object?.find(organization => host
@@ -252,8 +258,8 @@ class DB {
 
     #platformScope() {
         return {
-            storage: 'production',
-            database: 'app'
+            storage: this.initialConfig.storage ?? 'production',
+            database: this.initialConfig.database ?? 'app'
         }
     }
 
@@ -366,9 +372,9 @@ class DB {
 
             const isConfiguredPlatformHost = organizationId === this.#platformOrganizationUuid &&
                 host && matchesHostname(host, this.#server.host)
-            const selector = host && !isConfiguredPlatformHost
-                ? { ...(organizationId ? { organizationId: organizationId } : {}), host }
-                : organizationId ?? { host }
+            const selector = host
+                ? { ...(organizationId ? { organizationId } : {}), host }
+                : organizationId
             const entry = await this.#getOrganization(selector)
             const { organization } = entry
             request.organizationId = organization.uuid
