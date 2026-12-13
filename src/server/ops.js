@@ -271,36 +271,19 @@ export const isMissingDiskError = error => error?.code === 'ENOENT' || error?.na
 import { readFile, readdir, unlink, rm, link, opendir } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { homedir } from 'node:os'
-import { createBucketTarget } from './ops/bucket.js'
 
 export async function init(options = {}) {
     const root = resolve(options.directory ?? join(homedir(), '.cocreate', 'db'))
     await mkdir(root, { recursive: true })
-    const config = options.bucket ?? options.buckets ?? options.bucketTargets
-    const source = config?.targets ?? config?.targetsByOrganization ?? config
-    const external = new Map(), clients = new Map()
+    const external = new Map()
     let running, failure, sequence = 0
     const resolvePath = request => {
         const key = persistencePath(request)
         if (key === undefined) return
         return join(['file', 'directory'].includes(request.kind) ? root : resolve(request.path ?? root), key)
     }
-    const keyFor = request => {
-        const key = persistencePath(request)
-        return request.path && !['file', 'directory'].includes(request.kind)
-            ? request.path.replace(/\/+$/, '') + '/' + key : key
-    }
-    async function targets(request) {
-        let list = typeof source === 'function' ? await source(request) : source
-        if (!list) return []
-        if (typeof list === 'string' || list.url || list.endpoint || list.bucket) list = [list]
-        if (!Array.isArray(list)) list = list[request.organizationId] ?? list.default ?? []
-        return list.map(target => {
-            const key = typeof target === 'string' ? target : JSON.stringify(target)
-            if (!clients.has(key)) clients.set(key, createBucketTarget(target))
-            return clients.get(key)
-        })
-    }
+    const keyFor = resolvePath
+    const getTargets = options.getTargets ?? (async payload => [])
     async function physical(request, path = resolvePath(request)) {
         switch (request.operation) {
             case 'read': return readFile(path, request.bytes ? undefined : 'utf8')
@@ -327,14 +310,18 @@ export async function init(options = {}) {
         if (running || failure || !external.size) return
         running = (async () => {
             for (const [key, resource] of external) {
-                const destinations = await targets(resource)
+                const destinations = await getTargets(resource)
+                if (!destinations.length) {
+                    if (external.get(key) === resource) external.delete(key)
+                    continue
+                }
                 const data = resource.operation === 'write'
                     ? await physical({ ...resource, operation: 'read', bytes: true }) : undefined
                 if (external.get(key) !== resource) continue
+                const payload = data === undefined ? resource : { ...resource, data }
                 for (const target of destinations) {
                     if (external.get(key) !== resource) break
-                    if (resource.operation === 'delete') await target.delete(key)
-                    else await target.write(key, data)
+                    await target.execute(payload)
                 }
                 if (external.get(key) === resource) external.delete(key)
             }
@@ -342,7 +329,7 @@ export async function init(options = {}) {
             .finally(() => { running = undefined; scheduleExternal() })
     }
     function publish(request) {
-        if (!config || request.bucketCache || !['roots', 'root', 'branch', 'leaf'].includes(request.kind)) return
+        if (request.bucketCache || !['roots', 'root', 'branch', 'leaf'].includes(request.kind)) return
         const { data, ...resource } = request
         external.set(keyFor(resource), resource)
         scheduleExternal()
@@ -372,8 +359,8 @@ export async function init(options = {}) {
             return operation === 'has' ? false : operation === 'list' ? [] : undefined
         if (operation === 'read') data = await request.awarenessRead?.()
         if (data === undefined || operation !== 'read') {
-            for (const target of await targets(request)) {
-                data = await target[operation](keyFor(request))
+            for (const target of await getTargets(request)) {
+                data = await target.execute(request)
                 if (operation === 'read' ? data !== undefined : operation === 'has' ? data : data?.length) break
             }
         }
@@ -413,4 +400,4 @@ export async function init(options = {}) {
         deleted: request => disk.deleted(request) || external.get(keyFor(request))?.operation === 'delete' }
 }
 export const initPersistence = init
-export default { init, createStorage, createBucketTarget }
+export default { init, createStorage }
