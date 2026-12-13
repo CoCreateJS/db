@@ -109,7 +109,7 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
     async function resolveData(request) {
         if (request.operation !== 'write') return undefined
         if (request.data !== undefined) return request.data
-        const data = await resolveResident?.(request) ?? await logs?.resolve(request)
+        const data = resolveResident?.(request) ?? await logs?.resolve(request)
         if (data === undefined) throw new Error(`Missing pending resource: ${resolvePath(request)}`)
         return data
     }
