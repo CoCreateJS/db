@@ -29,7 +29,7 @@ export function createLeafLogs(access, resolvePath, readRange) {
             let header = ''
             let headerLength = 0
             for (;;) {
-                const bytes = await readRange(path, position + headerLength, 1024)
+                const bytes = await readRange(path, position + headerLength, 1024, true)
                 if (!bytes.byteLength) {
                     if (headerLength) throw new Error('Incomplete log header')
                     return { leaves, remaining: [...leaves.values()], cursor: 0 }
