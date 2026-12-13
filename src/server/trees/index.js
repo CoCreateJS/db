@@ -1,6 +1,6 @@
 import { touchRevision } from '../persistence/revision.js'
 import { uuid, sortData } from '@cocreate/utils'
-import { emptyPersistence } from '../persistence/index.js'
+import { emptyPersistence } from '../persistence.js'
 import { Tree } from './tree/index.js'
 import { treeContexts } from './tree/context.js'
 
@@ -89,8 +89,7 @@ export class Trees {
     #entry(uuid) {
         let entry = this.organizations.get(uuid)
         if (!entry) {
-            entry = { uuid, trees: new Map(), awarenessExecute: this.options.awarenessExecute,
-                awarenessServer: this.options.awarenessServer }
+            entry = { uuid, trees: new Map() }
             this.organizations.set(uuid, entry)
         }
         return entry
@@ -125,8 +124,6 @@ export class Trees {
             tree = new Tree()
             tree.uuid = uuid
             tree.organizationId = entry.uuid
-            tree.awarenessExecute = entry.awarenessExecute
-            tree.awarenessServer = entry.awarenessServer
             tree.awarenessRootPrimary = entry.roots?.storage?.uuid
             if (this.options.persistence) tree.persistence = this.options.persistence
             if (this.options.planner) tree.planner = this.options.planner
