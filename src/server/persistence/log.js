@@ -8,7 +8,7 @@ const asBytes = data => typeof data === 'string' ? encoder.encode(data)
     : (() => { throw new TypeError('Harvest logs require serialized text or bytes') })()
 
 /** One length-indexed, temporary leaf snapshot per primary. Physical I/O stays in the provider. */
-export function createLeafLogs(access, resolvePath, readRange) {
+export function createLeafLogs(access, resolvePath, readRange, withReader) {
     const states = new Map()
     const address = request => resolvePath({ ...request, operation: 'read', kind: 'root', uuid: request.primary }).replace(/root\.json$/, 'leaves.log')
 
@@ -23,13 +23,14 @@ export function createLeafLogs(access, resolvePath, readRange) {
     }
 
     async function indexLog(path) {
+        return withReader(path, async (read, size) => {
         const leaves = new Map()
         let position = 0
         for (;;) {
             let header = ''
             let headerLength = 0
             for (;;) {
-                const bytes = await readRange(path, position + headerLength, 1024, true)
+                const bytes = await read(position + headerLength, 1024, true)
                 if (!bytes.byteLength) {
                     if (headerLength) throw new Error('Incomplete log header')
                     return { leaves, remaining: [...leaves.values()], cursor: 0 }
@@ -43,13 +44,14 @@ export function createLeafLogs(access, resolvePath, readRange) {
             }
             const entry = JSON.parse(decoder.decode(Uint8Array.from(header, char => char.charCodeAt(0))))
             if (typeof entry.uuid !== 'string' || !entry.uuid || !['write', 'delete'].includes(entry.operation) || !Number.isSafeInteger(entry.length) || entry.length < 0 || (entry.operation === 'delete' && entry.length !== 0) || leaves.has(entry.uuid)) throw new Error('Invalid log record')
-            if (entry.length) await readRange(path, position + headerLength + entry.length - 1, 1)
+            if (position + headerLength + entry.length > size) throw new Error('Incomplete log record')
             // Recovered revisions belong to a previous runtime and cannot certify resident contents.
             delete entry.revision
             entry.headerLength = headerLength
             leaves.set(entry.uuid, entry)
             position += headerLength + entry.length
         }
+        })
     }
 
     function load(path) {
@@ -74,7 +76,7 @@ export function createLeafLogs(access, resolvePath, readRange) {
             const entry = state.leaves.get(request.uuid)
             if (!entry || entry.operation === 'delete') return undefined
             if (entry.persistenceGeneration !== request.persistenceGeneration) return undefined
-            if (entry.revision !== request.revision) delete request.revision
+            if (entry.revision !== request.revision) return undefined
             return await readRange(path, positionOf(state, entry), entry.length)
         },
         async read(request, path) {
