@@ -59,34 +59,35 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
     const changed = path => { const reader = readers.get(path); if (reader) reader.version++ }
 
     const counts = new Map()
-    const scope = ({ path, organizationId, primary }) => JSON.stringify([path, organizationId, primary])
-    function adjust(request, delta) {
-        const key = scope(request)
+    const groupKey = request => resolvePath({ ...request, operation: 'read', kind: 'root', uuid: request.primary })
+    const scope = request => request.primary === undefined || request.kind === 'file'
+        ? undefined : groupKey(request)
+    function adjust(key, delta) {
+        if (key === undefined) return
         const count = (counts.get(key) ?? 0) + delta
         if (count) counts.set(key, count)
         else counts.delete(key)
     }
     function publish(job) {
         const previous = queue.get(job.path)
-        if (!previous) adjust(job.request, 1)
-        else if (scope(previous.request) !== scope(job.request)) {
-            adjust(previous.request, -1)
-            adjust(job.request, 1)
+        if (!previous || previous.scope !== job.scope) {
+            if (previous) adjust(previous.scope, -1)
+            adjust(job.scope, 1)
         }
         queue.set(job.path, job)
     }
     function release(job) {
-        const next = afterClear.get(job.path) ?? pending.get(job.path) ?? leaves.get(job.path) ?? running.get(job.path) ?? (queue.get(job.path)?.state === 'failed' ? queue.get(job.path) : undefined)
+        if (latest(job.path) !== job) return
+        if (job.state === 'failed') return
+        const next = afterClear.get(job.path) ?? pending.get(job.path) ?? leaves.get(job.path) ?? running.get(job.path)
         if (next) publish(next)
         else {
-            const previous = queue.get(job.path)
-            if (previous) adjust(previous.request, -1)
+            adjust(job.scope, -1)
             queue.delete(job.path)
         }
     }
     const pendingCount = request => counts.get(scope(request)) ?? 0
     const queued = path => pending.get(path) ?? leaves.get(path)
-    const groupKey = request => resolvePath({ ...request, operation: 'read', kind: 'root', uuid: request.primary })
     const wait = () => new Promise(resolve => changes.add(resolve))
     function notify() { for (const resolve of changes) resolve(); changes.clear() }
     function settled() {
@@ -283,8 +284,9 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
         const superseded = !!previous
         errors.delete(path)
         // Leaf scheduling and harvesting share the scoped log address resolved at handoff.
-        const logKey = logs && request.kind === 'leaf' ? groupKey(request) : undefined
-        const job = { request, path, logKey, state: clearing ? 'deferred' : 'pending' }
+        const resourceScope = scope(request)
+        const logKey = logs && request.kind === 'leaf' ? resourceScope : undefined
+        const job = { request, path, scope: resourceScope, logKey, state: clearing ? 'deferred' : 'pending' }
         target.set(path, job)
         if (logs && request.kind === 'leaf' && logFailures.has(logKey)) {
             materializations.set(logKey, request)
