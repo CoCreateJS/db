@@ -96,11 +96,15 @@ export function createLeafLogs(access, resolvePath, readRange) {
             }
             async function* contents() {
                 if (previous.remaining.length) {
+                    let position = 0
                     for (const entry of previous.leaves.values()) {
-                        if (replacements.has(entry.uuid)) continue
-                        const { headerLength, ...metadata } = entry
-                        const data = entry.length ? await readRange(path, positionOf(previous, entry), entry.length) : undefined
-                        yield* record(metadata, data)
+                        position += entry.headerLength
+                        if (!replacements.has(entry.uuid)) {
+                            const { headerLength, ...metadata } = entry
+                            const data = entry.length ? await readRange(path, position, entry.length) : undefined
+                            yield* record(metadata, data)
+                        }
+                        position += entry.length
                     }
                 }
                 for (const { request: leaf } of jobs) {
@@ -122,11 +126,14 @@ export function createLeafLogs(access, resolvePath, readRange) {
             if (state.writing) return await state.writing
             state.writing = (async () => {
                 const batch = state.remaining.slice(state.cursor, state.cursor + batchSize)
+                let position = batch.length ? positionOf(state, batch[0]) - batch[0].headerLength : 0
                 const results = await Promise.allSettled(batch.map(async entry => {
+                    const start = position + entry.headerLength
+                    position = start + entry.length
                     const leaf = { ...request, kind: 'leaf', uuid: entry.uuid, operation: entry.operation,
                         ...(entry.persistenceGeneration === undefined ? {} : { persistenceGeneration: entry.persistenceGeneration }),
                         ...(entry.revision === undefined ? {} : { revision: entry.revision }) }
-                    if (entry.operation !== 'delete') leaf.data = await readRange(path, positionOf(state, entry), entry.length)
+                    if (entry.operation !== 'delete') leaf.data = await readRange(path, start, entry.length)
                     await access(leaf, resolvePath(leaf))
                 }))
                 const failure = results.find(result => result.status === 'rejected')
