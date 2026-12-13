@@ -147,6 +147,10 @@ export async function init(options = {}) {
     })
     const disk = createStorage(accessDisk, { ...options, resolvePath, logs })
     disk.readPersisted = request => {
+        if (request.revision !== undefined) {
+            const data = options.resolveResident?.({ ...request, confirmed: true })
+            if (data !== undefined) return data
+        }
         const read = { ...request, operation: 'read', bytes: true }
         return accessDisk(read, resolvePath(read))
     }
