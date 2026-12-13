@@ -100,13 +100,6 @@ export class Trees {
         return count
     }
 
-    get pendingPersistenceCount() {
-        let count = 0
-        for (const entry of this.organizations.values()) for (const tree of entry.trees.values())
-            count += treeContexts.get(tree)?.pendingPersistenceCount ?? 0
-        return count
-    }
-
     #entry(uuid) {
         let entry = this.organizations.get(uuid)
         if (!entry) {
@@ -178,12 +171,12 @@ export class Trees {
             for (const tree of entry.trees.values()) {
                 const context = treeContexts.get(tree)
                 trees.push({ organizationId: id, uuid: tree.uuid, weight: tree.weight, active: tree.active,
-                    pendingIndexCount: context?.pendingIndexCount ?? 0, pendingPersistenceCount: context?.pendingPersistenceCount ?? 0, canDrop: context?.canDrop ?? false,
+                    pendingIndexCount: context?.pendingIndexCount ?? 0, canDrop: context?.canDrop ?? false,
                     leafCount: context?.leafCount ?? 0 })
             }
         }
         return { trees, pendingIndexCount: trees.reduce((sum, tree) => sum + tree.pendingIndexCount, 0),
-            pendingPersistenceCount: trees.reduce((sum, tree) => sum + tree.pendingPersistenceCount, 0), harvested: this.harvested }
+            harvested: this.harvested }
     }
 
     #lowestWeight(organizationId, attempted = new Set()) {
@@ -290,7 +283,7 @@ export class Trees {
                     this.#treeLayouts.set(tree, layout)
                     return
                 }
-                case 'occupied': return context.pendingIndexCount > 0 || context.pendingPersistenceCount > 0 || tree.active > 1 || context.leafCount > 0 ||
+                case 'occupied': return context.pendingIndexCount > 0 || tree.active > 1 || context.leafCount > 0 ||
                     tree.config.indexes.some(index => index.key === '_tree' && index.count > 0)
                 default: throw new Error(`Unsupported Tree operation: ${operation}`)
             }
