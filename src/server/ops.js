@@ -335,7 +335,7 @@ export async function init(options = {}) {
             .finally(() => { running = undefined; scheduleExternal() })
     }
     function publish(request) {
-        if (request.bucketCache || !['roots', 'root', 'branch', 'leaf'].includes(request.kind)) return
+        if (request.bucketCache || request.serverId !== undefined || request.workerId !== undefined || !['roots', 'root', 'branch', 'leaf'].includes(request.kind)) return
         const { data, ...resource } = request
         external.set(keyFor(resource), resource)
         scheduleExternal()
@@ -354,6 +354,8 @@ export async function init(options = {}) {
         }
         if (['write', 'delete', 'cancel'].includes(operation)) {
             external.delete(keyFor(request))
+            if (operation !== 'cancel' && request.serverId === undefined && request.workerId !== undefined)
+                return disk.execute({ ...request, operation: 'cancel' })
             return disk.execute(request)
         }
         let data
