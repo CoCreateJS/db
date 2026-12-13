@@ -654,6 +654,8 @@ export class Trees {
             if (organizationId !== undefined && id !== organizationId) continue
             entry.closed = true
             await Promise.all([...entry.trees.values()].map(tree => tree.close()))
+            const adapters = new Set([...entry.trees.values()].map(tree => tree.persistence))
+            for (const persistence of adapters) await (persistence.localIdle ?? persistence.idle)?.()
             entry.trees.clear()
             this.organizations.delete(id)
         }
