@@ -164,11 +164,12 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
             while (busy() || active === concurrency) await wait()
             if (logFailures.has(key)) throw errors.get(`log:${key}`)
             for (const job of failed.values()) if (priority(job)) throw errors.get(job.path)
-            const jobs = [], group = queue[request.primary]?.leaf
-            for (const uuid in group) {
-                const path = resolvePath(group[uuid])
-                const job = leaves.get(path) ?? failed.get(path)
-                if (job && matches(job)) jobs.push(job)
+            const jobs = []
+            for (const job of leaves.values()) {
+                if (matches(job)) jobs.push(job)
+            }
+            for (const [path, job] of failed) {
+                if (job.request.kind === 'leaf' && !leaves.has(path) && matches(job)) jobs.push(job)
             }
             if (!jobs.length) return
             for (const job of jobs) {
