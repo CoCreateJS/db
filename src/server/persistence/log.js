@@ -12,26 +12,47 @@ export function createLeafLogs(access, resolvePath, readRange) {
     const states = new Map()
     const address = request => resolvePath({ ...request, operation: 'read', kind: 'root', uuid: request.primary }).replace(/root\.json$/, 'leaves.log')
 
-    function indexBytes(data) {
-        const bytes = asBytes(data)
-        const newline = bytes.indexOf(10)
-        return indexEntries(JSON.parse(decoder.decode(bytes.subarray(0, newline))), newline + 1)
-    }
-
-    function indexEntries(entries, position) {
-        const leaves = new Map()
-        for (const entry of entries) {
-            entry.position = position
-            leaves.set(entry.uuid, entry)
+    function positionOf(state, target) {
+        let position = 0
+        for (const entry of state.leaves.values()) {
+            position += entry.headerLength
+            if (entry === target) return position
             position += entry.length
         }
-        return { leaves, remaining: [...leaves.values()], cursor: 0 }
+        throw new Error('Missing log entry')
+    }
+
+    async function indexLog(path) {
+        const leaves = new Map()
+        let position = 0
+        for (;;) {
+            let header = ''
+            let headerLength = 0
+            for (;;) {
+                const bytes = await readRange(path, position + headerLength, 1024)
+                if (!bytes.byteLength) {
+                    if (headerLength) throw new Error('Incomplete log header')
+                    return { leaves, remaining: [...leaves.values()], cursor: 0 }
+                }
+                const newline = bytes.indexOf(10)
+                const length = newline < 0 ? bytes.byteLength : newline
+                // Headers contain UTF-8 JSON; collect bytes before decoding.
+                header += Array.from(bytes.subarray(0, length), byte => String.fromCharCode(byte)).join('')
+                headerLength += length + (newline < 0 ? 0 : 1)
+                if (newline >= 0) break
+            }
+            const entry = JSON.parse(decoder.decode(Uint8Array.from(header, char => char.charCodeAt(0))))
+            if (!Number.isSafeInteger(entry.length) || entry.length < 0 || leaves.has(entry.uuid)) throw new Error('Invalid log record')
+            entry.headerLength = headerLength
+            leaves.set(entry.uuid, entry)
+            position += headerLength + entry.length
+        }
     }
 
     function load(path) {
         let state = states.get(path)
         if (!state) {
-            state = access({ operation: 'read', kind: 'file', bytes: true }, path).then(indexBytes).catch(error => {
+            state = indexLog(path).catch(error => {
                 if (isMissingDiskError(error)) return { leaves: new Map(), remaining: [], cursor: 0 }
                 states.delete(path)
                 throw error
@@ -50,7 +71,7 @@ export function createLeafLogs(access, resolvePath, readRange) {
             const entry = state.leaves.get(request.uuid)
             if (!entry || entry.operation === 'delete') return undefined
             if (entry.persistenceGeneration !== request.persistenceGeneration) return undefined
-            return await readRange(path, entry.position, entry.length)
+            return await readRange(path, positionOf(state, entry), entry.length)
         },
         async read(request, path) {
             if (request.kind !== 'leaf') return await access(request, path)
@@ -60,28 +81,25 @@ export function createLeafLogs(access, resolvePath, readRange) {
             if (!entry) return await access(request, path)
             if (request.operation === 'has') return entry.operation !== 'delete'
             if (entry.operation === 'delete') return undefined
-            try { return decoder.decode(await readRange(logPath, entry.position, entry.length)) }
+            try { return decoder.decode(await readRange(logPath, positionOf(state, entry), entry.length)) }
             catch (error) { if (isMissingDiskError(error)) return await access(request, path); throw error }
         },
         async save(request, jobs, resolveData) {
             const entries = [], replacements = new Set(jobs.map(job => job.request.uuid))
             const path = address(request)
             const previous = await load(path)
-            let position = 0
             async function* record(entry, data) {
                 const header = encoder.encode(JSON.stringify(entry) + '\n')
-                position += header.byteLength
-                entries.push({ ...entry, position })
+                entries.push({ ...entry, headerLength: header.byteLength })
                 yield header
                 if (entry.length) yield data
-                position += entry.length
             }
             async function* contents() {
                 if (previous.remaining.length) {
                     for (const entry of previous.leaves.values()) {
                         if (replacements.has(entry.uuid)) continue
-                        const { position, ...metadata } = entry
-                        const data = entry.length ? await readRange(path, position, entry.length) : undefined
+                        const { headerLength, ...metadata } = entry
+                        const data = entry.length ? await readRange(path, positionOf(previous, entry), entry.length) : undefined
                         yield* record(metadata, data)
                     }
                 }
@@ -106,8 +124,9 @@ export function createLeafLogs(access, resolvePath, readRange) {
                 const batch = state.remaining.slice(state.cursor, state.cursor + batchSize)
                 const results = await Promise.allSettled(batch.map(async entry => {
                     const leaf = { ...request, kind: 'leaf', uuid: entry.uuid, operation: entry.operation,
-                        ...(entry.persistenceGeneration === undefined ? {} : { persistenceGeneration: entry.persistenceGeneration }) }
-                    if (entry.operation !== 'delete') leaf.data = await readRange(path, entry.position, entry.length)
+                        ...(entry.persistenceGeneration === undefined ? {} : { persistenceGeneration: entry.persistenceGeneration }),
+                        ...(entry.revision === undefined ? {} : { revision: entry.revision }) }
+                    if (entry.operation !== 'delete') leaf.data = await readRange(path, positionOf(state, entry), entry.length)
                     await access(leaf, resolvePath(leaf))
                 }))
                 const failure = results.find(result => result.status === 'rejected')
