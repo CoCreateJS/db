@@ -145,7 +145,7 @@ export class Branches {
                 await this.persistRoot()
             } catch (error) {
                 this.initialized = false
-                for (const branch of this.local.resident) if (branch.tree === this) {
+                for (const branch of this.local.resident.values()) if (branch.tree === this) {
                     this.local.remove(branch)
                     this.local.dirty.delete(branch)
                 }
@@ -361,14 +361,14 @@ export class BranchStorage {
         this.resolve = resolve
         this.referenceLeaf = referenceLeaf
         this.resolveLeaf = resolveLeaf
-        this.resident = new Set()
+        this.resident = new Map()
         this.dirty = new Set()
         this.pendingDiscards = new Set()
         this.reads = 0
     }
 
-    add(index) { this.pendingDiscards.delete(index.uuid); this.resident.add(index) }
-    remove(index) { this.resident.delete(index) }
+    add(index) { this.pendingDiscards.delete(index.uuid); this.resident.set(index.uuid, index) }
+    remove(index) { this.resident.delete(index.uuid) }
 
     restore(id, index, value) {
         if (this.resolveLeaf) return restoreIndexEntry(this.referenceLeaf(id), index, value, id)
@@ -384,7 +384,7 @@ export class BranchStorage {
         for (const index of this.dirty) {
             if (tree && index.tree !== tree) continue
             this.dirty.delete(index)
-            if (!this.resident.has(index)) continue
+            if (this.resident.get(index.uuid) !== index) continue
             changes[index.uuid] = { operation: 'write' }
         }
         return changes
