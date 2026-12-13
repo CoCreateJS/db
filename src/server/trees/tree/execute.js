@@ -5,10 +5,10 @@ import { treeContexts } from './context.js'
 const methods = new Set(['create', 'read', 'update', 'delete'])
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 
-async function update(object, input, global = {}) {
+async function update(object, input, global = {}, origin) {
     const { uuid, _id, $update, ...fields } = input
     const patch = { ...fields, ...global, ...$update }
-    const result = await applyUpdate(object, patch, { apply: updateLeaf })
+    const result = await applyUpdate(object, patch, { apply: (object, patch) => updateLeaf(object, patch, origin) })
     if (result.mutation) Object.assign(result.mutation, {
         uuid: object.uuid,
         ...(object._id !== undefined ? { _id: object._id } : {})
@@ -42,6 +42,7 @@ function addAwareness(leaf, awareness, parent = false) {
 /** Default stateless execution path, called as tree.execute(payload). */
 export default async function execute(request = {}) {
     const tree = treeContexts.get(this)
+    const origin = { serverId: request.serverId, workerId: request.workerId }
     let pagination
     const response = { ...request }
     delete response.awareness
@@ -93,7 +94,7 @@ export default async function execute(request = {}) {
                 tree.getPrimaryBranch(request)
                 return result(true)
             }
-            for (const leaf of await tree.createLeaves(root, values)) {
+            for (const leaf of await tree.createLeaves(root, values, origin)) {
                 output.push(leaf)
                 addAwareness(leaf, awareness, true)
             }
@@ -151,13 +152,13 @@ export default async function execute(request = {}) {
                     output.push(leaf)
                     break
                 case 'update': {
-                    const updated = await update(leaf, input, request.$update)
+                    const updated = await update(leaf, input, request.$update, origin)
                     if (updated.mutation) (response.$update ??= []).push(updated.mutation)
                     output.push(updated.object)
                     break
                 }
                 case 'delete': {
-                    await tree.removeLeaf(leaf.uuid)
+                    await tree.removeLeaf(leaf.uuid, origin)
                     output.push(leaf)
                     break
                 }
@@ -199,7 +200,7 @@ export default async function execute(request = {}) {
         if (pagination) pagination.count = matched
 
         if (operation === 'update' && matched === 0 && request.upsert && values.length === 1) {
-            const created = await tree.createLeaf(root, values[0])
+            const created = await tree.createLeaf(root, values[0], origin)
             if (created) {
                 output.push(created)
                 addAwareness(created, awareness, true)
