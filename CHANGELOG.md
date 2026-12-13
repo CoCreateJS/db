@@ -1,3 +1,16 @@
+## [2.1.2](https://github.com/CoCreateJS/db/compare/v2.1.1...v2.1.2) (2026-12-13)
+
+
+### Bug Fixes
+
+* **db:** resolve organization host mappings ([56a9228](https://github.com/CoCreateJS/db/commit/56a922894c3682a4edd049717efd2c523ab0277e))
+* resolve awareness lifecycle regressions ([b85e995](https://github.com/CoCreateJS/db/commit/b85e99582e4958d661d9f4e758c4157355e19353))
+
+
+### Performance Improvements
+
+* **query:** reduce bounded sort compaction overhead ([bba79e1](https://github.com/CoCreateJS/db/commit/bba79e19acf6e8c9be98c20ab2a9c98f2397001e))
+
 ## [2.1.1](https://github.com/CoCreateJS/db/compare/v2.1.0...v2.1.1) (2026-12-10)
 
 
