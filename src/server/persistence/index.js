@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto'
 
-/** Initialize the local adapter for the current runtime. */
+/** Initialize the Node.js filesystem adapter. */
 export async function initPersistence(options) {
-    const { init } = await import('#db-persistence')
+    const { init } = await import('./server.js')
     return init(options)
 }
 
