@@ -11,7 +11,7 @@ import DB from '../src/server/index.js'
 import { databaseRuntimes } from '../src/server/context.js'
 import { IdempotentOperationLedger } from './idempotent-operation-ledger.mjs'
 import { nodeMemory } from '../test/benchmarks/shared/node-memory.mjs'
-import { waitForIdle, waitForIndex } from '../test/benchmarks/shared/wait-for-index.mjs'
+import { waitForIndex } from '../test/benchmarks/shared/wait-for-index.mjs'
 
 const workerId = Number(process.env.BENCH_WORKER_ID)
 const organizationId = process.env.BENCH_ORGANIZATION_ID
@@ -76,7 +76,7 @@ const resetPersistenceStats = () => {
         'supersededRequestsByKind', 'cancelledRequestsByKind', 'failures']) persistenceStats[key] = {}
     delete persistenceStats.mutationReturnContract
 }
-const persistence = adapter ? { execute(request) {
+const persistence = adapter ? { async close() { await adapter.close?.() }, execute(request) {
     const existenceStarted = request.kind === 'leaf' && request.operation === 'has' ? performance.now() : undefined
     const tracked = typeof request.operation === 'string'
     const key = `${request.kind ?? 'unknown'}.${request.operation ?? 'unknown'}`
@@ -213,7 +213,7 @@ process.on('message', async message => {
                 originalUuid ??= response.object[0]?.uuid
                 acknowledgedRecords += response.object.length
                 return { count: response.object.length, pendingIndexCount: runtime.pendingIndexCount,
-                    pendingPersistenceCount: runtime.pendingPersistenceCount }
+                    pendingPersistenceCount: persistenceStats.outstandingRequests }
             })
             return send(message, value)
         }
@@ -243,7 +243,7 @@ process.on('message', async message => {
                 throw new Error('DB did not generate both UUID and _id for the created object')
             if (message.request.execute === 'object.create') sampleUuid ??= response.object[0]?.uuid
             return send(message, { count: response.object?.length ?? 0, uuid: response.object?.[0]?.uuid,
-                pendingIndexCount: runtime.pendingIndexCount, pendingPersistenceCount: runtime.pendingPersistenceCount })
+                pendingIndexCount: runtime.pendingIndexCount, pendingPersistenceCount: persistenceStats.outstandingRequests })
         }
         if (message.type === 'drainIndex') {
             const pendingBefore = runtime.pendingIndexCount
@@ -252,10 +252,10 @@ process.on('message', async message => {
             return send(message, { ...snapshot(), pendingBefore, drainMs: performance.now() - started })
         }
         if (message.type === 'drainPersistence') {
-            const pendingBefore = runtime.pendingPersistenceCount
+            const pendingBefore = persistenceStats.outstandingRequests
             const started = performance.now()
-            await waitForIdle(runtime, { timeoutMs: Number(process.env.BENCH_PERSISTENCE_DRAIN_TIMEOUT_MS ?? 3600000) })
-            await adapter?.idle?.() // Include already-logged leaf materialization, which no longer pins DB memory.
+            await waitForIndex(runtime, { timeoutMs: Number(process.env.BENCH_PERSISTENCE_DRAIN_TIMEOUT_MS ?? 3600000) })
+            await adapter?.close?.()
             return send(message, { ...snapshot(), pendingBefore, drainMs: performance.now() - started })
         }
         if (message.type === 'snapshot') return send(message, snapshot())

@@ -6,7 +6,7 @@ import { createManager } from '../src/server/trees/manager.js'
 import { createConfiguration } from '../src/server/configuration.js'
 import { treeContexts } from '../src/server/trees/tree/context.js'
 import { MemoryDisk } from '../test-support/memory-disk.mjs'
-import { waitForIndex, waitForIdle } from './benchmarks/shared/wait-for-index.mjs'
+import { waitForIndex } from './benchmarks/shared/wait-for-index.mjs'
 
 const scope = { organizationId: 'identity-org', storage: 'main', database: 'app', array: 'items' }
 test('generated UUID creates and null-UUID upserts make no persistence existence requests', async () => {
@@ -93,7 +93,7 @@ test('a cold duplicate UUID in another primary is not preflighted against storag
     try {
         const created = await db.execute({ ...scope, execute: 'object.create', object: { uuid: 'cold-duplicate', _id: 'first' } })
         assert.equal(created.success, true)
-        await waitForIdle(runtime)
+        await waitForIndex(runtime)
         await databaseRuntimes.get(db).trees.harvest({ organizationId: scope.organizationId })
         persistence.events.length = 0
         const duplicate = await db.execute({ ...scope, array: 'other', execute: 'object.create', object: { uuid: 'cold-duplicate', _id: 'second' } })
@@ -109,7 +109,7 @@ test('a known _id duplicate is rejected before a cold index lookup', async () =>
     await tree.init({ uuid: 'primary', roots: { object: {} } })
     const created = await tree.execute({ execute: 'object.create', object: { _id: 'known' } })
     const context = treeContexts.get(tree)
-    await waitForIdle(context)
+    await waitForIndex(context)
     const config = tree.config
     await tree.close()
     await persistence.close()

@@ -4,7 +4,7 @@ import { EventEmitter } from 'node:events'
 import DB from '../src/server/index.js'
 import { databaseRuntimes } from '../src/server/context.js'
 import { MemoryDisk } from '../test-support/memory-disk.mjs'
-import { waitForCondition, waitForIndex, waitForIdle } from './benchmarks/shared/wait-for-index.mjs'
+import { waitForCondition, waitForIndex } from './benchmarks/shared/wait-for-index.mjs'
 
 const request = (method, object, organizationId = 'capacity') => ({ organizationId, storage: 'test', database: 'app', array: 'items', execute: `object.${method}`, object })
 
@@ -45,7 +45,7 @@ test('rejection uses rejectAt for all CRUD, independently of queue state or harv
         const seed = await db.execute(request('create', { value: 1 }))
         assert.equal(seed.success, true)
         const [first] = seed.object
-        await waitForIdle(runtime)
+        await waitForIndex(runtime)
         f.hold()
         assert.equal((await db.execute(request('update', { uuid: first.uuid, value: 3 }))).success, true)
         await waitForIndex(runtime)
@@ -68,7 +68,7 @@ test('rejection uses rejectAt for all CRUD, independently of queue state or harv
         }
         assert.equal(runtime.memory.treesHarvested, 0)
         f.release()
-        await waitForIdle(runtime)
+        await waitForIndex(runtime)
         assert.equal((await db.execute(request('create', { value: 'still-rejected' }))).success, false, 'eligible Trees do not override rejectAt')
         f.sample(80.1)
         assert.equal((await db.execute(request('read', { uuid: first.uuid }))).success, false, 'rejection persists below rejectAt until resumeAt')
@@ -87,7 +87,7 @@ test('background LFU remains independent and skips active Trees while CRUD is re
     let protectedTree
     try {
         for (const id of ['busy', 'cold', 'hot']) assert.equal((await db.execute(request('create', { value: id }, id))).success, true)
-        await waitForIdle(runtime)
+        await waitForIndex(runtime)
         protectedTree = [...runtime.trees.organizations.get('busy').trees.values()][0]
         protectedTree.weight = 0
         protectedTree.active++
@@ -112,7 +112,7 @@ test('custom reject/resume hysteresis follows telemetry crossings independently 
     const f = await fixture({ memory: { harvestAt: 80, retainAt: 40, rejectAt: 92, resumeAt: 86 } }), { db, runtime } = f
     try {
         await db.execute(request('create', { value: 1 }))
-        await waitForIdle(runtime)
+        await waitForIndex(runtime)
         f.hold()
         f.sample(91.9)
         assert.equal((await db.execute(request('read', {}))).success, true, 'the band permits requests before rejection starts')
@@ -158,7 +158,7 @@ test('an admitted CRUD operation, indexing and persistence complete during rejec
     let release
     try {
         const leaf = (await db.execute(request('create', { value: 1 }))).object[0]
-        await waitForIdle(runtime)
+        await waitForIndex(runtime)
         const tree = [...runtime.trees.organizations.get('capacity').trees.values()][0]
         const execute = tree.execute
         let entered
@@ -171,7 +171,7 @@ test('an admitted CRUD operation, indexing and persistence complete during rejec
         assert.equal((await db.execute(request('read', { uuid: leaf.uuid }))).success, false)
         release()
         assert.equal((await pending).success, true)
-        await waitForIdle(runtime)
+        await waitForIndex(runtime)
         assert.equal(runtime.pendingIndexCount, 0)
         assert.equal(JSON.parse(f.persistence.readLeaf(leaf.uuid)).object.value, 2)
         f.sample(80)

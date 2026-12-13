@@ -6,7 +6,7 @@ import * as api from '@cocreate/db'
 import { Tree as TreeSubpath } from '@cocreate/db/tree'
 import { treeContexts } from '../src/server/trees/tree/context.js'
 import { databaseRuntimes } from '../src/server/context.js'
-import { waitForIdle } from './benchmarks/shared/wait-for-index.mjs'
+import { waitForIndex } from './benchmarks/shared/wait-for-index.mjs'
 import { MemoryDisk } from '../test-support/memory-disk.mjs'
 
 const payload = { organizationId: 'public-org', storage: 'test', database: 'app', array: 'items' }
@@ -81,7 +81,7 @@ test('DB.init is the only DB constructor and returns the thin public interface',
         const primary = await databaseRuntimes.get(db).trees.get(payload.organizationId, created.object[0].parent)
         assert.ok(primary instanceof Tree)
         assert.equal((await primary.leaves.get(created.object[0].uuid)).value, 1)
-        await waitForIdle(databaseRuntimes.get(db))
+        await waitForIndex(databaseRuntimes.get(db))
         assert.equal(databaseRuntimes.get(db).trees.organizations.get(payload.organizationId).trees.get(primary.uuid), primary)
     } finally { await databaseRuntimes.get(db).close() }
 })
@@ -103,7 +103,7 @@ test('each primary Tree owns replaceable stateless execute and planner functions
         const execute = tree.execute
         let calls = 0
         tree.execute = async function(request) { calls++; return execute.call(this, request) }
-        await waitForIdle(databaseRuntimes.get(db))
+        await waitForIndex(databaseRuntimes.get(db))
         const planner = tree.planner
         let planned = 0
         tree.planner = (branch, query, filter) => { planned++; return planner(branch, query, filter) }
@@ -220,7 +220,7 @@ test('resident reads preserve the request, pagination, and custom planner metada
             { uuid: 'resident-3', profile: { region: 'east' }, status: 'active' }
         ] })
         assert.equal(created.success, true, created.error?.join('; '))
-        await waitForIdle(runtime)
+        await waitForIndex(runtime)
         const primary = await runtime.trees.get(payload.organizationId, created.object[0].parent)
         const filter = Object.freeze({ query: { 'profile.region': 'west', status: 'active' }, limit: 1 })
         const request = Object.freeze({ ...payload, execute: 'db.object.read', filter, timeStamp: 'provided' })
@@ -302,7 +302,7 @@ test('Tree reads preserve UUID scope, awareness, and filtered page counts', asyn
             object: { uuid: 'read-other-array', group: 'example', rank: 3 } })
         assert.equal(created.success, true)
         assert.equal(neighbor.success, true)
-        await waitForIdle(runtime)
+        await waitForIndex(runtime)
         const first = created.object[0]
         const request = { ...payload, execute: 'db.object.read', timeStamp: 'fixed', awareness: ['discard'] }
 

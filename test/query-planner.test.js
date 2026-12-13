@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { queryData, sortData, searchData } from '@cocreate/utils'
 import { createTestTree } from '../test-support/tree.mjs'
 import { leafPath, MemoryDisk } from '../test-support/memory-disk.mjs'
-import { waitForIdle } from './benchmarks/shared/wait-for-index.mjs'
+import { waitForIndex } from './benchmarks/shared/wait-for-index.mjs'
 
 const scope = { storage: 'bench', database: 'app', array: 'items' }
 async function fixture(count = 96) {
@@ -19,7 +19,7 @@ async function fixture(count = 96) {
     }))
     const response = await tree.execute({ ...scope, execute: 'object.create', object: values })
     assert.equal(response.success, true, response.error?.join('; '))
-    await waitForIdle(tree)
+    await waitForIndex(tree)
     return { persistence, tree, values, primary: response.object[0].parent }
 }
 const read = (tree, filter) => tree.execute({ ...scope, execute: 'object.read', filter })
@@ -103,7 +103,7 @@ test('geospatial residuals compose with indexes and distance sorting paginates a
     try {
         const created = await tree.execute({ ...scope, execute: 'object.create', object: values })
         assert.equal(created.success, true, created.error?.join('; '))
-        await waitForIdle(tree)
+        await waitForIndex(tree)
         const filter = {
             query: { enabled: true, point: { $geoWithin: { $radius: { center: [0, 0], radiusKm: 250 } } } },
             sort: [{ key: 'point', near: [0, 0] }], index: 1, limit: 1
@@ -159,7 +159,7 @@ test('filter counts describe the whole match set for empty pages and bounded mut
     assert.equal(update.success, true, update.error?.join('; '))
     assert.equal(update.filter.count, count)
     assert.equal(update.object.length, 2)
-    await waitForIdle(tree)
+    await waitForIndex(tree)
     const selected = await read(tree, { query: { selected: true }, limit: 0 })
     assert.equal(selected.filter.count, 2)
 })
@@ -190,19 +190,19 @@ test('cold UUID reads leave the queue empty; later scalar updates and deletes ke
         const leaf = (await tree.execute({ ...scope, execute: 'object.read', object: { uuid: values[3].uuid } })).object[0]
         assert.equal(tree.pendingIndexCount, 0)
         await leaf.setValue('rank', 500)
-        await waitForIdle(tree)
+        await waitForIndex(tree)
         assert.equal((await read(tree, { query: { rank: 3 }, limit: 0 })).object.length, 0)
         assert.deepEqual(ids((await read(tree, { query: { rank: 500 }, limit: 0 })).object), [leaf.uuid])
         await tree.harvest({ uuid: primary })
         const update = await tree.execute({ ...scope, execute: 'object.update', object: { uuid: leaf.uuid, $update: { $set: { 'profile.city': 'Oslo' }, $unset: { optional: true }, $push: { tags: 9 } } } })
         assert.equal(update.success, true, update.error?.join('; '))
-        await waitForIdle(tree)
+        await waitForIndex(tree)
         assert.equal((await read(tree, { query: { 'profile.city': 'Oslo' }, limit: 0 })).object.length, 1)
         assert.equal((await read(tree, { query: { 'profile.city': 'Lima', rank: 500 }, limit: 0 })).object.length, 0)
         await tree.harvest({ uuid: primary })
         const deleted = await tree.execute({ ...scope, execute: 'object.delete', object: { uuid: leaf.uuid } })
         assert.equal(deleted.success, true, deleted.error?.join('; '))
-        await waitForIdle(tree)
+        await waitForIndex(tree)
         assert.equal((await read(tree, { query: { rank: 500 }, limit: 0 })).object.length, 0)
         assert.equal(persistence.hasLeaf(leaf.uuid), false)
     } finally { await tree.close() }
@@ -211,15 +211,14 @@ test('cold UUID reads leave the queue empty; later scalar updates and deletes ke
 test('active reads protect their primary Tree, concurrent counts release independently, and errors release pins', async () => {
     const { tree, persistence, primary, values } = await fixture(32)
     const neighbor = (await tree.execute({ ...scope, array: 'neighbor', execute: 'object.create', object: { rank: 0 } })).object[0]
-    await waitForIdle(tree)
+    await waitForIndex(tree)
     await tree.harvest({ uuid: primary })
-        const targetPath = leafPath(values[0].uuid, primary, primary)
-    let release, entered
+        let release, entered
     const gate = new Promise(resolve => { release = resolve })
     const started = new Promise(resolve => { entered = resolve })
     const execute = persistence.access.bind(persistence)
     persistence.access = async request => {
-        if (request.operation === 'read' && request.path === targetPath) { entered(); await gate }
+        if (request.operation === 'read' && request.kind === 'leaf' && request.uuid === values[0].uuid) { entered(); await gate }
         return execute(request)
     }
     const slow = tree.execute({ ...scope, execute: 'object.read', object: { uuid: values[0].uuid } })
@@ -243,7 +242,7 @@ test('partially scoped plans retain root constraints and OR deduplicates before 
     try {
         await tree.execute({ ...scope, storage: 'other', execute: 'object.create', object: { rank: 0, team: 'blue' } })
         await tree.execute({ ...scope, array: 'other', execute: 'object.create', object: { rank: 0, team: 'blue' } })
-        await waitForIdle(tree)
+        await waitForIndex(tree)
         const result = await tree.execute({ storage: scope.storage, execute: 'object.read', filter: { query: { $or: [{ team: 'blue' }, { rank: 0 }] }, limit: 0 } })
         assert.equal(result.success, true, result.error?.join('; '))
         assert.equal(result.object.length, values.filter(value => value.team === 'blue').length + 1)
@@ -321,13 +320,13 @@ test('filtered update and delete use ordered pages and keep old indexed values o
         assert.equal(update.success, true, update.error?.join('; '))
         assert.deepEqual(ids(update.object), targets)
         assert.equal(update.filter.index, 3)
-        await waitForIdle(tree)
+        await waitForIndex(tree)
         const blue = await read(tree, { query: { team: 'blue' }, limit: 0 })
         assert.ok(blue.object.every(value => !targets.includes(value.uuid)))
         const deletion = await tree.execute({ ...scope, execute: 'object.delete', filter: { query: { team: 'changed' }, sort: [{ key: 'rank', direction: 'asc' }], limit: 1 } })
         assert.equal(deletion.success, true, deletion.error?.join('; '))
         assert.equal(deletion.object.length, 1)
-        await waitForIdle(tree)
+        await waitForIndex(tree)
         assert.equal((await read(tree, { query: { team: 'changed' }, limit: 0 })).object.length, 1)
     } finally { await tree.close() }
 })
@@ -337,7 +336,7 @@ test('empty containers remain distinct from missing fields for indexed predicate
     const values = [[], {}, undefined, null, 0, '', false].map((cell, rank) => ({ uuid: `empty-${rank}`, rank, ...(cell === undefined ? {} : { cell }) }))
     const created = await tree.execute({ ...scope, execute: 'object.create', object: values })
     assert.equal(created.success, true, created.error?.join('; '))
-    await waitForIdle(tree)
+    await waitForIndex(tree)
     const primary = created.object[0].parent
     try {
         for (const query of [
@@ -354,7 +353,7 @@ test('empty containers remain distinct from missing fields for indexed predicate
         await tree.harvest({ uuid: primary })
         const changed = await tree.execute({ ...scope, execute: 'object.update', object: { uuid: 'empty-0', $update: { $push: { cell: 3 } } } })
         assert.equal(changed.success, true, changed.error?.join('; '))
-        await waitForIdle(tree)
+        await waitForIndex(tree)
         const empty = await read(tree, { query: { cell: [] }, limit: 0 })
         assert.ok(!ids(empty.object).includes('empty-0'))
         assert.deepEqual(ids((await read(tree, { query: { 'cell[0]': 3 }, limit: 0 })).object), ['empty-0'])
@@ -376,7 +375,7 @@ test('filtered mutations retain their UUID selection while background indexing m
         assert.equal(response.object.length, 20)
         assert.equal(new Set(ids(response.object)).size, 20)
         assert.ok(response.object.every(value => value.rank >= 1000 && value.rank < 1020))
-        await waitForIdle(tree)
+        await waitForIndex(tree)
         assert.equal((await read(tree, { query: { rank: { $lt: 20 } }, limit: 0 })).object.length, 0)
         assert.equal((await read(tree, { query: { rank: { $gte: 1000 } }, limit: 0 })).object.length, 20)
     } finally { await tree.close() }
@@ -391,7 +390,7 @@ test('unwrapped index cursors keep mixed-root scope and exact counts hot and col
         assert.equal(created.success, true, created.error?.join('; '))
         const index = await tree.execute({ ...scope, execute: 'index.create', index: { uuid: 'other-root', team: 'same', rank: 99 } })
         assert.equal(index.success, true, index.error?.join('; '))
-        await waitForIdle(tree)
+        await waitForIndex(tree)
         const primary = created.object[0].parent
         assert.equal(index.index[0].parent, primary)
 
@@ -422,7 +421,7 @@ test('vector predicates and metric sorting preserve Utils semantics across pages
             const result = await tree.execute({ ...scope, execute: 'object.update', object: { uuid: value.uuid, embedding: value.embedding } })
             assert.equal(result.success, true, result.error?.join('; '))
         }
-        await waitForIdle(tree)
+        await waitForIndex(tree)
         const center = [4, 2, 1]
         const filters = [
             { query: { active: true, embedding: { $distance: { center, metric: 'euclidean', $lte: 10 } } }, sort: [{ key: 'embedding', near: center, metric: 'euclidean' }] },
@@ -448,7 +447,7 @@ test('bounded vector distance uses existing numeric columns and preserves exact 
             const result = await tree.execute({ ...scope, execute: 'object.update', object: { uuid: value.uuid, embedding: value.embedding } })
             assert.equal(result.success, true, result.error?.join('; '))
         }
-        await waitForIdle(tree)
+        await waitForIndex(tree)
         const branch = await tree.getPrimaryBranch({ ...scope, execute: 'object.read' })
         for (const metric of ['euclidean', 'manhattan', 'chebyshev', 'cosine']) {
             const center = [12, 3, 1]

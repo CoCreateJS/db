@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { waitForIdle, waitForCondition } from './benchmarks/shared/wait-for-index.mjs'
+import { waitForIndex, waitForCondition } from './benchmarks/shared/wait-for-index.mjs'
 import planQuery from '../src/server/trees/planner.js'
 import { createTestTree, inspectTree } from '../test-support/tree.mjs'
 
@@ -14,7 +14,7 @@ test('dotted updates create worker objects and remove obsolete parent index entr
         object: parents.map(worker2 => ({ worker2 }))
     })
     assert.equal(created.success, true, created.error?.join('; '))
-    await waitForIdle(tree)
+    await waitForIndex(tree)
 
     for (const { uuid } of created.object) {
         const updated = await tree.execute({
@@ -24,7 +24,7 @@ test('dotted updates create worker objects and remove obsolete parent index entr
         assert.equal(updated.success, true, updated.error?.join('; '))
         assert.deepEqual(updated.object[0].worker2, { pid: 123, status: 'running' })
     }
-    await waitForIdle(tree)
+    await waitForIndex(tree)
     const read = await tree.execute({
         ...path, execute: 'object.read',
         filter: { query: { 'worker2.pid': 123, 'worker2.status': 'running' } }
@@ -45,7 +45,7 @@ test('new CRUD performs full-query matching and mutations through the Tree visit
     assert.equal(created.success, true, created.error?.join('; '))
     assert.equal(created.object.length, 40)
 
-    await waitForIdle(tree)
+    await waitForIndex(tree)
     const rootBranch = await tree.getPrimaryBranch({ ...path, execute: 'object.read' })
     const plan = planQuery(rootBranch, { group: 'all', rank: { $gte: 10, $lt: 30 } })
     assert.equal(plan.kind, 'query')
@@ -64,7 +64,7 @@ test('new CRUD performs full-query matching and mutations through the Tree visit
     assert.equal(updated.success, true, updated.error?.join('; '))
     assert.equal(updated.object.length, 20)
 
-    await waitForIdle(tree)
+    await waitForIndex(tree)
     const selected = await tree.execute({
         ...path,
         execute: 'object.read',
@@ -80,7 +80,7 @@ test('new CRUD performs full-query matching and mutations through the Tree visit
     assert.equal(deleted.success, true, deleted.error?.join('; '))
     assert.equal(deleted.object.length, 20)
 
-    await waitForIdle(tree)
+    await waitForIndex(tree)
     const remaining = await tree.execute({ ...path, execute: 'object.read', filter: { query: { group: 'all' }, limit: 0 } })
     assert.equal(remaining.object.length, 20)
     assert.ok(remaining.object.every(leaf => leaf.active === false))
@@ -96,7 +96,7 @@ test('new CRUD handles UUID finds, route constraints, uniqueness, and unindexed 
     assert.equal((await tree.execute({ ...path, array: 'wrong', execute: 'object.read', object: { uuid: 'stable-leaf' } })).object.length, 0)
     assert.equal((await tree.execute({ ...path, execute: 'object.create', object: { uuid: 'stable-leaf' } })).success, false)
 
-    await waitForIdle(tree)
+    await waitForIndex(tree)
     const unindexed = await tree.execute({ ...path, execute: 'object.read', filter: { query: { value: { $includes: 'first' } }, limit: 0 } })
     assert.equal(unindexed.object.length, 1)
     assert.equal(planQuery(await tree.getPrimaryBranch({ ...path, execute: 'object.read' }), { $or: [{ value: 'first' }, { value: 'second' }] }).expression.nodes[0].kind, 'or')
@@ -161,7 +161,7 @@ test('CRUD delegates timestamp reconciliation to Utils and indexes only the appl
         _id: id
     })
 
-    await waitForIdle(tree)
+    await waitForIndex(tree)
     const indexed = await tree.execute({ ...path, execute: 'object.read', filter: { query: { available: false }, limit: 0 } })
     assert.equal(indexed.object.length, 1)
 

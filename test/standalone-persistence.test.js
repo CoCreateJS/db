@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { init } from '../src/server/persistence.js'
+import { init, persistencePath } from '../src/server/persistence.js'
 
 async function fixture(t, options = {}) {
     const directory = await mkdtemp(join(tmpdir(), 'cocreate-persistence-'))
@@ -46,4 +46,40 @@ test('stale external reads cannot overwrite a newer local mutation', async t => 
     resolveRemote('stale-remote')
     assert.equal(await staleRead, 'new-local')
     assert.equal(await persistence.execute(leaf('read')), 'new-local')
+})
+
+test('startup recovers an unmaterialized incoming log record', async t => {
+    const directory = await mkdtemp(join(tmpdir(), 'cocreate-persistence-recovery-'))
+    t.after(() => rm(directory, { recursive: true, force: true }))
+    const request = leaf('write', '{"recovered":true}')
+    const logDirectory = join(directory, request.organizationId, request.primary, 'log')
+    await mkdir(logDirectory, { recursive: true })
+    const metadata = Buffer.from(JSON.stringify({ ...request, data: undefined }).replace(/,"data":undefined/, ''))
+    const data = Buffer.from(request.data)
+    const header = Buffer.alloc(9)
+    header.writeUInt32LE(metadata.length, 1)
+    header.writeUInt32LE(data.length, 5)
+    await writeFile(join(logDirectory, '0.log'), Buffer.concat([header, metadata, data]))
+
+    const persistence = await init({ directory, onError: error => { throw error } })
+    assert.equal(await persistence.execute(leaf('read')), request.data)
+    await persistence.close()
+    const stored = await readFile(join(directory, persistencePath(request)), 'utf8')
+    assert.equal(stored, request.data)
+})
+
+test('origin identifiers retain local and external persistence ownership', async t => {
+    const external = []
+    const target = { async execute(request) { if (request.operation === 'read') return undefined; external.push(request); return true } }
+    const { persistence } = await fixture(t, { getTargets: async () => [target] })
+    await persistence.execute(leaf('write', 'ordinary'))
+    await persistence.execute({ ...leaf('write', 'worker-only'), uuid: 'worker-only', workerId: 4 })
+    await persistence.execute({ ...leaf('write', 'server'), uuid: 'server', serverId: 'server-a' })
+    await persistence.execute({ ...leaf('write', 'both'), uuid: 'both', serverId: 'server-a', workerId: 4 })
+    assert.equal(await persistence.execute(leaf('read')), 'ordinary')
+    assert.equal(await persistence.execute({ ...leaf('read'), uuid: 'worker-only' }), undefined)
+    assert.equal(await persistence.execute({ ...leaf('read'), uuid: 'server' }), 'server')
+    assert.equal(await persistence.execute({ ...leaf('read'), uuid: 'both' }), 'both')
+    await persistence.close()
+    assert.deepEqual(external.filter(request => request.operation === 'write').map(request => request.uuid), ['leaf'])
 })

@@ -35,7 +35,6 @@ export function inspectOrganization(organization, store = stores.get(organizatio
     const proxy = new Proxy(organization, {
         get(target, property) {
             if (property === 'trees') return tables()
-            if (property === 'pendingPersistenceCount') return store.status(organization.uuid).pendingPersistenceCount
             if (property === 'pendingIndexCount') return store.status(organization.uuid).pendingIndexCount
             if (property === 'harvestCandidates') return engines().filter(tree => treeContexts.get(tree)?.canDrop)
             if (property === 'getTree') return uuid => {

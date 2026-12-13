@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createRuntime } from '../test-support/runtime.mjs'
 import { MemoryDisk } from '../test-support/memory-disk.mjs'
-import { waitForIdle } from './benchmarks/shared/wait-for-index.mjs'
+import { waitForIndex } from './benchmarks/shared/wait-for-index.mjs'
 
 const roots = () => ({
     storage: {}, database: { parent: 'storage' }, array: { parent: 'database' },
@@ -31,7 +31,7 @@ test('DB resolves tenant roots from the platform organization using payload orga
                 host: [{ name: 'tenant.example.com', storage: 'development', database: 'site' }], roots: roots() }
         })
         assert.equal(platformWrite.success, true, platformWrite.error?.join('; '))
-        await waitForIdle(db)
+        await waitForIndex(db)
 
         const created = await db.execute({
             organizationId: tenantId, storage: 'production', database: 'app', array: 'products',
@@ -46,7 +46,7 @@ test('DB resolves tenant roots from the platform organization using payload orga
         assert.ok(organization.roots.storage.uuid)
         assert.ok(organization.roots.object.uuid)
         assert.equal('config' in organization, false)
-        await waitForIdle(db)
+        await waitForIndex(db)
         const platformRecord = await db.execute({
             organizationId: platformId, storage: 'production', database: 'app', array: 'organizations',
             execute: 'object.read', filter: { query: { _id: tenantId }, limit: 1 }
@@ -88,7 +88,7 @@ test('organization resolution returns fresh documents without discovering persis
             execute: 'object.create', object: { uuid: tenantId, roots: roots() }
         })
         assert.equal(created.success, true, created.error?.join('; '))
-        await waitForIdle(db)
+        await waitForIndex(db)
         const first = await db.organizations.get(tenantId)
         const second = await db.organizations.get(tenantId)
         assert.notEqual(first, second)

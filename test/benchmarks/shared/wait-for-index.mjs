@@ -15,15 +15,6 @@ export async function waitForIndex(resource, { timeoutMs = Number(process.env.BE
     }
 }
 
-/** Wait for both queues when a test needs stored files or eviction eligibility. */
-export async function waitForIdle(resource, { timeoutMs = Number(process.env.BENCH_INDEX_TIMEOUT_MS ?? 30_000) } = {}) {
-    const started = Date.now()
-    while (resource?.pendingIndexCount || resource?.pendingPersistenceCount) {
-        if (timeoutMs > 0 && Date.now() - started >= timeoutMs) throw new Error('Index/persistence queues did not catch up')
-        await new Promise(resolve => setTimeout(resolve, 10))
-    }
-}
-
 export async function waitForCondition(predicate, { timeoutMs = 5_000 } = {}) {
     const started = Date.now()
     while (!predicate()) {
