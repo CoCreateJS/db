@@ -24,6 +24,7 @@ export function createPersistence(disk, options = {}) {
     const pending = new Map()
     const inFlight = new Map()
     const clients = new Map()
+    let sequence = 0
     let active = 0
     let timer
     let timerAt = Infinity
@@ -37,7 +38,7 @@ export function createPersistence(disk, options = {}) {
         return `${request.path.replace(/\/+$/, '')}/${path}`
     }
     function nextVersion(key) {
-        const version = (versions.get(key) ?? 0) + 1
+        const version = ++sequence
         versions.set(key, version)
         return version
     }
@@ -87,7 +88,8 @@ export function createPersistence(disk, options = {}) {
         if (!request || request.bucketCache || !['write', 'delete'].includes(request.operation) ||
             !['roots', 'root', 'branch', 'leaf'].includes(request.kind)) return
         const key = keyFor(request)
-        const version = request.persistenceGeneration ?? versions.get(key) ?? nextVersion(key)
+        if (request.recovered && versions.has(key)) return
+        const version = request.persistenceGeneration ?? nextVersion(key)
         if (version !== versions.get(key)) return
         const current = pending.get(key)
         const { data, ...resource } = request
@@ -195,6 +197,7 @@ export function createPersistence(disk, options = {}) {
                 }
             }).finally(() => {
                 inFlight.delete(key)
+                if (!pending.has(key) && versions.get(key) === item.version) versions.delete(key)
                 active--
                 notify()
                 if (pending.size) requestPump()
@@ -208,12 +211,12 @@ export function createPersistence(disk, options = {}) {
         const key = request.operation === 'cancel' ? keyFor(request) :
             ['write', 'delete'].includes(request.operation) ? keyFor(request) : undefined
         if (request.operation === 'cancel') {
-            nextVersion(key)
+            versions.delete(key)
             pending.delete(key)
             notify()
             return await disk.execute(request)
         }
-        if (key && ['write', 'delete'].includes(request.operation)) {
+        if (key && !request.bucketCache && ['roots', 'root', 'branch', 'leaf'].includes(request.kind) && ['write', 'delete'].includes(request.operation)) {
             const persistenceGeneration = nextVersion(key)
             pending.delete(key)
             const localRequest = { ...request, persistenceGeneration }
