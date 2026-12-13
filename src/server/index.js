@@ -143,7 +143,15 @@ class DB {
                 this.memory.lastHarvest = result
             } })
         this.organizations = Object.freeze({ get: selector => this.#track(async () => {
-            const entry = await this.#getOrganization(selector)
+            const host = isRecord(selector) ? selector.host : undefined
+            let organizationId = typeof selector === 'string' ? selector : selector?.organizationId ?? selector?.uuid
+            if (host && this.#platformOrganizationUuid) {
+                const resolved = await this.getOrganizationId({ host })
+                if (organizationId && organizationId !== resolved)
+                    throw new Error(`Organization not found for host: ${host}`)
+                organizationId = resolved
+            }
+            const entry = await this.#getOrganization(organizationId)
             const uuid = entry.uuid
             const platform = this.#platformOrganizationUuid
             const record = platform ? await this.#readPlatformOrganization({ uuid }) : undefined
@@ -381,12 +389,13 @@ class DB {
             if (!organizationId && !host)
                 throw new TypeError('organizationId UUID or host is required to select a database')
 
-            const isConfiguredPlatformHost = organizationId === this.#platformOrganizationUuid &&
-                host && matchesHostname(host, this.#server.host)
-            const selector = host
-                ? { ...(organizationId ? { organizationId } : {}), host }
-                : organizationId
-            const entry = await this.#getOrganization(selector)
+            if (host && this.#platformOrganizationUuid) {
+                const resolved = await this.getOrganizationId({ host })
+                if (organizationId && organizationId !== resolved)
+                    throw new Error(`Organization not found for host: ${host}`)
+                organizationId = resolved
+            }
+            const entry = await this.#getOrganization(organizationId)
             request.organizationId = entry.uuid
             const organization = host ? await this.organizations.get({ organizationId: entry.uuid }) : undefined
             // A read of the database root selects its parent storage. Its
