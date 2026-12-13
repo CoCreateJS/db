@@ -10,6 +10,7 @@ const asBytes = data => typeof data === 'string' ? encoder.encode(data)
 /** One length-indexed, temporary leaf snapshot per primary. Physical I/O stays in the provider. */
 export function createLeafLogs(access, resolvePath, readRange, withReader) {
     const states = new Map()
+    const replacing = new Map()
     const address = request => resolvePath({ ...request, operation: 'read', kind: 'root', uuid: request.primary }).replace(/root\.json$/, 'leaves.log')
 
     function positionOf(state, target) {
@@ -84,7 +85,20 @@ export function createLeafLogs(access, resolvePath, readRange, withReader) {
         async read(request, path) {
             if (request.kind !== 'leaf') return await access(request, path)
             const logPath = address(request)
-            const state = await load(logPath)
+            for (;;) {
+                const replacement = replacing.get(logPath)
+                if (replacement) await replacement
+                const snapshot = load(logPath)
+                let value, failure
+                try { value = await logs.readSnapshot(request, path, await snapshot) } catch (error) { failure = error }
+                if (replacing.has(logPath) || states.get(logPath) !== snapshot) continue
+                if (failure) throw failure
+                return value
+            }
+        },
+        async readSnapshot(request, path, state) {
+            if (request.kind !== 'leaf') return await access(request, path)
+            const logPath = address(request)
             const entry = state.leaves.get(request.uuid)
             if (!entry) return await access(request, path)
             if (request.operation === 'has') return entry.operation !== 'delete'
@@ -127,9 +141,16 @@ export function createLeafLogs(access, resolvePath, readRange, withReader) {
                     yield* record(entry, data)
                 }
             }
-            await access({ operation: 'write', kind: 'file', data: contents() }, path)
-            const leaves = new Map(entries.map(entry => [entry.uuid, entry]))
-            states.set(path, Promise.resolve({ leaves, remaining: entries, cursor: 0 }))
+            let release
+            replacing.set(path, new Promise(resolve => { release = resolve }))
+            try {
+                await access({ operation: 'write', kind: 'file', data: contents() }, path)
+                const leaves = new Map(entries.map(entry => [entry.uuid, entry]))
+                states.set(path, Promise.resolve({ leaves, remaining: entries, cursor: 0 }))
+            } finally {
+                replacing.delete(path)
+                release()
+            }
         },
         // Bounded batches let newly queued branches take priority on the next turn.
         async materialize(request, batchSize = 1) {
