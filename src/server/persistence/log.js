@@ -71,6 +71,7 @@ export function createLeafLogs(access, resolvePath, readRange) {
             const entry = state.leaves.get(request.uuid)
             if (!entry || entry.operation === 'delete') return undefined
             if (entry.persistenceGeneration !== request.persistenceGeneration) return undefined
+            if (entry.revision !== request.revision) delete request.revision
             return await readRange(path, positionOf(state, entry), entry.length)
         },
         async read(request, path) {
