@@ -293,12 +293,7 @@ export class Trees {
         else {
             roots = normalizeRoots(config.roots)
             const request = persistenceRequest(entry, { operation: 'write', kind: 'roots', data: JSON.stringify(roots) }, path)
-            if (persistence.initializeRoots) roots = restore(await persistence.initializeRoots(request))
-            else if (persistence !== emptyPersistence) {
-                const accepted = await persistence.execute(request)
-                if (accepted === false || accepted?.accepted === false) throw new Error('Root persistence rejected')
-                await persistence.idle?.()
-            }
+            await persistence.execute(request)
         }
         Object.assign(entry, {
             path, treeOptions, roots, schema: rootSchema(roots),
@@ -319,9 +314,7 @@ export class Trees {
     async #save(entry) {
         const persistence = this.options.persistence ?? emptyPersistence
         const request = persistenceRequest(entry, { operation: 'write', kind: 'roots', data: JSON.stringify(entry.roots) })
-        const accepted = await persistence.execute(request)
-        if (accepted === false || accepted?.accepted === false) throw new Error('Root persistence rejected')
-        await (persistence.localIdle ?? persistence.idle)?.()
+        await persistence.execute(request)
     }
 
     async #setRoots(entry, { operation, path, data } = {}) {
@@ -394,8 +387,6 @@ export class Trees {
             const config = this.#treeConfiguration(entry, primary, rootName)
             await this.#executeTree(entry, { operation: 'configure', uuid: primary, config, roots: config.roots })
         }
-        const persistence = this.options.persistence ?? emptyPersistence
-        await (persistence.localIdle ?? persistence.idle)?.()
         return structuredClone(path === undefined ? entry.roots : entry.roots[path])
     }
 
@@ -624,8 +615,6 @@ export class Trees {
             if (organizationId !== undefined && id !== organizationId) continue
             entry.closed = true
             await Promise.all([...entry.trees.values()].map(tree => tree.close()))
-            const adapters = new Set([...entry.trees.values()].map(tree => tree.persistence))
-            for (const persistence of adapters) await (persistence.localIdle ?? persistence.idle)?.()
             entry.trees.clear()
             this.organizations.delete(id)
         }
