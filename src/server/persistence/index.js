@@ -10,7 +10,8 @@ export async function initPersistence(options) {
 export function persistenceRequest(context, { operation, kind, uuid, primary, data }, path = context.path) {
     const organization = context.organizationId ?? context.uuid
     const request = { operation, kind, path, uuid: uuid ?? context.uuid ?? organization,
-        primary: primary ?? context.uuid ?? organization ?? 'roots', data }
+        primary: primary ?? context.uuid ?? organization ?? 'roots' }
+    if (data !== undefined) request.data = data
     if (organization !== undefined) request.organizationId = organization
     return request
 }
