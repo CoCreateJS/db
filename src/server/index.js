@@ -42,12 +42,14 @@ async function createRuntime(server = {}, options = {}) {
         ...(options.roots === undefined ? {} : { roots: options.roots }) })
     const path = config.persistencePath
     const configured = options.persistence ?? (config.persistence === false ? false : server.persistence)
+    let db
     let persistence = configured === false ? undefined : configured
     if (!persistence && configured !== false) {
         persistence = await initPersistence({
             directory: path,
             concurrency: options.concurrency ?? config.concurrency,
             onError: options.onError,
+            resolveResident: request => db?.trees.residentResource(request),
             bucket: options.bucket ?? options.buckets ?? options.bucketTargets
         })
     }
@@ -59,7 +61,7 @@ async function createRuntime(server = {}, options = {}) {
     if (mode === 'disk-cache') {
         await persistence.execute({ operation: 'clear', kind: 'directory' })
     }
-    const db = new DB({ ...options, config, server, mode, persistence, memoryBaseline, path })
+    db = new DB({ ...options, config, server, mode, persistence, memoryBaseline, path })
     if (mode === 'disk-first') db.setDiskFirst(true)
     return db
 }
