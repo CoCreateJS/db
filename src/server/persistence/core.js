@@ -109,7 +109,16 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
     }
     function resolveData(request) {
         if (request.operation !== 'write') return undefined
-        const data = request.data ?? resolveResident?.(request)
+        if (request.data !== undefined) {
+            delete request.revision
+            return request.data
+        }
+        if (request.revision !== undefined) {
+            const confirmed = resolveResident?.({ ...request, confirmed: true })
+            if (confirmed !== undefined) return confirmed
+        }
+        const data = resolveResident?.(request)
+        if (data !== undefined) delete request.revision
         if (data !== undefined) return data
         return resolveLoggedData(request)
     }
