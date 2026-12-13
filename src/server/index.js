@@ -1,4 +1,5 @@
-import { emptyPersistence, initPersistence } from './persistence/index.js'
+import { emptyPersistence } from './persistence/index.js'
+import { initPersistence } from './persistence.js'
 import planner from './trees/planner.js'
 import { Trees } from './trees/index.js'
 import { createConfiguration, defaultConfiguration } from './configuration.js'
@@ -47,9 +48,16 @@ async function createRuntime(server = {}, options = {}) {
     if (!persistence && configured !== false) {
         persistence = await initPersistence({
             directory: path,
-            concurrency: options.concurrency ?? config.concurrency,
             onError: options.onError,
-            bucket: options.bucket ?? options.buckets ?? options.bucketTargets
+            server,
+            getTargets: options.getTargets,
+            awarenessExecute: async request => {
+                if (!db) return { success: false, error: ['DB is initializing'] }
+                const result = await db.execute(request)
+                if (result.success && typeof server.send === 'function' && !request.execute.endsWith('.read'))
+                    try { await server.send(result) } catch {}
+                return result
+            }
         })
     }
     const mode = options.mode ?? config.mode ?? (isNode || !persistence ? 'adaptive' : 'disk-first')
