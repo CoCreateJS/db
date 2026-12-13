@@ -122,8 +122,8 @@ export class Tree {
 
     get persistence() { return this.#persistence ?? emptyPersistence }
     set persistence(resource) {
-        if (resource && (typeof resource.execute !== 'function' || !(resource.queue instanceof Map) || typeof resource.pendingCount !== 'function'))
-            throw new TypeError('Tree persistence must expose execute(request), a queue Map and pendingCount(request)')
+        if (resource && (typeof resource.execute !== 'function' || !(resource.queue instanceof Map) || typeof resource.pendingCount !== 'function' || typeof resource.pendingResource !== 'function'))
+            throw new TypeError('Tree persistence must expose execute(request), a queue Map, pendingCount(request) and pendingResource(request)')
         this.#persistence = resource || undefined
         if (this.#persistence && this.#manager && !this.#database.local) this.#attachStorage()
     }
