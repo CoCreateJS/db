@@ -49,7 +49,6 @@ async function createRuntime(server = {}, options = {}) {
             directory: path,
             concurrency: options.concurrency ?? config.concurrency,
             onError: options.onError,
-            resolveResident: request => db?.trees.residentResource(request),
             bucket: options.bucket ?? options.buckets ?? options.bucketTargets
         })
     }
