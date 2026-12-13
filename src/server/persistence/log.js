@@ -43,6 +43,8 @@ export function createLeafLogs(access, resolvePath, readRange) {
             }
             const entry = JSON.parse(decoder.decode(Uint8Array.from(header, char => char.charCodeAt(0))))
             if (!Number.isSafeInteger(entry.length) || entry.length < 0 || leaves.has(entry.uuid)) throw new Error('Invalid log record')
+            // Recovered revisions belong to a previous runtime and cannot certify resident contents.
+            delete entry.revision
             entry.headerLength = headerLength
             leaves.set(entry.uuid, entry)
             position += headerLength + entry.length
@@ -82,7 +84,10 @@ export function createLeafLogs(access, resolvePath, readRange) {
             if (!entry) return await access(request, path)
             if (request.operation === 'has') return entry.operation !== 'delete'
             if (entry.operation === 'delete') return undefined
-            try { return decoder.decode(await readRange(logPath, positionOf(state, entry), entry.length)) }
+            try {
+                const data = await readRange(logPath, positionOf(state, entry), entry.length)
+                return request.bytes ? data : decoder.decode(data)
+            }
             catch (error) { if (isMissingDiskError(error)) return await access(request, path); throw error }
         },
         async save(request, jobs, resolveData) {
