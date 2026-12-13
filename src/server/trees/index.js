@@ -83,6 +83,7 @@ export class Trees {
         const entry = this.organizations.get(request.organizationId)
         if (!entry) return undefined
         if (request.kind === 'roots') {
+            if (request.confirmed) return undefined
             if (request.path !== entry.path || entry.roots === undefined) return undefined
             return JSON.stringify(entry.roots)
         }
