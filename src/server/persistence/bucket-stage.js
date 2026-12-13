@@ -236,6 +236,7 @@ export function createPersistence(disk, options = {}) {
         initializeRoots: disk.initializeRoots,
         localIdle: disk.idle,
         queue: disk.queue,
+        pendingCount: disk.pendingCount,
         errors: disk.errors,
         bucketQueue: pending,
         execute,
