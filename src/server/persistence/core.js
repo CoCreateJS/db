@@ -314,5 +314,5 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
         schedule()
         return { accepted: true, superseded }
     }
-    return { execute, queue, errors, idle, pendingCount }
+    return { execute, queue, errors, idle, pendingCount, pendingResource: request => latest(resolvePath(request))?.request }
 }
