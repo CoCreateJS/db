@@ -1,3 +1,4 @@
+import { revision, touchRevision } from '../persistence/revision.js'
 import { uuid, sortData } from '@cocreate/utils'
 import { emptyPersistence, executePersistence, persistenceRequest, submitPersistence } from '../persistence/index.js'
 import { Tree } from './tree/index.js'
@@ -350,7 +351,7 @@ export class Trees {
 
     async #save(entry) {
         const persistence = this.options.persistence ?? emptyPersistence
-        const request = persistenceRequest(entry, { operation: 'write', kind: 'roots' })
+        const request = persistenceRequest(entry, { operation: 'write', kind: 'roots', revision: entry.roots[revision] })
         const accepted = await persistence.execute(request)
         if (accepted === false || accepted?.accepted === false) throw new Error('Root persistence rejected')
         await (persistence.localIdle ?? persistence.idle)?.()
@@ -405,6 +406,7 @@ export class Trees {
             }
         }
         entry.roots = roots
+        touchRevision(entry.roots)
         entry.schema = schema
         entry.rootPaths.clear()
         entry.rootLayouts.clear()
