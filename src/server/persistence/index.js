@@ -198,6 +198,7 @@ export async function executePersistence(context, request, resource, path) {
 export const emptyPersistence = Object.freeze({
     queue: new Map(),
     pendingCount: () => 0,
+    pendingResource: () => undefined,
     execute(request) {
         if (request.operation === 'read') return undefined
         if (request.operation === 'has') return false
