@@ -309,7 +309,7 @@ src/
 ├── persistence.js   Standalone Node oplog and filesystem engine
 └── trees/
     ├── index.js     Organization roots, Tree collections and lifecycle
-    ├── manager.js    Own leaves, queue, index maintenance and hydration
+    ├── manager.js    Own leaves, indexing, queue maintenance and hydration
     ├── planner.js    Stateless query planning
     ├── query.js      Index algebra, ordering and selection
     └── tree/

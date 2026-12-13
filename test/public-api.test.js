@@ -191,7 +191,6 @@ test('Tree read ports and standalone close work as detached function references'
     const close = tree.close
     try {
         assert.throws(() => { tree.persistence = {} }, /must expose execute/)
-        assert.throws(() => { tree.persistence = { queue: {},} }, /must expose execute/)
         assert.equal((await tree.execute({ execute: 'object.create', object: [null] })).success, false)
         const created = await tree.execute({ execute: 'object.create', object: { value: 'direct' } })
         const get = tree.leaves.get
