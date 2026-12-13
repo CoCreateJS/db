@@ -144,6 +144,21 @@ export async function init(options = {}) {
                 bytes: failure ? 0 : length, success: !failure,
                 ...(failure ? { errorCode: failure.code ?? failure.name ?? 'Error' } : {}) })
         }
+    }, async (path, consume) => {
+        const file = await open(path, 'r')
+        try {
+            const { size } = await file.stat()
+            return await consume(async (position, length) => {
+                const data = Buffer.alloc(Math.min(length, Math.max(0, size - position)))
+                let read = 0
+                while (read < data.length) {
+                    const { bytesRead } = await file.read(data, read, data.length - read, position + read)
+                    if (!bytesRead) break
+                    read += bytesRead
+                }
+                return data.subarray(0, read)
+            }, size)
+        } finally { await file.close() }
     })
     const disk = createStorage(accessDisk, { ...options, resolvePath, logs })
     disk.readPersisted = request => {
