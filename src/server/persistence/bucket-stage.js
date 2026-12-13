@@ -216,6 +216,12 @@ export function createPersistence(disk, options = {}) {
 
     async function execute(request = {}) {
         if (request.operation === 'read' || request.operation === 'has' || request.operation === 'list') return await localFirst(request)
+        if (request.operation === 'clear') {
+            versions.clear()
+            pending.clear()
+            notify()
+            return await disk.execute(request)
+        }
         const key = request.operation === 'cancel' ? keyFor(request) :
             ['write', 'delete'].includes(request.operation) ? keyFor(request) : undefined
         if (request.operation === 'cancel') {
@@ -229,7 +235,14 @@ export function createPersistence(disk, options = {}) {
             pending.delete(key)
             const localRequest = { ...request, persistenceGeneration }
             notify()
-            return await disk.execute(localRequest)
+            try {
+                const accepted = await disk.execute(localRequest)
+                if ((accepted === false || accepted?.accepted === false) && versions.get(key) === persistenceGeneration) versions.delete(key)
+                return accepted
+            } catch (error) {
+                if (versions.get(key) === persistenceGeneration) versions.delete(key)
+                throw error
+            }
         }
         return await disk.execute(request)
     }
