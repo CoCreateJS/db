@@ -204,12 +204,6 @@ export class Tree {
         return this.#manager.remove(leaf, origin)
     }
 
-    async persist() {
-        if (!this.#persistence) return { success: false, skipped: true }
-        if (typeof this.#persistence.persist !== 'function') return { success: true, skipped: true }
-        return this.#persistence.persist()
-    }
-
 }
 
 export default Tree

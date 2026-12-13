@@ -3,27 +3,23 @@ import { mkdir, open, rename, writeFile, truncate, stat } from 'node:fs/promises
 import { dirname, join } from 'node:path'
 import cluster from 'node:cluster'
 
-export function createStorage(access, {
-    resolvePath = persistencePath, resolveResident,
-    workerId = cluster.worker?.id ?? 0, onError = console.error
+function createStorage(access, {
+    resolvePath = persistencePath, workerId = cluster.worker?.id ?? 0, onError = console.error
 } = {}) {
-    const queue = new Map(), logs = new Map(), errors = new Map()
-    let operations = Promise.resolve()
-    let failure
-    function serial(fn) {
-        const task = operations.then(() => {
-            if (failure) throw failure
-            return fn()
-        })
-        operations = task.catch(error => {
-            failure ??= error
-        })
-        return task
-    }
+    const logs = new Map()
+    let clearing
     const scope = request => request.kind === 'file' || request.kind === 'roots'
         ? join(dirname(resolvePath(request)), 'log')
         : join(dirname(resolvePath({ ...request, operation: 'read', kind: 'root', uuid: request.primary })), 'log')
     const empty = filename => ({ filename, array: [], length: 0 })
+    function serial(state, fn) {
+        const task = state.operations.then(() => {
+            if (state.failure) throw state.failure
+            return fn()
+        })
+        state.operations = task.catch(error => { state.failure ??= error })
+        return task
+    }
     async function range(filename, start, length) {
         const file = await open(filename, 'r')
         try {
@@ -47,7 +43,7 @@ export function createStorage(access, {
         } finally { await file.close() }
     }
     // Header: invalidation byte, metadata length, payload length (uint32 LE).
-    async function load(log) {
+    async function load(log, latest) {
         const file = await open(log.filename, 'a')
         await file.close()
         const { size } = await stat(log.filename)
@@ -66,22 +62,32 @@ export function createStorage(access, {
             log.array.push(record)
             log.length += length
             if (!record.invalidated) {
-                const previous = queue.get(record.path)
+                const previous = latest.get(record.path)
                 if (previous) await invalidate(previous)
-                queue.set(record.path, record)
+                latest.set(record.path, record)
             }
         }
     }
     async function getLog(directory) {
         let state = logs.get(directory)
-        if (state) return state
-        await mkdir(directory, { recursive: true })
-        state = { incoming: empty(join(directory, workerId + '.log')),
-            processing: empty(join(directory, workerId + '.process.log')) }
-        await load(state.processing)
-        await load(state.incoming)
+        if (state) return await state
+        state = (async () => {
+            await mkdir(directory, { recursive: true })
+            const value = { directory, incoming: empty(join(directory, workerId + '.log')),
+                processing: empty(join(directory, workerId + '.process.log')),
+                latest: new Map(), operations: Promise.resolve(), failure: undefined, running: undefined }
+            await load(value.processing, value.latest)
+            await load(value.incoming, value.latest)
+            logs.set(directory, value)
+            return value
+        })()
         logs.set(directory, state)
-        return state
+        try { return await state }
+        catch (error) { if (logs.get(directory) === state) logs.delete(directory); throw error }
+    }
+    function release(state) {
+        if (!state.running && !state.incoming.length && !state.processing.length && !state.latest.size &&
+            logs.get(state.directory) === state) logs.delete(state.directory)
     }
     async function invalidate(record) {
         if (!record || record.invalidated) return
@@ -89,10 +95,9 @@ export function createStorage(access, {
         record.invalidated = true
     }
     const readData = record => range(record.log.filename, record.dataStart, record.dataLength)
-    async function append(request, path, data) {
-        const state = await getLog(scope(request))
+    async function append(state, request, path, data) {
         const log = state.incoming
-        const previous = queue.get(path)
+        const previous = state.latest.get(path)
         const metadata = Buffer.from(JSON.stringify(request))
         const header = Buffer.alloc(9)
         header.writeUInt32LE(metadata.length, 1)
@@ -103,7 +108,7 @@ export function createStorage(access, {
         await put(log.filename, bytes, record.start)
         log.array.push(record)
         log.length += record.length
-        queue.set(path, record)
+        state.latest.set(path, record)
         await invalidate(previous)
         schedule(state)
         return { accepted: true, superseded: !!previous }
@@ -121,11 +126,11 @@ export function createStorage(access, {
         return true
     }
     async function drain(state) {
-        while (await serial(() => rotate(state))) {
+        while (await serial(state, () => rotate(state))) {
             const log = state.processing
             while (log.array.length) {
                 const record = log.array.at(-1)
-                const request = await serial(async () => {
+                const request = await serial(state, async () => {
                     if (record.invalidated) return
                     record.inFlight = true
                     return record.request.operation === 'write'
@@ -134,31 +139,34 @@ export function createStorage(access, {
                 })
                 // server.js publishes successful local writes to the existing bucket stage.
                 if (request) await access(request, record.path)
-                await serial(async () => {
+                await serial(state, async () => {
                     await truncate(log.filename, record.start)
                     log.length = record.start
                     log.array.pop()
-                    if (queue.get(record.path) === record) queue.delete(record.path)
+                    if (state.latest.get(record.path) === record) state.latest.delete(record.path)
                 })
             }
         }
     }
     function schedule(state) {
-        if (state.running || failure) return
+        if (state.running || state.failure) return
         state.running = drain(state).catch(error => {
-            failure ??= error
-            errors.set(state.incoming.filename, error)
+            state.failure ??= error
             onError(error)
         }).finally(() => {
             state.running = undefined
-            if (!failure && (state.incoming.length || state.processing.length)) schedule(state)
+            if (!state.failure && (state.incoming.length || state.processing.length)) schedule(state)
+            if (!state.failure && !state.incoming.length && !state.processing.length && !state.latest.size && logs.get(state.directory) === state)
+                logs.delete(state.directory)
         })
     }
     async function idle() {
         for (;;) {
-            await operations
-            if (failure) throw failure
-            const running = [...logs.values()].map(state => state.running).filter(Boolean)
+            const states = await Promise.all([...logs.values()])
+            await Promise.all(states.map(state => state.operations))
+            const failed = states.find(state => state.failure)
+            if (failed) throw failed.failure
+            const running = states.map(state => state.running).filter(Boolean)
             if (!running.length) return
             await Promise.all(running)
         }
@@ -166,27 +174,26 @@ export function createStorage(access, {
     async function execute(request) {
         const path = resolvePath(request)
         if (request.operation === 'clear') {
-            await idle()
-            return serial(async () => {
+            if (clearing) await clearing
+            clearing = (async () => {
+                await idle()
                 const result = await access(request, path)
                 logs.clear()
                 return result
-            })
+            })()
+            try { return await clearing } finally { clearing = undefined }
         }
-        if (request.operation === 'harvest') {
-            await operations
-            if (failure) throw failure
-            return
-        }
+        if (clearing) await clearing
         if (request.operation === 'list') return access(request, path)
-        if (request.operation === 'cancel') return serial(async () => {
-            const record = queue.get(path)
+        const state = await getLog(scope(request))
+        if (request.operation === 'invalidate') return await serial(state, async () => {
+            const record = state.latest.get(path)
             await invalidate(record)
-            queue.delete(path)
-            return { cancelled: !!record, inFlight: !!record?.inFlight }
+            if (state.latest.get(path) === record) state.latest.delete(path)
+            return { invalidated: !!record, inFlight: !!record?.inFlight }
         })
-        if (request.operation === 'read' || request.operation === 'has') return serial(async () => {
-            const record = queue.get(path)
+        if (request.operation === 'read' || request.operation === 'has') return await serial(state, async () => {
+            const record = state.latest.get(path)
             if (!record) {
                 try { return await access(request, path) }
                 catch (error) {
@@ -198,35 +205,42 @@ export function createStorage(access, {
             if (record.request.operation === 'delete') return undefined
             const data = await readData(record)
             return request.bytes ? data : data.toString()
-        })
+        }).finally(() => release(state))
         if (request.operation !== 'write' && request.operation !== 'delete')
             throw new Error('Unsupported oplog operation: ' + request.operation)
         // Snapshot before yielding so eviction cannot discard the source.
-        const { data: supplied, awarenessRead, ...resource } = request
-        const value = request.operation === 'write' ? supplied ?? resolveResident?.(request) : ''
+        const { data: supplied, bucketCache, onlyIfMissing, localOnly, ...resource } = request
+        const value = request.operation === 'write' ? supplied : ''
         if (value === undefined) throw new Error('Missing resource: ' + path)
         const data = typeof value === 'string' || ArrayBuffer.isView(value) || value instanceof ArrayBuffer
             ? Buffer.from(value) : Buffer.from(await new Response(value).arrayBuffer())
-        return serial(() => append(resource, path, data))
+        return await serial(state, async () => {
+            if (request.onlyIfMissing) {
+                const current = state.latest.get(path)
+                if (current) return current.request.operation === 'delete'
+                    ? { cached: false, deleted: true }
+                    : { cached: false, data: (await readData(current)).toString() }
+                try {
+                    const stored = await access({ ...request, operation: 'read' }, path)
+                    if (stored !== undefined) return { cached: false, data: stored }
+                } catch (error) { if (!isMissingDiskError(error)) throw error }
+            }
+            const result = await append(state, resource, path, data)
+            return onlyIfMissing ? { cached: true } : result
+        })
     }
-    return {
-        execute, queue, errors, idle,
-        pendingResource: request => queue.get(resolvePath(request))?.request,
-        pendingCount(request) {
-            const directory = scope({ ...request, operation: 'read', kind: 'root', uuid: request.primary })
-            let count = 0
-            for (const record of queue.values()) if (dirname(record.log.filename) === directory) count++
-            return count
-        },
-        deleted: request => queue.get(resolvePath(request))?.request.operation === 'delete',
-        recover: request => serial(async () => schedule(await getLog(scope(request)))),
-        recoverDirectory: directory => serial(async () => schedule(await getLog(directory)))
+    async function deleted(request) {
+        const state = await getLog(scope(request))
+        const record = state.latest.get(resolvePath(request))
+        return record?.request.operation === 'delete'
     }
+    async function recoverDirectory(directory) { schedule(await getLog(directory)) }
+    return { execute, idle, deleted, recoverDirectory }
 }
 
 
 const fileKinds = new Set(['file', 'leaf', 'branch', 'root', 'roots'])
-const operations = new Set(['read', 'write', 'delete', 'has', 'list', 'clear', 'cancel', 'harvest'])
+const operations = new Set(['read', 'write', 'delete', 'has', 'list', 'clear', 'invalidate'])
 
 function validateShape({ operation, kind, uuid } = {}) {
     if (!operations.has(operation)) throw new Error(`Unsupported disk operation: ${operation}`)
@@ -275,7 +289,7 @@ export function pathSegments(value) { return relativePath(value).split('/').filt
 export const isMissingDiskError = error => error?.code === 'ENOENT' || error?.name === 'NotFoundError'
 
 
-import { readFile, readdir, unlink, rm, link, opendir } from 'node:fs/promises'
+import { readFile, readdir, unlink, rm, opendir } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { homedir } from 'node:os'
 
@@ -429,7 +443,7 @@ export async function init(options = {}) {
     const root = resolve(options.directory ?? join(homedir(), '.cocreate', 'db'))
     await mkdir(root, { recursive: true })
     const external = new Map()
-    let running, failure, sequence = 0
+    let running, failure, sequence = 0, clearing
     const resolvePath = request => {
         const key = persistencePath(request)
         if (key === undefined) return
@@ -493,16 +507,21 @@ export async function init(options = {}) {
         return result
     }, { ...options, resolvePath })
     async function execute(request) {
-        if (request.operation === 'invalidate') request = { ...request, operation: 'cancel' }
         const { operation } = request
         if (operation === 'clear') {
-            await idle()
-            return disk.execute(request)
+            if (clearing) await clearing
+            clearing = (async () => {
+                await idle()
+                external.clear()
+                return await disk.execute(request)
+            })()
+            try { return await clearing } finally { clearing = undefined }
         }
-        if (['write', 'delete', 'cancel'].includes(operation)) {
+        if (clearing) await clearing
+        if (['write', 'delete', 'invalidate'].includes(operation)) {
             external.delete(keyFor(request))
-            if (operation !== 'cancel' && request.serverId === undefined && request.workerId !== undefined)
-                return disk.execute({ ...request, operation: 'cancel' })
+            if (operation !== 'invalidate' && request.serverId === undefined && request.workerId !== undefined)
+                return disk.execute({ ...request, operation: 'invalidate' })
             return disk.execute(request)
         }
         let data
@@ -513,7 +532,7 @@ export async function init(options = {}) {
             if (operation === 'read') notify(request)
             return data
         }
-        if (request.localOnly || disk.deleted(request) || external.get(keyFor(request))?.operation === 'delete')
+        if (request.localOnly || await disk.deleted(request) || external.get(keyFor(request))?.operation === 'delete')
             return operation === 'has' ? false : operation === 'list' ? [] : undefined
         if (operation === 'read' && !request._dbAwareness) data = await acquireAwareness(awarenessContext, request)
         if (data === undefined || operation !== 'read') {
@@ -522,25 +541,19 @@ export async function init(options = {}) {
                 if (operation === 'read' ? data !== undefined : operation === 'has' ? data : data?.length) break
             }
         }
-        if (operation === 'read' && data !== undefined)
-            await disk.execute({ ...request, operation: 'write', data, bucketCache: true })
+        if (operation === 'read' && data !== undefined) {
+            const latest = await disk.execute(request)
+            if (latest !== undefined || await disk.deleted(request)) return latest
+            const cached = await disk.execute({ ...request, operation: 'write', data,
+                bucketCache: true, onlyIfMissing: true })
+            if (!cached.cached) return cached.deleted ? undefined : cached.data
+        }
         return data ?? (operation === 'has' ? false : operation === 'list' ? [] : undefined)
     }
     async function idle() {
         await disk.idle()
         while (running) await running
         if (failure) throw failure
-    }
-    async function initializeRoots(request) {
-        const path = resolvePath(request)
-        await mkdir(dirname(path), { recursive: true })
-        const temporary = path + '.' + process.pid + '.' + sequence++ + '.tmp'
-        try {
-            await writeFile(temporary, request.data, { flag: 'wx' })
-            try { await link(temporary, path); publish(request) }
-            catch (error) { if (error.code !== 'EEXIST') throw error }
-            return await readFile(path, 'utf8')
-        } finally { await unlink(temporary).catch(error => { if (!isMissingDiskError(error)) throw error }) }
     }
     async function discover(directory, depth = 0) {
         if (depth > 3) return
@@ -553,18 +566,14 @@ export async function init(options = {}) {
     }
     await discover(root)
     await disk.idle()
-    return { ...disk, execute, idle, initializeRoots, localIdle: disk.idle,
-        awarenessRead: true, bucketQueue: external,
-        deleted: request => disk.deleted(request) || external.get(keyFor(request))?.operation === 'delete' }
+    return { execute, close: idle }
 }
-export const initPersistence = init
-export default { init, createStorage }
-
 export const emptyPersistence = Object.freeze({
     execute(request) {
         if (request.operation === 'read') return undefined
         if (request.operation === 'has') return false
         if (request.operation === 'list') return []
         return request
-    }
+    },
+    async close() {}
 })

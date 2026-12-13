@@ -1,4 +1,4 @@
-import { emptyPersistence, initPersistence } from './persistence.js'
+import { init as initializePersistence } from './persistence.js'
 import planner from './trees/planner.js'
 import { Trees } from './trees/index.js'
 import { createConfiguration, defaultConfiguration } from './configuration.js'
@@ -45,7 +45,7 @@ async function createRuntime(server = {}, options = {}) {
     let db
     let persistence = configured === false ? undefined : configured
     if (!persistence && configured !== false) {
-        persistence = await initPersistence({
+        persistence = await initializePersistence({
             directory: path,
             onError: options.onError,
             server,
@@ -86,8 +86,6 @@ async function init(server = {}, options = {}) {
             try { return await runtime.organizations.get(selector) }
             catch (error) { return { serverOrganization: false, error: error.message } }
         },
-        get persistence() { return runtime.persistence },
-        set persistence(resource) { runtime.persistence = resource },
         execute: runtime.execute.bind(runtime),
         close: runtime.close.bind(runtime)
     }
@@ -318,15 +316,6 @@ class DB {
     }
 
     get config() { return structuredClone(this.initialConfig) }
-    get persistence() { return this.#persistence ?? emptyPersistence }
-    set persistence(resource) {
-        if (resource && (typeof resource.execute !== 'function'))
-            throw new TypeError('Persistence must expose execute(request)')
-        this.#persistence = resource || undefined
-        this.trees.options.persistence = this.#persistence
-        for (const { trees } of this.trees.organizations.values()) for (const tree of trees.values()) tree.persistence = resource
-    }
-
     setDiskFirst(enabled) {
         this.trees.options.diskFirst = Boolean(enabled)
         return this.trees.options.diskFirst
@@ -451,7 +440,7 @@ class DB {
         resolve()
     }
 
-    // Internal diagnostics only; CRUD never waits for the persistence queue.
+    // Internal diagnostics only; CRUD never waits for filesystem materialization.
     async status() { return this.trees.status() }
     get pendingIndexCount() { return this.trees.pendingIndexCount }
 
@@ -470,7 +459,7 @@ class DB {
                 this.#requestListener = undefined
             }
             await this.trees.close()
-            if (typeof this.#persistence?.idle === 'function') await this.#persistence.idle()
+            if (typeof this.#persistence?.close === 'function') await this.#persistence.close()
             if (this.memory.harvestError) throw this.memory.harvestError
             return { success: true }
         })()
