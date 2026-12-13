@@ -368,7 +368,7 @@ export class BranchStorage {
     }
 
     add(index) { this.pendingDiscards.delete(index.uuid); this.resident.set(index.uuid, index) }
-    remove(index) { this.resident.delete(index.uuid) }
+    remove(index) { if (this.resident.get(index.uuid) === index) this.resident.delete(index.uuid) }
 
     restore(id, index, value) {
         if (this.resolveLeaf) return restoreIndexEntry(this.referenceLeaf(id), index, value, id)
