@@ -50,7 +50,7 @@ export const isMissingDiskError = error => error?.code === 'ENOENT' || error?.na
 /** Adapter-owned write queue. Mutations return after insertion, never after I/O. */
 export function createStorage(access, { concurrency = 16, onError = console.error, resolvePath = persistencePath, logs, resolveResident } = {}) {
     if (!Number.isInteger(concurrency) || concurrency < 1) throw new TypeError('Disk concurrency must be a positive integer')
-    const queue = new Map(), pending = new Map(), running = new Map(), failed = new Map()
+    const queue = new Map(), pending = new Map(), running = new Map()
     const leaves = new Map(), materializations = new Map(), materializing = new Set(), logFailures = new Map(), harvesting = new Map(), changes = new Set()
     const errors = new Map(), readers = new Map(), waiters = new Set(), afterClear = new Map()
     let active = 0, activePriority = 0, scheduled = false, clearing
@@ -76,7 +76,7 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
         queue.set(job.path, job)
     }
     function release(job) {
-        const next = afterClear.get(job.path) ?? pending.get(job.path) ?? leaves.get(job.path) ?? running.get(job.path) ?? failed.get(job.path)
+        const next = afterClear.get(job.path) ?? pending.get(job.path) ?? leaves.get(job.path) ?? running.get(job.path) ?? (queue.get(job.path)?.state === 'failed' ? queue.get(job.path) : undefined)
         if (next) publish(next)
         else {
             const previous = queue.get(job.path)
@@ -131,7 +131,7 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
             release(job)
         }, error => {
             running.delete(path)
-            if (!queued(path) && !afterClear.has(path)) { job.state = 'failed'; failed.set(path, job); errors.set(path, error) }
+            if (!queued(path) && !afterClear.has(path)) { job.state = 'failed'; errors.set(path, error) }
             release(job)
             onError(error, job.request)
         }).finally(() => { active--; if (job.request.kind !== 'leaf') activePriority--; settled(); schedule() })
@@ -156,7 +156,7 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
                 logFailures.set(key, request)
                 errors.set(`log:${key}`, error)
                 for (const [path, job] of leaves) if (job.logKey === key) {
-                    leaves.delete(path); job.state = 'failed'; failed.set(path, job); errors.set(path, error)
+                    leaves.delete(path); job.state = 'failed'; errors.set(path, error)
                 }
                 onError(error, request)
             }).finally(() => { materializing.delete(key); active -= slots; settled(); schedule() })
@@ -184,24 +184,24 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
             }
             while (busy() || active === concurrency) await wait()
             if (logFailures.has(key)) throw errors.get(`log:${key}`)
-            for (const job of failed.values()) if (priority(job)) throw errors.get(job.path)
+            for (const job of queue.values()) if (job.state === 'failed' && priority(job)) throw errors.get(job.path)
             const jobs = []
             for (const job of leaves.values()) {
                 if (matches(job)) jobs.push(job)
             }
-            for (const [path, job] of failed) {
-                if (job.request.kind === 'leaf' && !leaves.has(path) && matches(job)) jobs.push(job)
+            for (const job of queue.values()) {
+                if (job.state === 'failed' && job.request.kind === 'leaf' && matches(job)) jobs.push(job)
             }
             if (!jobs.length) return
             for (const job of jobs) {
-                leaves.delete(job.path); failed.delete(job.path); errors.delete(job.path)
+                leaves.delete(job.path); errors.delete(job.path)
                 job.state = 'running'
                 running.set(job.path, job)
             }
             active++; activePriority++
             try { await logs.save(request, jobs, resolveData) }
             catch (error) {
-                for (const job of jobs) if (!queued(job.path)) { job.state = 'failed'; failed.set(job.path, job); errors.set(job.path, error) }
+                for (const job of jobs) if (!queued(job.path) && !afterClear.has(job.path)) { job.state = 'failed'; errors.set(job.path, error) }
                 throw error
             } finally {
                 active--; activePriority--
@@ -269,8 +269,9 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
         }
         if (request.operation === 'read' || request.operation === 'has') return read(request, path)
         if (request.operation === 'cancel') {
-            const job = afterClear.get(path) ?? queued(path) ?? failed.get(path)
-            afterClear.delete(path); pending.delete(path); leaves.delete(path); failed.delete(path); errors.delete(path)
+            const job = afterClear.get(path) ?? queued(path) ?? (latest(path)?.state === 'failed' ? latest(path) : undefined)
+            afterClear.delete(path); pending.delete(path); leaves.delete(path); errors.delete(path)
+            if (job) job.state = 'cancelled'
             changed(path)
             if (job) release(job)
             settled()
@@ -278,9 +279,9 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
         }
         if (request.operation !== 'write' && request.operation !== 'delete') return access(request, path)
         const target = clearing ? afterClear : request.kind === 'leaf' ? leaves : pending
-        const previous = target.get(path) ?? failed.get(path)
+        const previous = target.get(path) ?? (latest(path)?.state === 'failed' ? latest(path) : undefined)
         const superseded = !!previous
-        failed.delete(path); errors.delete(path)
+        errors.delete(path)
         // Leaf scheduling and harvesting share the scoped log address resolved at handoff.
         const logKey = logs && request.kind === 'leaf' ? groupKey(request) : undefined
         const job = { request, path, logKey, state: clearing ? 'deferred' : 'pending' }
@@ -290,7 +291,6 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
             logFailures.delete(logKey)
             errors.delete(`log:${logKey}`)
         }
-        if (previous) release(previous)
         changed(path)
         publish(job)
         schedule()
