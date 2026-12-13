@@ -107,6 +107,8 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
         scheduled = true
         defer(() => { scheduled = false; pump() })
     }
+    const ready = request => request.revision === undefined || request.data !== undefined ||
+        resolveResident?.({ ...request, readiness: true }) !== false
     function resolveData(request) {
         if (request.operation !== 'write') return undefined
         if (request.data !== undefined) {
@@ -129,6 +131,7 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
     }
     function write(job) {
         const request = job.request
+        if (!ready(request)) throw new Error('Resource revision superseded before persistence')
         const persist = request => logs ? logs.write(request, job.path) : access(request, job.path)
         if (request.operation !== 'write') return persist(request)
         const data = resolveData(request)
@@ -143,7 +146,9 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
         running.set(path, job)
         active++
         if (job.request.kind !== 'leaf') activePriority++
-        Promise.resolve().then(() => write(job)).then(() => {
+        let result
+        try { result = Promise.resolve(write(job)) } catch (error) { result = Promise.reject(error) }
+        result.then(() => {
             running.delete(path)
             release(job)
         }, error => {
@@ -181,7 +186,7 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
         for (const [path, job] of leaves) {
             if (active === concurrency) break
             const key = job.logKey
-            if (!running.has(path) && !harvesting.has(key) && !materializations.has(key) && !logFailures.has(key)) start(job, leaves)
+            if (!running.has(path) && !harvesting.has(key) && !materializations.has(key) && !logFailures.has(key) && ready(job.request)) start(job, leaves)
         }
     }
     async function harvest(request) {
@@ -210,13 +215,17 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
                 if (job.state === 'failed' && job.request.kind === 'leaf' && matches(job)) jobs.push(job)
             }
             if (!jobs.length) return
+            if (jobs.some(job => !ready(job.request))) throw new Error('Resource revision superseded before harvest')
             for (const job of jobs) {
                 leaves.delete(job.path); errors.delete(job.path)
                 job.state = 'running'
                 running.set(job.path, job)
             }
             active++; activePriority++
-            try { await logs.save(request, jobs, resolveData) }
+            try { await logs.save(request, jobs, resource => {
+                if (!ready(resource)) throw new Error('Resource revision superseded during harvest')
+                return resolveData(resource)
+            }) }
             catch (error) {
                 for (const job of jobs) if (latest(job.path) === job) { job.state = 'failed'; errors.set(job.path, error) }
                 throw error
