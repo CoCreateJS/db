@@ -196,6 +196,7 @@ export async function executePersistence(context, request, resource, path) {
 
 export const emptyPersistence = Object.freeze({
     queue: new Map(),
+    pendingCount: () => 0,
     execute(request) {
         if (request.operation === 'read') return undefined
         if (request.operation === 'has') return false
@@ -224,12 +225,9 @@ export function submitPersistence(context, operation, resource, path) {
 }
 
 export function queuedPersistence(context, uuid = context.uuid ?? context.organizationId ?? 'roots') {
-    const queue = resourceOf(context).queue
-    const organizationId = context.organizationId ?? context.uuid
-    let count = 0
-    for (const request of queue.values()) {
-        if (request.primary === uuid && request.organizationId === organizationId &&
-            request.path === context.path) count++
-    }
-    return count
+    return resourceOf(context).pendingCount({
+        path: context.path,
+        organizationId: context.organizationId ?? context.uuid,
+        primary: uuid
+    })
 }
