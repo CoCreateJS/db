@@ -2,7 +2,6 @@ import { uuid, getValueFromObject } from '@cocreate/utils'
 import { createLeaf, initializeLeaf, bindIndexRestore, hasIndexEntry, attachIndexEntry, indexValues, type, deferLeaf, reconcileLeaf, removeIndexedEntry } from './tree/leaves.js'
 import getLeaves from './query.js'
 import { Branches } from './tree/branches.js'
-import { submitPersistence } from '../persistence/index.js'
 import { revision, touchRevision } from '../persistence/revision.js'
 
 const uuidValue = () => uuid().replaceAll('-', '')
@@ -73,10 +72,14 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         indexCount = db.config.indexes.length
         return changed
     }
+    function submit(request) {
+        Promise.resolve(owner.persistence.execute({ organizationId: owner.organizationId ?? owner.uuid,
+            primary: owner.uuid, path: owner.path, ...request })).catch(console.error)
+    }
     function storeChanges(leaves, branches, config) {
-        for (const uuid in leaves) submitPersistence(owner, { ...leaves[uuid], kind: 'leaf', uuid })
-        for (const uuid in branches) submitPersistence(owner, { ...branches[uuid], kind: 'branch', uuid })
-        if (config) submitPersistence(owner, { operation: 'write', kind: 'root', uuid: owner.uuid, revision: touchRevision(db.config), data: JSON.stringify(db.config) })
+        for (const uuid in leaves) submit({ ...leaves[uuid], kind: 'leaf', uuid })
+        for (const uuid in branches) submit({ ...branches[uuid], kind: 'branch', uuid })
+        if (config) submit({ operation: 'write', kind: 'root', uuid: owner.uuid, revision: touchRevision(db.config), data: JSON.stringify(db.config) })
     }
     for (const rootBranchRef of db.config.indexes) {
         if (!rootBranchRef || typeof rootBranchRef.key !== 'string' || typeof rootBranchRef.type !== 'string' || typeof rootBranchRef.uuid !== 'string') throw Error('Invalid root branch reference')
@@ -464,7 +467,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
                 configurationDirty = true
             touchRevision(db.config)
                 const config = configurationChanged()
-                if (config) submitPersistence(owner, { operation: 'write', kind: 'root', uuid: owner.uuid, data: JSON.stringify(db.config) })
+                if (config) submit({ operation: 'write', kind: 'root', uuid: owner.uuid, data: JSON.stringify(db.config) })
             } finally { await activity.release() }
         },
         restoreLeaf, close, pendingIndex, operation: beginOperation, readIndex, getRootBranchRefs }
