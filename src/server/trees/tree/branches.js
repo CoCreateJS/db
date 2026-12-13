@@ -1,5 +1,5 @@
 import { uuid } from '@cocreate/utils'
-import { revision, touchRevision } from '../../persistence/revision.js'
+import { revision, touchRevision } from '../revision.js'
 import { restoreIndexEntry } from './leaves.js'
 
 const UUID = Symbol('indexUuid')
