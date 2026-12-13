@@ -117,7 +117,7 @@ export async function init(options = {}) {
         const scope = request.path ?? root
         return join(scope === root ? root : resolve(scope), path)
     }
-    const logs = createLeafLogs(accessDisk, resolvePath, async (path, position, length) => {
+    const logs = createLeafLogs(accessDisk, resolvePath, async (path, position, length, partial = false) => {
         const started = onIO && performance.now()
         let failure
         let file
@@ -128,10 +128,13 @@ export async function init(options = {}) {
             let read = 0
             while (read < length) {
                 const { bytesRead } = await file.read(data, read, length - read, position + read)
-                if (!bytesRead) throw new Error('Incomplete leaf log record')
+                if (!bytesRead) {
+                    if (partial) break
+                    throw new Error('Incomplete leaf log record')
+                }
                 read += bytesRead
             }
-            return data
+            return read === length ? data : data.subarray(0, read)
         } catch (error) {
             failure = error
             throw error
