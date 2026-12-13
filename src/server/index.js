@@ -143,12 +143,13 @@ class DB {
                 this.memory.lastHarvest = result
             } })
         this.organizations = Object.freeze({ get: selector => this.#track(async () => {
-            const { organization } = await this.#getOrganization(selector)
-            if (organization.uuid === this.#platformOrganizationUuid && organization._id === undefined) {
-                const record = await this.#readPlatformOrganization({ uuid: organization.uuid })
-                if (record?._id !== undefined) organization._id = record._id
-            }
-            return organization
+            const entry = await this.#getOrganization(selector)
+            const uuid = entry.uuid
+            const platform = this.#platformOrganizationUuid
+            const record = platform ? await this.#readPlatformOrganization({ uuid }) : undefined
+            const tenant = uuid !== platform ? await this.#readOrganizationRecord(entry, { uuid }) : undefined
+            return { ...record, ...tenant, uuid, roots: entry.organization.roots, db: entry.organization.db,
+                ...(platform === uuid && !record?.host && this.#server.host ? { host: [this.#server.host] } : {}) }
         }) })
         if (server.on) {
             this.#telemetryListener = message => this.#onTelemetry(message.data)
@@ -242,8 +243,7 @@ class DB {
         }
         if (platform && this.#server.host && organization.host === undefined)
             organization.host = [this.#server.host]
-        organization.persistence = !this.#platformOrganizationUuid || platform ? [] :
-            Array.isArray(record?.persistence) ? record.persistence : await this.#resolvePersistence(entry)
+        organization.persistence = Array.isArray(record?.persistence) ? structuredClone(record.persistence) : []
 
         if (record && JSON.stringify(record.roots) !== JSON.stringify(organization.roots)) {
             const platformOrganization = await this.#getOrganization(this.#platformOrganizationUuid)
@@ -259,12 +259,16 @@ class DB {
 
     async #readPlatformOrganization({ uuid, host } = {}) {
         const platform = await this.#getOrganization(this.#platformOrganizationUuid)
+        return this.#readOrganizationRecord(platform, { uuid, host })
+    }
+
+    async #readOrganizationRecord(entry, { uuid, host } = {}) {
         const hostnamePattern = host && `^${host.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`
         const selection = host
             ? { filter: { query: { host: { $elemMatch: { name: { $regex: hostnamePattern, $options: 'i' } } } }, limit: 1 } }
             : { object: { uuid } }
-        const result = await this.trees.executeRequest(platform, {
-            execute: 'object.read', organizationId: platform.uuid,
+        const result = await this.trees.executeRequest(entry, {
+            execute: 'object.read', organizationId: entry.uuid,
             ...this.#platformScope(), array: 'organizations',
             ...selection
         })
@@ -279,17 +283,6 @@ class DB {
             storage: this.initialConfig.storage ?? 'production',
             database: this.initialConfig.database ?? 'app'
         }
-    }
-
-    async #resolvePersistence(entry) {
-        const { roots, uuid } = entry
-        if (!roots.object || !roots.array) return []
-        const response = await this.trees.executeRequest(entry, {
-            execute: 'object.read', organizationId: uuid,
-            database: uuid, array: 'apis', object: [],
-            filter: { query: { type: 'persistence', enabled: true } }
-        })
-        return response.success && Array.isArray(response.object) ? response.object : []
     }
 
     #onTelemetry(sample) {
