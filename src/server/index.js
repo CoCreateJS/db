@@ -1,5 +1,4 @@
-import { emptyPersistence } from './persistence/index.js'
-import { initPersistence } from './persistence.js'
+import { emptyPersistence, initPersistence } from './persistence.js'
 import planner from './trees/planner.js'
 import { Trees } from './trees/index.js'
 import { createConfiguration, defaultConfiguration } from './configuration.js'
@@ -138,14 +137,6 @@ class DB {
             nodeUsedPercent: 0, hostUsedPercent: 0, peakNodeUsedPercent: 0, harvesting: false, rejecting: false,
             harvestCycles: 0, treesHarvested: 0, harvestError: undefined, lastHarvest: undefined }
         this.trees = new Trees({ persistence, planner: plan, execute: options.execute, diskFirst: mode === 'disk-first',
-            awarenessServer: server,
-            awarenessExecute: async request => {
-                if (this.#closing) return { success: false, error: ['DB is closing'] }
-                const result = await this.execute(request)
-                if (result.success && typeof server.send === 'function' && !request.execute.endsWith('.read'))
-                    try { await server.send(result) } catch {}
-                return result
-            },
             onHarvest: result => {
                 this.memory.harvestCycles++
                 this.memory.treesHarvested += result.count
