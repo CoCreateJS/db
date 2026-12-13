@@ -5,12 +5,12 @@ import { availableParallelism, cpus, freemem, release as osRelease, tmpdir, tota
 import { EventEmitter } from 'node:events'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import Disk from '../../src/server/persistence/server.js'
+import { init as initPersistence } from '../../src/server/persistence.js'
 import { nodeMemory } from './shared/node-memory.mjs'
 import DB from '@cocreate/db'
 import { defaultConfiguration } from '../../src/server/configuration.js'
 import { databaseRuntimes } from '../../src/server/context.js'
-import { waitForIndex as observeIndexQueue, waitForIdle } from './shared/wait-for-index.mjs'
+import { waitForIndex as observeIndexQueue } from './shared/wait-for-index.mjs'
 import { benchmarkUuid, createBenchmarkRecord, lifecycleRoot } from '../fixtures/lifecycle.mjs'
 import { launch } from './shared/child-process.mjs'
 import { createProgressReporter, expectedUuids, parseStandardSizes, STANDARD_SIZES, standardWorkloads } from './shared/workloads.mjs'
@@ -178,7 +178,7 @@ async function runOne(size, runIndex, outputFile, { samples, warmups, sustainMs,
     try {
         const initStart = performance.now()
         databaseDirectory = await mkdtemp(join(tmpdir(), `cocreatedb-standard-${runIndex}-`))
-        persistence = await Disk.init({ directory: databaseDirectory })
+        persistence = await initPersistence({ directory: databaseDirectory })
         const server = new EventEmitter()
         server.id = `benchmark-${runIndex}`
         server.isPrimary = true
@@ -186,7 +186,7 @@ async function runOne(size, runIndex, outputFile, { samples, warmups, sustainMs,
         server.organizationId = root.organizationId
         db = await DB.init(server, { prompt: false, persistence,
             config: { roots: defaultConfiguration().roots, memory: memoryPolicy }, size: 64 })
-        assert.deepEqual(Object.keys(db).sort(), ['availableMemory', 'close', 'config', 'execute', 'getOrganization', 'organizations', 'persistence'])
+        assert.deepEqual(Object.keys(db).sort(), ['availableMemory', 'close', 'config', 'execute', 'getOrganization', 'getOrganizationId', 'organizations'])
         runtime = databaseRuntimes.get(db) // Observation and process cleanup only; requests use the public API.
         result.configuration.entryPoint = 'DB.init -> db.execute -> tree.execute'
         const emitTelemetry = () => server.emit('telemetry', { data: {
@@ -262,9 +262,8 @@ async function runOne(size, runIndex, outputFile, { samples, warmups, sustainMs,
         await waitForIndex(runtime)
         const indexDrainWaitMs = performance.now() - indexDrainStart
         const createAndIndexMs = performance.now() - createLifecycleStart
-        result.pendingPersistenceAtIndexReady = runtime.pendingPersistenceCount
-        await waitForIdle(runtime, { timeoutMs: 600000 })
-        result.createAndStorageMs = performance.now() - createLifecycleStart
+        result.pendingPersistenceAtIndexReady = null // Persistence internals are intentionally not exposed to the DB.
+        result.createAndStorageMs = null
         indexEntriesPerObject = Object.keys(await firstBatch[0].getIndex()).length
         result.fixtureHash = hash.digest('hex')
         result.createAndIndexMs = createAndIndexMs
@@ -453,23 +452,21 @@ async function runOne(size, runIndex, outputFile, { samples, warmups, sustainMs,
         let drained = !persistence
         try {
             if (db) await db.close()
-            else if (persistence) await persistence.idle()
-            drained = !persistence || Object.keys(persistence.queue ?? {}).length === 0
-            if (!drained) throw new Error('Persistence queue is not empty after shutdown')
+            else if (persistence) await persistence.close()
+            drained = true
             const diskFiles = databaseDirectory
                 ? await readdir(databaseDirectory, { recursive: true, withFileTypes: true })
                 : []
             result.persistenceDrain = {
-                adapter: '../../src/server/persistence/server.js',
-                queueEmpty: true,
-                remainingQueueGroups: Object.keys(persistence?.queue ?? {}).length,
+                adapter: '../../src/server/persistence.js',
+                closed: true,
                 filesOnDiskAfterDrain: diskFiles.filter(entry => entry.isFile()).length
             }
             await writeFile(outputFile, `${JSON.stringify(result, null, 2)}\n`)
         } catch (error) {
             result.status = 'failed'
             result.persistenceShutdownError = error.message
-            result.persistenceQueueEmptyAtShutdown = Object.keys(persistence?.queue ?? {}).length === 0
+            result.persistenceDrainConfirmed = false // Persistence failed to confirm its close boundary.
             result.persistenceDirectoryRetained = databaseDirectory
             await writeFile(outputFile, `${JSON.stringify(result, null, 2)}\n`)
         }
