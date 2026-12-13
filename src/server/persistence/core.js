@@ -58,14 +58,33 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
     const latest = path => afterClear.get(path) ?? pending.get(path) ?? leaves.get(path) ?? running.get(path) ?? failed.get(path)
     const changed = path => { const reader = readers.get(path); if (reader) reader.version++ }
 
+    const counts = new Map()
+    const scope = ({ path, organizationId, primary }) => JSON.stringify([path, organizationId, primary])
+    function adjust(request, delta) {
+        const key = scope(request)
+        const count = (counts.get(key) ?? 0) + delta
+        if (count) counts.set(key, count)
+        else counts.delete(key)
+    }
     function publish(job) {
+        const previous = queue.get(job.path)
+        if (!previous) adjust(job.request, 1)
+        else if (scope(previous) !== scope(job.request)) {
+            adjust(previous, -1)
+            adjust(job.request, 1)
+        }
         queue.set(job.path, job.request)
     }
     function release(job) {
         const next = latest(job.path)
         if (next) publish(next)
-        else queue.delete(job.path)
+        else {
+            const previous = queue.get(job.path)
+            if (previous) adjust(previous, -1)
+            queue.delete(job.path)
+        }
     }
+    const pendingCount = request => counts.get(scope(request)) ?? 0
     const queued = path => pending.get(path) ?? leaves.get(path)
     const groupKey = request => resolvePath({ ...request, operation: 'read', kind: 'root', uuid: request.primary })
     const wait = () => new Promise(resolve => changes.add(resolve))
@@ -272,5 +291,5 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
         schedule()
         return { accepted: true, superseded }
     }
-    return { execute, queue, errors, idle }
+    return { execute, queue, errors, idle, pendingCount }
 }
