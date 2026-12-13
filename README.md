@@ -2,11 +2,11 @@
 
 **A client-server database engine for building distributed databases, built around living leaves, automatic indexing and configurable roots.**
 
-CoCreateDB keeps its working set in memory and uses one replaceable persistence resource, backed by its built-in filesystem or browser Origin Private File System (OPFS) adapter, for storage, recovery and pressure relief. Objects retain their identity as they are queried and updated, while index entries reference the objects directly. The engine provides a common CRUD interface for data and structural leaves without requiring an external database provider or network connection.
+The Node.js engine keeps its working set in memory and uses a replaceable filesystem persistence resource for storage, recovery and pressure relief. The browser client stores documents and indexes directly in IndexedDB. Objects retain their identity as they are queried and updated, while index entries reference the objects directly. The engine provides a common CRUD interface for data and structural leaves without requiring an external database provider or network connection.
 
 The tree selector is stored as `_tree`; application documents may use `root` as ordinary data. Persisted leaves from older versions that used `root` for the tree selector are migrated when loaded.
 
-CoCreateDB runs as a local database in both browser clients and Node.js servers. CoCreate CRUD and communication layers can connect those database instances into a distributed application. Each instance owns its local Hot/Warm state; the client and server can therefore perform local database work without treating the browser as only a remote UI or cache.
+CoCreateDB runs as a local database in both browser clients and Node.js servers. CoCreate CRUD and communication layers can connect those database instances into a distributed application. Each instance owns its local state; the client and server can therefore perform local database work without treating the browser as only a remote UI or cache.
 
 > Development status: persistence receives roots, root, branch and leaf operations. Server DB supports persisted resource awareness and direct resource acquisition through the existing peer transport; broader reconciliation and production integration remain separate work. This is not yet a production release.
 
@@ -29,7 +29,7 @@ Application code imports the same `@cocreate/db` entry in both environments. The
 
 | Runtime | Storage and default | Processing model |
 | --- | --- | --- |
-| Browser client | Built-in persistence using OPFS by default | Disk-first with persistence; adaptive when disabled |
+| Browser client | Native IndexedDB | Transactional local CRUD and indexed retrieval |
 | Node server | Built-in persistence using the filesystem by default | Adaptive by default; existing disk-first and disk-cache settings use persistence |
 | Node worker | Owns its DB instance and local Trees | Executes CRUD, planning, indexing, writes and harvesting directly |
 
@@ -247,7 +247,7 @@ const db = await DB.init(server, {
 
 For Node DB instances, the local filesystem adapter runs first; the separate
 Bucket queue follows completed local writes. Targets can be resolved per
-organization. Browser OPFS currently uses only the local persistence stage.
+organization. The browser client uses IndexedDB independently of the server persistence stages.
 
 In standalone usage no server is required. The host initializes a complete DB in each worker. Every request executes locally; DB does not inspect process roles or forward requests. Network affinity and distributed delivery belong to the host. The `size` option controls index branch sizing.
 
@@ -282,12 +282,7 @@ Each DB instance manages its own Trees and queues on its process's JavaScript th
 
 ### Browser storage
 
-The shared package entry selects DB's internal platform persistence adapter.
-The default directory remains `~/.cocreate/db` on Node and `CoCreateDB` in OPFS.
-The configured `path` or `basePath` maps to the adapter's storage scope; the existing `directory` option also works.
-Browser default persistence requires OPFS in a secure context. Use
-`persistence: false` when storage is not desired or available. Injected providers
-own their own initialization and configuration.
+The browser package entry selects the native IndexedDB client. Organization configuration, documents and indexes are stored in IndexedDB; no filesystem adapter is required. If IndexedDB is unavailable, the client can use the configured Socket transport, but local-only requests require IndexedDB.
 
 The browser DB client uses the existing `window.CoCreate.socket` service when available to send requests and await their responses. It applies incoming successful database events locally without registering Socket listeners. Socket owns the connection; DB does not import Socket or establish one.
 
