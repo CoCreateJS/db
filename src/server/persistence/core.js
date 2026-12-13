@@ -115,7 +115,7 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
             delete request.revision
             return request.data
         }
-        if (request.revision !== undefined) {
+        if (!reading && request.revision !== undefined) {
             const confirmed = resolveResident?.({ ...request, confirmed: true })
             if (confirmed !== undefined) return confirmed
         }
