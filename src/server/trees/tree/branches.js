@@ -1,4 +1,5 @@
 import { uuid } from '@cocreate/utils'
+import { revision, touchRevision } from '../../persistence/revision.js'
 import { restoreIndexEntry } from './leaves.js'
 
 const UUID = Symbol('indexUuid')
@@ -23,6 +24,7 @@ class Branch {
         else if(data?.entries)this.entries=data.entries.map(([value,ids])=>[value,ids.map(id=>tree.local.restore(id,this,value))])
         else this.entries=[]
         this.length=data?.length??0;this.firstValue=data?.firstValue;this.lastValue=data?.lastValue;this.firstUuid=data?.firstUuid;this.lastUuid=data?.lastUuid
+        touchRevision(this)
         if(!data)this.refresh()
         tree?.local?.add(this)
     }
@@ -96,6 +98,7 @@ class Branch {
     reference(){return {uuid:this.getUuid(),length:this.length,firstValue:this.firstValue,lastValue:this.lastValue,firstUuid:this.firstUuid,lastUuid:this.lastUuid}}
     getFile(){return {uuid:this.getUuid(),content:JSON.stringify(this.getData())}}
     refreshBounds(){
+        touchRevision(this)
         this.tree?.local?.dirty.add(this)
         const first=this.branches?.[0],last=this.branches?.at(-1)
         this.firstValue=this.branches ? first?.firstValue : this.entries[0]?.[0]
@@ -385,7 +388,7 @@ export class BranchStorage {
             if (tree && index.tree !== tree) continue
             this.dirty.delete(index)
             if (this.resident.get(index.uuid) !== index) continue
-            changes[index.uuid] = { operation: 'write' }
+            changes[index.uuid] = { operation: 'write', revision: index[revision] }
         }
         return changes
     }
