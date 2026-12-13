@@ -166,10 +166,8 @@ export class Tree {
             return leaf === undefined ? undefined : JSON.stringify({ object: leaf })
         }
         if (kind === 'branch') {
-            for (const branch of this.#database.local?.resident ?? []) {
-                if (branch.uuid === uuid && !this.#database.local.pendingDiscards.has(uuid))
-                    return branch.getFile().content
-            }
+            const branch = this.#database.local?.resident.get(uuid)
+            if (branch && !this.#database.local.pendingDiscards.has(uuid)) return branch.getFile().content
         }
         return undefined
     }
