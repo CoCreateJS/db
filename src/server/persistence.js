@@ -559,3 +559,12 @@ export async function init(options = {}) {
 }
 export const initPersistence = init
 export default { init, createStorage }
+
+export const emptyPersistence = Object.freeze({
+    execute(request) {
+        if (request.operation === 'read') return undefined
+        if (request.operation === 'has') return false
+        if (request.operation === 'list') return []
+        return request
+    }
+})
