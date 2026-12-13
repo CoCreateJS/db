@@ -63,17 +63,18 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
     const deleted = db.deleted = new Map()
     let scheduled, indexError, closed = false
     let indexWork = Promise.resolve()
-    let queuedConfig
-    function configurationFile() {
-        const data = JSON.stringify(db.config)
-        if (data === queuedConfig) return undefined
-        queuedConfig = data
-        return data
+    let configurationDirty = false
+    let indexCount = db.config.indexes.length
+    function configurationChanged() {
+        const changed = configurationDirty || indexCount !== db.config.indexes.length
+        configurationDirty = false
+        indexCount = db.config.indexes.length
+        return changed
     }
     function storeChanges(leaves, branches, config) {
         for (const uuid in leaves) submitPersistence(owner, { ...leaves[uuid], kind: 'leaf', uuid })
         for (const uuid in branches) submitPersistence(owner, { ...branches[uuid], kind: 'branch', uuid })
-        if (config !== undefined) submitPersistence(owner, { operation: 'write', kind: 'root', uuid: owner.uuid })
+        if (config) submitPersistence(owner, { operation: 'write', kind: 'root', uuid: owner.uuid })
     }
     for (const rootBranchRef of db.config.indexes) {
         if (!rootBranchRef || typeof rootBranchRef.key !== 'string' || typeof rootBranchRef.type !== 'string' || typeof rootBranchRef.uuid !== 'string') throw Error('Invalid root branch reference')
@@ -87,7 +88,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
                 storeChanges(undefined, db.local.takeChanges(tree))
                 await owner.persistence.idle()
                 syncRootBranchRef(tree)
-                storeChanges(undefined, undefined, configurationFile())
+                storeChanges(undefined, undefined, configurationChanged())
             }
         }
         const fields = db.tree
@@ -173,7 +174,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
                     ? { operation: 'delete' }
                     : { operation: 'write' }
             }
-            storeChanges(leaves, db.local?.takeChanges(), configurationFile())
+            storeChanges(leaves, db.local?.takeChanges(), configurationChanged())
             indexed = true
         } catch (error) {
             for (const {leaf,record} of batch) enqueue(leaf, record, true)
@@ -199,9 +200,13 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         })
     }
     function syncRootBranchRef(tree) {
-        Object.assign(tree.rootBranchRef, {
-            uuid: tree.rootBranch.uuid, count: tree.rootBranch.length, min: tree.rootBranch.firstValue, max: tree.rootBranch.lastValue
-        })
+        const ref = tree.rootBranchRef
+        const root = tree.rootBranch
+        if (ref.uuid !== root.uuid || ref.count !== root.length ||
+            !Object.is(ref.min, root.firstValue) || !Object.is(ref.max, root.lastValue)) {
+            Object.assign(ref, { uuid: root.uuid, count: root.length, min: root.firstValue, max: root.lastValue })
+            configurationDirty = true
+        }
     }
 
     function syncRootBranchRefs() {
@@ -274,7 +279,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         do { await drain() } while (pendingCount)
         syncRootBranchRefs()
         const branches = db.local?.takeChanges()
-        const config = configurationFile()
+        const config = configurationChanged()
         storeChanges(undefined, branches, config)
     }
 
@@ -421,7 +426,6 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         for (const value of values) leaves.push(await create(root, value))
         return leaves
     }
-    queuedConfig = JSON.stringify(db.config)
     return { create, createMany, getLeaf, hasLeaf,
         findRoot: async (root, name) => {
             const id = names.get(JSON.stringify([root, name]))
@@ -447,8 +451,9 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
             const activity = beginOperation()
             try {
                 db.config.roots = structuredClone(roots)
-                const config = configurationFile()
-                if (config !== undefined) submitPersistence(owner, { operation: 'write', kind: 'root', uuid: owner.uuid })
+                configurationDirty = true
+                const config = configurationChanged()
+                if (config) submitPersistence(owner, { operation: 'write', kind: 'root', uuid: owner.uuid })
             } finally { await activity.release() }
         },
         restoreLeaf, close, pendingIndex, operation: beginOperation, readIndex, getRootBranchRefs }
