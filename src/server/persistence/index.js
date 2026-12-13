@@ -180,7 +180,7 @@ export async function executePersistence(context, request, resource, path) {
             const missing = error?.code === 'ENOENT' || error?.code === 'NotFound' || error?.name === 'NotFoundError'
             if (!discover || adapter.awarenessRead || !missing) throw error
         }
-        if (discover && !adapter.awarenessRead && result == null) {
+        if (discover && !adapter.awarenessRead && result == null && !await adapter.deleted?.(normalized)) {
             result = await discover()
             if (result != null) await adapter.execute({ ...normalized, operation: 'write', data: result, bucketCache: true })
         }
