@@ -40,6 +40,15 @@ export function createLeafLogs(access, resolvePath, readRange) {
     }
 
     const logs = {
+        /** Read a pending leaf snapshot without falling back to its materialized file. */
+        async resolve(request) {
+            if (request.kind !== 'leaf') return undefined
+            const path = address(request)
+            const state = await load(path)
+            const entry = state.leaves.get(request.uuid)
+            if (!entry || entry.operation === 'delete') return undefined
+            return await readRange(path, entry.position, entry.length)
+        },
         async read(request, path) {
             if (request.kind !== 'leaf') return await access(request, path)
             const logPath = address(request)
