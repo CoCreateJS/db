@@ -156,14 +156,17 @@ export class Tree {
     }
 
     /** Resolve serialized persistence contents without hydrating cold resources. */
-    residentResource({ kind, uuid, primary, organizationId, path }) {
+    residentResource({ kind, uuid, primary, organizationId, path, confirmed, revision }) {
         if (primary !== this.uuid || organizationId !== (this.organizationId ?? this.uuid) ||
             path !== this.path) return undefined
+        if (confirmed && kind !== 'leaf') return undefined
         if (kind === 'root' && uuid === this.uuid) return JSON.stringify(this.#database.config)
         if (kind === 'leaf') {
             if (this.#database.deleted?.has(uuid)) return undefined
             const leaf = Map.prototype.get.call(this.#database.leaves, uuid)
-            return leaf === undefined ? undefined : JSON.stringify({ object: leaf })
+            if (leaf === undefined) return undefined
+            if (confirmed && (revision === undefined || leaf[Symbol.for('cocreate.db.resourceRevision')] !== revision)) return undefined
+            return JSON.stringify({ object: leaf })
         }
         if (kind === 'branch') {
             const branch = this.#database.local?.resident.get(uuid)
