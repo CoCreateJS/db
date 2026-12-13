@@ -104,6 +104,13 @@ export function createPersistence(disk, options = {}) {
         notify()
     }
 
+    async function deleted(request) {
+        if (!['read', 'has'].includes(request.operation)) return false
+        const key = keyFor(request)
+        const item = pending.get(key) ?? inFlight.get(key)
+        if (item?.version === versions.get(key) && item?.request.operation === 'delete') return true
+        return !!(await disk.deleted?.(request))
+    }
     async function localFirst(request) {
         let local
         try { local = await disk.execute(request) }
@@ -111,6 +118,7 @@ export function createPersistence(disk, options = {}) {
         if (request.operation === 'read' && local !== undefined) return local
         if (request.operation === 'has' && local) return true
         if (request.operation === 'list' && local?.length) return local
+        if (await deleted(request)) return request.operation === 'has' ? false : undefined
         if (request.localOnly) return local ?? (request.operation === 'has' ? false : request.operation === 'list' ? [] : undefined)
         if (request.operation === 'read' && typeof request.awarenessRead === 'function') {
             const value = await request.awarenessRead()
@@ -237,6 +245,7 @@ export function createPersistence(disk, options = {}) {
 
     return {
         awarenessRead: true,
+        deleted,
         initializeRoots: disk.initializeRoots,
         localIdle: disk.idle,
         queue: disk.queue,
