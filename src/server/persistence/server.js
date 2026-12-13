@@ -55,7 +55,7 @@ export async function init(options = {}) {
         }
 
         const file = path
-        if (operation === 'read') return await readFile(file, 'utf8')
+        if (operation === 'read') return await readFile(file, request.bytes ? undefined : 'utf8')
         if (operation === 'write') {
             const directory = ensureDirectory(dirname(file))
             if (directory) await directory
@@ -101,7 +101,9 @@ export async function init(options = {}) {
             const data = request.data
             if (typeof data === 'string') bytes = Buffer.byteLength(data)
             else if (ArrayBuffer.isView(data) || data instanceof ArrayBuffer) bytes = data.byteLength
+            else if (Array.isArray(data)) for (const chunk of data) bytes += chunk.byteLength
             else if (typeof value === 'string') bytes = Buffer.byteLength(value)
+            else if (ArrayBuffer.isView(value)) bytes = value.byteLength
             emitIO({ phase: 'complete', operation: request.operation, kind: request.kind, path,
                 elapsedMs: performance.now() - started, bytes, success: !failure,
                 ...(failure ? { errorCode: failure.code ?? failure.name ?? 'Error' } : {}) })
@@ -129,7 +131,7 @@ export async function init(options = {}) {
                 if (!bytesRead) throw new Error('Incomplete leaf log record')
                 read += bytesRead
             }
-            return data.toString('utf8')
+            return data
         } catch (error) {
             failure = error
             throw error
