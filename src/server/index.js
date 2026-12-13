@@ -55,8 +55,8 @@ async function createRuntime(server = {}, options = {}) {
     }
     const mode = options.mode ?? config.mode ?? (isNode || !persistence ? 'adaptive' : 'disk-first')
     if (!modes.has(mode)) throw new Error(`Unsupported database mode: ${mode}`)
-    if (persistence && (typeof persistence.execute !== 'function' || !(persistence.queue instanceof Map) || typeof persistence.pendingCount !== 'function' || typeof persistence.pendingResource !== 'function'))
-        throw new TypeError('Persistence must expose execute(request), a queue Map, pendingCount(request) and pendingResource(request)')
+    if (persistence && (typeof persistence.execute !== 'function'))
+        throw new TypeError('Persistence must expose execute(request)')
     if (!persistence && mode !== 'adaptive') throw new Error(`${mode} mode requires persistence`)
     if (mode === 'disk-cache') {
         await persistence.execute({ operation: 'clear', kind: 'directory' })
@@ -322,8 +322,8 @@ class DB {
     get config() { return structuredClone(this.initialConfig) }
     get persistence() { return this.#persistence ?? emptyPersistence }
     set persistence(resource) {
-        if (resource && (typeof resource.execute !== 'function' || !(resource.queue instanceof Map) || typeof resource.pendingCount !== 'function' || typeof resource.pendingResource !== 'function'))
-            throw new TypeError('Persistence must expose execute(request), a queue Map, pendingCount(request) and pendingResource(request)')
+        if (resource && (typeof resource.execute !== 'function'))
+            throw new TypeError('Persistence must expose execute(request)')
         this.#persistence = resource || undefined
         this.trees.options.persistence = this.#persistence
         for (const { trees } of this.trees.organizations.values()) for (const tree of trees.values()) tree.persistence = resource
@@ -454,9 +454,8 @@ class DB {
     }
 
     // Internal diagnostics only; CRUD never waits for the persistence queue.
-    async status() { return { ...this.trees.status(), pendingPersistenceCount: this.pendingPersistenceCount } }
+    async status() { return this.trees.status() }
     get pendingIndexCount() { return this.trees.pendingIndexCount }
-    get pendingPersistenceCount() { return this.persistence.queue.size }
 
     async close() {
         if (this.#closePromise) return await this.#closePromise
@@ -474,8 +473,6 @@ class DB {
             }
             await this.trees.close()
             if (typeof this.#persistence?.idle === 'function') await this.#persistence.idle()
-            else if (this.#persistence?.queue.size)
-                throw new Error('Persistence adapter must expose idle() to close with pending writes')
             if (this.memory.harvestError) throw this.memory.harvestError
             return { success: true }
         })()
