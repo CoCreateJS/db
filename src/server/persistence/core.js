@@ -225,12 +225,16 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
                 running.set(job.path, job)
             }
             active++; activePriority++
+            const superseded = new Error('Resource revision superseded during harvest')
             try { await logs.save(request, jobs, resource => {
-                if (!ready(resource)) throw new Error('Resource revision superseded during harvest')
+                if (!ready(resource)) throw superseded
                 return resolveData(resource)
             }) }
             catch (error) {
-                for (const job of jobs) if (latest(job.path) === job) { job.state = 'failed'; errors.set(job.path, error) }
+                for (const job of jobs) if (latest(job.path) === job) {
+                    if (error === superseded) { job.state = 'pending'; leaves.set(job.path, job) }
+                    else { job.state = 'failed'; errors.set(job.path, error) }
+                }
                 throw error
             } finally {
                 active--; activePriority--
