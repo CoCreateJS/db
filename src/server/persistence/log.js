@@ -42,7 +42,8 @@ export function createLeafLogs(access, resolvePath, readRange) {
                 if (newline >= 0) break
             }
             const entry = JSON.parse(decoder.decode(Uint8Array.from(header, char => char.charCodeAt(0))))
-            if (!Number.isSafeInteger(entry.length) || entry.length < 0 || leaves.has(entry.uuid)) throw new Error('Invalid log record')
+            if (typeof entry.uuid !== 'string' || !entry.uuid || !['write', 'delete'].includes(entry.operation) || !Number.isSafeInteger(entry.length) || entry.length < 0 || (entry.operation === 'delete' && entry.length !== 0) || leaves.has(entry.uuid)) throw new Error('Invalid log record')
+            if (entry.length) await readRange(path, position + headerLength + entry.length - 1, 1)
             // Recovered revisions belong to a previous runtime and cannot certify resident contents.
             delete entry.revision
             entry.headerLength = headerLength
@@ -136,7 +137,7 @@ export function createLeafLogs(access, resolvePath, readRange) {
                 const results = await Promise.allSettled(batch.map(async entry => {
                     const start = position + entry.headerLength
                     position = start + entry.length
-                    const leaf = { ...request, kind: 'leaf', uuid: entry.uuid, operation: entry.operation,
+                    const leaf = { path: request.path, organizationId: request.organizationId, primary: request.primary, kind: 'leaf', uuid: entry.uuid, operation: entry.operation,
                         ...(entry.persistenceGeneration === undefined ? {} : { persistenceGeneration: entry.persistenceGeneration }),
                         ...(entry.revision === undefined ? {} : { revision: entry.revision }) }
                     if (entry.operation !== 'delete') leaf.data = await readRange(path, start, entry.length)
