@@ -151,9 +151,10 @@ export function createPersistence(disk, options = {}) {
         if (!item.targets.length) return
         let data
         if (item.request.operation === 'write') {
-            data = await disk.execute({ ...item.request, operation: 'read' })
+            data = await disk.readPersisted(item.request)
             if (data === undefined) throw new Error(`Local Disk copy missing before Bucket write: ${item.key}`)
         }
+        if (item.version !== versions.get(item.key)) return
         const pendingTargets = item.targets.filter(target => !item.completedTargets.has(target.id))
         const results = await Promise.allSettled(pendingTargets.map(target => item.request.operation === 'delete'
             ? target.delete(item.key)
