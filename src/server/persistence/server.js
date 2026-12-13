@@ -143,6 +143,10 @@ export async function init(options = {}) {
         }
     })
     const disk = createStorage(accessDisk, { ...options, resolvePath, logs })
+    disk.readPersisted = request => {
+        const read = { ...request, operation: 'read', bytes: true }
+        return accessDisk(read, resolvePath(read))
+    }
     // Publish a complete initial roots file without replacing a competing initializer.
     disk.initializeRoots = async request => {
         const file = resolvePath(request)
