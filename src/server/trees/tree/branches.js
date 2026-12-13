@@ -385,7 +385,7 @@ export class BranchStorage {
             if (tree && index.tree !== tree) continue
             this.dirty.delete(index)
             if (!this.resident.has(index)) continue
-            changes[index.uuid] = { operation: 'write', data: index.getFile().content }
+            changes[index.uuid] = { operation: 'write' }
         }
         return changes
     }
