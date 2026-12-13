@@ -4,7 +4,7 @@ import { treeContexts } from './context.js'
 import { Leaves, updateLeaf } from './leaves.js'
 import { BranchStorage } from './branches.js'
 import { createManager } from '../manager.js'
-import { executePersistence, emptyPersistence, queuedPersistence } from '../../persistence/index.js'
+import { executePersistence, emptyPersistence } from '../../persistence/index.js'
 
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 /**
@@ -84,7 +84,6 @@ export class Tree {
         treeContexts.set(this, {
             leaves: { get: this.#manager.getLeaf, has: this.#manager.hasLeaf },
             branches: this.#branches,
-            get canHarvest() { return !tree.active && !tree.#manager.pendingIndex.size },
             get canDrop() { return !tree.active && !tree.#manager.pendingIndex.size },
             get diskFirst() { return tree.#diskFirst },
             get leafCount() { return tree.#database.leaves.size },
@@ -96,7 +95,6 @@ export class Tree {
             hasRoot: this.#manager.hasRoot,
             get planner() { return tree.planner },
             get pendingIndexCount() { return tree.#manager.pendingIndex.size },
-            get pendingPersistenceCount() { return queuedPersistence(tree) },
             getPrimaryBranch: this.#getPrimaryBranch.bind(this),
             range: this.#range.bind(this),
             rangeLeaves: this.#rangeLeaves.bind(this),
