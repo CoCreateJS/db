@@ -120,8 +120,8 @@ export class Tree {
 
     get persistence() { return this.#persistence ?? emptyPersistence }
     set persistence(resource) {
-        if (resource && (typeof resource.execute !== 'function' || !(resource.queue instanceof Map) || typeof resource.pendingCount !== 'function' || typeof resource.pendingResource !== 'function'))
-            throw new TypeError('Tree persistence must expose execute(request), a queue Map, pendingCount(request) and pendingResource(request)')
+        if (resource && (typeof resource.execute !== 'function'))
+            throw new TypeError('Tree persistence must expose execute(request)')
         this.#persistence = resource || undefined
         if (this.#persistence && this.#manager && !this.#database.local) this.#attachStorage()
     }
@@ -192,16 +192,16 @@ export class Tree {
         }
     }
 
-    async #updateLeaf(uuid, patch) {
+    async #updateLeaf(uuid, patch, origin) {
         const leaf = await this.#database.leaves.get(uuid)
         if (!leaf) return undefined
-        return updateLeaf(leaf, patch)
+        return updateLeaf(leaf, patch, origin)
     }
 
-    async #removeLeaf(uuid) {
+    async #removeLeaf(uuid, origin) {
         const leaf = await this.#database.leaves.get(uuid)
         if (!leaf) return false
-        return this.#manager.remove(leaf)
+        return this.#manager.remove(leaf, origin)
     }
 
     async persist() {
