@@ -109,7 +109,7 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
     }
     const ready = request => request.revision === undefined || request.data !== undefined ||
         resolveResident?.({ ...request, readiness: true }) !== false
-    function resolveData(request) {
+    function resolveData(request, reading = false) {
         if (request.operation !== 'write') return undefined
         if (request.data !== undefined) {
             delete request.revision
@@ -119,6 +119,8 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
             const confirmed = resolveResident?.({ ...request, confirmed: true })
             if (confirmed !== undefined) return confirmed
         }
+        if (!reading && request.kind === 'leaf' && request.revision !== undefined)
+            return resolveLoggedData(request)
         const data = resolveResident?.(request)
         if (data !== undefined) delete request.revision
         if (data !== undefined) return data
@@ -251,7 +253,7 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
                     if (request.operation === 'has') return queued.operation !== 'delete'
                     if (queued.operation === 'delete') return undefined
                     const version = reader.version
-                    const data = await resolveData({ ...queued })
+                    const data = await resolveData({ ...queued }, true)
                     if (version !== reader.version) continue
                     if (typeof data === 'string') return request.bytes ? new TextEncoder().encode(data) : data
                     if (ArrayBuffer.isView(data) || data instanceof ArrayBuffer)
