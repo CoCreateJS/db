@@ -7,10 +7,11 @@ export async function initPersistence(options) {
 }
 
 // DB supplies logical identities and the configured storage scope only.
-export function persistenceRequest(context, { operation, kind, uuid, primary, data }, path = context.path) {
+export function persistenceRequest(context, { operation, kind, uuid, primary, data, revision }, path = context.path) {
     const organization = context.organizationId ?? context.uuid
     const request = { operation, kind, path, uuid: uuid ?? context.uuid ?? organization,
         primary: primary ?? context.uuid ?? organization ?? 'roots' }
+    if (revision !== undefined) request.revision = revision
     if (data !== undefined) request.data = data
     if (organization !== undefined) request.organizationId = organization
     return request
