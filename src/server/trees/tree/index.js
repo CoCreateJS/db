@@ -153,31 +153,6 @@ export class Tree {
         return this.#diskFirst
     }
 
-    /** Resolve serialized persistence contents without hydrating cold resources. */
-    residentResource({ kind, uuid, primary, organizationId, path, confirmed, revision, readiness }) {
-        if (primary !== this.uuid || organizationId !== (this.organizationId ?? this.uuid) ||
-            path !== this.path) return undefined
-        if (readiness) {
-            if (kind !== 'leaf' || revision === undefined) return true
-            const leaf = this.#database.deleted?.get(uuid) ?? Map.prototype.get.call(this.#database.leaves, uuid)
-            return leaf === undefined || leaf[Symbol.for('cocreate.db.resourceRevision')] === revision
-        }
-        if (confirmed && kind !== 'leaf') return undefined
-        if (kind === 'root' && uuid === this.uuid) return JSON.stringify(this.#database.config)
-        if (kind === 'leaf') {
-            if (this.#database.deleted?.has(uuid)) return undefined
-            const leaf = Map.prototype.get.call(this.#database.leaves, uuid)
-            if (leaf === undefined) return undefined
-            if (confirmed && (revision === undefined || leaf[Symbol.for('cocreate.db.resourceRevision')] !== revision)) return undefined
-            return JSON.stringify({ object: leaf })
-        }
-        if (kind === 'branch') {
-            const branch = this.#database.local?.resident.get(uuid)
-            if (branch && !this.#database.local.pendingDiscards.has(uuid)) return branch.getFile().content
-        }
-        return undefined
-    }
-
     get config() { return structuredClone({ ...this.#database.config, size: this.#size, leafSize: this.#leafSize, diskFirst: this.#diskFirst }) }
 
     /** Resolve the index-bearing branch for the configured root in a CRUD payload. */
