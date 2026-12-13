@@ -178,7 +178,13 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
             const leaves = Object.create(null)
             for (const { leaf, record } of batch) {
                 // A newer mutation has its own pending reconciliation. Do not certify it here.
-                if (pendingChanges[leaf.uuid] || leaf[revision] !== record.revision) continue
+                if (pendingChanges[leaf.uuid] || leaf[revision] !== record.revision) {
+                    // Reconcile the entire leaf again: asynchronous index work may
+                    // have observed more than one mutation during this batch.
+                    enqueue(leaf, { operation: deleted.get(leaf.uuid) === leaf ? 'delete' : 'write',
+                        revision: leaf[revision], paths: null })
+                    continue
+                }
                 leaves[leaf.uuid] = { operation: record.operation, revision: record.revision }
             }
             storeChanges(leaves, db.local?.takeChanges(), configurationChanged())
