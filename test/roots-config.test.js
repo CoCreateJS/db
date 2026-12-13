@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createOrganization } from '../test-support/tree.mjs'
 import { Trees } from '../src/server/trees/index.js'
-import { emptyPersistence } from '../src/server/persistence/index.js'
+import { emptyPersistence } from '../src/server/persistence.js'
 import { MemoryDisk } from '../test-support/memory-disk.mjs'
 
 const unresolved = () => ({
@@ -100,7 +100,7 @@ test('persisted roots re-enter structural branches without a separate leaf catal
     assert.equal(created.success, true, created.error?.join('; '))
     const rootUuids = Object.fromEntries(Object.entries(organization.roots).map(([name, root]) => [name, root.uuid]))
     await trees.close()
-    await persistence.idle()
+    await persistence.close()
 
     ;({ organization, trees } = await start())
     const read = await organization.db.execute({ organizationId: organizationId, execute: 'object.read', object: { uuid: 'cold-item' } })

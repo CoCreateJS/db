@@ -2,7 +2,7 @@ import { after } from 'node:test'
 import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import Disk from '../src/server/persistence/server.js'
+import { init as initPersistence } from '../src/server/persistence.js'
 import { createRuntime as sourceDB } from './runtime.mjs'
 
 let sequence = 0
@@ -20,7 +20,7 @@ export async function createTestDatabase(server = {}, options = {}) {
     if (configured.persistence === undefined && server.persistence === undefined) {
         const directory = configured.directory ?? testDirectory()
         directories.add(directory)
-        configured.persistence = await Disk.init({ directory })
+        configured.persistence = await initPersistence({ directory })
     }
     delete configured.directory
     const db = await sourceDB(server, configured)
@@ -29,7 +29,7 @@ export async function createTestDatabase(server = {}, options = {}) {
 }
 
 export async function flushCreatedDatabases() {
-    await Promise.all([...instances].map(async db => { await db.close(); await db.persistence.idle?.() }))
+    await Promise.all([...instances].map(db => db.close()))
 }
 
 

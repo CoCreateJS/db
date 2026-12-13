@@ -25,7 +25,7 @@ CoCreateDB runs as a local database in both browser clients and Node.js servers.
 
 ## Client-server database model
 
-Application code imports the same `@cocreate/db` entry in both environments. The entry composes Tree, CRUD, query planning and one `persistence` resource. By default DB initializes its internal persistence subsystem; custom providers use the same `execute(request)` and `queue` contract. Set `persistence: false` for memory-only operation.
+Application code imports the same `@cocreate/db` entry in both environments. The entry composes Tree, CRUD, query planning and one `persistence` resource. By default DB initializes its internal persistence subsystem; host supplied persistence resources use the `execute(request)` contract and an optional `close()` lifecycle method. Set `persistence: false` for memory-only operation.
 
 | Runtime | Storage and default | Processing model |
 | --- | --- | --- |
@@ -183,29 +183,22 @@ Harvesting removes an entire resident Tree, including its branches and leaves.
 Pruning is reserved for possible future removal of individual branches or leaves; no pruning API is implemented.
 
 The public entry is `import DB from '@cocreate/db'` and `await DB.init(server, options)`.
-The result exposes `config`, `organizations`, `getOrganization`, `persistence`, `execute`, lifecycle
-`close`, and `availableMemory`. In Node, `availableMemory` is the fixed number of host
-available-memory bytes captured when that DB instance starts.
-`db.execute(payload)` resolves the organization from the payload ID. DB startup roots
-initialize the platform context; DB reads tenant records and persistence API
-records through that context and initializes each tenant internally. Root
-definitions and persistence configuration live at the top level of the internal
-organization object; memory and engine policy remain on DB config. Each primary
-Tree owns execution, planning and its persistence port.
+The result exposes `config`, `organizations`, `getOrganizationId`,
+`getOrganization`, `execute`, `close` and `availableMemory`. In Node,
+`availableMemory` is the fixed number of host available-memory bytes captured
+when that DB instance starts. `getOrganization()` returns a fresh merged
+organization document; it does not discover persistence API records. DB startup
+roots initialize the platform context and tenant records are resolved through
+that context. Each primary Tree owns execution and planning; Persistence owns
+its independent operation logs and filesystem lifecycle.
 
-The resolved local path is canonical at `db.config.path`. Organization records do
-not own a path. `organization.db` groups organization-scoped root management and
-payload execution; Tree configuration and dispatch stay internal. DB lifecycle
-`close()` rejects new work, waits for active requests, drains Tree indexing and
-awaits the persistence adapter's `idle()` when it provides one. If an adapter has
-queued work but no `idle()` method, close reports that it cannot confirm storage
-completion.
+`close()` rejects new work, waits for active requests and indexing handoff, then
+calls the persistence resource's `close()` method when present.
 
 ```js
 const organization = await db.organizations.get(context.organizationId)
 organization._id                 // tenant identity
 organization.roots               // resolved root entry map
-organization.persistence         // tenant persistence API records
 organization.db.root.get()       // root configuration API
 await organization.db.execute(payload) // organization-scoped payload dispatch
 ```
@@ -213,41 +206,17 @@ await organization.db.execute(payload) // organization-scoped payload dispatch
 ```js
 import DB from '@cocreate/db'
 
-// Default local persistence, initialized by DB; Node uses this base directory.
+// Default local persistence is initialized internally; close drains accepted work.
 const db = await DB.init(server, { prompt: false, basePath: '/var/lib/cocreate/db' })
-const original = db.persistence
-// Retain and extend the default implementation.
-db.persistence = { ...original, execute(request) { return original.execute(request) } }
+await db.close()
 // An independent DB with persistence explicitly disabled.
 const memory = await DB.init({}, { prompt: false, persistence: false })
 ```
 
-An initialized resource can also be supplied as `options.persistence` or
-`server.persistence`. Replacement updates existing and future organization Trees.
-There is no separate `disk` property. Provider replacement does not migrate files
-or drain the old provider. Initialization can optionally prompt through Config.
-
-### Bucket persistence (Node)
-
-The built-in persistence subsystem can mirror local writes to S3-compatible
-Bucket targets. Configure it when initializing DB:
-
-```js
-import DB from '@cocreate/db'
-const db = await DB.init(server, {
-    prompt: false,
-    basePath: '/var/lib/cocreate/db',
-    bucket: {
-        url: 'https://db-version-01.s3.us-east-1.amazonaws.com',
-        region: 'us-east-1',
-        prefix: 'CoCreateDB/'
-    }
-})
-```
-
-For Node DB instances, the local filesystem adapter runs first; the separate
-Bucket queue follows completed local writes. Targets can be resolved per
-organization. The browser client uses IndexedDB independently of the server persistence stages.
+The persistence resource is configured during initialization and is not exposed as
+mutable DB state. A host supplied resource implements `execute(payload)` and may
+implement `close()` for lifecycle draining. The default Node target resolver is
+empty; external targets use the generic resolver interface.
 
 In standalone usage no server is required. The host initializes a complete DB in each worker. Every request executes locally; DB does not inspect process roles or forward requests. Network affinity and distributed delivery belong to the host. The `size` option controls index branch sizing.
 
@@ -258,8 +227,7 @@ fixed `availableMemory` baseline. Telemetry's node-wide `memory.max` is converte
 to memory pressure relative to that baseline; thresholds therefore refer to the
 same startup capacity throughout the DB lifetime. Each instance starts harvesting
 its own lowest-weight eligible Trees at 75% and stops at 50%. Active operations,
-indexing and `persistence.queue` protect pending work. Absent adapters add no
-storage blocker; harvesting memory-only Trees discards their data.
+indexing protects active work. Persistence owns handed-off bytes independently, so eligible Trees can be evicted without waiting for disk materialization.
 
 Memory defaults to `{ harvestAt: 75, retainAt: 50, rejectAt: 85, resumeAt: 80 }`. With persistence enabled, `db.execute` starts rejecting all incoming CRUD when Telemetry utilization reaches `memory.rejectAt`, returning `success: false` with `error: ['Memory capacity exceeded']`. Rejection remains active until utilization falls to or below `memory.resumeAt`. Between these thresholds, the previous acceptance/rejection state is preserved. This check does not invoke harvesting or depend on reclaimable Trees. Existing operations, indexing, persistence and LFU harvesting continue independently. Memory-only admission is unchanged, and direct organization/standalone Tree APIs retain host-controlled admission. No recovery timer is used.
 
@@ -290,26 +258,14 @@ The browser DB client uses the existing `window.CoCreate.socket` service when av
 
 The native resource kinds are `roots`, `root`, `branch` and `leaf`. Awareness uses the same four array names under `system/awareness`. A root is the primary Tree metadata record; field/type index root branches remain ordinary `branch` resources.
 
-Tree exposes `persistence.execute(request)` and `persistence.queue`. After indexing,
-DB hands off each serialized leaf, changed branch and configuration once, with
-configured storage scope, kind, resource UUID, primary UUID and organization ID.
-DB does not build filenames or directories. Reads return serialized files;
-there is no second plain-document read path. Hydration does not echo writes.
-The provider owns coalescing, timing, execution, errors and retries. Its queue
-covers pending, in-flight and failed work. `tree.persist()` delegates to an
-optional provider method. Disabled ports return no-op responses and an empty map.
-
-
-```text
-CoCreate CRUD → CoCreateDB → CRUD workflow / AST
-                              ├─ Persistence
-                              ├─ Remote CRUD acquisition
-                              └─ Communication
-```
-
-For successful `object.create`, `object.update`, and `object.delete` requests in adaptive mode, the response follows the in-memory leaf-map mutation. Create assigns or accepts a UUID and adds the leaf; update changes the resident leaf; delete removes it from the resident map and records its pending persistence deletion. Create does not read persistence to check a supplied UUID. Cold-leaf hydration and query-based operations may need lookup or matching work before the mutation can be acknowledged.
-
-After the response, the indexer reconciles batched changes and submits changed leaves, branches and Tree configuration to persistence. Indexing continues without awaiting writes; queries use the available index. Adapters coalesce pending file operations and expose their queues for harvesting eligibility. DB owns no persistence queue. Repeated queued changes to one leaf coalesce. `tree.close()` finishes indexing and request handoff without waiting for storage; `db.close()` drains DB work and waits for adapter `idle()` when available. Adapters own I/O errors and queue shutdown. Disk-first uses the same acknowledgement and storage lifecycle, then the composer drops eligible Trees. Memory acknowledgement means the mutation was accepted, not that it is already durable. Distributed delivery, retry and recipient management belong to the surrounding application. The DB returns UUID awareness references for that integration.
+Tree hands serialized resource operations to `persistence.execute(request)`. The
+persistence engine snapshots write data, owns operation logs and filesystem
+materialization, and checks its logs before disk on reads. It exposes only
+`execute()` and `close()`; DB does not inspect persistence state or wait for
+materialization before evicting a Tree. CRUD responses acknowledge in-memory
+changes, not crash durability. `db.close()` waits for indexing handoff and then
+closes persistence. External storage is opt-in through generic targets and runs
+after local materialization confirms the resource bytes.
 
 These integration designs are documented in [persistence](specifications/persistence.md) and [CRUD awareness](specifications/awareness.md). External orchestration, complete acquired-leaf hydration, durable ordering and deduplication are not implemented by this engine checkpoint.
 
@@ -350,7 +306,7 @@ See the [specifications index](specifications/README.md) for detailed engine con
 src/
 ├── index.js          Public DB.init and Tree exports
 ├── runtime.js        Server composition, organization selection and node memory policy
-├── persistence/     Lifecycle, local adapters, leaf log and Bucket stage
+├── persistence.js   Standalone Node oplog and filesystem engine
 └── trees/
     ├── index.js     Organization roots, Tree collections and lifecycle
     ├── manager.js    Own leaves, queue, index maintenance and hydration
@@ -400,9 +356,9 @@ filters use conservative ranges from existing numeric coordinate indexes when
 available, then always apply the exact shared predicate. Polygon filtering and
 unsupported coordinate layouts use residual document evaluation.
 
-The built-in local adapter gives configuration and branch writes priority over leaf files.
-Harvesting may ask persistence to store a selected primary's pending leaves in
-`leaves.log`; DB removes the Tree only after its queue protection clears and its
-operation/index checks still pass. The adapter reads from that log until its background
-writer finishes the individual files. CRUD acknowledgement does not await this
-maintenance. See [persistence](specifications/persistence.md).
+The standalone Node persistence engine keeps per-primary incoming and processing
+operation logs. It snapshots accepted bytes before acknowledging handoff and
+materializes files independently of Tree residency. Reads consult pending logs
+before disk; `db.close()` drains persistence through its close lifecycle. CRUD
+acknowledgement does not promise crash durability. See
+[persistence](specifications/persistence.md).

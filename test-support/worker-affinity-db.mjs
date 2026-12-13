@@ -6,7 +6,7 @@ import { mkdtemp } from 'node:fs/promises'
 import { syncBuiltinESMExports } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import Disk from '../src/server/persistence/server.js'
+import { init as initPersistence } from '../src/server/persistence.js'
 import DB from '../src/server/index.js'
 import { databaseRuntimes } from '../src/server/context.js'
 import { IdempotentOperationLedger } from './idempotent-operation-ledger.mjs'
@@ -55,12 +55,12 @@ for (const method of fileMethods) {
     }
 }
 syncBuiltinESMExports()
-const adapter = persistenceMode === 'disabled' ? undefined : persistenceMode === 'noop' ? { queue: Object.create(null), execute({ operation }) {
+const adapter = persistenceMode === 'disabled' ? undefined : persistenceMode === 'noop' ? { execute({ operation }) {
     if (operation === 'read') return undefined
     if (operation === 'has') return false
     if (operation === 'list') return []
     return true
-} } : await Disk.init({ directory: persistenceDirectory })
+} } : await initPersistence({ directory: persistenceDirectory })
 const gc = { count: 0, durationMs: 0, major: 0 }
 const gcObserver = new PerformanceObserver(list => { for (const entry of list.getEntries()) {
     gc.count++; gc.durationMs += entry.duration; if (entry.detail.kind === 4) gc.major++
@@ -76,7 +76,7 @@ const resetPersistenceStats = () => {
         'supersededRequestsByKind', 'cancelledRequestsByKind', 'failures']) persistenceStats[key] = {}
     delete persistenceStats.mutationReturnContract
 }
-const persistence = adapter ? { queue: adapter.queue, execute(request) {
+const persistence = adapter ? { execute(request) {
     const existenceStarted = request.kind === 'leaf' && request.operation === 'has' ? performance.now() : undefined
     const tracked = typeof request.operation === 'string'
     const key = `${request.kind ?? 'unknown'}.${request.operation ?? 'unknown'}`
@@ -112,18 +112,8 @@ const persistence = adapter ? { queue: adapter.queue, execute(request) {
         throw error
     }
     // Count the old intent being replaced, not the new request doing replacement.
-    const bucket = request.kind
-    const previous = adapter.queue[request.primary]?.[bucket]?.[request.uuid]
     let value
     try { value = adapter.execute(request) } catch (error) { return failure(error) }
-    if (value?.superseded && previous) {
-        const oldKey = `${previous.kind}.${previous.operation}`
-        persistenceStats.supersededRequestsByKind[oldKey] = (persistenceStats.supersededRequestsByKind[oldKey] ?? 0) + 1
-    }
-    if (value?.cancelled && previous) {
-        const oldKey = `${previous.kind}.${previous.operation}`
-        persistenceStats.cancelledRequestsByKind[oldKey] = (persistenceStats.cancelledRequestsByKind[oldKey] ?? 0) + 1
-    }
     if (request.operation === 'write' || request.operation === 'delete')
         persistenceStats.mutationReturnContract = value?.then ? 'completion-promise' : 'immediate-acceptance'
     return value?.then ? value.then(result => {
@@ -132,17 +122,12 @@ const persistence = adapter ? { queue: adapter.queue, execute(request) {
         return finish(result)
     }, failure) : finish(value)
 } } : undefined
-const persistenceSnapshot = (queueDetails = true) => {
-    const value = structuredClone(persistenceStats), queued = {}
-    if (queueDetails) for (const group of Object.values(adapter?.queue ?? {}))
-        for (const bucket of ['roots', 'root', 'branch', 'leaf']) for (const request of Object.values(group[bucket] ?? {})) {
-            const key = `${request.kind}.${request.operation}`
-            queued[key] = (queued[key] ?? 0) + 1
-        }
-    value.outstandingRequestsByKind = queueDetails ? queued : null
-    value.outstandingRequests = runtime.pendingPersistenceCount
-    value.queueBreakdownMeasured = queueDetails
-    value.fulfillmentMeaning = 'Mutation handoff or completion per mutationReturnContract; read result for reads. Use filesystem counters for completed I/O.'
+const persistenceSnapshot = () => {
+    const value = structuredClone(persistenceStats)
+    value.outstandingRequestsByKind = null
+    value.outstandingRequests = persistenceStats.outstandingRequests
+    value.queueBreakdownMeasured = false
+    value.fulfillmentMeaning = 'Persistence execute handoff; use filesystem counters for materialization.'
     return value
 }
 const host = new EventEmitter()
@@ -178,7 +163,7 @@ const fail = (message, error) => process.send?.({ requestId: message.requestId, 
         capacity: error.capacity, operationId: message.operationId } })
 const snapshot = (queueDetails = true) => ({ workerId, organizationId, records: recordCount, pid: process.pid,
     acknowledgedRecords,
-    pendingIndexCount: runtime.pendingIndexCount, pendingPersistenceCount: Object.values(adapter?.queue ?? {}).reduce((sum, group) => sum + group.size, 0),
+    pendingIndexCount: runtime.pendingIndexCount, pendingPersistenceCount: persistenceStats.outstandingRequests,
     memory: process.memoryUsage(), peakRssBytes: process.resourceUsage().maxRSS * (process.platform === 'darwin' ? 1 : 1024),
     gc: { ...gc }, cpuUsage: process.cpuUsage(cpuStart), dbMemory: { ...runtime.memory }, persistenceRequests: persistenceSnapshot(queueDetails), uuidInputs: { ...uuidInputs },
     identityInputs: { ...identityInputs }, filesystem: structuredClone(filesystemStats) })
@@ -273,7 +258,7 @@ process.on('message', async message => {
             await adapter?.idle?.() // Include already-logged leaf materialization, which no longer pins DB memory.
             return send(message, { ...snapshot(), pendingBefore, drainMs: performance.now() - started })
         }
-        if (message.type === 'snapshot') return send(message, snapshot(message.queueDetails !== false))
+        if (message.type === 'snapshot') return send(message, snapshot())
         if (message.type === 'finishWithoutDiskDrain') {
             clearInterval(telemetry)
             clearInterval(resources)

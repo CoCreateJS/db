@@ -12,7 +12,7 @@ After organization resolution, a matching organization host entry fills missing 
 
 The root must be configured. The target property accepts one object or an array. Ancestor references are supplied by envelope names, including dynamic root properties. A UUID can bypass named resolution while respecting supplied constraints. Object `_id` and other root `name` are name identities.
 
-DB owns organization resolution. Its startup roots initialize the platform context, which DB uses to resolve tenant records and their roots. DB then resolves enabled persistence API records inside the organization context. DB initialization options own global engine policy, including memory thresholds; these are not organization settings.
+DB owns organization resolution. Its startup roots initialize the platform context, which DB uses to resolve tenant records and their roots. DB does not discover persistence API records during organization resolution. DB initialization options own global engine policy, including memory thresholds; these are not organization settings.
 
 Server modules can call `db.getOrganization({ host })` or `db.getOrganization({ uuid })` directly. It uses the same resolver as `db.organizations.get()` and returns `{ serverOrganization: false, error }` on lookup failure for existing server callers.
 

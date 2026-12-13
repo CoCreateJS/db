@@ -1,7 +1,7 @@
 {
   "name": "@cocreate/db",
   "version": "2.1.2",
-  "description": "Local-first, embedded NoSQL document database for browsers and Node.js, with rich queries, automatic indexes and hierarchical data. Uses IndexedDB in browsers and filesystem persistence in Node.js, with optional server-side S3-compatible bucket persistence; distributed synchronization and replication remain external.",
+  "description": "Local-first, embedded NoSQL document database for browsers and Node.js, with rich queries, automatic indexes and hierarchical data. Uses IndexedDB in browsers and filesystem persistence in Node.js, with standalone operation-log persistence and generic external targets; distributed synchronization and replication remain external.",
   "keywords": [
     "cocreatejs",
     "javascript",
@@ -21,7 +21,6 @@
     "indexeddb",
     "file-system",
     "object-storage",
-    "s3-compatible",
     "storage-engine"
   ],
   "scripts": {

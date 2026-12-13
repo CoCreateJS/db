@@ -1,18 +1,14 @@
-import { after } from 'node:test'
 import { Trees } from '../src/server/trees/index.js'
 import { createConfiguration } from '../src/server/configuration.js'
 import { treeContexts } from '../src/server/trees/tree/context.js'
 
-const organizations = new Set()
 const stores = new WeakMap()
-after(async () => { for (const organization of organizations) await stores.get(organization).close(organization.uuid) })
 
 export async function createTestTree(options = {}) {
     const { persistence, config, ...treeOptions } = options
     const store = new Trees({ persistence })
     const organization = await createOrganization(store, undefined, createConfiguration(config ?? treeOptions), { treeOptions })
     stores.set(organization, store)
-    organizations.add(organization)
     return inspectOrganization(organization)
 }
 
@@ -39,7 +35,7 @@ export function inspectOrganization(organization, store = stores.get(organizatio
     const proxy = new Proxy(organization, {
         get(target, property) {
             if (property === 'trees') return tables()
-            if (property === 'pendingPersistenceCount') return store.status(organization.uuid).pendingPersistenceCount + (store.options.persistence?.queue?.[organization.uuid ?? 'roots']?.size ?? 0)
+            if (property === 'pendingPersistenceCount') return store.status(organization.uuid).pendingPersistenceCount
             if (property === 'pendingIndexCount') return store.status(organization.uuid).pendingIndexCount
             if (property === 'harvestCandidates') return engines().filter(tree => treeContexts.get(tree)?.canDrop)
             if (property === 'getTree') return uuid => {

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { waitForIdle, waitForCondition } from './benchmarks/shared/wait-for-index.mjs'
 import DB from '../test-support/database.mjs'
+import { MemoryDisk } from '../test-support/memory-disk.mjs'
 
 test('configured platform storage scopes host lookups and requests without storage', async () => {
     const uuid = '019fd11122227a998ab2aabbccddeeff'
@@ -33,7 +34,8 @@ test('configured platform storage scopes host lookups and requests without stora
 })
 
 test('organization data uses separate trees and persistence directories', async () => {
-    const db = await DB()
+    const persistence = new MemoryDisk()
+    const db = await DB({}, { persistence })
     const platform = { organizationId: 'platform', storage: 'main', database: 'app', array: 'organizations' }
     const id = '507f1f77bcf86cd799439011'
     const record = await db.execute({ ...platform, execute: 'object.create', object: { uuid: id, name: 'Acme' } })
@@ -54,10 +56,9 @@ test('organization data uses separate trees and persistence directories', async 
     assert.equal(Object.hasOwn(platformTree, 'config'), false)
     assert.ok(Object.hasOwn(organizationTree.roots, 'storage'))
     await waitForIdle(db)
-    const directories = await db.persistence.execute({ operation: 'list', kind: 'directory' })
-    assert.ok(directories.includes('platform'))
-    assert.ok(directories.includes(id))
-    const reopened = await DB({}, { persistence: db.persistence, config })
+    assert.ok([...persistence.files.keys()].some(key => key.startsWith('platform/')))
+    assert.ok([...persistence.files.keys()].some(key => key.startsWith(`${id}/`)))
+    const reopened = await DB({}, { persistence, config })
     const restored = await reopened.execute({ ...context, execute: 'object.read', object: { uuid: 'product' } })
     assert.equal(restored.success, true, restored.error?.join('; '))
     assert.equal(restored.object[0].uuid, 'product')

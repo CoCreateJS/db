@@ -35,7 +35,7 @@ async function fixture({ persistence = new MemoryDisk(), memory, background = fa
         },
         hold() { held = true },
         release() { held = false; release() },
-        async close() { held = false; release(); await runtime.close(); await persistence?.idle?.() }
+        async close() { held = false; release(); await runtime.close(); await persistence?.close?.() }
     }
 }
 
@@ -50,7 +50,7 @@ test('rejection uses rejectAt for all CRUD, independently of queue state or harv
         assert.equal((await db.execute(request('update', { uuid: first.uuid, value: 3 }))).success, true)
         await waitForIndex(runtime)
         const primary = [...runtime.trees.organizations.get('capacity').trees.keys()][0]
-        assert.ok(persistence.queue[primary])
+        assert.equal(persistence.events.includes('leaf-write'), true)
         f.sample(75)
         assert.equal((await db.execute(request('create', { value: 'queued' }))).success, true, 'no eligible Tree is required below rejectAt')
         await waitForIndex(runtime)
@@ -173,7 +173,6 @@ test('an admitted CRUD operation, indexing and persistence complete during rejec
         assert.equal((await pending).success, true)
         await waitForIdle(runtime)
         assert.equal(runtime.pendingIndexCount, 0)
-        assert.equal(runtime.pendingPersistenceCount, 0)
         assert.equal(JSON.parse(f.persistence.readLeaf(leaf.uuid)).object.value, 2)
         f.sample(80)
         assert.equal((await db.execute(request('read', { uuid: leaf.uuid }))).object[0].value, 2)

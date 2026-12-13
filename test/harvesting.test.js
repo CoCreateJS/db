@@ -4,7 +4,7 @@ import { Trees } from '../src/server/trees/index.js'
 import { treeContexts } from '../src/server/trees/tree/context.js'
 
 function fixture() {
-    const persistence = { queue: Object.create(null), execute() {} }
+    const persistence = { async execute() {} }
     const store = new Trees({ persistence })
     return { store, persistence, async add(organizationId, uuid, weight) {
         const tree = await store.get(organizationId, uuid, { uuid, roots: { object: {} } })
@@ -23,8 +23,9 @@ test('LFU selects live eligible Trees globally with UUID tie-breaking and no sta
         const active = await add('two', 'active', 0)
         active.active++
         await add('one', 'queued', 0)
-        persistence.queue.queued = { size: 1 }
         store.status = () => { throw Error('Selection must not allocate diagnostic snapshots') }
+        assert.deepEqual(await store.harvest({ limit: 1 }), { count: 1 })
+        assert.equal(store.organizations.get('one').trees.has('queued'), false)
         assert.deepEqual(await store.harvest({ limit: 1 }), { count: 1 })
         assert.equal(store.organizations.get('two').trees.has('d'), false)
         assert.deepEqual(await store.harvest({ limit: 1 }), { count: 1 })
@@ -32,7 +33,6 @@ test('LFU selects live eligible Trees globally with UUID tie-breaking and no sta
         assert.deepEqual(await store.harvest({ limit: 1 }), { count: 1 })
         assert.equal(store.organizations.get('one').trees.has('b'), false)
         assert.equal(store.organizations.get('one').trees.has('c'), true)
-        assert.equal(store.organizations.get('one').trees.has('queued'), true)
         assert.equal(store.organizations.get('two').trees.has('active'), true)
     } finally { await store.close() }
 })
@@ -47,10 +47,7 @@ test('scoped, targeted and limited harvesting retain their eligibility boundarie
         assert.deepEqual(await store.harvest({ organizationId: 'one', limit: 1 }), { count: 1 })
         assert.equal(store.organizations.get('one').trees.has('cold'), false)
         assert.equal(store.organizations.get('two').trees.has('other'), true)
-        persistence.queue.hot = { size: 1 }
-        assert.deepEqual(await store.harvest({ organizationId: 'one', uuid: 'hot' }), { count: 0 })
-        delete persistence.queue.hot
-        assert.deepEqual(await store.harvest({ organizationId: 'one', uuid: 'hot', limit: 5 }), { count: 1 })
+        assert.deepEqual(await store.harvest({ organizationId: 'one', uuid: 'hot' }), { count: 1 })
         assert.deepEqual(await store.harvest({ organizationId: 'one' }), { count: 0 })
         assert.equal(store.organizations.get('two').trees.has('other'), true)
         await assert.rejects(store.harvest({ limit: -1 }), /non-negative integer/)

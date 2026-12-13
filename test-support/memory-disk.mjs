@@ -1,52 +1,38 @@
-import { createStorage } from '../src/server/persistence/core.js'
+const keyOf = request => [request.organizationId ?? '', request.primary ?? '', request.kind, request.uuid ?? ''].join('/')
 
-export const leafPath = (uuid, organizationId, primary) => `${organizationId === undefined ? '' : `${encodeURIComponent(organizationId).replaceAll('.', '%2E')}/`}${primary === undefined ? '' : `${encodeURIComponent(primary).replaceAll('.', '%2E')}/`}leaf/${Buffer.from(uuid).toString('hex')}.json`
+export const leafPath = (uuid, organizationId, primary) => `${organizationId ?? ''}/${primary ?? ''}/leaf/${uuid}`
 
+/** Small synchronous persistence port for DB and Tree tests. It has no DB-facing queue API. */
 export class MemoryDisk {
     constructor(config) {
-        Object.assign(this, createStorage((request, path) => this.access({ ...request, path })))
         this.files = new Map()
         this.events = []
-        if (config !== undefined) this.files.set('roots.json', JSON.stringify(config.roots ?? config))
+        if (config !== undefined) this.files.set('roots/', structuredClone(config.roots ?? config))
     }
 
-    async access({ operation, kind, path, data }) {
-        if (operation === 'clear') {
-            this.files.clear()
-            return true
-        }
+    async execute(request) { return this.access(request) }
 
+    async access(request) {
+        const { operation, kind } = request
+        if (operation === 'clear') { this.files.clear(); return true }
         if (operation === 'list') {
-            const prefix = path ? `${path}/` : ''
-            return [...this.files.keys()]
-                .filter(file => file.startsWith(prefix) && !file.slice(prefix.length).includes('/'))
-                .map(file => file.slice(prefix.length))
+            const prefix = request.path ?? ''
+            return [...this.files.keys()].filter(key => key.startsWith(prefix)).map(key => key.slice(prefix.length)).filter(Boolean)
         }
-
-        const resource = kind
-        const action = `${resource}-${operation}`
-        this.events.push(action)
-
-        if (operation === 'read') {
-            if (!this.files.has(path)) {
-                const error = new Error(`Missing memory disk file: ${path}`)
-                error.code = 'ENOENT'
-                throw error
-            }
-            return this.files.get(path)
-        }
-        if (operation === 'write') {
-            this.files.set(path, data)
-            return true
-        }
-        if (operation === 'delete') {
-            this.files.delete(path)
-            return true
-        }
-        if (operation === 'has') return this.files.has(path)
-        throw new Error(`Unsupported memory disk operation: ${operation}`)
+        const key = keyOf(request)
+        request.path ??= kind === 'leaf' ? leafPath(request.uuid, request.organizationId, request.primary) :
+            kind === 'branch' ? `${request.organizationId ?? ''}/${request.primary ?? ''}/branch/${request.uuid}` :
+            kind === 'root' ? `${request.organizationId ?? ''}/${request.primary ?? ''}/root.json` :
+            kind === 'roots' ? `${request.organizationId ?? ''}/roots.json` : undefined
+        this.events.push(`${kind}-${operation}`)
+        if (operation === 'read') return this.files.get(key)
+        if (operation === 'has') return this.files.has(key)
+        if (operation === 'write') { this.files.set(key, request.data); return { accepted: true } }
+        if (operation === 'delete' || operation === 'invalidate') return this.files.delete(key)
+        return undefined
     }
 
-    hasLeaf(uuid) { return [...this.files.keys()].some(path => path.endsWith(leafPath(uuid))) }
-    readLeaf(uuid) { return [...this.files].find(([path]) => path.endsWith(leafPath(uuid)))?.[1] }
+    async close() {}
+    hasLeaf(uuid) { return [...this.files.keys()].some(path => path.endsWith(`/leaf/${uuid}`)) }
+    readLeaf(uuid) { return [...this.files].find(([path]) => path.endsWith(`/leaf/${uuid}`))?.[1] }
 }

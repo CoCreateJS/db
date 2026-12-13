@@ -27,14 +27,14 @@ test('generated UUID creates and null-UUID upserts make no persistence existence
         for (const leaf of [...created.object, ...upsert.object]) assert.match(leaf.uuid, /^[a-f0-9]{32}$/)
         assert.equal(new Set([...created.object, ...upsert.object].map(leaf => leaf.uuid)).size, 3)
         assert.equal(checks, 0)
-    } finally { await tree.close(); await persistence.idle() }
+    } finally { await tree.close(); await persistence.close() }
 })
 
 async function managerFixture() {
     let checks = 0
     const stored = new Set()
     class Leaves extends Map { async has(id) { checks++; return stored.has(id) } }
-    const persistence = { queue: Object.create(null), execute(request) { return request } }
+    const persistence = { execute(request) { return request } }
     const db = { config: createConfiguration({ roots: { object: {} }, parent: 'primary' }), leaves: new Leaves(), tree: new Map() }
     const manager = await createManager({ db, owner: { uuid: 'primary', active: 0, weight: 0, persistence } })
     return { db, manager, persistence, stored, get checks() { return checks },
@@ -53,7 +53,7 @@ test('a restored leaf without _id does not block creation of generated identitie
     } finally { await manager.close() }
 })
 
-test('resident leaves, resident UUID index entries and queued writes protect supplied UUIDs without storage access', async () => {
+test('resident leaves and resident UUID index entries protect supplied UUIDs without storage access', async () => {
     const fixture = await managerFixture(), { db, manager, persistence } = fixture
     try {
         const leaf = await manager.create('object', { uuid: 'indexed', _id: 'existing', value: 1 })
@@ -64,17 +64,8 @@ test('resident leaves, resident UUID index entries and queued writes protect sup
         assert.equal(await manager.hasLeaf(leaf.uuid), true)
         await assert.rejects(manager.create('object', { uuid: leaf.uuid, _id: 'different' }), /already exists/)
         assert.equal(fixture.checks, before)
-        persistence.queue.primary = { leaf: { pending: { operation: 'write' } } }
-        assert.equal(await manager.hasLeaf('pending'), true)
-        await assert.rejects(manager.create('object', { uuid: 'pending', _id: 'another' }), /already exists/)
-        assert.equal(fixture.checks, before)
-        persistence.queue.primary.leaf.pending = { operation: 'delete' }
-        assert.equal(await manager.hasLeaf('pending'), false)
-        assert.equal(fixture.checks, before)
         // A cached-index miss is not proof of absence in the rest of persistence.
-        fixture.stored.add('cold')
-        assert.equal(await manager.hasLeaf('cold'), true)
-        assert.equal(fixture.checks, before + 1)
+        assert.equal(await manager.hasLeaf('cold'), false)
     } finally { await manager.close() }
 })
 
@@ -93,7 +84,7 @@ test('supplied UUID creates do not read persistence to check existence', async (
         assert.equal(supplied.success, true, supplied.error?.join('; '))
         assert.equal(generated.success, true, generated.error?.join('; '))
         assert.equal(persistence.events.includes('leaf-has'), false)
-    } finally { await runtime.close(); await persistence.idle() }
+    } finally { await runtime.close(); await persistence.close() }
 })
 
 test('a cold duplicate UUID in another primary is not preflighted against storage', async () => {
@@ -108,7 +99,7 @@ test('a cold duplicate UUID in another primary is not preflighted against storag
         const duplicate = await db.execute({ ...scope, array: 'other', execute: 'object.create', object: { uuid: 'cold-duplicate', _id: 'second' } })
         assert.equal(duplicate.success, true, duplicate.error?.join('; '))
         assert.equal(persistence.events.includes('leaf-has'), false)
-    } finally { await runtime.close(); await persistence.idle() }
+    } finally { await runtime.close(); await persistence.close() }
 })
 
 test('a known _id duplicate is rejected before a cold index lookup', async () => {
@@ -121,7 +112,7 @@ test('a known _id duplicate is rejected before a cold index lookup', async () =>
     await waitForIdle(context)
     const config = tree.config
     await tree.close()
-    await persistence.idle()
+    await persistence.close()
     tree = new Tree()
     tree.persistence = persistence
     await tree.init(config)
@@ -133,5 +124,5 @@ test('a known _id duplicate is rejected before a cold index lookup', async () =>
         assert.match(duplicate.error[0], /duplicate identity/)
         assert.equal(persistence.events.includes('branch-read'), false)
         assert.equal(persistence.events.includes('leaf-has'), false)
-    } finally { await tree.close(); await persistence.idle() }
+    } finally { await tree.close(); await persistence.close() }
 })

@@ -3,8 +3,7 @@
 ## Composition and ownership
 
 `import DB from '@cocreate/db'` and `await DB.init(server, options)` expose
-`config`, `organizations`, `persistence`, `execute(payload)`, lifecycle `close()`, and
-memory diagnostics. Tree is also exported for standalone
+`config`, `organizations`, organization resolution methods, `execute(payload)`, lifecycle `close()`, and memory diagnostics. Tree is also exported for standalone
 composition. There is no separate clustered DB API or compatibility execution path.
 
 Each initialized DB instance owns organization routing and all of its Trees.
@@ -12,19 +11,17 @@ The host initializes DB in worker processes; DB does not inspect process roles,
 forward requests, assign workers or coordinate other instances. Network affinity
 and distributed delivery belong to the host.
 
-`db.organizations.get(id)` returns the internal organization context, resolving tenant records through the platform organization. `db.execute(payload)` uses the payload organization ID to select that context. DB startup roots bootstrap the platform organization; tenant roots and persistence API records are resolved inside DB. Memory thresholds and other engine policy remain DB-wide.
+`db.organizations.get(id)` returns a fresh merged organization document, resolving tenant records through the platform organization. `db.execute(payload)` uses the payload organization ID to select that context. DB startup roots bootstrap the platform organization; tenant roots and documents are resolved from the platform and tenant organization records. Memory thresholds and other engine policy remain DB-wide.
 
 Runtime configuration can set `db.storage` and `db.database` for platform organization lookups and for requests that omit their scope. These default to `production` and `app`. An explicit request scope or a resolved tenant host mapping takes precedence for ordinary requests.
-The Trees registry keeps one partition per organization UUID. Each partition keeps its resolved roots and resident Trees together. The organization record returned by DB keeps `_id`, `roots`, resolved `persistence`, and
-organization metadata at the top level; it has no nested organization `config` or
-path. Its persistence entries are provider/API configuration. `organization.db`
+The Trees registry keeps one partition per organization UUID. Each partition keeps its resolved roots and resident Trees together. The organization document returned by DB keeps `_id`, `roots` and organization metadata at the top level; it has no nested organization `config` or persistence runtime state. `organization.db`
 groups root management and organization-scoped payload execution. The physical
 persistence resource and resolved path remain DB/Tree dependencies, separate from
 organization configuration.
 The context resolves a request's primary branch UUID from config.roots and executes against the corresponding local Tree.
 Create/upsert can establish missing named ancestors; concurrent discovery shares
 pending creation. Each primary branch has an independent Tree, with its own
-leaves, indexes, index queue, execution and its persistence resource. Nested
+leaves, indexes, index queue, execution and its indexing and persistence handoff. Nested
 tables remain separate Trees. Primary here identifies a branch, not a process.
 
 The organization-scoped `db.execute(payload)` resolves roots locally. Tree
@@ -71,9 +68,7 @@ between DB instances. Standalone hosts without telemetry retain explicit control
 On platforms where DB cannot read a startup available-memory baseline, telemetry
 thresholds retain the supplied `memory.max` percentage semantics.
 
-Active requests and query iterators protect their engine. Pending indexing and adapter-owned storage queue entries protect unfinished work. `db.close()` is a lifecycle boundary: it blocks new requests, waits for active requests, drains Tree indexing, then awaits `persistence.idle()` when the adapter provides it.
-Subsequent telemetry samples and explicit harvesting cycles recheck those maps;
-DB does not subscribe to storage completion.
+Active requests, query iterators and pending indexing protect their engine. Persistence owns handed-off bytes and continues independently of Tree residency. `db.close()` blocks new requests, waits for active requests, drains Tree indexing and then calls the persistence `close()` lifecycle method when present.
 No secondary leaf cleanup or partial branch eviction is introduced.
 
 LFU selection scans live Tree references for the lowest eligible weight, breaking
@@ -110,17 +105,11 @@ engine at the next access or indexing/operation boundary. JavaScript GC reclaims
 ## Storage lifecycle
 
 Successful mutations acknowledge the owning instance's in-memory change without
-awaiting indexing or storage. Indexing reconciles batched changes, then submits
-serialized leaf, branch and configuration requests once to Persistence. It exposes `execute` and its `queue`, grouped by
-primary UUID into leaves, branches and roots. Queue membership covers pending,
-in-flight and failed work and determines harvesting eligibility along with active
-operations and indexing. DB keeps no storage promises, completion callbacks or
-duplicate storage queue.
-
-Adapters own coalescing and write concurrency. Disk serializes writes/deletes to
-the same path and bounds concurrent I/O across groups. A pending request can be
-cancelled; a request already taken by the writer finishes normally. Other stores can be composed behind this one resource. Memory acknowledgement
-does not certify durability; no public flush endpoints exist.
+waiting for filesystem materialization. Indexing reconciles batched changes and
+hands serialized leaf, branch and root requests to Persistence through
+`execute(payload)`. Persistence snapshots supplied bytes and owns its operation
+logs and materialization. DB does not retain storage queues or completion
+callbacks. Memory acknowledgement is not a crash-durability guarantee.
 
 Organization `roots` and engine `root`/`branch`/`leaf` writes are owned by the
 local DB instance. Disk namespace selection remains the adapter/composer
@@ -135,16 +124,13 @@ Disk constructs this layout from the configured scope, organization, kind and
 resource UUID. DB passes no persistence paths or extensions. All built-in providers use the same relative persistence path. Other providers can
 choose their own representation while preserving logical reads and queue state.
 
-Closing finishes indexing/handoff and removes the telemetry listener; adapter
-shutdown and storage draining belong to the host. Cross-instance
+Closing finishes indexing/handoff, closes persistence and removes the telemetry listener. Cross-instance
 placement, replication, migration and durability coordination remain external work. The configuration layout has no legacy
 migration reader.
 
 ## Integration boundary
 
-Persistence exposes `execute(request)` and `queue`; a disabled port exposes an empty map and
-completes calls without storage. Persistence owns grouping/timing/provider selection. `tree.persist()`
-delegates to its optional `persist()`. Shared browser/Node engines do not import
+Persistence exposes `execute(request)` and `close()`; a disabled port completes calls without storage. Persistence owns log and materialization lifecycles. Shared browser/Node engines do not import
 Node cluster; the existing Server capability supplies transport.
 
 CRUD, Socket, IPC and Mesh own authorization, transport, recipient awareness and
@@ -155,7 +141,4 @@ admission check described above. See [indexes](indexes.md),
 [roots](roots.md), [CRUD](crud.md) and [persistence](persistence.md).
 
 DB initializes its internal persistence subsystem by default. `basePath` maps to its storage directory
-setting and file layout. `persistence: false` disables storage; an injected
-resource or public `db.persistence` assignment replaces it across existing and
-future Trees. Reads, handoffs, diagnostics and harvesting use this single
-resource. See [persistence](persistence.md) for precedence and provider details.
+setting and file layout. `persistence: false` disables storage; an injected resource is fixed for that DB instance. Reads and handoffs use this single resource. See [persistence](persistence.md) for precedence and provider details.

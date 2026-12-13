@@ -17,7 +17,7 @@ test('DB resolves tenant roots from the platform organization using payload orga
     try {
         const platform = await db.organizations.get(platformId)
         assert.ok(platform.roots.storage.uuid)
-        assert.deepEqual(platform.persistence, [])
+        assert.equal('persistence' in platform, false)
         assert.equal('config' in platform, false)
         assert.equal('memory' in platform, false)
         assert.equal('path' in platform, false)
@@ -39,7 +39,9 @@ test('DB resolves tenant roots from the platform organization using payload orga
         })
         assert.equal(created.success, true, created.error?.join('; '))
         const organization = await db.organizations.get(tenantId)
-        assert.equal(await db.organizations.get({ host: 'tenant.example.com' }), organization)
+        const byHost = await db.organizations.get({ host: 'tenant.example.com' })
+        assert.notEqual(byHost, organization)
+        assert.equal(byHost.uuid, organization.uuid)
         assert.equal(organization._id, tenantId)
         assert.ok(organization.roots.storage.uuid)
         assert.ok(organization.roots.object.uuid)
@@ -71,47 +73,27 @@ test('DB resolves tenant roots from the platform organization using payload orga
         assert.equal(hosted.database, 'site')
     } finally {
         await db.close()
-        await persistence.idle()
+        await persistence.close()
     }
 })
 
-test('DB resolves optional persistence API records inside the organization context', async () => {
+test('organization resolution returns fresh documents without discovering persistence APIs', async () => {
     const persistence = new MemoryDisk()
-    const tenantId = 'tenant-persistence'
-    const rootsConfig = roots()
-    const seed = await createRuntime({}, { persistence, roots: rootsConfig })
     const platformId = 'platform-persistence'
-    try {
-        const saved = await seed.execute({
-            organizationId: tenantId, storage: 'production', database: tenantId, array: 'apis',
-            execute: 'object.create', object: { name: 'archive', type: 'persistence', enabled: true, endpoint: 's3://example' }
-        })
-        assert.equal(saved.success, true, saved.error?.join('; '))
-        await waitForIdle(seed)
-    } finally {
-        await seed.close()
-        await persistence.idle()
-    }
-
+    const tenantId = 'tenant-persistence'
     const db = await createRuntime({ organizationId: platformId }, { persistence })
     try {
-        const platformWrite = await db.execute({
+        const created = await db.execute({
             organizationId: platformId, storage: 'production', database: 'app', array: 'organizations',
-            execute: 'object.create', object: { uuid: tenantId, _id: tenantId, roots: rootsConfig }
+            execute: 'object.create', object: { uuid: tenantId, roots: roots() }
         })
-        assert.equal(platformWrite.success, true, platformWrite.error?.join('; '))
+        assert.equal(created.success, true, created.error?.join('; '))
         await waitForIdle(db)
-        const tenantRead = await db.execute({
-            organizationId: tenantId, storage: 'production', database: tenantId, array: 'products',
-            execute: 'object.read', filter: { query: {} }
-        })
-        assert.equal(tenantRead.success, true, tenantRead.error?.join('; '))
-        const organization = await db.organizations.get(tenantId)
-        assert.deepEqual(organization.persistence.map(({ name, type, endpoint }) => ({ name, type, endpoint })), [
-            { name: 'archive', type: 'persistence', endpoint: 's3://example' }
-        ])
-    } finally {
-        await db.close()
-        await persistence.idle()
-    }
+        const first = await db.organizations.get(tenantId)
+        const second = await db.organizations.get(tenantId)
+        assert.notEqual(first, second)
+        assert.equal(first.uuid, tenantId)
+        assert.equal('persistence' in first, false)
+        assert.equal(persistence.events.some(event => event.includes('apis')), false)
+    } finally { await db.close(); await persistence.close() }
 })
