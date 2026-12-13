@@ -47,6 +47,8 @@ export function createLeafLogs(access, resolvePath, readRange, withReader) {
             if (position + headerLength + entry.length > size) throw new Error('Incomplete log record')
             // Recovered revisions belong to a previous runtime and cannot certify resident contents.
             delete entry.revision
+            delete entry.persistenceGeneration
+            entry.recovered = true
             entry.headerLength = headerLength
             leaves.set(entry.uuid, entry)
             position += headerLength + entry.length
@@ -141,6 +143,7 @@ export function createLeafLogs(access, resolvePath, readRange, withReader) {
                     const start = position + entry.headerLength
                     position = start + entry.length
                     const leaf = { path: request.path, organizationId: request.organizationId, primary: request.primary, kind: 'leaf', uuid: entry.uuid, operation: entry.operation,
+                        ...(entry.recovered ? { recovered: true } : {}),
                         ...(entry.persistenceGeneration === undefined ? {} : { persistenceGeneration: entry.persistenceGeneration }),
                         ...(entry.revision === undefined ? {} : { revision: entry.revision }) }
                     if (entry.operation !== 'delete') leaf.data = await readRange(path, start, entry.length)
