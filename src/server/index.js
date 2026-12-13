@@ -55,8 +55,8 @@ async function createRuntime(server = {}, options = {}) {
     }
     const mode = options.mode ?? config.mode ?? (isNode || !persistence ? 'adaptive' : 'disk-first')
     if (!modes.has(mode)) throw new Error(`Unsupported database mode: ${mode}`)
-    if (persistence && (typeof persistence.execute !== 'function' || !(persistence.queue instanceof Map) || typeof persistence.pendingCount !== 'function'))
-        throw new TypeError('Persistence must expose execute(request), a queue Map and pendingCount(request)')
+    if (persistence && (typeof persistence.execute !== 'function' || !(persistence.queue instanceof Map) || typeof persistence.pendingCount !== 'function' || typeof persistence.pendingResource !== 'function'))
+        throw new TypeError('Persistence must expose execute(request), a queue Map, pendingCount(request) and pendingResource(request)')
     if (!persistence && mode !== 'adaptive') throw new Error(`${mode} mode requires persistence`)
     if (mode === 'disk-cache') {
         await persistence.execute({ operation: 'clear', kind: 'directory' })
@@ -322,8 +322,8 @@ class DB {
     get config() { return structuredClone(this.initialConfig) }
     get persistence() { return this.#persistence ?? emptyPersistence }
     set persistence(resource) {
-        if (resource && (typeof resource.execute !== 'function' || !(resource.queue instanceof Map) || typeof resource.pendingCount !== 'function'))
-            throw new TypeError('Persistence must expose execute(request), a queue Map and pendingCount(request)')
+        if (resource && (typeof resource.execute !== 'function' || !(resource.queue instanceof Map) || typeof resource.pendingCount !== 'function' || typeof resource.pendingResource !== 'function'))
+            throw new TypeError('Persistence must expose execute(request), a queue Map, pendingCount(request) and pendingResource(request)')
         this.#persistence = resource || undefined
         this.trees.options.persistence = this.#persistence
         for (const { trees } of this.trees.organizations.values()) for (const tree of trees.values()) tree.persistence = resource
