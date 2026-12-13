@@ -76,7 +76,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
     function storeChanges(leaves, branches, config) {
         for (const uuid in leaves) submitPersistence(owner, { ...leaves[uuid], kind: 'leaf', uuid })
         for (const uuid in branches) submitPersistence(owner, { ...branches[uuid], kind: 'branch', uuid })
-        if (config) submitPersistence(owner, { operation: 'write', kind: 'root', uuid: owner.uuid })
+        if (config) submitPersistence(owner, { operation: 'write', kind: 'root', uuid: owner.uuid, revision: touchRevision(db.config) })
     }
     for (const rootBranchRef of db.config.indexes) {
         if (!rootBranchRef || typeof rootBranchRef.key !== 'string' || typeof rootBranchRef.type !== 'string' || typeof rootBranchRef.uuid !== 'string') throw Error('Invalid root branch reference')
@@ -209,6 +209,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
             !Object.is(ref.min, root.firstValue) || !Object.is(ref.max, root.lastValue)) {
             Object.assign(ref, { uuid: root.uuid, count: root.length, min: root.firstValue, max: root.lastValue })
             configurationDirty = true
+            touchRevision(db.config)
         }
     }
 
@@ -456,6 +457,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
             try {
                 db.config.roots = structuredClone(roots)
                 configurationDirty = true
+            touchRevision(db.config)
                 const config = configurationChanged()
                 if (config) submitPersistence(owner, { operation: 'write', kind: 'root', uuid: owner.uuid })
             } finally { await activity.release() }
