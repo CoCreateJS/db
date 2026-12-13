@@ -90,12 +90,13 @@ export function createPersistence(disk, options = {}) {
         const version = request.persistenceGeneration ?? versions.get(key) ?? nextVersion(key)
         if (version !== versions.get(key)) return
         const current = pending.get(key)
+        const { data, ...resource } = request
         const readyAt = Date.now() + debounceMs
         if (current?.version === version) {
-            current.request = { ...request }
+            current.request = resource
             current.readyAt = readyAt
         } else {
-            pending.set(key, { key, request: { ...request }, version, readyAt, targets: undefined, completedTargets: new Set() })
+            pending.set(key, { key, request: resource, version, readyAt, targets: undefined, completedTargets: new Set() })
         }
         schedule(readyAt)
         notify()
