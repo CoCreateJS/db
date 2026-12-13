@@ -185,6 +185,7 @@ export async function init(options = {}) {
     }
     persistence = mirrorsToBucket ? createPersistence(disk, bucketOptions) : disk
     // Discover only canonical organization/primary directories, not leaf files.
+    async function discoverLogs() {
     for await (const organization of await opendir(root)) {
         if (!organization.isDirectory()) continue
         for await (const primary of await opendir(join(root, organization.name))) {
@@ -198,8 +199,19 @@ export async function init(options = {}) {
             if (resolvePath(request) !== join(root, organization.name, primary.name, 'root.json')) continue
             await disk.recover(request)
             // Bound startup recovery to one discovered primary at a time.
-            await disk.idle()
+            await localIdle()
         }
+    }
+    }
+    const recovery = discoverLogs()
+    recovery.catch(error => (options.onError ?? console.error)(error))
+    const localIdle = disk.idle
+    const externalIdle = persistence.idle
+    const waitLocal = async () => { await recovery; await localIdle() }
+    disk.idle = waitLocal
+    if (mirrorsToBucket) {
+        persistence.localIdle = waitLocal
+        persistence.idle = async () => { await recovery; await externalIdle() }
     }
     return persistence
 }
