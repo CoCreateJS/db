@@ -13,11 +13,12 @@ function createStorage(access, {
         : join(dirname(resolvePath({ ...request, operation: 'read', kind: 'root', uuid: request.primary })), 'log')
     const empty = filename => ({ filename, array: [], length: 0 })
     function serial(state, fn) {
+        state.pendingOperations++
         const task = state.operations.then(() => {
             if (state.failure) throw state.failure
             return fn()
         })
-        state.operations = task.catch(error => { state.failure ??= error })
+        state.operations = task.catch(error => { state.failure ??= error }).finally(() => { state.pendingOperations-- })
         return task
     }
     async function range(filename, start, length) {
@@ -75,7 +76,7 @@ function createStorage(access, {
             await mkdir(directory, { recursive: true })
             const value = { directory, incoming: empty(join(directory, workerId + '.log')),
                 processing: empty(join(directory, workerId + '.process.log')),
-                latest: new Map(), operations: Promise.resolve(), failure: undefined, running: undefined }
+                latest: new Map(), operations: Promise.resolve(), pendingOperations: 0, failure: undefined, running: undefined }
             await load(value.processing, value.latest)
             await load(value.incoming, value.latest)
             logs.set(directory, value)
@@ -86,7 +87,7 @@ function createStorage(access, {
         catch (error) { if (logs.get(directory) === state) logs.delete(directory); throw error }
     }
     function release(state) {
-        if (!state.running && !state.incoming.length && !state.processing.length && !state.latest.size &&
+        if (!state.running && !state.pendingOperations && !state.incoming.length && !state.processing.length && !state.latest.size &&
             logs.get(state.directory) === state) logs.delete(state.directory)
     }
     async function invalidate(record) {
@@ -156,7 +157,7 @@ function createStorage(access, {
         }).finally(() => {
             state.running = undefined
             if (!state.failure && (state.incoming.length || state.processing.length)) schedule(state)
-            if (!state.failure && !state.incoming.length && !state.processing.length && !state.latest.size && logs.get(state.directory) === state)
+            if (!state.failure && !state.pendingOperations && !state.incoming.length && !state.processing.length && !state.latest.size && logs.get(state.directory) === state)
                 logs.delete(state.directory)
         })
     }
@@ -435,10 +436,14 @@ async function acquireAwareness(context, request) {
 
 export async function init(options = {}) {
     const awarenessContext = { awarenessExecute: options.awarenessExecute, awarenessServer: options.server }
+    const notifications = new Set()
+    let closing = false
     function notify(request) {
-        if (request._dbAwareness || typeof awarenessContext.awarenessExecute !== 'function') return
-        Promise.resolve().then(() => mirrorAwareness(awarenessContext.awarenessExecute, awarenessContext.awarenessServer, request))
-            .catch(options.onError ?? console.error)
+        if (closing || request._dbAwareness || typeof awarenessContext.awarenessExecute !== 'function') return
+        let pending
+        pending = Promise.resolve().then(() => mirrorAwareness(awarenessContext.awarenessExecute, awarenessContext.awarenessServer, request))
+            .catch(options.onError ?? console.error).finally(() => notifications.delete(pending))
+        notifications.add(pending)
     }
     const root = resolve(options.directory ?? join(homedir(), '.cocreate', 'db'))
     await mkdir(root, { recursive: true })
@@ -551,9 +556,14 @@ export async function init(options = {}) {
         return data ?? (operation === 'has' ? false : operation === 'list' ? [] : undefined)
     }
     async function idle() {
-        await disk.idle()
-        while (running) await running
-        if (failure) throw failure
+        for (;;) {
+            await disk.idle()
+            while (running) await running
+            const pending = [...notifications]
+            if (pending.length) { await Promise.all(pending); continue }
+            if (failure) throw failure
+            return
+        }
     }
     async function discover(directory, depth = 0) {
         if (depth > 3) return
@@ -566,7 +576,7 @@ export async function init(options = {}) {
     }
     await discover(root)
     await disk.idle()
-    return { execute, close: idle }
+    return { execute, async close() { closing = true; await idle() } }
 }
 export const emptyPersistence = Object.freeze({
     execute(request) {

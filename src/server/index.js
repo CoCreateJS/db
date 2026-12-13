@@ -8,6 +8,7 @@ export { Tree } from './trees/tree/index.js'
 
 const requestPrefix = 'db.'
 const requestEvent = "$startsWith('db.')"
+const internalAwareness = Symbol('internal-awareness')
 
 const modes = new Set(['adaptive', 'disk-first', 'disk-cache'])
 const isNode = typeof globalThis.process?.versions?.node === 'string'
@@ -52,7 +53,7 @@ async function createRuntime(server = {}, options = {}) {
             getTargets: options.getTargets,
             awarenessExecute: async request => {
                 if (!db) return { success: false, error: ['DB is initializing'] }
-                const result = await db.execute(request)
+                const result = await db.execute(request, { [internalAwareness]: true })
                 if (result.success && typeof server.send === 'function' && !request.execute.endsWith('.read'))
                     try { await server.send(result) } catch {}
                 return result
@@ -321,7 +322,7 @@ class DB {
         return this.trees.options.diskFirst
     }
 
-    async execute(request, { send = false } = {}) {
+    async execute(request, { send = false, [internalAwareness]: allowDuringClose = false } = {}) {
         request = { ...request }
         if (send) delete request.response
         let outgoing
@@ -332,7 +333,7 @@ class DB {
             if (send && (typeof execute !== 'string' || !execute.startsWith(requestPrefix))) {
                 return outgoing = { ...request, success: false, error: ['Expected a db.* execute operation'] }
             }
-            this.#beginSend()
+            this.#beginSend(allowDuringClose)
             started = true
             if (this.#persistence && this.memory.rejecting)
                 throw capacityError(this.memory.nodeUsedPercent, this.initialConfig.memory.rejectAt)
@@ -428,8 +429,8 @@ class DB {
         return Promise.resolve().then(operation).finally(() => this.#endSend())
     }
 
-    #beginSend() {
-        if (this.#closing) throw new Error('DB is closing')
+    #beginSend(allowDuringClose = false) {
+        if (this.#closing && !allowDuringClose) throw new Error('DB is closing')
         this.#activeSends++
     }
 
@@ -458,6 +459,7 @@ class DB {
                 this.#server.off(requestEvent, this.#requestListener)
                 this.#requestListener = undefined
             }
+            if (typeof this.#persistence?.close === 'function') await this.#persistence.close()
             await this.trees.close()
             if (typeof this.#persistence?.close === 'function') await this.#persistence.close()
             if (this.memory.harvestError) throw this.memory.harvestError
