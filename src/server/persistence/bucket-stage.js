@@ -151,8 +151,7 @@ export function createPersistence(disk, options = {}) {
         if (!item.targets.length) return
         let data
         if (item.request.operation === 'write') {
-            // Only a resolver that proves disk-generation equality may supply resident contents.
-            data = disk.resolveConfirmedResident?.(item.request) ?? await disk.readPersisted(item.request)
+            data = await disk.readPersisted(item.request)
             if (data === undefined) throw new Error(`Local Disk copy missing before Bucket write: ${item.key}`)
         }
         if (item.version !== versions.get(item.key)) return
