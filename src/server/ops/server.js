@@ -1,0 +1,160 @@
+import { access, open, link, mkdir, opendir, readFile, readdir, rename, rm, unlink, writeFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
+import { createStorage } from './oplog.js'
+import { persistencePath } from './path.js'
+import { createPersistence } from './bucket-stage.js'
+import { createBucketTarget } from './bucket.js'
+
+export { createStorage } from './oplog.js'
+export { createPersistence } from './bucket-stage.js'
+export { createBucketTarget } from './bucket.js'
+
+let temporaryId = 0
+
+/** Initialize Disk. Optional `onIO` receives start/complete events for filesystem calls; observer errors are ignored. */
+export async function init(options = {}) {
+    const root = resolve(options.directory ?? resolve(homedir(), '.cocreate', 'db'))
+    const onIO = typeof options.onIO === 'function' ? options.onIO : undefined
+    const emitIO = event => { try { onIO?.(event) } catch {} }
+    const bucketOptions = options.bucket ?? options.buckets ?? options.bucketTargets
+    const mirrorsToBucket = bucketOptions !== undefined && bucketOptions !== false
+    let persistence
+    await mkdir(root, { recursive: true })
+    const directories = new Map([[root, true]])
+
+    function ensureDirectory(path) {
+        let pending = directories.get(path)
+        if (pending === true) return
+        if (!pending) {
+            pending = mkdir(path, { recursive: true })
+            directories.set(path, pending)
+            pending.then(() => {
+                if (directories.get(path) === pending) directories.set(path, true)
+            }, () => {
+                if (directories.get(path) === pending) directories.delete(path)
+            })
+        }
+        return pending
+    }
+
+    async function performDisk(request, path) {
+        const { operation, data } = request
+        if (operation === 'clear') {
+            await rm(root, { recursive: true, force: true })
+            await mkdir(root, { recursive: true })
+            directories.clear()
+            directories.set(root, true)
+            return true
+        }
+
+        if (operation === 'list') {
+            const directory = path ?? root
+            try { return await readdir(directory) }
+            catch (error) { if (error.code === 'ENOENT') return []; throw error }
+        }
+
+        const file = path
+        if (operation === 'read') return await readFile(file, request.bytes ? undefined : 'utf8')
+        if (operation === 'write') {
+            const directory = ensureDirectory(dirname(file))
+            if (directory) await directory
+            const temporary = `${file}.${process.pid}.${temporaryId++}.tmp`
+            let renamed = false
+            try {
+                await writeFile(temporary, data)
+                await rename(temporary, file)
+                renamed = true
+            } finally {
+                if (!renamed) await unlink(temporary).catch(error => { if (error.code !== 'ENOENT') throw error })
+            }
+            return true
+        }
+        if (operation === 'delete') {
+            await unlink(file).catch(error => { if (error.code !== 'ENOENT') throw error })
+            return true
+        }
+        try { await access(file); return true }
+        catch (error) { if (error.code === 'ENOENT') return false; throw error }
+    }
+
+    const accessLocal = mirrorsToBucket ? async (request, path) => {
+        const value = await performDisk(request, path)
+        if (value && (request.operation === 'write' || request.operation === 'delete') &&
+            (request.kind === 'roots' || request.kind === 'root' || request.kind === 'branch' || request.kind === 'leaf')) {
+            try { persistence.onDiskComplete(request) } catch {}
+        }
+        return value
+    } : performDisk
+
+    const accessDisk = onIO ? async (request, path) => {
+        const started = performance.now()
+        let value, failure
+        emitIO({ phase: 'start', operation: request.operation, kind: request.kind, path })
+        try {
+            value = await accessLocal(request, path)
+            return value
+        }
+        catch (error) { failure = error; throw error }
+        finally {
+            let bytes = 0
+            const data = request.data
+            if (typeof data === 'string') bytes = Buffer.byteLength(data)
+            else if (ArrayBuffer.isView(data) || data instanceof ArrayBuffer) bytes = data.byteLength
+            else if (Array.isArray(data)) for (const chunk of data) bytes += chunk.byteLength
+            else if (typeof value === 'string') bytes = Buffer.byteLength(value)
+            else if (ArrayBuffer.isView(value)) bytes = value.byteLength
+            emitIO({ phase: 'complete', operation: request.operation, kind: request.kind, path,
+                elapsedMs: performance.now() - started, bytes, success: !failure,
+                ...(failure ? { errorCode: failure.code ?? failure.name ?? 'Error' } : {}) })
+        }
+    } : accessLocal
+
+    function resolvePath(request) {
+        const path = persistencePath(request)
+        if (path === undefined) return undefined
+        if (request.kind === 'file' || request.kind === 'directory') return join(root, path)
+        const scope = request.path ?? root
+        return join(scope === root ? root : resolve(scope), path)
+    }
+    const disk = createStorage(accessDisk, { ...options, resolvePath })
+    disk.readPersisted = request => {
+        if (request.revision !== undefined) {
+            const data = options.resolveResident?.({ ...request, confirmed: true })
+            if (data !== undefined) return data
+        }
+        const read = { ...request, operation: 'read', bytes: true }
+        return accessDisk(read, resolvePath(read))
+    }
+    // Publish a complete initial roots file without replacing a competing initializer.
+    disk.initializeRoots = async request => {
+        const file = resolvePath(request)
+        await ensureDirectory(dirname(file))
+        const temporary = `${file}.${process.pid}.${temporaryId++}.tmp`
+        try {
+            await writeFile(temporary, request.data, { flag: 'wx' })
+            try {
+                await link(temporary, file)
+                if (mirrorsToBucket) persistence.onDiskComplete(request)
+            } catch (error) { if (error.code !== 'EEXIST') throw error }
+            return await readFile(file, 'utf8')
+        } finally { await unlink(temporary).catch(error => { if (error.code !== 'ENOENT') throw error }) }
+    }
+    persistence = mirrorsToBucket ? createPersistence(disk, bucketOptions) : disk
+    // Recover this worker's logs before exposing the adapter.
+    async function discover(directory, depth = 0) {
+        if (depth > 3) return
+        for await (const entry of await opendir(directory)) {
+            if (!entry.isDirectory()) continue
+            const child = join(directory, entry.name)
+            if (entry.name === 'log') await disk.recoverDirectory(child)
+            else if (entry.name !== 'leaf' && entry.name !== 'branch')
+                await discover(child, depth + 1)
+        }
+    }
+    await discover(root)
+    await disk.idle()
+    return persistence
+}
+
+export default { init, createPersistence, createBucketTarget }
