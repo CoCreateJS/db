@@ -78,6 +78,19 @@ export class Trees {
         this.harvested = 0
     }
 
+    /** Resolve only resources already resident in this registry. */
+    residentResource(request) {
+        const entry = this.organizations.get(request.organizationId)
+        if (!entry) return undefined
+        if (request.kind === 'roots') {
+            if (request.path !== entry.path || entry.roots === undefined) return undefined
+            return JSON.stringify(entry.roots)
+        }
+        const tree = entry.trees.get(request.primary)
+        if (!tree || !treeContexts.has(tree)) return undefined
+        return tree.residentResource(request)
+    }
+
     get pendingIndexCount() {
         let count = 0
         for (const entry of this.organizations.values()) for (const tree of entry.trees.values())
