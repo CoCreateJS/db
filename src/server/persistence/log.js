@@ -60,7 +60,7 @@ export function createLeafLogs(access, resolvePath, readRange) {
             try { return await readRange(logPath, entry.position, entry.length) }
             catch (error) { if (isMissingDiskError(error)) return await access(request, path); throw error }
         },
-        async save(request, jobs) {
+        async save(request, jobs, resolveData) {
             const entries = [], contents = [], replacements = new Set(jobs.map(job => job.request.uuid))
             const path = address(request)
             const previous = await load(path)
@@ -73,8 +73,9 @@ export function createLeafLogs(access, resolvePath, readRange) {
                 }
             }
             for (const { request: leaf } of jobs) {
-                const data = leaf.operation === 'delete' ? '' : typeof leaf.data === 'string' ? leaf.data
-                    : ArrayBuffer.isView(leaf.data) || leaf.data instanceof ArrayBuffer ? decoder.decode(leaf.data)
+                const source = leaf.operation === 'delete' ? '' : await resolveData(leaf)
+                const data = typeof source === 'string' ? source
+                    : ArrayBuffer.isView(source) || source instanceof ArrayBuffer ? decoder.decode(source)
                     : (() => { throw new TypeError('Harvest logs require serialized text or byte leaves') })()
                 entries.push({ uuid: leaf.uuid, operation: leaf.operation, length: byteLength(data),
                     ...(leaf.persistenceGeneration === undefined ? {} : { persistenceGeneration: leaf.persistenceGeneration }) })
