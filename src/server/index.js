@@ -387,19 +387,19 @@ class DB {
                 ? { ...(organizationId ? { organizationId } : {}), host }
                 : organizationId
             const entry = await this.#getOrganization(selector)
-            const { organization } = entry
-            request.organizationId = organization.uuid
+            request.organizationId = entry.uuid
+            const organization = host ? await this.organizations.get({ organizationId: entry.uuid }) : undefined
             // A read of the database root selects its parent storage. Its
             // database field, if supplied, is the metadata record selector.
             const readDatabaseRoot = execute === 'database.read' || execute === 'db.database.read'
-            if (request?.host && Array.isArray(organization.host)) {
+            if (request?.host && Array.isArray(organization?.host)) {
                 const mapping = organization.host.find(entry => matchesHostname(entry?.name, request.host))
                 if (mapping) {
                     request.storage ??= mapping.storage
                     if (!readDatabaseRoot) request.database ??= mapping.database
                 }
             }
-            if (organization.uuid === this.#platformOrganizationUuid) {
+            if (entry.uuid === this.#platformOrganizationUuid) {
                 const { storage, database } = this.#platformScope()
                 request.storage ??= storage
                 if (!readDatabaseRoot) request.database ??= database
