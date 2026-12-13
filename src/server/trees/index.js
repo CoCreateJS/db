@@ -1,6 +1,6 @@
 import { touchRevision } from '../persistence/revision.js'
 import { uuid, sortData } from '@cocreate/utils'
-import { emptyPersistence, executePersistence, persistenceRequest, submitPersistence } from '../persistence/index.js'
+import { emptyPersistence } from '../persistence/index.js'
 import { Tree } from './tree/index.js'
 import { treeContexts } from './tree/context.js'
 
@@ -277,8 +277,8 @@ export class Trees {
     }
 
     async initializeOrganization(entry, config, { _id, path, treeOptions, guard } = {}) {
-        const stored = await executePersistence(entry, { operation: 'read', kind: 'roots' }, this.options.persistence ?? emptyPersistence, path)
         const persistence = this.options.persistence ?? emptyPersistence
+        const stored = await persistence.execute({ operation: 'read', kind: 'roots', organizationId: entry.uuid, primary: entry.uuid, uuid: entry.uuid, path })
         const restore = data => {
             const value = JSON.parse(data)
             if (!isRecord(value) || Object.values(value).some(root => !isRecord(root) || typeof root.uuid !== 'string' || !root.uuid))
@@ -292,7 +292,7 @@ export class Trees {
         if (stored !== undefined) roots = restore(stored)
         else {
             roots = normalizeRoots(config.roots)
-            const request = persistenceRequest(entry, { operation: 'write', kind: 'roots', data: JSON.stringify(roots) }, path)
+            const request = { operation: 'write', kind: 'roots', organizationId: entry.uuid, primary: entry.uuid, uuid: entry.uuid, path, data: JSON.stringify(roots) }
             await persistence.execute(request)
         }
         Object.assign(entry, {
@@ -313,7 +313,7 @@ export class Trees {
 
     async #save(entry) {
         const persistence = this.options.persistence ?? emptyPersistence
-        const request = persistenceRequest(entry, { operation: 'write', kind: 'roots', data: JSON.stringify(entry.roots) })
+        const request = { operation: 'write', kind: 'roots', organizationId: entry.uuid, primary: entry.uuid, uuid: entry.uuid, path: entry.path, data: JSON.stringify(entry.roots) }
         await persistence.execute(request)
     }
 
