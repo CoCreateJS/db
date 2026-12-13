@@ -2,7 +2,7 @@ import { uuid, getValueFromObject } from '@cocreate/utils'
 import { createLeaf, initializeLeaf, bindIndexRestore, hasIndexEntry, attachIndexEntry, indexValues, type, deferLeaf, reconcileLeaf, removeIndexedEntry } from './tree/leaves.js'
 import getLeaves from './query.js'
 import { Branches } from './tree/branches.js'
-import { revision, touchRevision } from '../persistence/revision.js'
+import { revision, touchRevision } from './revision.js'
 
 const uuidValue = () => uuid().replaceAll('-', '')
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
