@@ -349,7 +349,7 @@ export class Trees {
 
     async #save(entry) {
         const persistence = this.options.persistence ?? emptyPersistence
-        const request = persistenceRequest(entry, { operation: 'write', kind: 'roots', data: JSON.stringify(entry.roots) })
+        const request = persistenceRequest(entry, { operation: 'write', kind: 'roots' })
         const accepted = await persistence.execute(request)
         if (accepted === false || accepted?.accepted === false) throw new Error('Root persistence rejected')
         await (persistence.localIdle ?? persistence.idle)?.()
