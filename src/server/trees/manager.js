@@ -88,7 +88,6 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
             tree.recoverRoot = () => recoverIndex(rootBranchRef)
             tree.persistRoot = async () => {
                 storeChanges(undefined, db.local.takeChanges(tree))
-                await owner.persistence.idle()
                 syncRootBranchRef(tree)
                 storeChanges(undefined, undefined, configurationChanged())
             }
@@ -231,7 +230,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
 
     async function recoverIndex(ref) {
         const catalog = readIndex('_tree', 'string')
-        if (typeof owner.persistence.idle !== 'function' || !catalog ||
+        if (!catalog ||
             !Number.isSafeInteger(ref.count) || !Number.isSafeInteger(catalog.rootBranchRef.count)) return
         const ids = new Set()
         for await (const entry of catalog.scan()) ids.add(entry.uuid)
