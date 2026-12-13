@@ -326,7 +326,13 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
         schedule()
         return { accepted: true, superseded }
     }
-    return { execute, queue, errors, idle, pendingCount, async deleted(request) {
+    return { execute, queue, errors, idle, pendingCount, async recover(request) {
+        const key = groupKey(request)
+        if (await logs?.recover(request) && !materializations.has(key) && !logFailures.has(key)) {
+            materializations.set(key, request)
+            schedule()
+        }
+    }, async deleted(request) {
         const job = latest(resolvePath(request))
         return job ? job.request.operation === 'delete' : !!(await logs?.deleted(request))
     }, pendingResource: request => latest(resolvePath(request))?.request }
