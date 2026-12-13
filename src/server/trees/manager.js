@@ -133,7 +133,10 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
             queuedCount++
             if (!Object.hasOwn(inFlight, leaf.uuid)) pendingCount++
         } else {
-            if (!retry) current.operation = record.operation
+            if (!retry) {
+                current.operation = record.operation
+                current.revision = record.revision
+            }
             if (current.paths === null || record.paths === null) current.paths = null
             else for (const path of record.paths) if (!current.paths.includes(path)) current.paths.push(path)
         }
@@ -142,6 +145,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         touchRevision(leaf)
         enqueue(leaf, {
             operation: deleted.get(leaf.uuid) === leaf ? 'delete' : 'write',
+            revision: leaf[revision],
             paths: changedPaths === undefined ? null : [...changedPaths]
         })
         schedule()
@@ -172,10 +176,10 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
             if (insertBatch.length) await insertEntries(insertBatch)
             syncRootBranchRefs()
             const leaves = Object.create(null)
-            for (const { leaf } of batch) {
-                leaves[leaf.uuid] = deleted.get(leaf.uuid) === leaf
-                    ? { operation: 'delete', revision: leaf[revision] }
-                    : { operation: 'write', revision: leaf[revision] }
+            for (const { leaf, record } of batch) {
+                // A newer mutation has its own pending reconciliation. Do not certify it here.
+                if (pendingChanges[leaf.uuid] || leaf[revision] !== record.revision) continue
+                leaves[leaf.uuid] = { operation: record.operation, revision: record.revision }
             }
             storeChanges(leaves, db.local?.takeChanges(), configurationChanged())
             indexed = true
