@@ -186,7 +186,13 @@ export function createStorage(access, {
         })
         if (request.operation === 'read' || request.operation === 'has') return serial(async () => {
             const record = queue.get(path)
-            if (!record) return access(request, path)
+            if (!record) {
+                try { return await access(request, path) }
+                catch (error) {
+                    if (!isMissingDiskError(error)) throw error
+                    return request.operation === 'has' ? false : undefined
+                }
+            }
             if (request.operation === 'has') return record.request.operation !== 'delete'
             if (record.request.operation === 'delete') return undefined
             const data = await readData(record)
