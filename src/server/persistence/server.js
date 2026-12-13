@@ -1,5 +1,5 @@
 import { createLeafLogs } from './log.js'
-import { access, open, link, mkdir, readFile, readdir, rename, rm, unlink, writeFile } from 'node:fs/promises'
+import { access, open, link, mkdir, opendir, readFile, readdir, rename, rm, unlink, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { createStorage, persistencePath } from './core.js'
@@ -183,8 +183,24 @@ export async function init(options = {}) {
             return await readFile(file, 'utf8')
         } finally { await unlink(temporary).catch(error => { if (error.code !== 'ENOENT') throw error }) }
     }
-    if (!mirrorsToBucket) return disk
-    persistence = createPersistence(disk, bucketOptions)
+    persistence = mirrorsToBucket ? createPersistence(disk, bucketOptions) : disk
+    // Discover only canonical organization/primary directories, not leaf files.
+    for await (const organization of await opendir(root)) {
+        if (!organization.isDirectory()) continue
+        for await (const primary of await opendir(join(root, organization.name))) {
+            if (!primary.isDirectory()) continue
+            const logPath = join(root, organization.name, primary.name, 'leaves.log')
+            try { await access(logPath) }
+            catch (error) { if (error.code === 'ENOENT') continue; throw error }
+            const organizationId = decodeURIComponent(organization.name)
+            const uuid = decodeURIComponent(primary.name)
+            const request = { operation: 'read', kind: 'root', organizationId, primary: uuid, uuid }
+            if (resolvePath(request) !== join(root, organization.name, primary.name, 'root.json')) continue
+            await disk.recover(request)
+            // Bound startup recovery to one discovered primary at a time.
+            await disk.idle()
+        }
+    }
     return persistence
 }
 
