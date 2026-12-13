@@ -2,7 +2,7 @@ import { uuid, getValueFromObject } from '@cocreate/utils'
 import { createLeaf, initializeLeaf, bindIndexRestore, hasIndexEntry, attachIndexEntry, indexValues, type, deferLeaf, reconcileLeaf, removeIndexedEntry } from './tree/leaves.js'
 import getLeaves from './query.js'
 import { Branches } from './tree/branches.js'
-import { emptyPersistence, submitPersistence } from '../persistence/index.js'
+import { submitPersistence } from '../persistence/index.js'
 
 const uuidValue = () => uuid().replaceAll('-', '')
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -73,7 +73,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
     function storeChanges(leaves, branches, config) {
         for (const uuid in leaves) submitPersistence(owner, { ...leaves[uuid], kind: 'leaf', uuid })
         for (const uuid in branches) submitPersistence(owner, { ...branches[uuid], kind: 'branch', uuid })
-        if (config !== undefined) submitPersistence(owner, { operation: 'write', kind: 'root', uuid: owner.uuid, data: config })
+        if (config !== undefined) submitPersistence(owner, { operation: 'write', kind: 'root', uuid: owner.uuid })
     }
     for (const rootBranchRef of db.config.indexes) {
         if (!rootBranchRef || typeof rootBranchRef.key !== 'string' || typeof rootBranchRef.type !== 'string' || typeof rootBranchRef.uuid !== 'string') throw Error('Invalid root branch reference')
@@ -171,8 +171,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
             for (const { leaf } of batch) {
                 leaves[leaf.uuid] = deleted.get(leaf.uuid) === leaf
                     ? { operation: 'delete' }
-                    : owner.persistence === emptyPersistence ? { operation: 'write' }
-                        : { operation: 'write', data: JSON.stringify({ object: leaf }) }
+                    : { operation: 'write' }
             }
             storeChanges(leaves, db.local?.takeChanges(), configurationFile())
             indexed = true
@@ -449,7 +448,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
             try {
                 db.config.roots = structuredClone(roots)
                 const config = configurationFile()
-                if (config !== undefined) submitPersistence(owner, { operation: 'write', kind: 'root', uuid: owner.uuid, data: config })
+                if (config !== undefined) submitPersistence(owner, { operation: 'write', kind: 'root', uuid: owner.uuid })
             } finally { await activity.release() }
         },
         restoreLeaf, close, pendingIndex, operation: beginOperation, readIndex, getRootBranchRefs }
