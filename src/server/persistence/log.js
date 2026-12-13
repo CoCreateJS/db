@@ -138,7 +138,8 @@ export function createLeafLogs(access, resolvePath, readRange, withReader) {
             if (state.writing) return await state.writing
             state.writing = (async () => {
                 const batch = state.remaining.slice(state.cursor, state.cursor + batchSize)
-                let position = batch.length ? positionOf(state, batch[0]) - batch[0].headerLength : 0
+                // Sequential progress only; the UUID index remains length-only.
+                let position = state.materializedBytes ?? 0
                 const results = await Promise.allSettled(batch.map(async entry => {
                     const start = position + entry.headerLength
                     position = start + entry.length
@@ -152,9 +153,10 @@ export function createLeafLogs(access, resolvePath, readRange, withReader) {
                 const failure = results.find(result => result.status === 'rejected')
                 if (failure) throw failure.reason
                 state.cursor += batch.length
+                state.materializedBytes = position
                 if (state.cursor < state.remaining.length) return false
                 await access({ operation: 'delete', kind: 'file' }, path)
-                states.set(path, Promise.resolve({ leaves: new Map(), remaining: [], cursor: 0 }))
+                states.delete(path)
                 return true
             })()
             try { return await state.writing } finally { state.writing = undefined }
