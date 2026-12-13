@@ -130,7 +130,8 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
         return data
     }
     function write(job) {
-        const request = job.request
+        // Resolution may invalidate certification, never the scheduling descriptor.
+        const request = { ...job.request }
         if (!ready(request)) throw new Error('Resource revision superseded before persistence')
         const persist = request => logs ? logs.write(request, job.path) : access(request, job.path)
         if (request.operation !== 'write') return persist(request)
@@ -250,7 +251,7 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
                     if (request.operation === 'has') return queued.operation !== 'delete'
                     if (queued.operation === 'delete') return undefined
                     const version = reader.version
-                    const data = await resolveData(queued)
+                    const data = await resolveData({ ...queued })
                     if (version !== reader.version) continue
                     if (typeof data === 'string') return request.bytes ? new TextEncoder().encode(data) : data
                     if (ArrayBuffer.isView(data) || data instanceof ArrayBuffer)
