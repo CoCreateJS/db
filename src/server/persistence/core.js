@@ -50,33 +50,21 @@ export const isMissingDiskError = error => error?.code === 'ENOENT' || error?.na
 /** Adapter-owned write queue. Mutations return after insertion, never after I/O. */
 export function createStorage(access, { concurrency = 16, onError = console.error, resolvePath = persistencePath, logs } = {}) {
     if (!Number.isInteger(concurrency) || concurrency < 1) throw new TypeError('Disk concurrency must be a positive integer')
-    const queue = Object.create(null), pending = new Map(), running = new Map(), failed = new Map()
+    const queue = new Map(), pending = new Map(), running = new Map(), failed = new Map()
     const leaves = new Map(), materializations = new Map(), materializing = new Set(), logFailures = new Map(), harvesting = new Map(), changes = new Set()
     const errors = new Map(), readers = new Map(), waiters = new Set(), afterClear = new Map()
     let active = 0, activePriority = 0, scheduled = false, clearing
     const defer = globalThis.setImmediate ?? (callback => setTimeout(callback, 0))
-    const bucket = kind => kind === 'file' ? 'file' : kind
     const latest = path => afterClear.get(path) ?? pending.get(path) ?? leaves.get(path) ?? running.get(path) ?? failed.get(path)
     const changed = path => { const reader = readers.get(path); if (reader) reader.version++ }
 
     function publish(job) {
-        const group = queue[job.group] ??= Object.defineProperty(
-            { roots: Object.create(null), root: Object.create(null), branch: Object.create(null), leaf: Object.create(null) },
-            'size', { value: 0, writable: true }
-        )
-        const requests = group[job.bucket] ??= Object.create(null)
-        if (!Object.hasOwn(requests, job.id)) group.size++
-        requests[job.id] = job.request
+        queue.set(job.path, job.request)
     }
     function release(job) {
         const next = latest(job.path)
-        if (next?.group === job.group) { publish(next); return }
-        const group = queue[job.group]
-        if (group && Object.hasOwn(group[job.bucket], job.id)) {
-            delete group[job.bucket][job.id]
-            if (!--group.size) delete queue[job.group]
-        }
         if (next) publish(next)
+        else queue.delete(job.path)
     }
     const queued = path => pending.get(path) ?? leaves.get(path)
     const groupKey = request => resolvePath({ ...request, operation: 'read', kind: 'root', uuid: request.primary })
@@ -255,7 +243,7 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
         failed.delete(path); errors.delete(path)
         // Leaf scheduling and harvesting share the scoped log address resolved at handoff.
         const logKey = logs && request.kind === 'leaf' ? groupKey(request) : undefined
-        const job = { request, path, group: request.primary ?? path, bucket: bucket(request.kind), id: request.uuid ?? path, logKey }
+        const job = { request, path, logKey }
         target.set(path, job)
         if (logs && request.kind === 'leaf' && logFailures.has(logKey)) {
             materializations.set(logKey, request)
