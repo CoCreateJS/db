@@ -311,13 +311,13 @@ export class Trees {
         return { _id, uuid: entry.uuid, persistence: [], db, get roots() { return root.get() } }
     }
 
-    async #save(entry) {
+    async #save(entry, origin) {
         const persistence = this.options.persistence ?? emptyPersistence
-        const request = { operation: 'write', kind: 'roots', organizationId: entry.uuid, primary: entry.uuid, uuid: entry.uuid, path: entry.path, data: JSON.stringify(entry.roots) }
+        const request = { operation: 'write', kind: 'roots', organizationId: entry.uuid, primary: entry.uuid, uuid: entry.uuid, path: entry.path, data: JSON.stringify(entry.roots), ...origin }
         await persistence.execute(request)
     }
 
-    async #setRoots(entry, { operation, path, data } = {}) {
+    async #setRoots(entry, { operation, path, data, serverId, workerId } = {}) {
         if (entry.closed) throw new Error('Organization Trees are closed')
         if (operation !== 'set') throw new TypeError(`Unsupported roots operation: ${operation}`)
         if (path !== undefined && typeof path !== 'string') throw new TypeError('Root path must be a string')
@@ -371,7 +371,7 @@ export class Trees {
         entry.rootPaths.clear()
         entry.rootLayouts.clear()
         entry.rootNamesByUuid = namesByUuid
-        await this.#save(entry)
+        await this.#save(entry, { serverId, workerId })
         const trees = new Map()
         for (const { primary, rootName } of entries) {
             let names = trees.get(primary)
@@ -475,7 +475,7 @@ export class Trees {
                     let pending = entry.resolving.get(key)
                     if (!pending) {
                         pending = (async () => {
-                            const result = await this.#run(entry, primary, { execute: `${root}.create`, [root]: { name: ref.name } })
+                            const result = await this.#run(entry, primary, { execute: `${root}.create`, [root]: { name: ref.name }, serverId: payload.serverId, workerId: payload.workerId })
                             if (!result.success) throw new Error(result.error.join(', '))
                             return result[root]
                         })()
