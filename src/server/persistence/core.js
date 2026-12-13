@@ -60,7 +60,7 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
 
     const counts = new Map()
     const groupKey = request => resolvePath({ ...request, operation: 'read', kind: 'root', uuid: request.primary })
-    const scope = request => request.primary === undefined || request.kind === 'file'
+    const scope = request => request.primary === undefined || request.kind === 'file' || request.kind === 'directory'
         ? undefined : groupKey(request)
     function adjust(key, delta) {
         if (key === undefined) return
@@ -148,7 +148,7 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
             release(job)
         }, error => {
             running.delete(path)
-            if (!queued(path) && !afterClear.has(path)) { job.state = 'failed'; errors.set(path, error) }
+            if (latest(path) === job) { job.state = 'failed'; errors.set(path, error) }
             release(job)
             onError(error, job.request)
         }).finally(() => { active--; if (job.request.kind !== 'leaf') activePriority--; settled(); schedule() })
@@ -188,7 +188,7 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
         if (!logs) return
         const key = groupKey(request)
         if (harvesting.has(key)) return await harvesting.get(key)
-        const matches = job => (job.request.kind === 'leaf' ? job.logKey : groupKey(job.request)) === key
+        const matches = job => job.scope === key
         const priority = job => job.request.kind !== 'leaf' && (matches(job) ||
             job.request.kind === 'roots' && job.request.organizationId === request.organizationId && job.request.path === request.path)
         const task = Promise.resolve().then(async () => {
@@ -218,7 +218,7 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
             active++; activePriority++
             try { await logs.save(request, jobs, resolveData) }
             catch (error) {
-                for (const job of jobs) if (!queued(job.path) && !afterClear.has(job.path)) { job.state = 'failed'; errors.set(job.path, error) }
+                for (const job of jobs) if (latest(job.path) === job) { job.state = 'failed'; errors.set(job.path, error) }
                 throw error
             } finally {
                 active--; activePriority--
@@ -243,9 +243,9 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
                     const version = reader.version
                     const data = await resolveData(queued)
                     if (version !== reader.version) continue
-                    if (typeof data === 'string') return data
+                    if (typeof data === 'string') return request.bytes ? new TextEncoder().encode(data) : data
                     if (ArrayBuffer.isView(data) || data instanceof ArrayBuffer)
-                        return new TextDecoder('utf-8', { ignoreBOM: true }).decode(data)
+                        return request.bytes ? data : new TextDecoder('utf-8', { ignoreBOM: true }).decode(data)
                     // Streams/Blobs are owned by the writer, not consumed twice.
                     await idle()
                     continue
