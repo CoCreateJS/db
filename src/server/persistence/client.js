@@ -61,11 +61,19 @@ export async function init(options = {}) {
             if (isMissingDiskError(error) && (operation === 'has' || operation === 'delete')) return operation === 'has' ? false : true
             throw error
         }
-        if (operation === 'read') return await (await (await directory.getFileHandle(filename)).getFile()).text()
+        if (operation === 'read') {
+            const file = await (await directory.getFileHandle(filename)).getFile()
+            return request.bytes ? new Uint8Array(await file.arrayBuffer()) : await file.text()
+        }
         if (operation === 'write') {
             const handle = await directory.getFileHandle(filename, { create: true })
             const writable = await handle.createWritable()
-            try { await writable.write(data); await writable.close() }
+            try {
+                if (data?.[Symbol.asyncIterator]) {
+                    for await (const chunk of data) await writable.write(chunk)
+                } else await writable.write(data)
+                await writable.close()
+            }
             catch (error) { try { await writable.abort?.() } catch {}; throw error }
             return true
         }
@@ -84,12 +92,14 @@ export async function init(options = {}) {
         const base = scope === basePath ? basePath : pathSegments(scope).join('/')
         return path ? `${base}/${path}` : base
     }
-    const logs = createLeafLogs(accessDisk, resolvePath, async (path, position, length) => {
+    const logs = createLeafLogs(accessDisk, resolvePath, async (path, position, length, partial = false) => {
         const split = path.lastIndexOf('/')
         const filename = path.slice(split + 1)
         const directory = await directoryFor(split < 0 ? '' : path.slice(0, split))
         const file = await (await directory.getFileHandle(filename)).getFile()
-        return await file.slice(position, position + length).text()
+        const bytes = new Uint8Array(await file.slice(position, position + length).arrayBuffer())
+        if (!partial && bytes.byteLength !== length) throw new Error('Incomplete leaf log record')
+        return bytes
     })
     return createStorage(accessDisk, { ...options, resolvePath, logs })
 }
