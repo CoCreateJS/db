@@ -138,16 +138,18 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
             if (!retry) {
                 current.operation = record.operation
                 current.revision = record.revision
+                current.origin = record.origin
             }
             if (current.paths === null || record.paths === null) current.paths = null
             else for (const path of record.paths) if (!current.paths.includes(path)) current.paths.push(path)
         }
     }
-    function queueIndex(leaf, changedPaths) {
+    function queueIndex(leaf, changedPaths, origin) {
         touchRevision(leaf)
         enqueue(leaf, {
             operation: deleted.get(leaf.uuid) === leaf ? 'delete' : 'write',
             revision: leaf[revision],
+            origin,
             paths: changedPaths === undefined ? null : [...changedPaths]
         })
         schedule()
@@ -184,10 +186,10 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
                     // Reconcile the entire leaf again: asynchronous index work may
                     // have observed more than one mutation during this batch.
                     enqueue(leaf, { operation: deleted.get(leaf.uuid) === leaf ? 'delete' : 'write',
-                        revision: leaf[revision], paths: null })
+                        revision: leaf[revision], origin: pendingChanges[leaf.uuid]?.origin ?? record.origin, paths: null }, true)
                     continue
                 }
-                leaves[leaf.uuid] = { operation: record.operation, revision: record.revision,
+                leaves[leaf.uuid] = { operation: record.operation, revision: record.revision, ...record.origin,
                     ...(record.operation === 'write' ? { data: JSON.stringify({ object: leaf }) } : {}) }
             }
             storeChanges(leaves, db.local?.takeChanges(), configurationChanged())
@@ -341,7 +343,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
     const structural = root => Object.keys(db.config.roots[root] ?? {}).length > 0
     const treeOf = value => value._tree ?? value.root
     const belongs = value => value.parent === db.config.parent && Object.hasOwn(db.config.roots, treeOf(value))
-    async function create(root, value) {
+    async function create(root, value, origin) {
         if (!isRecord(value)) throw new TypeError(`${root} must contain an object`)
         const suppliedUuid = value.uuid != null
         value._tree = root
@@ -362,7 +364,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         const leaf = createLeaf(value, isRoot)
         db.leaves.set(leaf.uuid, leaf)
         bindLeaf(leaf)
-        queueIndex(leaf)
+        queueIndex(leaf, undefined, origin)
         if (root === "object") identities.set(leaf._id, leaf.uuid)
         if (isRoot) names.set(JSON.stringify([root, leaf.name]), leaf.uuid)
         return leaf
@@ -422,21 +424,21 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
     db.operation = beginOperation
     db.pendingIndex = pendingIndex
 
-    async function remove(leaf) {
+    async function remove(leaf, origin) {
         if(await getLeaf(leaf.uuid)!==leaf)throw Error('Leaf not found')
         const id=leaf.uuid
         deleted.set(id,leaf)
         db.leaves.delete(id)
         if (leaf._tree === 'object') identities.delete(leaf._id)
         if (structural(leaf._tree)) names.delete(JSON.stringify([leaf._tree, leaf.name]))
-        queueIndex(leaf)
+        queueIndex(leaf, undefined, origin)
         return true
     }
 
-    async function createMany(root, values) {
+    async function createMany(root, values, origin) {
         if (!Object.hasOwn(db.config.roots, root)) throw new Error(`Root is not configured: ${root}`)
         const leaves = []
-        for (const value of values) leaves.push(await create(root, value))
+        for (const value of values) leaves.push(await create(root, value, origin))
         return leaves
     }
     return { create, createMany, getLeaf, hasLeaf,
