@@ -107,18 +107,25 @@ export function createStorage(access, { concurrency = 16, onError = console.erro
         scheduled = true
         defer(() => { scheduled = false; pump() })
     }
-    async function resolveData(request) {
+    function resolveData(request) {
         if (request.operation !== 'write') return undefined
-        if (request.data !== undefined) return request.data
-        const data = resolveResident?.(request) ?? await logs?.resolve(request)
+        const data = request.data ?? resolveResident?.(request)
+        if (data !== undefined) return data
+        return resolveLoggedData(request)
+    }
+    async function resolveLoggedData(request) {
+        const data = await logs?.resolve(request)
         if (data === undefined) throw new Error(`Missing pending resource: ${resolvePath(request)}`)
         return data
     }
-    async function write(job) {
-        const request = job.request.operation === 'write'
-            ? { ...job.request, data: await resolveData(job.request) }
-            : job.request
-        return logs ? logs.write(request, job.path) : access(request, job.path)
+    function write(job) {
+        const request = job.request
+        const persist = request => logs ? logs.write(request, job.path) : access(request, job.path)
+        if (request.operation !== 'write') return persist(request)
+        const data = resolveData(request)
+        return data instanceof Promise
+            ? data.then(data => persist({ ...request, data }))
+            : persist({ ...request, data })
     }
     function start(job, source) {
         const { path } = job
