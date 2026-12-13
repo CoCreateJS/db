@@ -114,7 +114,8 @@ export function createLeafLogs(access, resolvePath, readRange) {
                         position += entry.length
                     }
                 }
-                for (const { request: leaf } of jobs) {
+                for (const job of jobs) {
+                    const leaf = { ...job.request }
                     const data = leaf.operation === 'delete' ? undefined : asBytes(await resolveData(leaf))
                     const entry = { uuid: leaf.uuid, operation: leaf.operation, length: data?.byteLength ?? 0,
                         ...(leaf.persistenceGeneration === undefined ? {} : { persistenceGeneration: leaf.persistenceGeneration }),
