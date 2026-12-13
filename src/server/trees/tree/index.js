@@ -85,7 +85,7 @@ export class Tree {
             leaves: { get: this.#manager.getLeaf, has: this.#manager.hasLeaf },
             branches: this.#branches,
             get canHarvest() { return !tree.active && !tree.#manager.pendingIndex.size },
-            get canDrop() { return !tree.active && !tree.#manager.pendingIndex.size && !tree.persistence.queue[tree.uuid] },
+            get canDrop() { return !tree.active && !tree.#manager.pendingIndex.size && !queuedPersistence(tree) },
             get diskFirst() { return tree.#diskFirst },
             get leafCount() { return tree.#database.leaves.size },
             referenceLeaf: uuid => Map.prototype.get.call(tree.#database.leaves, uuid) ?? tree.#database.deleted.get(uuid),
