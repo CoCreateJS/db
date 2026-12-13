@@ -257,7 +257,7 @@ export async function reconcileLeaf(object,insert,changedPaths){
         for(const key of keys){const entry=index[key];if(entry instanceof Entry&&!entry.index)await insert(entry)}
     } else for(const entry of residentIndexEntries(object))if(!entry.index)await insert(entry)
 }
-async function updateScalarLeaf(object,patch,targets){
+async function updateScalarLeaf(object,patch,targets,origin){
     const identity={uuid:object.uuid,_id:object._id,parent:object.parent,_tree:object._tree,name:object.name}
     for(const path of targets){
         const first=path.split(/[.[]/,1)[0]
@@ -279,7 +279,7 @@ async function updateScalarLeaf(object,patch,targets){
 
     if(object[DEFER]){
         for(const key of changed){const entry=index[key];if(entry?.index&&!Object.hasOwn(entry,SNAPSHOT))entry[SNAPSHOT]=before.get(key)}
-        object[DEFER].queue(object,changed)
+        object[DEFER].queue(object,changed,origin)
         return object
     }
     const reinsert=[]
@@ -292,10 +292,10 @@ async function updateScalarLeaf(object,patch,targets){
     for(const entry of reinsert)await object[ATTACH]?.(entry)
     return object
 }
-export async function updateLeaf(object,patch){
+export async function updateLeaf(object,patch,origin){
     if(await object[Symbol.for("cocreate.isLiveLeaf")]?.()===false)throw Error("Leaf not found")
     const targets=scalarUpdateTargets(object,patch)
-    if(targets)return await updateScalarLeaf(object,patch,targets)
+    if(targets)return await updateScalarLeaf(object,patch,targets,origin)
     await object.getIndex()
     const identity = { uuid: object.uuid, _id: object._id, parent: object.parent, _tree: object._tree, name: object.name }
     for (const [key, value] of Object.entries(patch)) {
@@ -329,7 +329,7 @@ export async function updateLeaf(object,patch){
             }
         }
         for(const key of after.keys())if(key!=='uuid'&&!index[key])changed.push(key)
-        if(changed.length)object[DEFER].queue(object,changed)
+        if(changed.length)object[DEFER].queue(object,changed,origin)
         return object
     }
     for(const key of Object.keys(index)){
