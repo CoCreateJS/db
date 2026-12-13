@@ -73,6 +73,7 @@ async function init(server = {}, options = {}) {
         get config() { return runtime.config },
         get availableMemory() { return runtime.memory.availableMemory },
         organizations: runtime.organizations,
+        getOrganizationId: runtime.getOrganizationId.bind(runtime),
         async getOrganization(selector) {
             try { return await runtime.organizations.get(selector) }
             catch (error) { return { serverOrganization: false, error: error.message } }
@@ -93,6 +94,7 @@ class DB {
     #persistence
     #treeOptions
     #timestamps = new Map()
+    #hosts = new Map()
     #platformOrganizationUuid
     #closing = false
     #activeSends = 0
@@ -166,6 +168,22 @@ class DB {
             return this.execute(request)
         }
         this.#server.on(requestEvent, this.#requestListener)
+    }
+
+    async getOrganizationId({ host } = {}) {
+        return this.#track(async () => {
+            if (typeof host !== 'string' || !host) throw new TypeError('host is required')
+            if (!this.#platformOrganizationUuid) throw new Error('Platform organization is required to resolve a host')
+            const key = host.toLowerCase()
+            const cached = this.#hosts.get(key)
+            if (cached !== undefined) return cached
+            const uuid = matchesHostname(host, this.#server.host)
+                ? this.#platformOrganizationUuid
+                : (await this.#readPlatformOrganization({ host }))?.uuid
+            if (typeof uuid !== 'string' || !uuid) throw new Error(`Organization not found for host: ${host}`)
+            this.#hosts.set(key, uuid)
+            return uuid
+        })
     }
 
     async #getOrganization(selector) {
