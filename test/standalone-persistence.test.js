@@ -14,9 +14,9 @@ async function fixture(t, options = {}) {
 
 const leaf = (operation, data) => ({ operation, kind: 'leaf', organizationId: 'org', root: 'root', uuid: 'leaf', ...(data === undefined ? {} : { data }) })
 
-test('standalone persistence exposes only execute and close and drains latest CRUD state', async t => {
+test('standalone persistence exposes only execute and idle and drains latest CRUD state', async t => {
     const { persistence } = await fixture(t)
-    assert.deepEqual(Object.keys(persistence).sort(), ['close', 'execute'])
+    assert.deepEqual(Object.keys(persistence).sort(), ['execute', 'idle'])
     const writes = Array.from({ length: 12 }, (_, index) => persistence.execute(leaf('write', JSON.stringify({ index }))))
     await Promise.all(writes)
     assert.deepEqual(JSON.parse(await persistence.execute(leaf('read'))), { index: 11 })
