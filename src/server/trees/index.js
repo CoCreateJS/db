@@ -230,14 +230,6 @@ export class Trees {
 
     async #executeTree(entry, { operation, uuid, config, request, uuids, roots, root, name }) {
         const tables = entry.trees
-        if (operation === 'lookup') {
-            const found = []
-            for (const id of uuids) for (const tree of tables.values()) {
-                const leaf = treeContexts.get(tree)?.referenceLeaf(id)
-                if (leaf) { found.push({ uuid: leaf.uuid, parent: leaf.parent, root: leaf._tree, primary: tree.uuid }); break }
-            }
-            return found
-        }
         if (operation === 'drop') { tables.delete(uuid); return }
         let tree = tables.get(uuid)
         let context = treeContexts.get(tree)
@@ -295,7 +287,7 @@ export class Trees {
         Object.assign(entry, {
             path, treeOptions, roots, schema: rootSchema(roots),
             rootNamesByUuid: new Map(Object.entries(roots).map(([name, root]) => [root.uuid, name])),
-            rootPaths: new Map(), rootLayouts: new Map(), resolving: new Map(), creating: new Map()
+            rootPaths: new Map(), rootLayouts: new Map(), resolving: new Map()
         })
         const root = Object.freeze({
             get: name => structuredClone(name === undefined ? entry.roots : entry.roots[name]),
@@ -516,36 +508,17 @@ export class Trees {
             ...payload, [target]: [], awareness: [], success: true,
             ...(filter ? { filter: { ...filter, startingIndex: start, index: start, limit, count: 0 } } : {})
         })
-        let reserved, release
         try {
             if (entry.closed) throw new Error('Organization Trees are closed')
             if (!['create', 'read', 'update', 'delete'].includes(operation)) throw new Error(`Unsupported CRUD operation: ${payload.execute}`)
             if (filter && (!Number.isSafeInteger(start) || start < 0 || !Number.isSafeInteger(limit) || limit < 0)) throw new Error('invalid pagination')
             if (operation === 'create' && filter) throw new Error('Filters are not supported for create')
-            if (operation === 'create' || payload.upsert) {
-                const values = Array.isArray(payload[target]) ? payload[target] : [payload[target]]
-                const ids = values.filter(value => value?.uuid).map(value => value.uuid)
-                if (new Set(ids).size !== ids.length) throw new Error('duplicate UUID')
-                // Wait for overlapping creates/upserts before resolving the document.
-                while (ids.some(uuid => entry.creating.has(uuid)))
-                    await Promise.all(ids.map(uuid => entry.creating.get(uuid)))
-                if (ids.length) {
-                    const pending = new Promise(resolve => { release = resolve })
-                    reserved = ids
-                    for (const uuid of ids) entry.creating.set(uuid, pending)
-                }
-            }
             const create = operation === 'create' || payload.upsert === true
             const primaries = await this.#findPrimaries(entry, payload, target, create)
             if (!primaries.length) return empty()
             if (operation === 'read' && !payload.upsert && primaries.length === 1)
                 return await this.#run(entry, primaries[0], payload, target)
             const inputs = payload[target] === undefined ? [] : Array.isArray(payload[target]) ? payload[target] : [payload[target]]
-            if (operation === 'create' || payload.upsert) {
-                const ids = inputs.filter(value => value.uuid).map(value => value.uuid)
-                const existing = ids.length ? await this.#executeTree(entry, { operation: 'lookup', uuids: ids }) : []
-                if (existing.some(leaf => operation === 'create' || !primaries.includes(leaf.primary))) throw new Error('duplicate UUID')
-            }
             let response
             if (primaries.length === 1) {
                 const primary = primaries[0]
@@ -592,10 +565,6 @@ export class Trees {
                     await this.#executeTree(entry, { operation: 'drop', uuid: leaf.uuid })
             return response
         } catch (error) { return { ...payload, success: false, error: [error.message] } }
-        finally {
-            if (reserved) for (const uuid of reserved) entry.creating.delete(uuid)
-            release?.()
-        }
     }
 
     async #assertRemovable(entry, leaf) {
