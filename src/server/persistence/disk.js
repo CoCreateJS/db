@@ -338,7 +338,53 @@ function createStorage(access, {
         const record = state.latest.get(resolvePath(request))
         return record?.request.operation === 'delete'
     }
-    async function recoverDirectory(directory) { schedule(await getLog(directory)) }
+    async function replay(filename) {
+        const log = { filename }
+        try { log.handle = await open(filename, 'r+') }
+        catch (error) { if (isMissingDiskError(error)) return; throw error }
+        try {
+            const { size } = await log.handle.stat()
+            for (let start = 0; start < size;) {
+                const header = await range(log, start, 9)
+                const metaLength = header.readUInt32LE(1), dataLength = header.readUInt32LE(5)
+                const end = start + 9 + metaLength + dataLength
+                if (end > size) throw new Error('Incomplete oplog tail: ' + filename)
+                if (!header[0]) {
+                    const request = JSON.parse((await range(log, start + 9, metaLength)).toString())
+                    if (request.root === undefined && request.primary !== undefined) request.root = request.primary
+                    delete request.primary
+                    delete request.persistenceGeneration
+                    delete request.revision
+                    request.recovered = true
+                    if (request.operation !== 'write' && request.operation !== 'delete')
+                        throw new Error('Unsupported recovery operation: ' + request.operation)
+                    if (request.operation === 'write') request.data = await range(log, start + 9 + metaLength, dataLength)
+                    await access(request, resolvePath(request))
+                }
+                start = end
+            }
+            await log.handle.truncate(0)
+        } finally { await log.handle.close() }
+    }
+    async function recoverDirectory(directory) {
+        try {
+            // Legacy process files precede legacy incoming files.
+            for (const pattern of [/^\d+\.process\.log$/, /^\d+\.log$/]) {
+                for await (const entry of await opendir(directory)) {
+                    if (entry.isFile() && pattern.test(entry.name)) {
+                        const filename = join(directory, entry.name)
+                        await replay(filename)
+                        await unlink(filename)
+                    }
+                }
+            }
+            for await (const entry of await opendir(directory)) {
+                if (!entry.isDirectory() || !/^\d+$/.test(entry.name)) continue
+                for (const name of ['process', 'stage', 'incoming'])
+                    await replay(join(directory, entry.name, name))
+            }
+        } catch (error) { onFailure(error); throw error }
+    }
     return { execute, idle, deleted, recoverDirectory }
 }
 
