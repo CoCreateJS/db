@@ -152,33 +152,26 @@ Object.defineProperties(prototype,{
         return key === undefined ? this[INDEX] : this[INDEX][key]
     }},
     getValue:{value:async function(key){const current=await this.toMemory();if(current!==this)return await current.getValue(key);return get(this,key)}},
-    setValue:{value:async function(key,value){
-        const current=await this.toMemory();if(current!==this)return await current.setValue(key,value)
+    setValue:{value:async function(key,value,origin){
+        const current=await this.toMemory();if(current!==this)return await current.setValue(key,value,origin)
         if(await this[Symbol.for("cocreate.isLiveLeaf")]?.()===false)throw Error("Leaf not found")
         if(['uuid','parent','_tree'].includes(key)||this[STRUCTURAL]&&key==='name')throw Error(`immutable ${key}`);if(!scalar(value)||typeof value==='number'&&!Number.isFinite(value))throw Error('scalar update required')
         const parts=key.replace(/\[(\d+)\]/g,'.$1').split('.');if(parts.some(k=>!k||['__proto__','constructor','prototype'].includes(k)))throw Error('invalid path')
         const parent=parts.length===1?this:get(this,parts.slice(0,-1).join('.')), property=parts.at(-1)
         if(!parent||typeof parent!=='object'||(parent===this&&property in prototype)||Object.hasOwn(parent,property)&&!scalar(parent[property]))throw Error('unsupported path')
-        const entry = await this.getIndex(key)
-        const previous = entry ? entry.value : get(this, key)
-        if (Object.is(previous, value)) return this
-        const write=()=>{parent[property]=value}
-        if(this[DEFER]){
-            if(entry?.index&&!Object.hasOwn(entry,SNAPSHOT))entry[SNAPSHOT]=previous
-            write();this[DEFER].queue(this,new Set([key]))
-            return this
-        }
-        if(entry?.index&&type(entry.value)===type(value)){
-            write();
-            await entry.tree.move(entry,value,()=>{entry.value=value})
-        } else {
-            write();
-            if(entry?.index)await entry.tree.remove(entry)
-            const e=entry??(this[INDEX][key]=new Entry(this,key));e.value=value;await this[ATTACH]?.(e)
-        }
-        return this
+        if (Object.is(get(this,key), value)) return this
+        return await updateLeaf(this, { ['$set.' + key]: value }, origin)
     }},
-    delete:{value:async function(key){const current=await this.toMemory();if(current!==this)return await current.delete(key);if(key===undefined)return await this[Symbol.for("cocreate.deleteLeaf")]();if(await this[Symbol.for("cocreate.isLiveLeaf")]?.()===false)throw Error("Leaf not found");if(['uuid','parent','_tree'].includes(key)||this[STRUCTURAL]&&key==='name')throw Error(`immutable ${key}`);const entry=await this.getIndex(key);if(!entry&&get(this,key)===undefined)return false;const parts=key.replace(/\[(\d+)\]/g,'.$1').split('.'),parent=parts.length===1?this:get(this,parts.slice(0,-1).join('.'));delete parent[parts.at(-1)];if(this[DEFER]){if(entry?.index&&!Object.hasOwn(entry,SNAPSHOT))entry[SNAPSHOT]=entry.value;this[DEFER].queue(this,new Set([key]));return true}if(entry?.index)await entry.tree.remove(entry);delete this[INDEX][key];return true}}
+    delete:{value:async function(key,origin){
+        const current=await this.toMemory()
+        if(current!==this)return await current.delete(key,origin)
+        if(key===undefined)return await this[Symbol.for("cocreate.deleteLeaf")]()
+        if(await this[Symbol.for("cocreate.isLiveLeaf")]?.()===false)throw Error("Leaf not found")
+        if(['uuid','parent','_tree'].includes(key)||this[STRUCTURAL]&&key==='name')throw Error(`immutable ${key}`)
+        if(get(this,key)===undefined)return false
+        await updateLeaf(this, { ['$unset.' + key]: true }, origin)
+        return true
+    }}
 })
 export function createLeaf(object, structural = false){
     if(Object.getPrototypeOf(object)!==Object.prototype)throw Error('plain object required')
