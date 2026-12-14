@@ -17,7 +17,9 @@ export function initStorage(options, { resolvePath: keyFor, physical }) {
                 const payload = data === undefined ? resource : { ...resource, data }
                 for (const storage of storages) {
                     if (pending.get(key) !== resource) break
-                    await storage.execute(payload)
+                    const result = await storage.execute(payload)
+                    if (result?.accepted === false || result?.success === false)
+                        throw new Error('Storage ' + resource.operation + ' failed: ' + resource.uuid)
                 }
                 if (pending.get(key) === resource) pending.delete(key)
             }
@@ -34,7 +36,7 @@ export function initStorage(options, { resolvePath: keyFor, physical }) {
         const { operation } = request
         for (const storage of await getStorages(request)) {
             data = await storage.execute(request)
-            if (operation === 'read' ? data !== undefined : operation === 'has' ? data : data?.length) break
+            if (operation === 'read' ? data != null : operation === 'has' ? data : data?.length) break
         }
         return data
     }

@@ -15,7 +15,7 @@ export async function init(options = {}) {
     async function* destinations(request) {
         const { storage: selector, server } = request
         if (selector !== undefined) {
-            for (const storage of await storage.getStorages(request)) yield storage
+            for (const destination of await storage.getStorages(request)) yield destination
         }
         if (server !== undefined) {
             if (typeof options.server?.send !== 'function') throw new Error('Server transport unavailable')
@@ -51,7 +51,7 @@ export async function init(options = {}) {
                 const result = await importResources(request, {
                     list: resource => destination.execute(resource),
                     read: resource => destination.execute(resource),
-                    execute: resource => disk.execute({ ...resource, path: request.path, bucketCache: true })
+                    execute: resource => execute({ ...resource, path: request.path, bucketCache: true })
                 })
                 count += result.count
             }
