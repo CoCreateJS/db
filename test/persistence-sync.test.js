@@ -71,3 +71,19 @@ test('sync traverses selected local resources and never enumerates the destinati
         name: 'new', local: true, remote: true
     })))
 })
+
+test('sync diagnoses missing document timestamps even without reconciliation writes', t => {
+    const log = t.mock.method(console, 'error', () => {})
+    const a = JSON.stringify({ object: { uuid: 'item' } })
+    assert.deepEqual(reconcile(a, a, resource), {})
+    assert.deepEqual(reconcile(a, undefined, resource), { external: a })
+    assert.equal(log.mock.callCount(), 2)
+})
+
+test('sync preserves complete local structural resources without timestamp diagnostics', t => {
+    const log = t.mock.method(console, 'error', () => {})
+    const a = JSON.stringify({ length: 1, entries: [[1, ['a']]] })
+    const b = JSON.stringify({ length: 2, branches: [{ uuid: 'b' }] })
+    assert.deepEqual(reconcile(a, b, { ...resource, kind: 'branch' }), { external: a })
+    assert.equal(log.mock.callCount(), 0)
+})
