@@ -2,7 +2,7 @@ import { after } from 'node:test'
 import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { init as initPersistence } from '../src/server/persistence.js'
+import { init as initPersistence } from '../src/server/persistence/index.js'
 import { createRuntime as sourceDB } from './runtime.mjs'
 
 let sequence = 0
