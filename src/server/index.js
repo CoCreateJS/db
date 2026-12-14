@@ -84,6 +84,7 @@ async function init(server = {}, options = {}) {
     runtime.listen()
     const db = {
         config: runtime.config,
+        get persistence() { return runtime.persistence },
         get availableMemory() { return runtime.memory.availableMemory },
         organizations: runtime.organizations,
         getOrganizationId: runtime.getOrganizationId.bind(runtime),
@@ -107,7 +108,6 @@ class DB {
     #server
     #telemetryListener
     #requestListener
-    #persistence
     #treeOptions
     #timestamps = new Map()
     #hosts = new Map()
@@ -135,7 +135,7 @@ class DB {
         this.mode = mode
         this.planner = plan
         this.#server = server
-        this.#persistence = persistence
+        this.persistence = persistence
         this.#platformOrganizationUuid = server.organizationId ?? config.organizationId
         this.#treeOptions = { ...options.treeOptions, path: config.persistencePath,
             size: options.treeOptions?.size ?? options.size,
@@ -359,7 +359,7 @@ class DB {
                 const operation = execute.slice('db.persistence.'.length)
                 if (!['read', 'write', 'delete', 'has', 'list'].includes(operation))
                     throw new Error('Unsupported persistence operation: ' + operation)
-                if (!this.#persistence) throw new Error('Persistence is disabled')
+                if (!this.persistence) throw new Error('Persistence is disabled')
                 const { organizationId, kind, primary, uuid, data } = request
                 if (typeof organizationId !== 'string' || !organizationId)
                     throw new TypeError('organizationId UUID is required')
@@ -376,7 +376,7 @@ class DB {
                     resource.data = data
                 }
                 let value
-                try { value = await this.#persistence.execute(resource) }
+                try { value = await this.persistence.execute(resource) }
                 catch (error) {
                     const missing = error?.code === 'ENOENT' || error?.code === 'NotFound' || error?.name === 'NotFoundError'
                     if (!missing || !['read', 'has', 'list'].includes(operation)) throw error
@@ -477,9 +477,9 @@ class DB {
                 this.#server.off(requestEvent, this.#requestListener)
                 this.#requestListener = undefined
             }
-            if (typeof this.#persistence?.close === 'function') await this.#persistence.close()
+            if (typeof this.persistence?.close === 'function') await this.persistence.close()
             await this.trees.close()
-            if (typeof this.#persistence?.close === 'function') await this.#persistence.close()
+            if (typeof this.persistence?.close === 'function') await this.persistence.close()
             if (this.memory.harvestError) throw this.memory.harvestError
             return { success: true }
         })()
