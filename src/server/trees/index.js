@@ -136,7 +136,7 @@ export class Trees {
         try {
             if (!treeContexts.has(tree)) await tree.init(config)
             const context = treeContexts.get(tree)
-            if (!this.#treeLayouts.has(tree)) context.onIndexed = () => this.#idle(entry, tree)
+            if (!this.#treeLayouts.has(tree)) context.onIndexed = error => this.#idle(entry, tree, error)
             this.#treeLayouts.set(tree, ownedLayout ? config?.roots : undefined)
         }
         catch (error) { if (tables.get(uuid) === tree) tables.delete(uuid); throw error }
@@ -167,8 +167,9 @@ export class Trees {
         return true
     }
 
-    #idle(entry, tree) {
+    #idle(entry, tree, error) {
         const context = treeContexts.get(tree)
+        if (error && entry.eviction) entry.eviction.reject(error)
         if (entry.eviction || this.#dropping.has(tree) || (this.options.config?.().harvest.enabled !== false && (this.options.diskFirst || context?.diskFirst)))
             this.#drop(entry, tree)
         this.#evict(entry)
@@ -634,12 +635,16 @@ export class Trees {
         for (const [id, entry] of this.organizations) {
             if (organizationId !== undefined && id !== organizationId) continue
             if (!entry.eviction) {
-                let resolve
-                const promise = new Promise(done => { resolve = done })
-                entry.eviction = { promise, resolve }
+                let resolve, reject
+                const promise = new Promise((done, fail) => { resolve = done; reject = fail })
+                entry.eviction = { promise, resolve, reject }
             }
             pending.push(entry.eviction.promise)
-            for (const tree of entry.trees.values()) this.#drop(entry, tree)
+            for (const tree of entry.trees.values()) {
+                const error = treeContexts.get(tree)?.indexError
+                if (error) entry.eviction.reject(error)
+                else this.#drop(entry, tree)
+            }
             this.#evict(entry)
         }
         await Promise.all(pending)
