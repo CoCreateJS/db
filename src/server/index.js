@@ -36,6 +36,18 @@ const capacityError = (usedPercent, thresholdPercent) => Object.assign(new Error
     capacity: { usedPercent, thresholdPercent }
 })
 
+function validatePolicies(config) {
+    const { harvest, capacity } = config
+    if (!isRecord(harvest) || typeof harvest.enabled !== 'boolean' ||
+        !Number.isFinite(harvest.startAt) || !Number.isFinite(harvest.stopAt) ||
+        harvest.stopAt < 0 || harvest.startAt > 100 || harvest.stopAt >= harvest.startAt)
+        throw new TypeError('harvest requires 0 <= stopAt < startAt <= 100 and boolean enabled')
+    if (!isRecord(capacity) || typeof capacity.enabled !== 'boolean' ||
+        !Number.isFinite(capacity.rejectAt) || !Number.isFinite(capacity.resumeAt) ||
+        capacity.resumeAt < 0 || capacity.rejectAt > 100 || capacity.resumeAt >= capacity.rejectAt)
+        throw new TypeError('capacity requires 0 <= resumeAt < rejectAt <= 100 and boolean enabled')
+}
+
 /** Compose a local Tree engine with one replaceable persistence resource. */
 async function createRuntime(server = {}, options = {}) {
     const memoryBaseline = options.memoryBaselineBytes === undefined ? await readAvailableMemory() :
@@ -101,6 +113,7 @@ async function init(server = {}, options = {}) {
         server.db = db
         const dbConfig = await server.config.query('db')
         if (dbConfig) dotNotationToObject(dbConfig, db.config)
+        validatePolicies(db.config)
     }
     runtime.listen()
     return db
@@ -124,15 +137,7 @@ class DB {
         const plan = options.planner ?? planner
         if (typeof plan !== 'function') throw new TypeError('planner must be a function')
         if (options.execute !== undefined && typeof options.execute !== 'function') throw new TypeError('execute must be a function')
-        const { harvest, capacity } = config
-        if (!isRecord(harvest) || typeof harvest.enabled !== 'boolean' ||
-            !Number.isFinite(harvest.startAt) || !Number.isFinite(harvest.stopAt) ||
-            harvest.stopAt < 0 || harvest.startAt > 100 || harvest.stopAt >= harvest.startAt)
-            throw new TypeError('harvest requires 0 <= stopAt < startAt <= 100 and boolean enabled')
-        if (!isRecord(capacity) || typeof capacity.enabled !== 'boolean' ||
-            !Number.isFinite(capacity.rejectAt) || !Number.isFinite(capacity.resumeAt) ||
-            capacity.resumeAt < 0 || capacity.rejectAt > 100 || capacity.resumeAt >= capacity.rejectAt)
-            throw new TypeError('capacity requires 0 <= resumeAt < rejectAt <= 100 and boolean enabled')
+        validatePolicies(config)
         this.config = config
         this.mode = mode
         this.planner = plan
