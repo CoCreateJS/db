@@ -100,7 +100,7 @@ test('persisted roots re-enter structural branches without a separate leaf catal
     assert.equal(created.success, true, created.error?.join('; '))
     const rootUuids = Object.fromEntries(Object.entries(organization.roots).map(([name, root]) => [name, root.uuid]))
     await trees.close()
-    await persistence.close()
+    await persistence.idle()
 
     ;({ organization, trees } = await start())
     const read = await organization.db.execute({ organizationId: organizationId, execute: 'object.read', object: { uuid: 'cold-item' } })
