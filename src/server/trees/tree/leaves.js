@@ -257,6 +257,24 @@ export async function reconcileLeaf(object,insert,changedPaths){
         for(const key of keys){const entry=index[key];if(entry instanceof Entry&&!entry.index)await insert(entry)}
     } else for(const entry of residentIndexEntries(object))if(!entry.index)await insert(entry)
 }
+// Include modification metadata in the same index mutation as the document.
+function stampUpdate(object, origin) {
+    const previous = object.updated
+    object.updated = {
+        ...(previous && typeof previous === 'object' && !Array.isArray(previous) ? previous : {}),
+        on: Date.now()
+    }
+    if (origin?.by != null) object.updated.by = origin.by
+    else delete object.updated.by
+}
+function addMetadataChanges(object, before, after, changed, origin) {
+    stampUpdate(object, origin)
+    for (const key of [...after.keys()]) if (overlapsPath(key, 'updated')) after.delete(key)
+    for (const [key, value] of valuesAtTargets(object, ['updated'])) after.set(key, value)
+    for (const key of new Set([...before.keys(), ...after.keys()])) {
+        if (overlapsPath(key, 'updated') && (!Object.is(before.get(key), after.get(key)) || before.has(key) !== after.has(key)) && !changed.includes(key)) changed.push(key)
+    }
+}
 async function updateScalarLeaf(object,patch,targets,origin){
     const identity={uuid:object.uuid,parent:object.parent,_tree:object._tree,name:object.name}
     for(const path of targets){
@@ -264,6 +282,7 @@ async function updateScalarLeaf(object,patch,targets,origin){
         if(['uuid','parent','_tree'].includes(first))throw Error('immutable identity')
         if(object[STRUCTURAL]&&first==='name')throw Error('Root rename not supported yet')
     }
+    targets = [...new Set([...targets, 'updated'])]
     if (object[RESTORE]) await object[RESTORE]([...valuesAtTargets(object, targets).keys()])
     const index=object[INDEX],before=new Map()
     for(const key of Object.keys(index))if(targets.some(target=>overlapsPath(key,target))){
@@ -276,6 +295,7 @@ async function updateScalarLeaf(object,patch,targets,origin){
     const after=valuesAtTargets(object,targets),candidates=new Set([...before.keys(),...after.keys()]),changed=[]
     for(const key of candidates)if(!Object.is(before.get(key),after.get(key))||before.has(key)!==after.has(key))changed.push(key)
     if(!changed.length)return object
+    addMetadataChanges(object, before, after, changed, origin)
 
     if(object[DEFER]){
         for(const key of changed){const entry=index[key];if(entry?.index&&!Object.hasOwn(entry,SNAPSHOT))entry[SNAPSHOT]=before.get(key)}
@@ -317,28 +337,24 @@ export async function updateLeaf(object,patch,origin){
     if(createUpdate(object,patch)===false)throw Error('Invalid update')
     if(object[STRUCTURAL]&&object.name!==identity.name)throw Error("Root rename not supported yet")
     if(object.uuid!==identity.uuid||object.parent!==identity.parent||object._tree!==identity._tree)throw Error('immutable identity')
-    pruneUndefined(object);const after=paths(object),index=object[INDEX],changed=[]
-    if(object[DEFER]){
-        for(const key of Object.keys(index)){
-            const slot = index[key]
-            const before = slot.value
-            if(!after.has(key)||!Object.is(before,after.get(key))){
-                const entry = await object.getIndex(key)
-                if(entry.index&&!Object.hasOwn(entry,SNAPSHOT))entry[SNAPSHOT]=before
-                changed.push(key)
-            }
-        }
-        for(const key of after.keys())if(key!=='uuid'&&!index[key])changed.push(key)
-        if(changed.length)object[DEFER].queue(object,changed,origin)
-        return object
-    }
+    pruneUndefined(object);const after=paths(object),index=object[INDEX],changed=[],before=new Map()
     for(const key of Object.keys(index)){
-        const slot = index[key]
-        const before = slot.value
-        if(!after.has(key)||!Object.is(before,after.get(key)))changed.push(key)
+        const value = index[key].value
+        if(overlapsPath(key,'updated'))before.set(key,value)
+        if(!after.has(key)||!Object.is(value,after.get(key)))changed.push(key)
     }
     for(const key of after.keys())if(key!=='uuid'&&!index[key])changed.push(key)
     if(!changed.length)return object
+    addMetadataChanges(object,before,after,changed,origin)
+    if(object[DEFER]){
+        for(const key of changed){
+            if(!index[key])continue
+            const entry=await object.getIndex(key)
+            if(entry.index&&!Object.hasOwn(entry,SNAPSHOT))entry[SNAPSHOT]=entry.value
+        }
+        object[DEFER].queue(object,changed,origin)
+        return object
+    }
 
     const reinsert=[]
     for(const key of changed){
