@@ -24,7 +24,7 @@ function merge(older, newer) {
 }
 
 // Reconcile serialized resources without performing any persistence operations.
-export function reconcile(local, external) {
+export function reconcile(local, external, resource) {
     if (external == null) return { external: local }
     const left = JSON.parse(local)
     const right = JSON.parse(external)
@@ -32,11 +32,17 @@ export function reconcile(local, external) {
 
     const localTime = timestamp(left)
     const externalTime = timestamp(right)
-    // Do not invent chronological precedence for unversioned resources.
-    if (localTime === undefined || externalTime === undefined || localTime === externalTime)
-        throw new Error('Cannot determine sync precedence from updated.on')
+    if (localTime === undefined || externalTime === undefined)
+        console.error('Sync resource missing valid updated.on', {
+            organizationId: resource.organizationId,
+            uuid: resource.uuid,
+            kind: resource.kind,
+            local: localTime === undefined,
+            external: externalTime === undefined
+        })
 
-    const merged = localTime > externalTime ? merge(right, left) : merge(left, right)
+    const merged = (localTime ?? -Infinity) >= (externalTime ?? -Infinity)
+        ? merge(right, left) : merge(left, right)
     const data = JSON.stringify(merged)
     return {
         ...(!isDeepStrictEqual(left, merged) ? { local: data } : {}),
