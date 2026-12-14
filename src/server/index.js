@@ -99,7 +99,6 @@ async function init(server = {}, options = {}) {
     if (server.organizationId) await runtime.initializeLocalOrganization()
     const db = {
         get config() { return runtime.config },
-        get persistence() { return runtime.persistence },
         get availableMemory() { return runtime.memory.availableMemory },
         organizations: runtime.organizations,
         getOrganizationId: runtime.getOrganizationId.bind(runtime),

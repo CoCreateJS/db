@@ -184,7 +184,7 @@ Pruning is reserved for possible future removal of individual branches or leaves
 
 The public entry is `import DB from '@cocreate/db'` and `await DB.init(server, options)`.
 The result exposes `config`, `organizations`, `getOrganizationId`,
-`getOrganization`, `execute`, `close`, `persistence` and `availableMemory`. In Node,
+`getOrganization`, `execute`, `close` and `availableMemory`. In Node,
 `availableMemory` is the fixed number of host available-memory bytes captured
 when that DB instance starts. `getOrganization()` returns a fresh merged
 organization document; it does not discover persistence API records. DB startup
@@ -213,8 +213,7 @@ await db.close()
 const memory = await DB.init({}, { config: { persistence: false, harvest: { enabled: false } } })
 ```
 
-The persistence resource is configured during initialization and exposed through
-`db.persistence`. A host supplied resource implements `execute(payload)` and may
+The persistence resource is configured during initialization. Public persistence operations use `db.execute()` with the `db.persistence.*` namespace. A host supplied resource implements `execute(payload)` and may
 implement `close()` for lifecycle draining. The default Node target resolver is
 empty; external storages use the generic getStorages resolver interface.
 
