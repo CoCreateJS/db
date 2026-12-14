@@ -38,7 +38,8 @@ export async function init(options = {}) {
             selected = true
             if (request.operation === 'export') {
                 const result = await exportResources(request, {
-                    list: disk.list, execute: disk.execute,
+                    list: resource => disk.list({ ...resource, path: request.path }),
+                    execute: resource => disk.execute({ ...resource, path: request.path }),
                     async write(resource) {
                         const result = await destination.execute(resource)
                         if (result?.accepted === false || result?.success === false)
@@ -50,7 +51,7 @@ export async function init(options = {}) {
                 const result = await importResources(request, {
                     list: resource => destination.execute(resource),
                     read: resource => destination.execute(resource),
-                    execute: resource => disk.execute({ ...resource, bucketCache: true })
+                    execute: resource => disk.execute({ ...resource, path: request.path, bucketCache: true })
                 })
                 count += result.count
             }
@@ -71,6 +72,7 @@ export async function init(options = {}) {
             try { return await clearing } finally { clearing = undefined }
         }
         if (clearing) await clearing
+        if (operation === 'import' || operation === 'export') return transfer(request)
         if (['write', 'delete', 'invalidate'].includes(operation)) {
             storage.invalidate(request)
             if (operation !== 'invalidate' && request.serverId === undefined && request.workerId !== undefined)
@@ -111,7 +113,7 @@ export async function init(options = {}) {
     }
     await disk.recover()
     await disk.idle()
-    return { execute, transfer, async close() { awareness.close(); await idle() } }
+    return { execute, async close() { awareness.close(); await idle() } }
 }
 export const emptyPersistence = Object.freeze({
     execute(request) {

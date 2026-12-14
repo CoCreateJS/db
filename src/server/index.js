@@ -373,9 +373,16 @@ class DB {
             this.#checkCapacity()
             if (typeof execute === 'string' && execute.startsWith('db.persistence.')) {
                 const operation = execute.slice('db.persistence.'.length)
-                if (!['read', 'write', 'delete', 'has', 'list'].includes(operation))
+                if (!['read', 'write', 'delete', 'has', 'list', 'import', 'export'].includes(operation))
                     throw new Error('Unsupported persistence operation: ' + operation)
                 if (!this.persistence) throw new Error('Persistence is disabled')
+                if (operation === 'import' || operation === 'export') {
+                    const { organizationId, root, storage, server } = request
+                    const value = await this.persistence.execute({
+                        operation, organizationId, root, storage, server, path: this.#treeOptions.path
+                    })
+                    return outgoing = { ...request, success: true, data: value }
+                }
                 const { organizationId, kind, root, uuid, data } = request
                 if (typeof organizationId !== 'string' || !organizationId)
                     throw new TypeError('organizationId UUID is required')
@@ -402,6 +409,7 @@ class DB {
                     if (!missing || !['read', 'has', 'list'].includes(operation)) throw error
                     value = operation === 'has' ? false : operation === 'list' ? [] : undefined
                 }
+                if (value?.accepted === false) throw new Error('Persistence write was not accepted')
                 return outgoing = { ...request, success: true, data: value ?? null }
             }
             const object = request?.object
