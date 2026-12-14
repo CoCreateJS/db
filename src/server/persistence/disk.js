@@ -459,6 +459,27 @@ export async function initDisk(options, onMaterialized) {
         if (key === undefined) return
         return join(['file', 'directory'].includes(request.kind) ? root : resolve(request.path ?? root), key)
     }
+    async function* list(request) {
+        const path = resolvePath({ ...request, operation: 'list' })
+        try {
+                for await (const entry of await opendir(path)) {
+                    if (request.kind === 'root') {
+                        if (!entry.isDirectory() || entry.name === 'log') continue
+                        try {
+                            if (!(await stat(join(path, entry.name, 'root.json'))).isFile()) continue
+                        } catch (error) { if (isMissingDiskError(error)) continue; throw error }
+                        yield decodeURIComponent(entry.name)
+                    } else if (entry.isFile() && entry.name.endsWith('.json')) {
+                        const id = entry.name.slice(0, -5)
+                        if (request.kind === 'leaf') {
+                            if (!/^(?:[0-9a-f]{2})+$/.test(id)) continue
+                            yield Buffer.from(id, 'hex').toString()
+                        } else yield decodeURIComponent(id)
+                    }
+                }
+
+        } catch (error) { if (!isMissingDiskError(error)) throw error }
+    }
     async function physical(request, path = resolvePath(request)) {
         switch (request.operation) {
             case 'read': return readFile(path, request.bytes ? undefined : 'utf8')
@@ -466,28 +487,14 @@ export async function initDisk(options, onMaterialized) {
                 if (isMissingDiskError(error)) return false
                 throw error
             }
-            case 'list': try {
-                if (request.kind === 'directory') return await readdir(path)
-                const uuids = []
-                for await (const entry of await opendir(path)) {
-                    if (request.kind === 'root') {
-                        if (!entry.isDirectory() || entry.name === 'log') continue
-                        try {
-                            if (!(await stat(join(path, entry.name, 'root.json'))).isFile()) continue
-                        } catch (error) { if (isMissingDiskError(error)) continue; throw error }
-                        uuids.push(decodeURIComponent(entry.name))
-                    } else if (entry.isFile() && entry.name.endsWith('.json')) {
-                        const id = entry.name.slice(0, -5)
-                        if (request.kind === 'leaf') {
-                            if (!/^(?:[0-9a-f]{2})+$/.test(id)) continue
-                            uuids.push(Buffer.from(id, 'hex').toString())
-                        } else uuids.push(decodeURIComponent(id))
-                    }
+            case 'list': {
+                if (request.kind === 'directory') {
+                    try { return await readdir(path) }
+                    catch (error) { if (isMissingDiskError(error)) return []; throw error }
                 }
+                const uuids = []
+                for await (const uuid of list(request)) uuids.push(uuid)
                 return uuids
-            } catch (error) {
-                if (isMissingDiskError(error)) return []
-                throw error
             }
             case 'clear':
                 await rm(root, { recursive: true, force: true })
@@ -518,5 +525,5 @@ export async function initDisk(options, onMaterialized) {
             else if (!['leaf', 'branch'].includes(entry.name)) await discover(child, depth + 1)
         }
     }
-    return { ...disk, resolvePath, physical, recover: () => discover(root) }
+    return { ...disk, resolvePath, physical, list, recover: () => discover(root) }
 }
