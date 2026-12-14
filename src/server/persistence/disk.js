@@ -285,6 +285,7 @@ function validateShape({ operation, kind, uuid } = {}) {
     if (!operations.has(operation)) throw new Error(`Unsupported disk operation: ${operation}`)
 
     const directoryOperation = operation === 'list' || operation === 'clear'
+    if (operation === 'list' && ['root', 'branch', 'leaf'].includes(kind)) return { directoryOperation: false, kind }
     const expectedKind = directoryOperation ? 'directory' : 'file'
     if (directoryOperation ? kind !== expectedKind : !fileKinds.has(kind)) throw new Error(`Disk ${operation} requires kind "${expectedKind}"`)
     if (!directoryOperation && kind !== 'file' && kind !== 'roots' && (typeof uuid !== 'string' || !uuid))
@@ -301,9 +302,11 @@ export function persistencePath(request) {
     if (organizationId !== undefined && (typeof organizationId !== 'string' || !organizationId))
         throw new TypeError('Disk organizationId must be a non-empty string')
     const organization = organizationId === undefined ? '' : `${encodeComponent(organizationId)}/`
+    if (operation === 'list' && kind === 'root') return organization
     if (kind === 'roots') return `${organization}roots.json`
     if (typeof root !== 'string' || !root) throw new TypeError('Disk root, branch and leaf requests require root')
     const owner = `${organization}${encodeComponent(root)}/`
+    if (operation === 'list') return owner + kind
     if (kind === 'root') {
         if (uuid !== root) throw new Error('Root uuid must equal root')
         return `${owner}root.json`
@@ -352,7 +355,26 @@ export async function initDisk(options, onMaterialized) {
                 if (isMissingDiskError(error)) return false
                 throw error
             }
-            case 'list': try { return await readdir(path) } catch (error) {
+            case 'list': try {
+                if (request.kind === 'directory') return await readdir(path)
+                const uuids = []
+                for await (const entry of await opendir(path)) {
+                    if (request.kind === 'root') {
+                        if (!entry.isDirectory() || entry.name === 'log') continue
+                        try {
+                            if (!(await stat(join(path, entry.name, 'root.json'))).isFile()) continue
+                        } catch (error) { if (isMissingDiskError(error)) continue; throw error }
+                        uuids.push(decodeURIComponent(entry.name))
+                    } else if (entry.isFile() && entry.name.endsWith('.json')) {
+                        const id = entry.name.slice(0, -5)
+                        if (request.kind === 'leaf') {
+                            if (!/^(?:[0-9a-f]{2})+$/.test(id)) continue
+                            uuids.push(Buffer.from(id, 'hex').toString())
+                        } else uuids.push(decodeURIComponent(id))
+                    }
+                }
+                return uuids
+            } catch (error) {
                 if (isMissingDiskError(error)) return []
                 throw error
             }

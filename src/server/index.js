@@ -377,12 +377,7 @@ class DB {
                     throw new TypeError('organizationId UUID is required')
                 const resource = { operation, organizationId, kind, root, uuid, path: this.#treeOptions.path, localOnly: true }
                 if (operation === 'list') {
-                    if (kind !== 'directory') throw new Error('Persistence list requires directory kind')
-                    resource.path = encodeURIComponent(organizationId).replaceAll('.', '%2E')
-                    if (root !== undefined) {
-                        if (typeof root !== 'string' || !root) throw new TypeError('Root UUID is required')
-                        resource.path += '/' + encodeURIComponent(root).replaceAll('.', '%2E')
-                    }
+                    if (!['root', 'branch', 'leaf'].includes(kind)) throw new Error('Unsupported persistence list kind')
                 } else if (!['roots', 'root', 'branch', 'leaf'].includes(kind)) {
                     throw new Error('Unsupported persistence resource kind')
                 }
