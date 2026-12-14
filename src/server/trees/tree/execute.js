@@ -198,8 +198,13 @@ export default async function execute(request = {}) {
         if (pagination) pagination.count = matched
 
         if (operation === 'update' && matched === 0 && request.upsert && values.length === 1) {
-            const created = await tree.createLeaf(root, values[0], origin)
-            if (created) {
+            const value = values[0]
+            const existing = value.uuid && tree.referenceLeaf(value.uuid)
+            if (existing) {
+                if (!tree.matchesRoot(root, existing) || filter) throw new Error('Leaf UUID already exists')
+                await operate(existing, value)
+            } else {
+                const created = await tree.createLeaf(root, value, origin)
                 output.push(created)
                 addAwareness(created, awareness, true)
             }
