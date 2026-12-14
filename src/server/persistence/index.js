@@ -3,6 +3,7 @@ export { persistencePath, relativePath, pathSegments, isMissingDiskError } from 
 
 import { exportResources } from './export.js'
 import { importResources } from './import.js'
+import { syncResources } from './sync.js'
 import { initStorage } from './storage.js'
 import { initAwareness } from './awareness.js'
 export { resolveAwareness, mirrorAwareness } from './awareness.js'
@@ -47,6 +48,15 @@ export async function init(options = {}) {
                     }
                 })
                 count += result.count
+            } else if (request.operation === 'sync') {
+                const result = await syncResources(request, {
+                    list: resource => disk.list({ ...resource, path: request.path }),
+                    execute: resource => disk.execute({ ...resource, path: request.path }),
+                    read: resource => destination.execute(resource),
+                    write: resource => destination.execute(resource),
+                    writeLocal: resource => execute({ ...resource, path: request.path, bucketCache: true })
+                })
+                count += result.count
             } else {
                 const result = await importResources(request, {
                     list: resource => destination.execute(resource),
@@ -72,7 +82,7 @@ export async function init(options = {}) {
             try { return await clearing } finally { clearing = undefined }
         }
         if (clearing) await clearing
-        if (operation === 'import' || operation === 'export') return transfer(request)
+        if (operation === 'import' || operation === 'export' || operation === 'sync') return transfer(request)
         if (['write', 'delete', 'invalidate'].includes(operation)) {
             storage.invalidate(request)
             if (operation !== 'invalidate' && request.serverId === undefined && request.workerId !== undefined)
