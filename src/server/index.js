@@ -174,10 +174,6 @@ class DB {
             return { ...record, ...tenant, uuid, roots: entry.organization.roots, db: entry.organization.db,
                 ...(platform === uuid && !record?.host && this.#server.host ? { host: [this.#server.host] } : {}) }
         }) })
-        if (server.on) {
-            this.#telemetryListener = message => this.#onTelemetry(message.data)
-            server.on('telemetry', this.#telemetryListener)
-        }
     }
 
     async initializeLocalOrganization() {
@@ -186,6 +182,8 @@ class DB {
 
     listen() {
         if (typeof this.#server.on !== 'function' || this.#requestListener) return
+        this.#telemetryListener = message => this.#onTelemetry(message.data)
+        this.#server.on('telemetry', this.#telemetryListener)
         this.#requestListener = request => {
             if (typeof request?.execute !== 'string' || !request.execute.startsWith(requestPrefix) ||
                 request.response === true || typeof request.success === 'boolean') return request
