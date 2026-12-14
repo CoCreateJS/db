@@ -28,19 +28,20 @@ function merge(older, newer) {
 
 // Reconcile serialized resources without performing any persistence operations.
 export function reconcile(local, external, resource) {
-    const left = JSON.parse(local)
+    const left = local == null ? undefined : JSON.parse(local)
     const right = external == null ? undefined : JSON.parse(external)
-    const localTime = timestamp(left)
+    const localTime = left === undefined ? undefined : timestamp(left)
     const externalTime = right === undefined ? undefined : timestamp(right)
-    if (localTime === undefined || (right !== undefined && externalTime === undefined))
+    if ((left !== undefined && localTime === undefined) || (right !== undefined && externalTime === undefined))
         console.error('Sync resource missing valid updated.on or created.on', {
             organizationId: resource.organizationId,
             uuid: resource.uuid,
             kind: resource.kind,
-            local: localTime === undefined,
+            local: left !== undefined && localTime === undefined,
             external: right !== undefined && externalTime === undefined
         })
 
+    if (left === undefined) return right === undefined ? {} : { local: external }
     if (right === undefined) return { external: local }
     if (isDeepStrictEqual(left, right)) return {}
 
@@ -56,14 +57,30 @@ export function reconcile(local, external, resource) {
     }
 }
 
-// Reuse local export traversal; reconcile each resource with its destination.
-export async function syncResources(request, { list, execute, read, write, writeLocal }) {
+// Reuse export traversal over the union of materialized resource identifiers.
+export async function syncResources(request, { list, listExternal, execute, read, write, writeLocal }) {
     return exportResources(request, {
-        list,
-        execute,
+        async *list(resource) {
+            const seen = new Set()
+            for await (const uuid of await list(resource)) {
+                if (seen.has(uuid)) continue
+                seen.add(uuid)
+                yield uuid
+            }
+            for await (const uuid of await listExternal({ ...resource, operation: 'list' })) {
+                if (seen.has(uuid)) continue
+                seen.add(uuid)
+                yield uuid
+            }
+        },
+        async execute(resource) {
+            const local = await execute(resource)
+            const external = await read({ ...resource, localOnly: true })
+            if (local == null && external == null) return undefined
+            return { local, external }
+        },
         async write({ operation, data, ...resource }) {
-            const external = await read({ ...resource, operation: 'read' })
-            const changes = reconcile(data, external, resource)
+            const changes = reconcile(data.local, data.external, resource)
             if (changes.local !== undefined) {
                 const result = await writeLocal({ ...resource, operation: 'write', data: changes.local })
                 if (result?.accepted === false || result?.success === false)
