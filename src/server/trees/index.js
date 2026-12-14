@@ -273,7 +273,7 @@ export class Trees {
         } finally { tree.active--; if (treeContexts.has(tree)) this.#idle(entry, tree) }
     }
 
-    async initializeOrganization(entry, config, { _id, path, treeOptions, guard } = {}) {
+    async initializeOrganization(entry, config, { path, treeOptions, guard } = {}) {
         const persistence = this.options.persistence ?? emptyPersistence
         const stored = await persistence.execute({ operation: 'read', kind: 'roots', organizationId: entry.uuid, primary: entry.uuid, uuid: entry.uuid, path })
         const restore = data => {
@@ -305,7 +305,7 @@ export class Trees {
             root,
             execute: payload => guard ? guard(() => this.executeRequest(entry, payload)) : this.executeRequest(entry, payload)
         })
-        return { _id, uuid: entry.uuid, persistence: [], db, get roots() { return root.get() } }
+        return { uuid: entry.uuid, persistence: [], db, get roots() { return root.get() } }
     }
 
     async #save(entry, origin) {
@@ -525,7 +525,7 @@ export class Trees {
             if (operation === 'create' || payload.upsert) {
                 const values = Array.isArray(payload[target]) ? payload[target] : [payload[target]]
                 for (const value of values) if (value?.uuid) {
-                    if (entry.creating.has(value.uuid)) throw new Error('duplicate identity')
+                    if (entry.creating.has(value.uuid)) throw new Error('duplicate UUID')
                     entry.creating.add(value.uuid)
                     reserved ??= []
                     reserved.push(value.uuid)
@@ -540,7 +540,7 @@ export class Trees {
             if (operation === 'create' || payload.upsert) {
                 const ids = inputs.filter(value => value.uuid).map(value => value.uuid)
                 const existing = ids.length ? await this.#executeTree(entry, { operation: 'lookup', uuids: ids }) : []
-                if (existing.some(leaf => operation === 'create' || !primaries.includes(leaf.primary))) throw new Error('duplicate identity')
+                if (existing.some(leaf => operation === 'create' || !primaries.includes(leaf.primary))) throw new Error('duplicate UUID')
             }
             let response
             if (primaries.length === 1) {
