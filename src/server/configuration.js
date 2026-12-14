@@ -8,7 +8,6 @@ export function defaultConfiguration() {
             object: { parent: 'array' },
             index: { parent: 'array' }
         },
-        indexes: [],
         harvest: { enabled: true, startAt: 75, stopAt: 50 },
         capacity: { enabled: true, rejectAt: 85, resumeAt: 80 }
     }
