@@ -295,7 +295,7 @@ export class Trees {
         Object.assign(entry, {
             path, treeOptions, roots, schema: rootSchema(roots),
             rootNamesByUuid: new Map(Object.entries(roots).map(([name, root]) => [root.uuid, name])),
-            rootPaths: new Map(), rootLayouts: new Map(), resolving: new Map(), creating: new Set()
+            rootPaths: new Map(), rootLayouts: new Map(), resolving: new Map(), creating: new Map()
         })
         const root = Object.freeze({
             get: name => structuredClone(name === undefined ? entry.roots : entry.roots[name]),
@@ -516,7 +516,7 @@ export class Trees {
             ...payload, [target]: [], awareness: [], success: true,
             ...(filter ? { filter: { ...filter, startingIndex: start, index: start, limit, count: 0 } } : {})
         })
-        let reserved
+        let reserved, release
         try {
             if (entry.closed) throw new Error('Organization Trees are closed')
             if (!['create', 'read', 'update', 'delete'].includes(operation)) throw new Error(`Unsupported CRUD operation: ${payload.execute}`)
@@ -524,11 +524,15 @@ export class Trees {
             if (operation === 'create' && filter) throw new Error('Filters are not supported for create')
             if (operation === 'create' || payload.upsert) {
                 const values = Array.isArray(payload[target]) ? payload[target] : [payload[target]]
-                for (const value of values) if (value?.uuid) {
-                    if (entry.creating.has(value.uuid)) throw new Error('duplicate UUID')
-                    entry.creating.add(value.uuid)
-                    reserved ??= []
-                    reserved.push(value.uuid)
+                const ids = values.filter(value => value?.uuid).map(value => value.uuid)
+                if (new Set(ids).size !== ids.length) throw new Error('duplicate UUID')
+                // Wait for overlapping creates/upserts before resolving the document.
+                while (ids.some(uuid => entry.creating.has(uuid)))
+                    await Promise.all(ids.map(uuid => entry.creating.get(uuid)))
+                if (ids.length) {
+                    const pending = new Promise(resolve => { release = resolve })
+                    reserved = ids
+                    for (const uuid of ids) entry.creating.set(uuid, pending)
                 }
             }
             const create = operation === 'create' || payload.upsert === true
@@ -588,7 +592,10 @@ export class Trees {
                     await this.#executeTree(entry, { operation: 'drop', uuid: leaf.uuid })
             return response
         } catch (error) { return { ...payload, success: false, error: [error.message] } }
-        finally { if (reserved) for (const uuid of reserved) entry.creating.delete(uuid) }
+        finally {
+            if (reserved) for (const uuid of reserved) entry.creating.delete(uuid)
+            release?.()
+        }
     }
 
     async #assertRemovable(entry, leaf) {
