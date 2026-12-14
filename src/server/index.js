@@ -144,7 +144,9 @@ class DB {
         this.memory = { availableMemory, totalMemory: options.memoryBaseline?.total,
             nodeUsedPercent: 0, hostUsedPercent: 0, peakNodeUsedPercent: 0, harvesting: false, rejecting: false,
             harvestCycles: 0, treesHarvested: 0, harvestError: undefined, lastHarvest: undefined }
-        this.trees = new Trees({ config: () => this.config, persistence, planner: plan, execute: options.execute, diskFirst: mode === 'disk-first',
+        const runtime = this
+        this.trees = new Trees({ config: () => this.config, get persistence() { return runtime.persistence },
+            planner: plan, execute: options.execute, diskFirst: mode === 'disk-first',
             onHarvest: result => {
                 this.memory.harvestCycles++
                 this.memory.treesHarvested += result.count
