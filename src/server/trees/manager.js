@@ -397,10 +397,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
     }
     function hasKnownLeaf(id) {
         if (typeof id !== 'string' || !id) return false
-        if (Map.prototype.has.call(db.leaves, id)) return true
-        const index = readIndex('_tree', 'string')
-        if (index) for (const root in db.config.roots) if (index.lookupResident(root, id)) return true
-        return false
+        return Map.prototype.has.call(db.leaves, id)
     }
     async function hasLeaf(id) {
         if (typeof id !== 'string' || !id || deleted.has(id)) return false
