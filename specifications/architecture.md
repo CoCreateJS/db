@@ -68,7 +68,7 @@ between DB instances. Standalone hosts without telemetry retain explicit control
 On platforms where DB cannot read a startup available-memory baseline, telemetry
 thresholds retain the supplied `memory.max` percentage semantics.
 
-Active requests, query iterators and pending indexing protect their engine. Persistence owns handed-off bytes and continues independently of Tree residency. During runtime shutdown, `db.persistence.close()` first stops and drains awareness notifications; `db.trees.close()` then drains indexing handoff and evicts resident Trees. Persistence continues accepting those final tree writes.
+Active requests, query iterators and pending indexing protect their engine. Persistence owns handed-off bytes and continues independently of Tree residency. During runtime shutdown, `db.trees.close()` drains indexing handoff and evicts resident Trees. `db.persistence.idle()` observes pending persistence work without disabling subsequent operations.
 No secondary leaf cleanup or partial branch eviction is introduced.
 
 LFU selection scans live Tree references for the lowest eligible weight, breaking
