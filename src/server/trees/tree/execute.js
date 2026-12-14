@@ -41,6 +41,7 @@ function addAwareness(leaf, awareness, parent = false) {
 export default async function execute(request = {}) {
     const tree = treeContexts.get(this)
     const origin = { serverId: request.serverId, workerId: request.workerId,
+        by: request.by ?? request.userId ?? request.clientId ?? request.serverId,
         ...(request._dbAwareness ? { _dbAwareness: true } : {}) }
     let pagination
     const response = { ...request }
