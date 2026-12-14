@@ -130,6 +130,7 @@ export class Trees {
             if (this.options.execute) tree.execute = this.options.execute
             tables.set(uuid, tree)
         }
+        tree.active++
         try {
             if (!treeContexts.has(tree)) await tree.init(config)
             const context = treeContexts.get(tree)
@@ -137,13 +138,23 @@ export class Trees {
             this.#treeLayouts.set(tree, ownedLayout ? config?.roots : undefined)
         }
         catch (error) { if (tables.get(uuid) === tree) tables.delete(uuid); throw error }
+        finally { tree.active-- }
         return tree
+    }
+
+    #dropping = new WeakSet()
+
+    #drop(entry, tree) {
+        if (!treeContexts.get(tree)?.canDrop || entry?.trees.get(tree.uuid) !== tree) return false
+        entry.trees.delete(tree.uuid)
+        this.#dropping.delete(tree)
+        return true
     }
 
     #idle(entry, tree) {
         const context = treeContexts.get(tree)
-        if (this.options.config?.().harvest.enabled !== false && (this.options.diskFirst || context.diskFirst) && context.canDrop && entry.trees.get(tree.uuid) === tree)
-            entry.trees.delete(tree.uuid)
+        if (this.#dropping.has(tree) || (this.options.config?.().harvest.enabled !== false && (this.options.diskFirst || context?.diskFirst)))
+            this.#drop(entry, tree)
         this.scheduleHarvest()
     }
 
@@ -179,9 +190,8 @@ export class Trees {
         if (limit !== Infinity && (!Number.isInteger(limit) || limit < 0)) throw new TypeError('Harvesting limit must be a non-negative integer')
         let count = 0
         const remove = tree => {
-            if (pressure && (!this.harvesting || this.options.config?.().harvest.enabled === false) || !treeContexts.get(tree)?.canDrop || this.organizations.get(tree.organizationId)?.trees.get(tree.uuid) !== tree) return
-            this.organizations.get(tree.organizationId).trees.delete(tree.uuid)
-            count++
+            if (pressure && (!this.harvesting || this.options.config?.().harvest.enabled === false)) return
+            if (this.#drop(this.organizations.get(tree.organizationId), tree)) count++
         }
         if (limit === Infinity && uuid === undefined) {
             for (const [id, { trees }] of this.organizations) {
@@ -230,7 +240,11 @@ export class Trees {
 
     async #executeTree(entry, { operation, uuid, config, request, uuids, roots, root, name }) {
         const tables = entry.trees
-        if (operation === 'drop') { tables.delete(uuid); return }
+        if (operation === 'drop') {
+            const tree = tables.get(uuid)
+            if (tree && !this.#drop(entry, tree)) this.#dropping.add(tree)
+            return
+        }
         let tree = tables.get(uuid)
         let context = treeContexts.get(tree)
         const layout = config?.roots ?? this.#treeLayout(entry, root).roots
