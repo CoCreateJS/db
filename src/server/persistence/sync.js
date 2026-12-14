@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
+import { exportResources } from './export.js'
 
 function timestamp(resource) {
     const value = (resource.object ?? resource).updated?.on
@@ -48,4 +49,26 @@ export function reconcile(local, external, resource) {
         ...(!isDeepStrictEqual(left, merged) ? { local: data } : {}),
         ...(!isDeepStrictEqual(right, merged) ? { external: data } : {})
     }
+}
+
+// Reuse local export traversal; reconcile each resource with its destination.
+export async function syncResources(request, { list, execute, read, write, writeLocal }) {
+    return exportResources(request, {
+        list,
+        execute,
+        async write({ operation, data, ...resource }) {
+            const external = await read({ ...resource, operation: 'read' })
+            const changes = reconcile(data, external, resource)
+            if (changes.local !== undefined) {
+                const result = await writeLocal({ ...resource, operation: 'write', data: changes.local })
+                if (result?.accepted === false || result?.success === false)
+                    throw new Error('Sync local write failed: ' + resource.uuid)
+            }
+            if (changes.external !== undefined) {
+                const result = await write({ ...resource, operation: 'write', data: changes.external })
+                if (result?.accepted === false || result?.success === false)
+                    throw new Error('Sync external write failed: ' + resource.uuid)
+            }
+        }
+    })
 }
