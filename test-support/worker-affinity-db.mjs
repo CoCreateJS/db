@@ -76,7 +76,7 @@ const resetPersistenceStats = () => {
         'supersededRequestsByKind', 'cancelledRequestsByKind', 'failures']) persistenceStats[key] = {}
     delete persistenceStats.mutationReturnContract
 }
-const persistence = adapter ? { async close() { await adapter.close?.() }, execute(request) {
+const persistence = adapter ? { async idle() { await adapter.idle?.() }, execute(request) {
     const existenceStarted = request.kind === 'leaf' && request.operation === 'has' ? performance.now() : undefined
     const tracked = typeof request.operation === 'string'
     const key = `${request.kind ?? 'unknown'}.${request.operation ?? 'unknown'}`
@@ -251,7 +251,7 @@ process.on('message', async message => {
             const pendingBefore = persistenceStats.outstandingRequests
             const started = performance.now()
             await waitForIndex(runtime, { timeoutMs: Number(process.env.BENCH_PERSISTENCE_DRAIN_TIMEOUT_MS ?? 3600000) })
-            await adapter?.close?.()
+            await adapter?.idle?.()
             return send(message, { ...snapshot(), pendingBefore, drainMs: performance.now() - started })
         }
         if (message.type === 'snapshot') return send(message, snapshot())
@@ -281,7 +281,7 @@ process.on('message', async message => {
         if (message.type === 'close') {
             clearInterval(telemetry)
             clearInterval(resources)
-            await runtime.persistence?.close(); await runtime.trees.close()
+            await runtime.trees.close(); await runtime.persistence?.idle()
             await adapter?.idle?.()
             if (!configuredPersistenceRoot) await removeFixture(persistenceDirectory)
             closed = true
@@ -302,8 +302,8 @@ process.on('disconnect', async () => {
     clearInterval(telemetry)
     clearInterval(resources)
     if (!closed) {
-        await runtime.persistence?.close()
         await runtime.trees.close()
+        await runtime.persistence?.idle()
     }
     process.exit(0)
 })

@@ -28,4 +28,4 @@ try {
     assert.equal(missing.object.length, 0)
     assert.equal(runtime.pendingIndexCount, 0)
     console.log(JSON.stringify({ pid: process.pid, value, status: 'passed' }))
-} finally { await runtime.persistence?.close(); await runtime.trees.close() }
+} finally { await runtime.trees.close(); await runtime.persistence?.idle() }

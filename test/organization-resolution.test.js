@@ -73,7 +73,7 @@ test('DB resolves tenant roots from the platform organization using payload orga
         assert.equal(hosted.database, 'site')
     } finally {
         await db.trees.close()
-        await persistence.close()
+        await persistence.idle()
     }
 })
 
@@ -95,5 +95,5 @@ test('organization resolution returns fresh documents without discovering persis
         assert.equal(first.uuid, tenantId)
         assert.equal('persistence' in first, false)
         assert.equal(persistence.events.some(event => event.includes('apis')), false)
-    } finally { await db.trees.close(); await persistence.close() }
+    } finally { await db.trees.close(); await persistence.idle() }
 })

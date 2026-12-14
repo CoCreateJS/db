@@ -8,7 +8,7 @@ import { init, persistencePath } from '../src/server/persistence/index.js'
 async function fixture(t, options = {}) {
     const directory = await mkdtemp(join(tmpdir(), 'cocreate-persistence-'))
     const persistence = await init({ directory, onError: error => { throw error }, ...options })
-    t.after(async () => { await persistence.close(); await rm(directory, { recursive: true, force: true }) })
+    t.after(async () => { await persistence.idle(); await rm(directory, { recursive: true, force: true }) })
     return { directory, persistence }
 }
 
@@ -22,7 +22,7 @@ test('standalone persistence exposes only execute and close and drains latest CR
     assert.deepEqual(JSON.parse(await persistence.execute(leaf('read'))), { index: 11 })
     await persistence.execute(leaf('delete'))
     assert.equal(await persistence.execute(leaf('read')), undefined)
-    await persistence.close()
+    await persistence.idle()
     assert.equal(await persistence.execute(leaf('has')), false)
 })
 
@@ -31,7 +31,7 @@ test('external writes receive data only after local materialization and default 
     const target = { async execute(request) { calls.push(request); return true } }
     const { persistence } = await fixture(t, { getTargets: async request => request.organizationId === 'org' ? [target] : [] })
     await persistence.execute(leaf('write', 'confirmed'))
-    await persistence.close()
+    await persistence.idle()
     assert.ok(calls.some(request => request.operation === 'write' && request.data?.toString() === 'confirmed'))
 })
 
@@ -63,7 +63,7 @@ test('startup recovers an unmaterialized incoming log record', async t => {
 
     const persistence = await init({ directory, onError: error => { throw error } })
     assert.equal(await persistence.execute(leaf('read')), request.data)
-    await persistence.close()
+    await persistence.idle()
     const stored = await readFile(join(directory, persistencePath(request)), 'utf8')
     assert.equal(stored, request.data)
 })
@@ -80,6 +80,6 @@ test('origin identifiers retain local and external persistence ownership', async
     assert.equal(await persistence.execute({ ...leaf('read'), uuid: 'worker-only' }), undefined)
     assert.equal(await persistence.execute({ ...leaf('read'), uuid: 'server' }), 'server')
     assert.equal(await persistence.execute({ ...leaf('read'), uuid: 'both' }), 'both')
-    await persistence.close()
+    await persistence.idle()
     assert.deepEqual(external.filter(request => request.operation === 'write').map(request => request.uuid), ['leaf'])
 })
