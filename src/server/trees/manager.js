@@ -62,7 +62,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         }
     })
     const deleted = db.deleted = new Map()
-    let scheduled, indexError, closed = false
+    let scheduled, indexError
     let indexWork = Promise.resolve()
     let configurationDirty = false
     let indexCount = db.config.indexes.length
@@ -83,7 +83,9 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         for (const uuid in leaves) pending.push(submit({ ...leaves[uuid], kind: 'leaf', uuid }))
         for (const uuid in branches) pending.push(submit({ ...branches[uuid], kind: 'branch', uuid }))
         if (config) pending.push(submit({ operation: 'write', kind: 'root', uuid: owner.uuid, revision: touchRevision(db.config), data: JSON.stringify(db.config) }))
-        await Promise.all(pending)
+        const results = await Promise.allSettled(pending)
+        const failed = results.find(result => result.status === 'rejected')
+        if (failed) throw failed.reason
     }
     for (const rootBranchRef of db.config.indexes) {
         if (!rootBranchRef || typeof rootBranchRef.key !== 'string' || typeof rootBranchRef.type !== 'string' || typeof rootBranchRef.uuid !== 'string') throw Error('Invalid root branch reference')
@@ -214,10 +216,10 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         })
     }
     function schedule() {
-        if (closed || scheduled || !queuedCount || indexError) return
+        if (scheduled || !queuedCount || indexError) return
         scheduled = defer(async () => {
             scheduled = undefined
-            try { await drain(INDEX_BATCH_SIZE) } catch { return }
+            try { await drain(INDEX_BATCH_SIZE) } catch (error) { await onIdle(error); return }
             schedule()
         })
     }
@@ -296,7 +298,6 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
     }
 
     async function close() {
-        closed = true
         if (scheduled) cancelDefer(scheduled)
         scheduled = undefined
         do { await drain() } while (pendingCount)
@@ -454,5 +455,5 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
                 if (config) await submit({ operation: 'write', kind: 'root', uuid: owner.uuid, data: JSON.stringify(db.config) })
             } finally { await activity.release() }
         },
-        restoreLeaf, close, pendingIndex, operation: beginOperation, readIndex, getRootBranchRefs }
+        restoreLeaf, close, pendingIndex, get indexError() { return indexError }, operation: beginOperation, readIndex, getRootBranchRefs }
 }
