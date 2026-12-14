@@ -153,7 +153,17 @@ export class Trees {
     async #withOrganization(entry, operation) {
         entry.active++
         try { return await operation() }
-        finally { entry.active--; this.#evict(entry) }
+        finally {
+            entry.active--
+            if (entry.eviction && !entry.active) {
+                for (const tree of entry.trees.values()) {
+                    const error = treeContexts.get(tree)?.indexError
+                    if (error) entry.eviction.reject(error)
+                    else this.#drop(entry, tree)
+                }
+            }
+            this.#evict(entry)
+        }
     }
 
     #evict(entry) {
