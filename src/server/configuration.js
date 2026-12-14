@@ -11,7 +11,8 @@ export function defaultConfiguration() {
             index: { parent: 'array' }
         },
         indexes: [],
-        memory: { harvestAt: 75, retainAt: 50, rejectAt: 85, resumeAt: 80 }
+        harvest: { enabled: true, startAt: 75, stopAt: 50 },
+        capacity: { enabled: true, rejectAt: 85, resumeAt: 80 }
     }
 }
 
