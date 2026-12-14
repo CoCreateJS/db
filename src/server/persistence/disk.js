@@ -12,7 +12,7 @@ function createStorage(access, {
     let clearing
     const scope = request => request.kind === 'file' || request.kind === 'roots'
         ? join(dirname(resolvePath(request)), 'log')
-        : join(dirname(resolvePath({ ...request, operation: 'read', kind: 'root', uuid: request.primary })), 'log')
+        : join(dirname(resolvePath({ ...request, operation: 'read', kind: 'root', uuid: request.root })), 'log')
     const empty = filename => ({ filename, array: [], length: 0 })
     function serial(state, fn) {
         state.pendingOperations++
@@ -59,6 +59,8 @@ function createStorage(access, {
             const length = 9 + metaLength + dataLength
             if (start + length > size) throw new Error('Incomplete oplog tail')
             const request = JSON.parse((await range(log, start + 9, metaLength)).toString())
+            if (request.root === undefined && request.primary !== undefined) request.root = request.primary
+            delete request.primary
             delete request.persistenceGeneration
             delete request.revision
             request.recovered = true
@@ -292,19 +294,19 @@ function validateShape({ operation, kind, uuid } = {}) {
 
 /** Validate and resolve the canonical relative persistence path. */
 export function persistencePath(request) {
-    const { operation, kind, uuid, organizationId, primary, path } = request
+    const { operation, kind, uuid, organizationId, root, path } = request
     const { directoryOperation } = validateShape(request)
     if (operation === 'clear') return undefined
     if (directoryOperation || kind === 'file') return relativePath(path, operation === 'list')
     const organization = organizationId === undefined ? '' : `${encodeComponent(organizationId)}/`
     if (kind === 'roots') return `${organization}roots.json`
-    if (typeof primary !== 'string' || !primary) throw new TypeError('Disk root, branch and leaf requests require primary')
-    const owner = `${organization}${encodeComponent(primary)}/`
+    if (typeof root !== 'string' || !root) throw new TypeError('Disk root, branch and leaf requests require root')
+    const owner = `${organization}${encodeComponent(root)}/`
     if (kind === 'root') {
-        if (uuid !== primary) throw new Error('Root uuid must equal primary')
+        if (uuid !== root) throw new Error('Root uuid must equal root')
         return `${owner}root.json`
     }
-    if (kind === 'branch' && uuid === primary) throw new Error('Use root kind for the primary resource')
+    if (kind === 'branch' && uuid === root) throw new Error('Use root kind for the root resource')
     const id = kind === 'leaf' ? encodeUuid(uuid) : encodeComponent(uuid)
     return `${owner}${kind}/${id}.json`
 }

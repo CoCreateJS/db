@@ -372,14 +372,14 @@ class DB {
                 if (!['read', 'write', 'delete', 'has', 'list'].includes(operation))
                     throw new Error('Unsupported persistence operation: ' + operation)
                 if (!this.persistence) throw new Error('Persistence is disabled')
-                const { organizationId, kind, primary, uuid, data } = request
+                const { organizationId, kind, root, uuid, data } = request
                 if (typeof organizationId !== 'string' || !organizationId)
                     throw new TypeError('organizationId UUID is required')
-                const resource = { operation, organizationId, kind, primary, uuid, path: this.#treeOptions.path, localOnly: true }
+                const resource = { operation, organizationId, kind, root, uuid, path: this.#treeOptions.path, localOnly: true }
                 if (operation === 'list') {
                     if (kind !== 'directory') throw new Error('Persistence list requires directory kind')
                     resource.path = encodeURIComponent(organizationId).replaceAll('.', '%2E')
-                    if (primary) resource.path += '/' + encodeURIComponent(primary).replaceAll('.', '%2E')
+                    if (root) resource.path += '/' + encodeURIComponent(root).replaceAll('.', '%2E')
                 } else if (!['roots', 'root', 'branch', 'leaf'].includes(kind)) {
                     throw new Error('Unsupported persistence resource kind')
                 }

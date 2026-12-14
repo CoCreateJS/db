@@ -74,7 +74,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
     }
     function submit(request) {
         Promise.resolve(owner.persistence.execute({ organizationId: owner.organizationId ?? owner.uuid,
-            primary: owner.uuid, path: owner.path, ...request })).catch(console.error)
+            root: owner.uuid, path: owner.path, ...request })).catch(console.error)
     }
     function storeChanges(leaves, branches, config) {
         for (const uuid in leaves) submit({ ...leaves[uuid], kind: 'leaf', uuid })

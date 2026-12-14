@@ -267,7 +267,7 @@ export class Trees {
 
     async initializeOrganization(entry, config, { path, treeOptions, guard } = {}) {
         const persistence = this.options.persistence ?? emptyPersistence
-        const stored = await persistence.execute({ operation: 'read', kind: 'roots', organizationId: entry.uuid, primary: entry.uuid, uuid: entry.uuid, path })
+        const stored = await persistence.execute({ operation: 'read', kind: 'roots', organizationId: entry.uuid, root: entry.uuid, uuid: entry.uuid, path })
         const restore = data => {
             const value = JSON.parse(data)
             if (!isRecord(value) || Object.values(value).some(root => !isRecord(root) || typeof root.uuid !== 'string' || !root.uuid))
@@ -281,7 +281,7 @@ export class Trees {
         if (stored !== undefined) roots = restore(stored)
         else {
             roots = normalizeRoots(config.roots)
-            const request = { operation: 'write', kind: 'roots', organizationId: entry.uuid, primary: entry.uuid, uuid: entry.uuid, path, data: JSON.stringify(roots) }
+            const request = { operation: 'write', kind: 'roots', organizationId: entry.uuid, root: entry.uuid, uuid: entry.uuid, path, data: JSON.stringify(roots) }
             await persistence.execute(request)
         }
         Object.assign(entry, {
@@ -302,7 +302,7 @@ export class Trees {
 
     async #save(entry, origin) {
         const persistence = this.options.persistence ?? emptyPersistence
-        const request = { operation: 'write', kind: 'roots', organizationId: entry.uuid, primary: entry.uuid, uuid: entry.uuid, path: entry.path, data: JSON.stringify(entry.roots), ...origin }
+        const request = { operation: 'write', kind: 'roots', organizationId: entry.uuid, root: entry.uuid, uuid: entry.uuid, path: entry.path, data: JSON.stringify(entry.roots), ...origin }
         await persistence.execute(request)
     }
 

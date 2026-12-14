@@ -7,10 +7,10 @@ const awarenessArray = ({ kind }) => awarenessArrays.includes(kind) ? kind : und
 const awarenessUuid = (...identity) => 'awareness-' + createHash('sha256')
     .update(JSON.stringify(identity)).digest('hex').slice(0, 32)
 
-function isAwarenessResource(awareness, { kind, primary, uuid }, rootPrimary) {
-    return awareness.primaries.has(primary) || awareness.primaries.has(uuid) ||
+function isAwarenessResource(awareness, { kind, root, uuid }, rootUuid) {
+    return awareness.roots.has(root) || awareness.roots.has(uuid) ||
         uuid === awareness.storage || uuid === awareness.database ||
-        ((kind === 'root' || kind === 'branch') && (awareness.parentPrimaries.has(primary) || rootPrimary === primary))
+        ((kind === 'root' || kind === 'branch') && (awareness.parentRoots.has(root) || rootUuid === root))
 }
 
 // Resolve native hierarchy identities per runtime and organization.
@@ -23,7 +23,7 @@ export async function resolveAwareness(execute, organizationId) {
     const pending = Promise.resolve().then(async () => {
         const scope = { storage: 'system', organizationId, _dbAwareness: true }
         const arrays = {}
-        const primaries = new Set()
+        const roots = new Set()
         for (const name of awarenessArrays) {
             const arrayRequest = { ...scope, storage: 'system', database: 'awareness',
                 execute: 'db.array.read', array: { name } }
@@ -34,8 +34,8 @@ export async function resolveAwareness(execute, organizationId) {
                 array = result.success && result.array?.find(value => value.name === name)
             }
             if (!array?.uuid) throw new Error(result?.error?.join?.(', ') || 'Cannot resolve awareness array: ' + name)
-            arrays[name] = { uuid: array.uuid, primary: array.uuid, parent: array.parent }
-            primaries.add(array.uuid)
+            arrays[name] = { uuid: array.uuid, root: array.uuid, parent: array.parent }
+            roots.add(array.uuid)
         }
         const databaseUuid = arrays.roots.parent
         if (!databaseUuid || awarenessArrays.some(name => arrays[name].parent !== databaseUuid))
@@ -44,10 +44,10 @@ export async function resolveAwareness(execute, organizationId) {
             database: { uuid: databaseUuid } })
         const database = databaseResult.success && databaseResult.database?.find(value => value.uuid === databaseUuid)
         if (!database?.parent) throw new Error(databaseResult?.error?.join?.(', ') || 'Cannot resolve awareness storage parent')
-        primaries.add(database.uuid)
-        primaries.add(database.parent)
-        return { storage: database.parent, database: database.uuid, arrays, primaries,
-            parentPrimaries: new Set([database.parent]) }
+        roots.add(database.uuid)
+        roots.add(database.parent)
+        return { storage: database.parent, database: database.uuid, arrays, roots,
+            parentRoots: new Set([database.parent]) }
     })
     organizations.set(organizationId, pending)
     try {
@@ -65,20 +65,20 @@ export async function resolveAwareness(execute, organizationId) {
 
 // Phase one: mirror native resource operations through ordinary DB CRUD.
 // Runtime binding remains deferred until initialization and shared-parent handling are validated.
-export async function mirrorAwareness(execute, server, request, rootPrimary) {
+export async function mirrorAwareness(execute, server, request, rootUuid) {
     if (typeof execute !== 'function' || server?.id == null || !request.organizationId) return
-    const { operation, kind, uuid, primary, organizationId, path } = request
+    const { operation, kind, uuid, root, organizationId, path } = request
     if (!['read', 'write', 'delete'].includes(operation)) return
     const array = awarenessArray(request)
     if (!array) return
     const awareness = await resolveAwareness(execute, organizationId)
     if (!awareness) return
-    if (isAwarenessResource(awareness, request, rootPrimary)) return
+    if (isAwarenessResource(awareness, request, rootUuid)) return
     const serverId = String(server.id)
     const workerId = server.workerId ?? 1
-    const identity = awarenessUuid(serverId, primary, kind, uuid)
+    const identity = awarenessUuid(serverId, root, kind, uuid)
     const object = operation === 'delete' ? { uuid: identity } : {
-        uuid: identity, resourceId: uuid, primary, kind, path, serverId,
+        uuid: identity, resourceId: uuid, root, kind, path, serverId,
         ...(server.clusterId == null ? {} : { clusterId: server.clusterId })
     }
     const result = await execute({
@@ -105,18 +105,18 @@ export async function mirrorAwareness(execute, server, request, rootPrimary) {
 async function acquireAwareness(context, request) {
     const execute = context.awarenessExecute
     const server = context.awarenessServer
-    const { organizationId, kind, primary, uuid } = request
+    const { organizationId, kind, root, uuid } = request
     const array = awarenessArray(request)
     if (!array || typeof server?.send !== 'function') return
     const awareness = typeof execute === 'function' ? resolvedAwareness.get(execute)?.get(organizationId) : undefined
-    const payload = { execute: 'db.persistence.read', organizationId, kind, primary, uuid }
-    if (awareness && server.id != null && !isAwarenessResource(awareness, request, context.awarenessRootPrimary)) {
+    const payload = { execute: 'db.persistence.read', organizationId, kind, root, uuid }
+    if (awareness && server.id != null && !isAwarenessResource(awareness, request, context.awarenessRootUuid)) {
         try {
             const result = await execute({
                 execute: 'db.object.read', organizationId, storage: 'system',
                 database: 'awareness', array: { uuid: awareness.arrays[array].uuid },
                 _dbAwareness: true,
-                filter: { query: { primary, resourceId: uuid, kind }, limit: 0 }
+                filter: { query: { root, resourceId: uuid, kind }, limit: 0 }
             })
             for (const location of result?.success ? result.object ?? [] : []) {
                 if (location.serverId == null || String(location.serverId) === String(server.id)) continue
