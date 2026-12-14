@@ -260,7 +260,8 @@ function stampUpdate(object, origin) {
     if (origin?.by != null) object.updated.by = origin.by
     else delete object.updated.by
 }
-function addMetadataChanges(object, before, after, changed, origin) {
+function addMetadataChanges(object, before, after, changed, origin, reconciliation) {
+    if (reconciliation?.timestamp !== undefined) return
     stampUpdate(object, origin)
     for (const key of [...after.keys()]) if (overlapsPath(key, 'updated')) after.delete(key)
     for (const [key, value] of valuesAtTargets(object, ['updated'])) after.set(key, value)
@@ -268,7 +269,7 @@ function addMetadataChanges(object, before, after, changed, origin) {
         if (overlapsPath(key, 'updated') && (!Object.is(before.get(key), after.get(key)) || before.has(key) !== after.has(key)) && !changed.includes(key)) changed.push(key)
     }
 }
-async function updateScalarLeaf(object,patch,targets,origin){
+async function updateScalarLeaf(object,patch,targets,origin,reconciliation){
     const identity={uuid:object.uuid,parent:object.parent,_tree:object._tree,name:object.name}
     for(const path of targets){
         const first=path.split(/[.[]/,1)[0]
@@ -288,7 +289,7 @@ async function updateScalarLeaf(object,patch,targets,origin){
     const after=valuesAtTargets(object,targets),candidates=new Set([...before.keys(),...after.keys()]),changed=[]
     for(const key of candidates)if(!Object.is(before.get(key),after.get(key))||before.has(key)!==after.has(key))changed.push(key)
     if(!changed.length)return object
-    addMetadataChanges(object, before, after, changed, origin)
+    addMetadataChanges(object, before, after, changed, origin, reconciliation)
 
     if(object[DEFER]){
         for(const key of changed){const entry=index[key];if(entry?.index&&!Object.hasOwn(entry,SNAPSHOT))entry[SNAPSHOT]=before.get(key)}
@@ -305,7 +306,7 @@ async function updateScalarLeaf(object,patch,targets,origin){
     for(const entry of reinsert)await object[ATTACH]?.(entry)
     return object
 }
-export async function updateLeaf(object,patch,origin){
+export async function updateLeaf(object,patch,origin,reconciliation){
     if(await object[Symbol.for("cocreate.isLiveLeaf")]?.()===false)throw Error("Leaf not found")
     const targets=scalarUpdateTargets(object,patch)
     if(targets)return await updateScalarLeaf(object,patch,targets,origin)
@@ -338,7 +339,7 @@ export async function updateLeaf(object,patch,origin){
     }
     for(const key of after.keys())if(key!=='uuid'&&!index[key])changed.push(key)
     if(!changed.length)return object
-    addMetadataChanges(object,before,after,changed,origin)
+    addMetadataChanges(object,before,after,changed,origin,reconciliation)
     if(object[DEFER]){
         for(const key of changed){
             if(!index[key])continue
