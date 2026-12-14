@@ -80,8 +80,22 @@ function createStorage(access, {
         if (state) return await state
         state = (async () => {
             await mkdir(directory, { recursive: true })
-            const value = { directory, incoming: empty(join(directory, workerId + '.log')),
-                processing: empty(join(directory, workerId + '.process.log')),
+            const workerDirectory = join(directory, String(workerId))
+            await mkdir(workerDirectory, { recursive: true })
+            // Move legacy files only when the destination does not exist.
+            for (const [legacy, name] of [[workerId + '.process.log', 'process'], [workerId + '.log', 'incoming']]) {
+                const source = join(directory, legacy)
+                const destination = join(workerDirectory, name)
+                try { await stat(source) }
+                catch (error) { if (isMissingDiskError(error)) continue; throw error }
+                try {
+                    await stat(destination)
+                    throw new Error('Conflicting legacy oplog: ' + source)
+                } catch (error) { if (!isMissingDiskError(error)) throw error }
+                await rename(source, destination)
+            }
+            const value = { directory, incoming: empty(join(workerDirectory, 'incoming')),
+                processing: empty(join(workerDirectory, 'process')),
                 latest: new Map(), operations: Promise.resolve(), pendingOperations: 0, failure: undefined, running: undefined }
             await load(value.processing, value.latest)
             await load(value.incoming, value.latest)
