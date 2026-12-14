@@ -1,3 +1,4 @@
+import { dotNotationToObject } from '@cocreate/utils'
 import { init as initializePersistence } from './persistence.js'
 import planner from './trees/planner.js'
 import { Trees } from './trees/index.js'
@@ -74,7 +75,10 @@ async function createRuntime(server = {}, options = {}) {
 }
 
 async function init(server = {}, options = {}) {
-    const config = options.config ?? server.config?.get('db')
+    const config = defaultConfiguration()
+    const sysConfig = await server.config?.get('db')
+    if (sysConfig) dotNotationToObject(sysConfig, config)
+    if (options.config) dotNotationToObject(options.config, config)
     const runtime = await createRuntime(server, { ...options, config })
     if (server.organizationId) await runtime.initializeLocalOrganization()
     runtime.listen()
@@ -91,6 +95,11 @@ async function init(server = {}, options = {}) {
         close: runtime.close.bind(runtime)
     }
     databaseRuntimes.set(db, runtime)
+    if (server.organizationId && server.config?.query) {
+        server.db = db
+        const dbConfig = await server.config.query('db')
+        if (dbConfig) dotNotationToObject(dbConfig, db.config)
+    }
     return db
 }
 
