@@ -87,3 +87,16 @@ test('sync preserves complete local structural resources without timestamp diagn
     assert.deepEqual(reconcile(a, b, { ...resource, kind: 'branch' }), { external: a })
     assert.equal(log.mock.callCount(), 0)
 })
+
+test('sync uses creation time until a valid modification timestamp exists', t => {
+    const log = t.mock.method(console, 'error', () => {})
+    const a = JSON.stringify({ object: { uuid: 'item', created: { on: 100 }, name: 'old' } })
+    const b = JSON.stringify({ object: { uuid: 'item', created: { on: 200 }, name: 'new' } })
+    assert.deepEqual(reconcile(a, b, resource), { local: b })
+    assert.deepEqual(reconcile(b, a, resource), { external: b })
+    const modified = JSON.stringify({ object: { uuid: 'item', created: { on: 100 }, updated: { on: 300 }, name: 'modified' } })
+    assert.deepEqual(JSON.parse(reconcile(b, modified, resource).local), JSON.parse(modified))
+    const invalid = JSON.stringify({ object: { uuid: 'item', created: { on: 200 }, updated: { on: 'invalid' }, name: 'new' } })
+    assert.equal(JSON.parse(reconcile(a, invalid, resource).local).object.name, 'new')
+    assert.equal(log.mock.callCount(), 0)
+})
