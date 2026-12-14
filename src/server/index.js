@@ -112,8 +112,14 @@ async function init(server = {}, options = {}) {
     if (server.organizationId && server.config?.query) {
         server.db = db
         const dbConfig = await server.config.query('db')
-        if (dbConfig) dotNotationToObject(dbConfig, db.config)
-        validatePolicies(db.config)
+        if (dbConfig) {
+            const overrides = {}
+            dotNotationToObject(dbConfig, overrides)
+            for (const key of ['harvest', 'capacity'])
+                if (Object.hasOwn(overrides, key))
+                    dotNotationToObject({ [key]: overrides[key] }, config)
+        }
+        validatePolicies(config)
     }
     runtime.listen()
     return db
