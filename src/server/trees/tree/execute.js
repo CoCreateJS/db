@@ -8,7 +8,7 @@ const isRecord = value => value !== null && typeof value === 'object' && !Array.
 async function update(object, input, global = {}, origin) {
     const { uuid, $update, ...fields } = input
     const patch = { ...fields, ...global, ...$update }
-    const result = await applyUpdate(object, patch, { apply: (object, patch) => updateLeaf(object, patch, origin) })
+    const result = await applyUpdate(object, patch, { apply: (object, patch, reconciliation) => updateLeaf(object, patch, origin, reconciliation) })
     if (result.mutation) Object.assign(result.mutation, {
         uuid: object.uuid
     })
