@@ -348,7 +348,7 @@ test('eviction removes idle Trees during concurrent CRUD and recreated organizat
         await waitForIndex(runtime)
         await flushPersistence()
     } finally {
-        await db.persistence?.close()
+        await db.persistence?.idle()
         await db.trees.close()
     }
 })
