@@ -110,7 +110,8 @@ async function acquireAwareness(context, request) {
     if (!array || typeof server?.send !== 'function') return
     const awareness = typeof execute === 'function' ? resolvedAwareness.get(execute)?.get(organizationId) : undefined
     const payload = { execute: 'db.persistence.read', organizationId, kind, root, uuid }
-    if (awareness && server.id != null && !isAwarenessResource(awareness, request)) {
+    if (awareness && isAwarenessResource(awareness, request)) return
+    if (awareness && server.id != null) {
         try {
             const result = await execute({
                 execute: 'db.object.read', organizationId, storage: 'system',
