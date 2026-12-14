@@ -64,11 +64,11 @@ export async function init(options = {}) {
         const { operation } = request
         if (operation === 'clear') {
             if (clearing) await clearing
-            clearing = (async () => {
-                await idle()
-                storage.clear()
-                return await disk.execute(request)
-            })()
+            // Awareness may perform ordinary persistence requests while draining.
+            // Do not install the clear barrier until those requests have completed.
+            await idle()
+            if (clearing) await clearing
+            clearing = disk.execute(request)
             try { return await clearing } finally { clearing = undefined }
         }
         if (clearing) await clearing
