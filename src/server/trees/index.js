@@ -115,13 +115,17 @@ export class Trees {
 
     get(organizationId, uuid, config) {
         const entry = this.#entry(organizationId)
-        return this.#withOrganization(entry, () => this.#getTree(entry, uuid, config))
+        return this.#withOrganization(entry, async () => {
+            const tree = await this.#getTree(entry, uuid, config)
+            if (entry.eviction) this.#idle(entry, tree)
+            return tree
+        })
     }
 
     async #getTree(entry, uuid, config, ownedLayout = false) {
         const tables = entry.trees
         let tree = tables.get(uuid)
-        if (treeContexts.has(tree)) { this.#idle(entry, tree); tree = tables.get(uuid) }
+        if (treeContexts.has(tree) && !entry.eviction) { this.#idle(entry, tree); tree = tables.get(uuid) }
         if (!tree) {
             tree = new Tree()
             tree.uuid = uuid
@@ -172,7 +176,6 @@ export class Trees {
         if (error && entry.eviction) entry.eviction.reject(error)
         if (entry.eviction || this.#dropping.has(tree) || (this.options.config?.().harvest.enabled !== false && (this.options.diskFirst || context?.diskFirst)))
             this.#drop(entry, tree)
-        this.#evict(entry)
         this.scheduleHarvest()
     }
 
@@ -321,21 +324,20 @@ export class Trees {
             rootNamesByUuid: new Map(Object.entries(roots).map(([name, root]) => [root.uuid, name])),
             rootPaths: new Map(), rootLayouts: new Map(), resolving: new Map()
         })
-        const current = () => this.getOrganization(entry.uuid, entry.initialize)
         const root = Object.freeze({
             get: name => {
                 const roots = this.organizations.get(entry.uuid)?.roots ?? entry.roots
                 return structuredClone(name === undefined ? roots : roots[name])
             },
             execute: request => {
-                const operation = async () => this.#setRoots(await current(), request)
+                const operation = () => this.#setRoots(entry, request)
                 return guard ? guard(operation) : operation()
             }
         })
         const db = Object.freeze({
             root,
             execute: payload => {
-                const operation = async () => this.executeRequest(await current(), payload)
+                const operation = () => this.executeRequest(entry, payload)
                 return guard ? guard(operation) : operation()
             }
         })
@@ -349,7 +351,7 @@ export class Trees {
     }
 
     #setRoots(entry, request) {
-        return this.#withOrganization(entry, () => this.#updateRoots(entry, request))
+        return this.#acquireOrganization(entry, current => this.#updateRoots(current, request))
     }
 
     async #updateRoots(entry, { operation, path, data, serverId, workerId } = {}) {
@@ -544,10 +546,14 @@ export class Trees {
         return entries
     }
 
-    async executeRequest(entry, payload = {}) {
-        if (this.organizations.get(entry.uuid) !== entry)
+    async #acquireOrganization(entry, operation) {
+        while (this.organizations.get(entry.uuid) !== entry || !entry.organization)
             entry = await this.getOrganization(entry.uuid, entry.initialize)
-        return this.#withOrganization(entry, () => this.#executeRequest(entry, payload))
+        return this.#withOrganization(entry, () => operation(entry))
+    }
+
+    executeRequest(entry, payload = {}) {
+        return this.#acquireOrganization(entry, current => this.#executeRequest(current, payload))
     }
 
     async #executeRequest(entry, payload) {
