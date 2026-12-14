@@ -80,12 +80,21 @@ test('sync diagnoses missing document timestamps even without reconciliation wri
     assert.equal(log.mock.callCount(), 2)
 })
 
-test('sync preserves complete local structural resources without timestamp diagnostics', t => {
+test('sync selects complete structural resources by timestamp in either direction', t => {
     const log = t.mock.method(console, 'error', () => {})
-    const a = JSON.stringify({ length: 1, entries: [[1, ['a']]] })
-    const b = JSON.stringify({ length: 2, branches: [{ uuid: 'b' }] })
-    assert.deepEqual(reconcile(a, b, { ...resource, kind: 'branch' }), { external: a })
+    const a = JSON.stringify({ created: { on: 100 }, length: 1, entries: [[1, ['a']]] })
+    const b = JSON.stringify({ created: { on: 100 }, updated: { on: 200 }, length: 2, branches: [{ uuid: 'b' }] })
+    for (const kind of ['roots', 'root', 'branch']) {
+        const target = { ...resource, kind }
+        assert.deepEqual(reconcile(a, b, target), { local: b })
+        assert.deepEqual(reconcile(b, a, target), { external: b })
+        assert.deepEqual(reconcile(b, b, target), {})
+        assert.deepEqual(reconcile(a, undefined, target), { external: a })
+    }
     assert.equal(log.mock.callCount(), 0)
+    const missing = JSON.stringify({ length: 0 })
+    assert.deepEqual(reconcile(missing, b, { ...resource, kind: 'branch' }), { local: b })
+    assert.equal(log.mock.callCount(), 1)
 })
 
 test('sync uses creation time until a valid modification timestamp exists', t => {
