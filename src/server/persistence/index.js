@@ -1,6 +1,8 @@
 import { initDisk, isMissingDiskError } from './disk.js'
 export { persistencePath, relativePath, pathSegments, isMissingDiskError } from './disk.js'
 
+import { exportResources } from './export.js'
+import { importResources } from './import.js'
 import { initStorage } from './storage.js'
 import { initAwareness } from './awareness.js'
 export { resolveAwareness, mirrorAwareness } from './awareness.js'
@@ -10,6 +12,52 @@ export async function init(options = {}) {
     const { notify } = awareness
     const disk = await initDisk(options, request => { storage.publish(request); notify(request) })
     const storage = initStorage(options, disk)
+    async function* destinations(request) {
+        const { storage: selector, server } = request
+        if (selector !== undefined) {
+            for (const storage of await storage.getStorages(request)) yield storage
+        }
+        if (server !== undefined) {
+            if (typeof options.server?.send !== 'function') throw new Error('Server transport unavailable')
+            for (const target of Array.isArray(server) ? server : [server]) {
+                yield {
+                    async execute({ operation, ...resource }) {
+                        const response = await options.server.send({
+                            ...resource, execute: 'db.persistence.' + operation, server: target
+                        })
+                        if (response?.success !== true) throw new Error('Remote persistence ' + operation + ' failed')
+                        return response.data
+                    }
+                }
+            }
+        }
+    }
+    async function transfer(request) {
+        let count = 0, selected = false
+        for await (const destination of destinations(request)) {
+            selected = true
+            if (request.operation === 'export') {
+                const result = await exportResources(request, {
+                    list: disk.list, execute: disk.execute,
+                    async write(resource) {
+                        const result = await destination.execute(resource)
+                        if (result?.accepted === false || result?.success === false)
+                            throw new Error('Export write failed: ' + resource.uuid)
+                    }
+                })
+                count += result.count
+            } else {
+                const result = await importResources(request, {
+                    list: resource => destination.execute(resource),
+                    read: resource => destination.execute(resource),
+                    execute: resource => disk.execute({ ...resource, bucketCache: true })
+                })
+                count += result.count
+            }
+        }
+        if (!selected) throw new Error('No persistence transfer destination or source selected')
+        return { count }
+    }
     let clearing
     async function execute(request) {
         const { operation } = request
@@ -63,7 +111,7 @@ export async function init(options = {}) {
     }
     await disk.recover()
     await disk.idle()
-    return { execute, async close() { awareness.close(); await idle() } }
+    return { execute, transfer, async close() { awareness.close(); await idle() } }
 }
 export const emptyPersistence = Object.freeze({
     execute(request) {

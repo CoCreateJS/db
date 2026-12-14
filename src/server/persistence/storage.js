@@ -39,7 +39,7 @@ export function initStorage(options, { resolvePath: keyFor, physical }) {
         return data
     }
     return {
-        publish, execute,
+        publish, execute, getStorages,
         clear: () => pending.clear(),
         invalidate: request => pending.delete(keyFor(request)),
         deleted: request => pending.get(keyFor(request))?.operation === 'delete',
