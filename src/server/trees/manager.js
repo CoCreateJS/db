@@ -72,14 +72,18 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         indexCount = db.config.indexes.length
         return changed
     }
-    function submit(request) {
-        Promise.resolve(owner.persistence.execute({ organizationId: owner.organizationId ?? owner.uuid,
-            root: owner.uuid, path: owner.path, ...request })).catch(console.error)
+    async function submit(request) {
+        const result = await owner.persistence.execute({ organizationId: owner.organizationId ?? owner.uuid,
+            root: owner.uuid, path: owner.path, ...request })
+        if (result?.accepted === false || result?.success === false)
+            throw Error('Persistence handoff failed: ' + request.uuid)
     }
-    function storeChanges(leaves, branches, config) {
-        for (const uuid in leaves) submit({ ...leaves[uuid], kind: 'leaf', uuid })
-        for (const uuid in branches) submit({ ...branches[uuid], kind: 'branch', uuid })
-        if (config) submit({ operation: 'write', kind: 'root', uuid: owner.uuid, revision: touchRevision(db.config), data: JSON.stringify(db.config) })
+    async function storeChanges(leaves, branches, config) {
+        const pending = []
+        for (const uuid in leaves) pending.push(submit({ ...leaves[uuid], kind: 'leaf', uuid }))
+        for (const uuid in branches) pending.push(submit({ ...branches[uuid], kind: 'branch', uuid }))
+        if (config) pending.push(submit({ operation: 'write', kind: 'root', uuid: owner.uuid, revision: touchRevision(db.config), data: JSON.stringify(db.config) }))
+        await Promise.all(pending)
     }
     for (const rootBranchRef of db.config.indexes) {
         if (!rootBranchRef || typeof rootBranchRef.key !== 'string' || typeof rootBranchRef.type !== 'string' || typeof rootBranchRef.uuid !== 'string') throw Error('Invalid root branch reference')
@@ -90,9 +94,9 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         if (rootBranchRef.key !== '_tree') {
             tree.recoverRoot = () => recoverIndex(rootBranchRef)
             tree.persistRoot = async () => {
-                storeChanges(undefined, db.local.takeChanges(tree))
+                await storeChanges(undefined, db.local.takeChanges(tree))
                 syncRootBranchRef(tree)
-                storeChanges(undefined, undefined, configurationChanged())
+                await storeChanges(undefined, undefined, configurationChanged())
             }
         }
         const fields = db.tree
@@ -192,7 +196,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
                 leaves[leaf.uuid] = { operation: record.operation, revision: record.revision, ...record.origin,
                     ...(record.operation === 'write' ? { data: JSON.stringify({ object: leaf }) } : {}) }
             }
-            storeChanges(leaves, db.local?.takeChanges(), configurationChanged())
+            await storeChanges(leaves, db.local?.takeChanges(), configurationChanged())
             indexed = true
         } catch (error) {
             for (const {leaf,record} of batch) enqueue(leaf, record, true)
@@ -299,7 +303,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         syncRootBranchRefs()
         const branches = db.local?.takeChanges()
         const config = configurationChanged()
-        storeChanges(undefined, branches, config)
+        await storeChanges(undefined, branches, config)
     }
 
     async function visitRange(key, valueType, { min, max, branchUuid } = {}, visit) {
@@ -447,7 +451,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
                 configurationDirty = true
             touchRevision(db.config)
                 const config = configurationChanged()
-                if (config) submit({ operation: 'write', kind: 'root', uuid: owner.uuid, data: JSON.stringify(db.config) })
+                if (config) await submit({ operation: 'write', kind: 'root', uuid: owner.uuid, data: JSON.stringify(db.config) })
             } finally { await activity.release() }
         },
         restoreLeaf, close, pendingIndex, operation: beginOperation, readIndex, getRootBranchRefs }
