@@ -258,8 +258,8 @@ export class Branches {
         }else group[1].splice(j,0,entry)
         entry.index=node;entry.tree=this
         if(this.resolveLeaf||this.local?.resolveLeaf)entry.releaseObject?.()
-        if(added){for(let branch=node;branch;branch=branch.parent)branch.length++;this.refreshInserted(node)}
-        else this.refresh(node)
+        if(added){for(let branch=node;branch;branch=branch.parent)branch.length++;return this.refreshInserted(node)}
+        return this.refresh(node)
     }
     insert(entry,start){
         const node=this.locateResident(entry,start??this.rootBranch)
@@ -273,27 +273,32 @@ export class Branches {
         }
         return entries.length
     }
-    refreshInserted(node){
+    async refreshInserted(node){
         while(node){
             node.refreshBounds()
             const count=node.branches?.length??node.length
             const capacity=node.branches?this.size:this.leafSize
-            if(count>capacity)this.split(node)
+            if(count>capacity)await this.split(node)
             node=node.parent
         }
     }
-    refresh(node){
+    async refresh(node){
         while (node) {
             node.refresh()
             const count = node.branches?.length ?? node.length
             const capacity = node.branches ? this.size : this.leafSize
-            if (count > capacity) this.split(node)
+            if (count > capacity) await this.split(node)
             node = node.parent
         }
     }
-    split(node){
+    async split(node){
         const right=new Branch(node.parent,this)
-        if(node.branches){right.branches=node.branches.splice(Math.ceil(node.branches.length/2));delete right.entries;for(const p of right.branches)if(p instanceof Branch){p.parent=right;p.parentUuid=right.uuid}}
+        if(node.branches){
+            const cut=Math.ceil(node.branches.length/2)
+            for(let i=cut;i<node.branches.length;i++)await this.resolveChild(node,i)
+            right.branches=node.branches.splice(cut);delete right.entries
+            for(const p of right.branches){p.parent=right;p.parentUuid=right.uuid;p.refreshBounds()}
+        }
         else {
             const cut=Math.ceil(node.length/2);let count=0,i=0
             while(count+node.entries[i][1].length<cut)count+=node.entries[i++][1].length
@@ -303,7 +308,7 @@ export class Branches {
             for(const [,entries] of right.entries)for(const entry of entries)entry.index=right
         }
         node.refresh();right.refresh()
-        if(!node.parent){const rootBranch=new Branch(null,this);delete rootBranch.entries;rootBranch.branches=[node,right];rootBranch.length=node.length+right.length;node.parent=right.parent=rootBranch;node.parentUuid=right.parentUuid=rootBranch.uuid;this.rootBranch=rootBranch}
+        if(!node.parent){const rootBranch=new Branch(null,this);delete rootBranch.entries;rootBranch.branches=[node,right];rootBranch.length=node.length+right.length;node.parent=right.parent=rootBranch;node.parentUuid=right.parentUuid=rootBranch.uuid;node.refreshBounds();right.refreshBounds();rootBranch.refreshBounds();this.rootBranch=rootBranch}
         else {right.parent.branches.splice(right.parent.branches.indexOf(node)+1,0,right);right.parentUuid=right.parent.uuid}
     }
     async remove(entry){
@@ -312,7 +317,7 @@ export class Branches {
         group[1].splice(j,1);if(!group[1].length)node.entries.splice(i,1);entry.index=null
         let p=node
         while(p){p.refresh();const parent=p.parent;if(!p.length&&parent){parent.branches.splice(parent.branches.indexOf(p),1);await this.local?.discard(p);p.parent=null;p.parentUuid=null}p=parent}
-        while(this.rootBranch.branches?.length===1){const old=this.rootBranch;this.rootBranch=await this.resolveChild(old,0);this.rootBranch.parent=null;this.rootBranch.parentUuid=null;await this.local?.discard(old)}
+        while(this.rootBranch.branches?.length===1){const old=this.rootBranch;this.rootBranch=await this.resolveChild(old,0);this.rootBranch.parent=null;this.rootBranch.parentUuid=null;this.rootBranch.refreshBounds();await this.local?.discard(old)}
         if(!this.rootBranch.length){await this.local?.discard(this.rootBranch);this.rootBranch=new Branch(null,this)}
     }
     async move(entry,value,write){
