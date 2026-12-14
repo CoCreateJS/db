@@ -379,9 +379,18 @@ class DB {
                 if (operation === 'list') {
                     if (kind !== 'directory') throw new Error('Persistence list requires directory kind')
                     resource.path = encodeURIComponent(organizationId).replaceAll('.', '%2E')
-                    if (root) resource.path += '/' + encodeURIComponent(root).replaceAll('.', '%2E')
+                    if (root !== undefined) {
+                        if (typeof root !== 'string' || !root) throw new TypeError('Root UUID is required')
+                        resource.path += '/' + encodeURIComponent(root).replaceAll('.', '%2E')
+                    }
                 } else if (!['roots', 'root', 'branch', 'leaf'].includes(kind)) {
                     throw new Error('Unsupported persistence resource kind')
+                }
+                if (kind === 'roots') {
+                    resource.root = organizationId
+                    resource.uuid = organizationId
+                } else if (kind === 'root') {
+                    resource.uuid = uuid ?? root
                 }
                 if (operation === 'write') {
                     if (typeof data !== 'string') throw new TypeError('Persistence write requires string data')

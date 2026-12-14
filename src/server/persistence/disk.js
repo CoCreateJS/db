@@ -298,6 +298,8 @@ export function persistencePath(request) {
     const { directoryOperation } = validateShape(request)
     if (operation === 'clear') return undefined
     if (directoryOperation || kind === 'file') return relativePath(path, operation === 'list')
+    if (organizationId !== undefined && (typeof organizationId !== 'string' || !organizationId))
+        throw new TypeError('Disk organizationId must be a non-empty string')
     const organization = organizationId === undefined ? '' : `${encodeComponent(organizationId)}/`
     if (kind === 'roots') return `${organization}roots.json`
     if (typeof root !== 'string' || !root) throw new TypeError('Disk root, branch and leaf requests require root')
