@@ -300,6 +300,9 @@ process.on('uncaughtExceptionMonitor', error => process.send?.({ event: 'fatal',
 process.on('disconnect', async () => {
     clearInterval(telemetry)
     clearInterval(resources)
-    if (!closed) await runtime.trees.close(); await runtime.persistence?.close().catch(() => {})
+    if (!closed) {
+        await runtime.trees.close()
+        await runtime.persistence?.close()
+    }
     process.exit(0)
 })
