@@ -10,8 +10,8 @@ import DB, { Tree } from '@cocreate/db'
 
 const db = await DB.init(server, { prompt: false, persistence: false })
 await db.execute(payload)
-await db.persistence?.close()
 await db.trees.close()
+await db.persistence?.idle()
 
 const tree = new Tree()
 await tree.init({ uuid: primaryUuid, roots: { object: {} } })
