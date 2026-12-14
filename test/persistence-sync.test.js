@@ -4,6 +4,10 @@ import { reconcile, syncResources } from '../src/server/persistence/sync.js'
 
 const resource = { organizationId: 'org', root: 'tree', kind: 'leaf', uuid: 'item' }
 const data = (on, fields = {}) => JSON.stringify({ object: { uuid: 'item', updated: { on }, ...fields } })
+function assertChanges(actual, expected) {
+    const parse = changes => Object.fromEntries(Object.entries(changes).map(([side, value]) => [side, JSON.parse(value)]))
+    assert.deepEqual(parse(actual), parse(expected))
+}
 const older = '2026-01-01T00:00:00Z'
 const newer = '2026-01-02T00:00:00Z'
 
@@ -21,33 +25,34 @@ test('sync merges unique fields and gives newer values precedence in either dire
 test('sync writes only changed sides and copies missing external resources', () => {
     const a = data(older, { name: 'old' })
     const b = data(newer, { name: 'new' })
-    assert.deepEqual(reconcile(a, a, resource), {})
-    assert.deepEqual(reconcile(a, undefined, resource), { external: a })
-    assert.deepEqual(reconcile(undefined, a, resource), { local: a })
-    assert.deepEqual(reconcile(undefined, undefined, resource), {})
-    assert.deepEqual(reconcile(a, b, resource), { local: b })
-    assert.deepEqual(reconcile(b, a, resource), { external: b })
-    assert.deepEqual(reconcile(b, data(newer, { name: 'other' }), resource), { external: b })
+    assertChanges(reconcile(a, a, resource), {})
+    assertChanges(reconcile(a, undefined, resource), { external: a })
+    assertChanges(reconcile(undefined, a, resource), { local: a })
+    assertChanges(reconcile(undefined, undefined, resource), {})
+    assertChanges(reconcile(a, b, resource), { local: b })
+    assertChanges(reconcile(b, a, resource), { external: b })
+    assertChanges(reconcile(b, data(newer, { name: 'other' }), resource), { external: b })
 })
 
 test('sync reports missing timestamps with resource identity and continues', t => {
     const log = t.mock.method(console, 'error', () => {})
     const a = JSON.stringify({ object: { uuid: 'item', name: 'old' } })
     const b = data(newer, { name: 'new' })
-    assert.deepEqual(reconcile(a, b, resource), { local: b })
-    assert.deepEqual(reconcile(b, a, resource), { external: b })
+    assertChanges(reconcile(a, b, resource), { local: b })
+    assertChanges(reconcile(b, a, resource), { external: b })
     assert.equal(log.mock.callCount(), 2)
     assert.deepEqual(log.mock.calls[0].arguments[1], {
         organizationId: 'org', uuid: 'item', kind: 'leaf', local: true, external: false
     })
     const c = JSON.stringify({ object: { uuid: 'item', name: 'other' } })
-    assert.deepEqual(reconcile(a, c, resource), { external: a })
+    assertChanges(reconcile(a, c, resource), { external: a })
     assert.equal(log.mock.callCount(), 3)
 })
 
 test('sync traverses the union of selected local and destination resources', async () => {
     const a = data(older, { name: 'old', local: true })
     const b = data(newer, { name: 'new', remote: true })
+    const remoteOnly = JSON.stringify({ object: { uuid: 'remote-only', updated: { on: newer }, name: 'remote' } })
     const localWrites = [], externalWrites = [], reads = []
     const result = await syncResources({ organizationId: 'org', root: 'tree' }, {
         async *list(request) {
@@ -66,7 +71,7 @@ test('sync traverses the union of selected local and destination resources', asy
         async read(request) {
             if (request.kind !== 'leaf') return undefined
             reads.push(request)
-            return b
+            return request.uuid === 'remote-only' ? remoteOnly : b
         },
         async write(request) { externalWrites.push(request) },
         async writeLocal(request) { localWrites.push(request) }
@@ -75,7 +80,7 @@ test('sync traverses the union of selected local and destination resources', asy
     assert.deepEqual(reads, [{ ...resource, operation: 'read', localOnly: true }, { ...resource, uuid: 'remote-only', operation: 'read', localOnly: true }])
     assert.equal(localWrites.length, 2)
     assert.equal(localWrites[1].uuid, 'remote-only')
-    assert.equal(localWrites[1].data, b)
+    assert.deepEqual(JSON.parse(localWrites[1].data), JSON.parse(remoteOnly))
     assert.equal(externalWrites.length, 1)
     assert.deepEqual(localWrites[0], externalWrites[0])
     assert.equal(localWrites[0].operation, 'write')
@@ -87,8 +92,8 @@ test('sync traverses the union of selected local and destination resources', asy
 test('sync diagnoses missing document timestamps even without reconciliation writes', t => {
     const log = t.mock.method(console, 'error', () => {})
     const a = JSON.stringify({ object: { uuid: 'item' } })
-    assert.deepEqual(reconcile(a, a, resource), {})
-    assert.deepEqual(reconcile(a, undefined, resource), { external: a })
+    assertChanges(reconcile(a, a, resource), {})
+    assertChanges(reconcile(a, undefined, resource), { external: a })
     assert.equal(log.mock.callCount(), 2)
 })
 
@@ -98,14 +103,14 @@ test('sync selects complete structural resources by timestamp in either directio
     const b = JSON.stringify({ created: { on: 100 }, updated: { on: 200 }, length: 2, branches: [{ uuid: 'b' }] })
     for (const kind of ['roots', 'root', 'branch']) {
         const target = { ...resource, kind }
-        assert.deepEqual(reconcile(a, b, target), { local: b })
-        assert.deepEqual(reconcile(b, a, target), { external: b })
-        assert.deepEqual(reconcile(b, b, target), {})
-        assert.deepEqual(reconcile(a, undefined, target), { external: a })
+        assertChanges(reconcile(a, b, target), { local: b })
+        assertChanges(reconcile(b, a, target), { external: b })
+        assertChanges(reconcile(b, b, target), {})
+        assertChanges(reconcile(a, undefined, target), { external: a })
     }
     assert.equal(log.mock.callCount(), 0)
     const missing = JSON.stringify({ length: 0 })
-    assert.deepEqual(reconcile(missing, b, { ...resource, kind: 'branch' }), { local: b })
+    assertChanges(reconcile(missing, b, { ...resource, kind: 'branch' }), { local: b })
     assert.equal(log.mock.callCount(), 1)
 })
 
@@ -113,8 +118,8 @@ test('sync uses creation time until a valid modification timestamp exists', t =>
     const log = t.mock.method(console, 'error', () => {})
     const a = JSON.stringify({ object: { uuid: 'item', created: { on: 100 }, name: 'old' } })
     const b = JSON.stringify({ object: { uuid: 'item', created: { on: 200 }, name: 'new' } })
-    assert.deepEqual(reconcile(a, b, resource), { local: b })
-    assert.deepEqual(reconcile(b, a, resource), { external: b })
+    assertChanges(reconcile(a, b, resource), { local: b })
+    assertChanges(reconcile(b, a, resource), { external: b })
     const modified = JSON.stringify({ object: { uuid: 'item', created: { on: 100 }, updated: { on: 300 }, name: 'modified' } })
     assert.deepEqual(JSON.parse(reconcile(b, modified, resource).local), JSON.parse(modified))
     const invalid = JSON.stringify({ object: { uuid: 'item', created: { on: 200 }, updated: { on: 'invalid' }, name: 'new' } })
