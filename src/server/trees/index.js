@@ -142,7 +142,7 @@ export class Trees {
 
     #idle(entry, tree) {
         const context = treeContexts.get(tree)
-        if ((this.options.diskFirst || context.diskFirst) && context.canDrop && entry.trees.get(tree.uuid) === tree)
+        if (this.options.config?.().harvest.enabled !== false && (this.options.diskFirst || context.diskFirst) && context.canDrop && entry.trees.get(tree.uuid) === tree)
             entry.trees.delete(tree.uuid)
         this.scheduleHarvest()
     }
@@ -179,7 +179,7 @@ export class Trees {
         if (limit !== Infinity && (!Number.isInteger(limit) || limit < 0)) throw new TypeError('Harvesting limit must be a non-negative integer')
         let count = 0
         const remove = tree => {
-            if (pressure && !this.harvesting || !treeContexts.get(tree)?.canDrop || this.organizations.get(tree.organizationId)?.trees.get(tree.uuid) !== tree) return
+            if (pressure && (!this.harvesting || this.options.config?.().harvest.enabled === false) || !treeContexts.get(tree)?.canDrop || this.organizations.get(tree.organizationId)?.trees.get(tree.uuid) !== tree) return
             this.organizations.get(tree.organizationId).trees.delete(tree.uuid)
             count++
         }
@@ -204,11 +204,11 @@ export class Trees {
     }
 
     scheduleHarvest() {
-        if (!this.harvesting || this.scheduled) return
+        if (!this.harvesting || this.scheduled || this.options.config?.().harvest.enabled === false) return
         this.scheduled = true
         let failed = false
         this.harvestQueue = (async () => {
-            while (this.harvesting) {
+            while (this.harvesting && this.options.config?.().harvest.enabled !== false) {
                 if (!(await this.harvest({ limit: 1, pressure: true })).count) break
                 await new Promise(resolve => setTimeout(resolve, 0))
             }
@@ -218,7 +218,7 @@ export class Trees {
             // marked scheduled. If that happens after the pass's last eligibility
             // check, the newly droppable tree would otherwise wait for another
             // pressure/idle event. Recheck after clearing the guard to close that gap.
-            if (!failed && this.harvesting && this.#lowestWeight())
+            if (!failed && this.harvesting && this.options.config?.().harvest.enabled !== false && this.#lowestWeight())
                 this.scheduleHarvest()
         })
     }
