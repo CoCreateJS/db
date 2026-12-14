@@ -82,7 +82,6 @@ async function createRuntime(server = {}, options = {}) {
         await persistence.execute({ operation: 'clear', kind: 'directory' })
     }
     db = new DB({ ...options, config, server, mode, persistence, memoryBaseline, path })
-    if (mode === 'disk-first') db.setDiskFirst(true)
     return db
 }
 
