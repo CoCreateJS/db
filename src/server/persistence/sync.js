@@ -26,21 +26,25 @@ function merge(older, newer) {
 
 // Reconcile serialized resources without performing any persistence operations.
 export function reconcile(local, external, resource) {
-    if (external == null) return { external: local }
     const left = JSON.parse(local)
-    const right = JSON.parse(external)
-    if (isDeepStrictEqual(left, right)) return {}
-
+    const right = external == null ? undefined : JSON.parse(external)
     const localTime = timestamp(left)
-    const externalTime = timestamp(right)
-    if (localTime === undefined || externalTime === undefined)
+    const externalTime = right === undefined ? undefined : timestamp(right)
+    if (resource.kind === 'leaf' && (localTime === undefined || (right !== undefined && externalTime === undefined)))
         console.error('Sync resource missing valid updated.on', {
             organizationId: resource.organizationId,
             uuid: resource.uuid,
             kind: resource.kind,
             local: localTime === undefined,
-            external: externalTime === undefined
+            external: right !== undefined && externalTime === undefined
         })
+
+    if (right === undefined) return { external: local }
+    if (isDeepStrictEqual(left, right)) return {}
+
+    // Native index/configuration resources are not independent document fields.
+    // Preserve the local structural resource as a whole.
+    if (resource.kind !== 'leaf') return { external: local }
 
     const merged = (localTime ?? -Infinity) >= (externalTime ?? -Infinity)
         ? merge(right, left) : merge(left, right)
