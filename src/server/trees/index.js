@@ -89,7 +89,7 @@ export class Trees {
     #entry(uuid) {
         let entry = this.organizations.get(uuid)
         if (!entry) {
-            entry = { uuid, trees: new Map() }
+            entry = { uuid, trees: new Map(), active: 0 }
             this.organizations.set(uuid, entry)
         }
         return entry
@@ -98,7 +98,7 @@ export class Trees {
     getOrganization(uuid, initialize) {
         const entry = this.#entry(uuid)
         if (!entry.ready) {
-            const ready = Promise.resolve().then(async () => {
+            const ready = this.#withOrganization(entry, async () => {
                 entry.organization = await initialize(entry)
                 return entry
             })
@@ -113,7 +113,8 @@ export class Trees {
     }
 
     get(organizationId, uuid, config) {
-        return this.#getTree(this.#entry(organizationId), uuid, config)
+        const entry = this.#entry(organizationId)
+        return this.#withOrganization(entry, () => this.#getTree(entry, uuid, config))
     }
 
     async #getTree(entry, uuid, config, ownedLayout = false) {
@@ -144,6 +145,20 @@ export class Trees {
 
     #dropping = new WeakSet()
 
+    async #withOrganization(entry, operation) {
+        entry.active++
+        try { return await operation() }
+        finally { entry.active--; this.#evict(entry) }
+    }
+
+    #evict(entry) {
+        if (!entry.eviction || entry.active) return
+        for (const tree of entry.trees.values()) this.#drop(entry, tree)
+        if (entry.trees.size) return
+        if (this.organizations.get(entry.uuid) === entry) this.organizations.delete(entry.uuid)
+        entry.eviction.resolve()
+    }
+
     #drop(entry, tree) {
         if (!treeContexts.get(tree)?.canDrop || entry?.trees.get(tree.uuid) !== tree) return false
         entry.trees.delete(tree.uuid)
@@ -155,6 +170,7 @@ export class Trees {
         const context = treeContexts.get(tree)
         if (this.#dropping.has(tree) || (this.options.config?.().harvest.enabled !== false && (this.options.diskFirst || context?.diskFirst)))
             this.#drop(entry, tree)
+        this.#evict(entry)
         this.scheduleHarvest()
     }
 
@@ -320,8 +336,11 @@ export class Trees {
         await persistence.execute(request)
     }
 
-    async #setRoots(entry, { operation, path, data, serverId, workerId } = {}) {
-        if (entry.closed) throw new Error('Organization Trees are closed')
+    #setRoots(entry, request) {
+        return this.#withOrganization(entry, () => this.#updateRoots(entry, request))
+    }
+
+    async #updateRoots(entry, { operation, path, data, serverId, workerId } = {}) {
         if (operation !== 'set') throw new TypeError(`Unsupported roots operation: ${operation}`)
         if (path !== undefined && typeof path !== 'string') throw new TypeError('Root path must be a string')
         const previousRoots = entry.roots
@@ -513,7 +532,11 @@ export class Trees {
         return entries
     }
 
-    async executeRequest(entry, payload = {}) {
+    executeRequest(entry, payload = {}) {
+        return this.#withOrganization(entry, () => this.#executeRequest(entry, payload))
+    }
+
+    async #executeRequest(entry, payload) {
         const [target, operation] = String(payload.execute ?? '').split('.')
         const filter = payload.filter?.isFilter === false ? undefined : payload.filter
         const start = filter?.startingIndex ?? filter?.index ?? 0
@@ -523,7 +546,6 @@ export class Trees {
             ...(filter ? { filter: { ...filter, startingIndex: start, index: start, limit, count: 0 } } : {})
         })
         try {
-            if (entry.closed) throw new Error('Organization Trees are closed')
             if (!['create', 'read', 'update', 'delete'].includes(operation)) throw new Error(`Unsupported CRUD operation: ${payload.execute}`)
             if (filter && (!Number.isSafeInteger(start) || start < 0 || !Number.isSafeInteger(limit) || limit < 0)) throw new Error('invalid pagination')
             if (operation === 'create' && filter) throw new Error('Filters are not supported for create')
@@ -595,16 +617,18 @@ export class Trees {
     }
 
     async close(organizationId) {
-        if (organizationId === undefined) this.harvesting = false
-        await this.harvestQueue
-        if (this.error) throw this.error
+        const pending = []
         for (const [id, entry] of this.organizations) {
             if (organizationId !== undefined && id !== organizationId) continue
-            entry.closed = true
-            await Promise.all([...entry.trees.values()].map(tree => tree.close()))
-            entry.trees.clear()
-            this.organizations.delete(id)
+            if (!entry.eviction) {
+                let resolve
+                const promise = new Promise(done => { resolve = done })
+                entry.eviction = { promise, resolve }
+            }
+            pending.push(entry.eviction.promise)
+            this.#evict(entry)
         }
+        await Promise.all(pending)
         return { success: true }
     }
 }
