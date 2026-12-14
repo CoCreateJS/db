@@ -79,7 +79,7 @@ async function init(server = {}, options = {}) {
     if (server.organizationId) await runtime.initializeLocalOrganization()
     runtime.listen()
     const db = {
-        get config() { return runtime.config },
+        config: runtime.config,
         get availableMemory() { return runtime.memory.availableMemory },
         organizations: runtime.organizations,
         getOrganizationId: runtime.getOrganizationId.bind(runtime),
@@ -122,7 +122,7 @@ class DB {
             policy.resumeAt < 0 || policy.resumeAt >= policy.rejectAt || policy.rejectAt > 100)
             throw new TypeError('memory requires 0 <= retainAt < harvestAt <= 100 and 0 <= resumeAt < rejectAt <= 100')
         config.memory = policy
-        this.initialConfig = config
+        this.config = config
         this.mode = mode
         this.planner = plan
         this.#server = server
@@ -239,7 +239,7 @@ class DB {
 
     async #initializeOrganization(entry, record, platform) {
         const uuid = entry.uuid
-        const roots = record ? record.roots : this.initialConfig.roots
+        const roots = record ? record.roots : this.config.roots
         const organization = await this.trees.initializeOrganization(entry, { roots }, {
             path: this.#treeOptions.path, treeOptions: this.#treeOptions,
             guard: operation => this.#track(operation)
@@ -287,8 +287,8 @@ class DB {
 
     #platformScope() {
         return {
-            storage: this.initialConfig.storage ?? 'production',
-            database: this.initialConfig.database ?? 'app'
+            storage: this.config.storage ?? 'production',
+            database: this.config.database ?? 'app'
         }
     }
 
@@ -307,16 +307,15 @@ class DB {
         memory.currentAvailableMemory = currentAvailable
         memory.nodeUsedPercent = usedPercent
         memory.peakNodeUsedPercent = Math.max(memory.peakNodeUsedPercent, usedPercent)
-        if (usedPercent >= this.initialConfig.memory.rejectAt) memory.rejecting = true
-        else if (usedPercent <= this.initialConfig.memory.resumeAt) memory.rejecting = false
+        if (usedPercent >= this.config.memory.rejectAt) memory.rejecting = true
+        else if (usedPercent <= this.config.memory.resumeAt) memory.rejecting = false
         let active = memory.harvesting
-        if (usedPercent >= this.initialConfig.memory.harvestAt) active = true
-        else if (usedPercent <= this.initialConfig.memory.retainAt) active = false
+        if (usedPercent >= this.config.memory.harvestAt) active = true
+        else if (usedPercent <= this.config.memory.retainAt) active = false
         memory.harvesting = active
         this.trees.setPressure(active).catch(error => { memory.harvestError = error })
     }
 
-    get config() { return structuredClone(this.initialConfig) }
     setDiskFirst(enabled) {
         this.trees.options.diskFirst = Boolean(enabled)
         return this.trees.options.diskFirst
@@ -336,7 +335,7 @@ class DB {
             this.#beginSend(allowDuringClose)
             started = true
             if (this.#persistence && this.memory.rejecting)
-                throw capacityError(this.memory.nodeUsedPercent, this.initialConfig.memory.rejectAt)
+                throw capacityError(this.memory.nodeUsedPercent, this.config.memory.rejectAt)
             if (typeof execute === 'string' && execute.startsWith('db.persistence.')) {
                 const operation = execute.slice('db.persistence.'.length)
                 if (!['read', 'write', 'delete', 'has', 'list'].includes(operation))
