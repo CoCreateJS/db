@@ -305,7 +305,7 @@ export class Trees {
         const stored = await persistence.execute({ operation: 'read', kind: 'roots', organizationId: entry.uuid, root: entry.uuid, uuid: entry.uuid, path })
         const restore = data => {
             const stored = JSON.parse(data)
-            const value = stored.roots && isRecord(stored.created) && Object.hasOwn(stored.created, 'on') ? stored.roots : stored
+            const value = isRecord(stored?.roots) && typeof stored.roots.uuid !== 'string' && (Object.hasOwn(stored, 'created') || Object.hasOwn(stored, 'updated')) ? stored.roots : stored
             if (value !== stored) {
                 entry.created = stored.created
                 entry.updated = stored.updated
