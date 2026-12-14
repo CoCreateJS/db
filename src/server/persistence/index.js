@@ -90,12 +90,9 @@ export async function init(options = {}) {
         if (request.localOnly || (operation !== 'list' && (await disk.deleted(request) || storage.deleted(request))))
             return operation === 'has' ? false : operation === 'list' ? [] : undefined
         if (operation === 'read' && !request._dbAwareness) data = await awareness.acquire(request)
-        if (data === undefined || operation !== 'read') {
-            data = await storage.execute(request, data)
-        }
+        if (data === undefined || operation !== 'read') data = await storage.execute(request, data)
         if (operation === 'read' && data !== undefined) {
-            const latest = await disk.execute(request)
-            if (latest !== undefined || await disk.deleted(request)) return latest
+            if (storage.deleted(request)) return undefined
             const cached = await disk.execute({ ...request, operation: 'write', data,
                 bucketCache: true, onlyIfMissing: true })
             if (cached.accepted === false) return data
