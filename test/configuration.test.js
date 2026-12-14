@@ -33,43 +33,43 @@ test('configuration sources merge by precedence into the live DB configuration o
         assert.deepEqual(Object.keys(db.config.roots), ['object'])
         assert.equal(databaseRuntimes.get(db).trees.options.config(), liveConfig)
         assert.equal(server.listenerCount('telemetry'), 1)
-    } finally { await db.persistence?.close(); await db.trees.close() }
+    } finally { await db.trees.close(); await db.persistence?.idle() }
 })
 
-test('disk-first waits for the local leaf write and persistence closes once before tree shutdown', async () => {
+test('disk-first waits for the local leaf write and persistence drains after tree eviction', async () => {
     const persistence = new MemoryDisk()
-    let closeCount = 0
-    persistence.close = async () => { closeCount++ }
+    let idleCount = 0
+    persistence.idle = async () => { idleCount++ }
     const db = await DB.init({}, { persistence, mode: 'disk-first', roots: { object: {} } })
     const response = await db.execute({ organizationId: 'disk-first-org', storage: 'test', database: 'app',
         array: 'items', execute: 'object.create', object: { value: 1 } })
     assert.equal(response.success, true)
     assert.ok(persistence.events.some(event => event.endsWith('-write')), persistence.events.join(', '))
-    assert.equal(closeCount, 0)
-    await db.persistence?.close()
+    assert.equal(idleCount, 0)
     await db.trees.close()
-    assert.equal(closeCount, 1)
+    await db.persistence?.idle()
+    assert.equal(idleCount, 1)
 })
 
-test('failed post-organization configuration discovery closes persistence and registers no listeners', async () => {
+test('failed post-organization configuration discovery drains persistence and registers no listeners', async () => {
     const server = new EventEmitter()
     server.id = 'failed-configuration-node'
     server.organizationId = 'failed-configuration-org'
     const previousDb = { previous: true }
     server.db = previousDb
     server.config = { async get() {}, async query() { return { 'capacity.resumeAt': 90 } } }
-    let closeCount = 0
-    const persistence = { async execute() {}, async close() { closeCount++ } }
+    let idleCount = 0
+    const persistence = { async execute() {}, async idle() { idleCount++ } }
     await assert.rejects(DB.init(server, { persistence }), /capacity requires/)
-    assert.equal(closeCount, 1)
+    assert.equal(idleCount, 1)
     assert.equal(server.db, previousDb)
     assert.equal(server.listenerCount('telemetry'), 0)
     assert.equal(server.eventNames().some(event => String(event).startsWith('$startsWith')) , false)
 })
 
-test('configuration-time runtime failures close the initialized persistence once', async () => {
-    let closeCount = 0
-    const persistence = { async execute() {}, async close() { closeCount++ } }
+test('configuration-time runtime failures drain the initialized persistence once', async () => {
+    let idleCount = 0
+    const persistence = { async execute() {}, async idle() { idleCount++ } }
     await assert.rejects(DB.init({}, { persistence, mode: 'unsupported' }), /Unsupported database mode/)
-    assert.equal(closeCount, 1)
+    assert.equal(idleCount, 1)
 })
