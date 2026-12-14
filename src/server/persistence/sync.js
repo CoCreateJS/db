@@ -32,7 +32,7 @@ export function reconcile(local, external, resource) {
     const right = external == null ? undefined : JSON.parse(external)
     const localTime = timestamp(left)
     const externalTime = right === undefined ? undefined : timestamp(right)
-    if (resource.kind === 'leaf' && (localTime === undefined || (right !== undefined && externalTime === undefined)))
+    if (localTime === undefined || (right !== undefined && externalTime === undefined))
         console.error('Sync resource missing valid updated.on or created.on', {
             organizationId: resource.organizationId,
             uuid: resource.uuid,
@@ -44,12 +44,11 @@ export function reconcile(local, external, resource) {
     if (right === undefined) return { external: local }
     if (isDeepStrictEqual(left, right)) return {}
 
-    // Native index/configuration resources are not independent document fields.
-    // Preserve the local structural resource as a whole.
-    if (resource.kind !== 'leaf') return { external: local }
+    const localWins = (localTime ?? -Infinity) >= (externalTime ?? -Infinity)
+    // Structural resources must retain their complete serialized representation.
+    if (resource.kind !== 'leaf') return localWins ? { external: local } : { local: external }
 
-    const merged = (localTime ?? -Infinity) >= (externalTime ?? -Infinity)
-        ? merge(right, left) : merge(left, right)
+    const merged = localWins ? merge(right, left) : merge(left, right)
     const data = JSON.stringify(merged)
     return {
         ...(!isDeepStrictEqual(left, merged) ? { local: data } : {}),
