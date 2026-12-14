@@ -15,7 +15,7 @@ test('UUID is the only generated document identity', async () => {
         assert.ok(created.object.every(leaf => /^[a-f0-9]{32}$/.test(leaf.uuid)))
         assert.equal(Object.hasOwn(created.object[0], '_id'), false)
         assert.equal(created.object[1]._id, null)
-    } finally { await tree.close(); await persistence.close() }
+    } finally { await tree.close(); await persistence.idle() }
 })
 
 test('_id is ordinary mutable, queryable, duplicate application data', async () => {
@@ -39,7 +39,7 @@ test('_id is ordinary mutable, queryable, duplicate application data', async () 
         const deleted = await execute(tree, 'update', { uuid: 'first', $update: { $unset: { _id: true } } })
         assert.equal(deleted.success, true, deleted.error?.join('; '))
         assert.equal(Object.hasOwn(deleted.object[0], '_id'), false)
-    } finally { await tree.close(); await persistence.close() }
+    } finally { await tree.close(); await persistence.idle() }
 })
 
 test('overlapping UUID upserts resolve to one resident leaf without duplicate identity errors', async () => {
@@ -51,5 +51,5 @@ test('overlapping UUID upserts resolve to one resident leaf without duplicate id
         assert.ok(results.every(result => result.awareness?.includes('shared-upsert')))
         const read = await execute(tree, 'read', { uuid: 'shared-upsert' })
         assert.equal(read.object.length, 1)
-    } finally { await tree.close(); await persistence.close() }
+    } finally { await tree.close(); await persistence.idle() }
 })
