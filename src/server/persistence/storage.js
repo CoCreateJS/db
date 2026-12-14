@@ -42,7 +42,6 @@ export function initStorage(options, { resolvePath: keyFor, physical }) {
     }
     return {
         publish, execute, getStorages,
-        clear: () => pending.clear(),
         invalidate: request => pending.delete(keyFor(request)),
         deleted: request => pending.get(keyFor(request))?.operation === 'delete',
         async idle() { while (running) await running },
