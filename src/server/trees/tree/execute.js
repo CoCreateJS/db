@@ -6,12 +6,11 @@ const methods = new Set(['create', 'read', 'update', 'delete'])
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 
 async function update(object, input, global = {}, origin) {
-    const { uuid, _id, $update, ...fields } = input
+    const { uuid, $update, ...fields } = input
     const patch = { ...fields, ...global, ...$update }
     const result = await applyUpdate(object, patch, { apply: (object, patch) => updateLeaf(object, patch, origin) })
     if (result.mutation) Object.assign(result.mutation, {
-        uuid: object.uuid,
-        ...(object._id !== undefined ? { _id: object._id } : {})
+        uuid: object.uuid
     })
     return result
 }
@@ -30,7 +29,6 @@ function inputs(value, root) {
 
 function identity(root, value) {
     if (typeof value.uuid === 'string' && value.uuid) return { uuid: value.uuid }
-    if (root === 'object' && value._id !== undefined) return { query: { _id: value._id } }
     if (root !== 'object' && typeof value.name === 'string' && value.name) return { query: { name: value.name } }
 }
 
@@ -86,7 +84,7 @@ export default async function execute(request = {}) {
             const supplied = new Set()
             for (const value of values) {
                 if (value.uuid) {
-                    if (supplied.has(value.uuid)) throw new Error('duplicate identity')
+                    if (supplied.has(value.uuid)) throw new Error('duplicate UUID')
                     supplied.add(value.uuid)
                 }
             }
@@ -200,8 +198,13 @@ export default async function execute(request = {}) {
         if (pagination) pagination.count = matched
 
         if (operation === 'update' && matched === 0 && request.upsert && values.length === 1) {
-            const created = await tree.createLeaf(root, values[0], origin)
-            if (created) {
+            const value = values[0]
+            const existing = value.uuid && tree.referenceLeaf(value.uuid)
+            if (existing) {
+                if (!tree.matchesRoot(root, existing) || filter) throw new Error('Leaf UUID already exists')
+                await operate(existing, value)
+            } else {
+                const created = await tree.createLeaf(root, value, origin)
                 output.push(created)
                 addAwareness(created, awareness, true)
             }

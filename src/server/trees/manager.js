@@ -338,8 +338,6 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
 
 
     const names = new Map()
-    const identities = new Map()
-    const storedIdentities = db.config.indexes.some(index => index.key === '_id')
     const structural = root => Object.keys(db.config.roots[root] ?? {}).length > 0
     const treeOf = value => value._tree ?? value.root
     const belongs = value => value.parent === db.config.parent && Object.hasOwn(db.config.roots, treeOf(value))
@@ -352,20 +350,12 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         value.uuid ??= uuidValue()
         const isRoot = structural(root)
         if (isRoot && (typeof value.name !== 'string' || !value.name || names.has(JSON.stringify([root, value.name])))) throw Error('Invalid or duplicate root name')
-        if (root === 'object' && value._id != null && identities.has(value._id)) throw Error('duplicate identity')
         // Reject collisions already known in this worker without hydrating persistence.
-        if (deleted.has(value.uuid) || suppliedUuid && hasKnownLeaf(value.uuid)) throw new Error(`Leaf UUID already exists: ${value.uuid}`)
-        if (root === 'object' && value._id != null && storedIdentities) {
-            const index = readIndex('_id', type(value._id))
-            if (index) for await (const entry of index.scan(value._id, value._id))
-                if (!deleted.has(entry.uuid)) throw new Error('duplicate identity')
-        }
-        if (root === 'object') value._id ??= uuidValue().slice(0, 24)
+        if (deleted.has(value.uuid) || suppliedUuid && Map.prototype.has.call(db.leaves, value.uuid)) throw new Error(`Leaf UUID already exists: ${value.uuid}`)
         const leaf = createLeaf(value, isRoot)
         db.leaves.set(leaf.uuid, leaf)
         bindLeaf(leaf)
         queueIndex(leaf, undefined, origin)
-        if (root === "object") identities.set(leaf._id, leaf.uuid)
         if (isRoot) names.set(JSON.stringify([root, leaf.name]), leaf.uuid)
         return leaf
     }
@@ -393,7 +383,6 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         }
         const leaf=createLeaf(value,structuralLeaf)
         db.leaves.set(leaf.uuid,leaf)
-        if(leaf._tree==='object')identities.set(leaf._id,leaf.uuid)
         if(structuralLeaf)names.set(JSON.stringify([leaf._tree,leaf.name]),leaf.uuid)
         bindIndexRestore(leaf, keys => restoreIndexes(leaf, keys))
         initializeLeaf(leaf, insert)
@@ -406,18 +395,8 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         const leaf = await db.leaves.get(id)
         return deleted.has(id) ? undefined : leaf
     }
-    function hasKnownLeaf(id) {
-        if (typeof id !== 'string' || !id) return false
-        if (Map.prototype.has.call(db.leaves, id)) return true
-        const index = readIndex('_tree', 'string')
-        if (index) for (const root in db.config.roots) if (index.lookupResident(root, id)) return true
-        return false
-    }
-    async function hasLeaf(id) {
-        if (typeof id !== 'string' || !id || deleted.has(id)) return false
-        if (hasKnownLeaf(id)) return true
-        // Resolve a nonresident leaf through the normal read path.
-        return (await getLeaf(id)) !== undefined
+    async function hasLeaf(uuid) {
+        return (await getLeaf(uuid)) !== undefined
     }
     db.getLeaf = getLeaf
     db.readIndex = readIndex
@@ -429,7 +408,6 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         const id=leaf.uuid
         deleted.set(id,leaf)
         db.leaves.delete(id)
-        if (leaf._tree === 'object') identities.delete(leaf._id)
         if (structural(leaf._tree)) names.delete(JSON.stringify([leaf._tree, leaf.name]))
         queueIndex(leaf, undefined, origin)
         return true
