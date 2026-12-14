@@ -304,7 +304,12 @@ export class Trees {
         const persistence = this.options.persistence ?? emptyPersistence
         const stored = await persistence.execute({ operation: 'read', kind: 'roots', organizationId: entry.uuid, root: entry.uuid, uuid: entry.uuid, path })
         const restore = data => {
-            const value = JSON.parse(data)
+            const stored = JSON.parse(data)
+            const value = stored.roots && isRecord(stored.created) && Object.hasOwn(stored.created, 'on') ? stored.roots : stored
+            if (value !== stored) {
+                entry.created = stored.created
+                entry.updated = stored.updated
+            }
             if (!isRecord(value) || Object.values(value).some(root => !isRecord(root) || typeof root.uuid !== 'string' || !root.uuid))
                 throw new Error(`Invalid persisted roots for ${entry.uuid}`)
             const roots = normalizeRoots(value)
@@ -316,7 +321,8 @@ export class Trees {
         if (stored !== undefined) roots = restore(stored)
         else {
             roots = normalizeRoots(config.roots)
-            const request = { operation: 'write', kind: 'roots', organizationId: entry.uuid, root: entry.uuid, uuid: entry.uuid, path, data: JSON.stringify(roots) }
+            entry.created = { on: Date.now() }
+            const request = { operation: 'write', kind: 'roots', organizationId: entry.uuid, root: entry.uuid, uuid: entry.uuid, path, data: JSON.stringify({ created: entry.created, roots }) }
             await persistence.execute(request)
         }
         Object.assign(entry, {
@@ -346,7 +352,7 @@ export class Trees {
 
     async #save(entry, origin) {
         const persistence = this.options.persistence ?? emptyPersistence
-        const request = { operation: 'write', kind: 'roots', organizationId: entry.uuid, root: entry.uuid, uuid: entry.uuid, path: entry.path, data: JSON.stringify(entry.roots), ...origin }
+        const request = { operation: 'write', kind: 'roots', organizationId: entry.uuid, root: entry.uuid, uuid: entry.uuid, path: entry.path, data: JSON.stringify({ created: entry.created, updated: entry.updated, roots: entry.roots }), ...origin }
         await persistence.execute(request)
     }
 
@@ -402,6 +408,7 @@ export class Trees {
             }
         }
         entry.roots = roots
+        entry.updated = { on: Date.now() }
         touchRevision(entry.roots)
         entry.schema = schema
         entry.rootPaths.clear()
