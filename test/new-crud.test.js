@@ -133,7 +133,6 @@ test('CRUD delegates timestamp reconciliation to Utils and indexes only the appl
         object: { uuid: 'reconciled-leaf', updated: { on: 200, by: 'local' }, profile: { city: 'Lima' }, count: 4 }
     })
     assert.equal(created.success, true, created.error?.join('; '))
-    const id = created.object[0]._id
 
     const stale = await tree.execute({
         ...path,
@@ -157,8 +156,7 @@ test('CRUD delegates timestamp reconciliation to Utils and indexes only the appl
         $set: { 'profile.name': 'Ana', available: false },
         'updated.on': 100,
         'updated.by': 'peer',
-        uuid: 'reconciled-leaf',
-        _id: id
+        uuid: 'reconciled-leaf'
     })
 
     await waitForIndex(tree)
@@ -176,8 +174,7 @@ test('CRUD delegates timestamp reconciliation to Utils and indexes only the appl
     assert.deepEqual(newer.$update[0], {
         updated: { on: 300, by: 'newer' },
         $inc: { count: 1 },
-        uuid: 'reconciled-leaf',
-        _id: id
+        uuid: 'reconciled-leaf'
     })
 })
 

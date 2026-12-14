@@ -21,7 +21,7 @@ const platformOrganizationId = process.env.BENCH_PLATFORM_ORGANIZATION_ID || und
 const bootstrapRoots = process.env.BENCH_ROOTS_JSON ? JSON.parse(process.env.BENCH_ROOTS_JSON) : undefined
 const arrayName = process.env.BENCH_ARRAY_NAME ?? 'records'
 const uuidInputs = { supplied: 0, generated: 0 }
-const identityInputs = { uuidSupplied: 0, uuidGenerated: 0, objectIdSupplied: 0, objectIdGenerated: 0 }
+const identityInputs = { uuidSupplied: 0, uuidGenerated: 0 }
 let originalUuid, sampleUuid
 const persistenceMode = process.env.BENCH_PERSISTENCE ?? 'local'
 const configuredPersistenceRoot = process.env.BENCH_PERSISTENCE_ROOT
@@ -189,25 +189,23 @@ process.on('message', async message => {
             const operationId = message.operationId
             const value = await createOperations.execute(operationId, async () => {
                 const batchUuidInputs = { supplied: 0, generated: 0 }
-                const batchIdentityInputs = { uuidSupplied: 0, uuidGenerated: 0, objectIdSupplied: 0, objectIdGenerated: 0 }
+                const batchIdentityInputs = { uuidSupplied: 0, uuidGenerated: 0 }
                 for (const record of message.records) {
                     if (idMode === 'generated') {
                         delete record.uuid
-                        delete record._id
                     }
                     batchUuidInputs[record.uuid == null ? 'generated' : 'supplied']++
                     batchIdentityInputs[record.uuid == null ? 'uuidGenerated' : 'uuidSupplied']++
-                    batchIdentityInputs[record._id == null ? 'objectIdGenerated' : 'objectIdSupplied']++
                 }
-                if (idMode === 'generated' && message.records.some(record => record.uuid !== undefined || record._id !== undefined))
-                    throw new Error('Generated-ID benchmark requests must omit uuid and _id')
+                if (idMode === 'generated' && message.records.some(record => record.uuid != null))
+                    throw new Error('Generated-UUID benchmark requests must omit uuid')
                 const response = await sendEnvelope({ ...message.root, execute: 'object.create', object: message.records })
                 if (!response.success) throw Object.assign(new Error(response.error?.join('; ') || 'Batch create failed'), {
                     code: response.errorCode ?? 'DB_OPERATION_FAILED', retryable: response.retryable === true,
                     capacity: response.capacity
                 })
-                if (idMode === 'generated' && response.object.some(record => !record.uuid || !record._id))
-                    throw new Error('DB did not generate both UUID and _id for every created object')
+                if (idMode === 'generated' && response.object.some(record => !record.uuid))
+                    throw new Error('DB did not generate a UUID for every created object')
                 for (const [source, count] of Object.entries(batchUuidInputs)) uuidInputs[source] += count
                 for (const [source, count] of Object.entries(batchIdentityInputs)) identityInputs[source] += count
                 originalUuid ??= response.object[0]?.uuid
@@ -223,24 +221,21 @@ process.on('message', async message => {
         if (message.type === 'crud') {
             if (message.request.organizationId !== organizationId)
                 throw new Error(`Worker ${workerId} does not own organization ${message.request.organizationId}`)
-            let uuidInput, objectIdInput
+            let uuidInput
             if (message.request.execute === 'object.create') {
                 if (idMode === 'generated') {
                     delete message.request.object.uuid
-                    delete message.request.object._id
                 }
                 uuidInput = message.request.object.uuid == null ? 'generated' : 'supplied'
-                objectIdInput = message.request.object._id == null ? 'objectIdGenerated' : 'objectIdSupplied'
-                if (idMode === 'generated' && (message.request.object.uuid !== undefined || message.request.object._id !== undefined))
-                    throw new Error('Generated-ID benchmark requests must omit uuid and _id')
+                if (idMode === 'generated' && message.request.object.uuid != null)
+                    throw new Error('Generated-UUID benchmark requests must omit uuid')
             }
             const response = await sendEnvelope(message.request)
             if (!response.success) throw new Error(response.error?.join('; ') || `${message.request.execute} failed`)
             if (uuidInput) uuidInputs[uuidInput]++
             if (uuidInput) identityInputs[uuidInput === 'generated' ? 'uuidGenerated' : 'uuidSupplied']++
-            if (objectIdInput) identityInputs[objectIdInput]++
-            if (uuidInput === 'generated' && (!response.object?.[0]?.uuid || !response.object?.[0]?._id))
-                throw new Error('DB did not generate both UUID and _id for the created object')
+            if (uuidInput === 'generated' && !response.object?.[0]?.uuid)
+                throw new Error('DB did not generate a UUID for the created object')
             if (message.request.execute === 'object.create') sampleUuid ??= response.object[0]?.uuid
             return send(message, { count: response.object?.length ?? 0, uuid: response.object?.[0]?.uuid,
                 pendingIndexCount: runtime.pendingIndexCount, pendingPersistenceCount: persistenceStats.outstandingRequests })

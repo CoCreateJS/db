@@ -27,7 +27,7 @@ test('DB resolves tenant roots from the platform organization using payload orga
 
         const platformWrite = await db.execute({
             organizationId: platformId, storage: 'production', database: 'app', array: 'organizations',
-            execute: 'object.create', object: { uuid: tenantId, _id: tenantId, name: 'Tenant',
+            execute: 'object.create', object: { uuid: tenantId, _id: 'tenant-record', name: 'Tenant',
                 host: [{ name: 'tenant.example.com', storage: 'development', database: 'site' }], roots: roots() }
         })
         assert.equal(platformWrite.success, true, platformWrite.error?.join('; '))
@@ -42,14 +42,14 @@ test('DB resolves tenant roots from the platform organization using payload orga
         const byHost = await db.organizations.get({ host: 'tenant.example.com' })
         assert.notEqual(byHost, organization)
         assert.equal(byHost.uuid, organization.uuid)
-        assert.equal(organization._id, tenantId)
+        assert.equal(organization.uuid, tenantId)
         assert.ok(organization.roots.storage.uuid)
         assert.ok(organization.roots.object.uuid)
         assert.equal('config' in organization, false)
         await waitForIndex(db)
         const platformRecord = await db.execute({
             organizationId: platformId, storage: 'production', database: 'app', array: 'organizations',
-            execute: 'object.read', filter: { query: { _id: tenantId }, limit: 1 }
+            execute: 'object.read', filter: { query: { uuid: tenantId }, limit: 1 }
         })
         assert.ok(platformRecord.object[0]?.roots?.object?.uuid, 'resolved roots are saved to the platform organization record')
 

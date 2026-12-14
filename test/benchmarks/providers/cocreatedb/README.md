@@ -10,7 +10,7 @@ later runs retained for comparison.
 - [Request/response benchmark fixture](../../diagnostics/request-response.mjs)
 
 This run uses two standalone DB processes and two fixed organization IDs, with
-50,000 records per organization. The DB generates object UUIDs and `_id` values.
+50,000 records per organization. The DB generates object UUIDs; fixture `_id` values are ordinary application data.
 Each process times direct local `db.execute()` calls without IPC in the measured
 path. The fixture runs create, read, update, and delete with local Disk
 persistence.

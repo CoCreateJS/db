@@ -20,7 +20,7 @@ test('configured platform storage scopes host lookups and requests without stora
         await waitForIndex(db)
         const organization = await db.organizations.get({ host })
         assert.equal(organization.uuid, uuid)
-        assert.equal(organization._id, created.object[0]._id)
+        assert.equal(organization.uuid, created.object[0].uuid)
 
         const result = await db.execute({
             execute: 'object.read', organizationId, storage: 'production', array: 'organizations',

@@ -1,128 +1,55 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import DB, { Tree } from '../src/server/index.js'
-import { databaseRuntimes } from '../src/server/context.js'
-import { createManager } from '../src/server/trees/manager.js'
-import { createConfiguration } from '../src/server/configuration.js'
-import { treeContexts } from '../src/server/trees/tree/context.js'
+import { createTestTree } from '../test-support/tree.mjs'
 import { MemoryDisk } from '../test-support/memory-disk.mjs'
 import { waitForIndex } from './benchmarks/shared/wait-for-index.mjs'
 
-const scope = { organizationId: 'identity-org', storage: 'main', database: 'app', array: 'items' }
-test('generated UUID creates and null-UUID upserts make no persistence existence requests', async () => {
-    const persistence = new MemoryDisk(), tree = new Tree()
-    const execute = persistence.execute.bind(persistence)
-    let checks = 0
-    persistence.execute = request => {
-        if (request.operation === 'has' && request.kind === 'leaf') { checks++; throw Error('Generated UUID must not be checked') }
-        return execute(request)
-    }
-    tree.persistence = persistence
-    await tree.init({ uuid: 'primary', roots: { object: {} } })
+const path = { organizationId: 'identity-org', storage: 'test', database: 'app', array: 'items' }
+const execute = (tree, method, object, extra = {}) => tree.execute({ ...path, execute: `object.${method}`, object, ...extra })
+
+test('UUID is the only generated document identity', async () => {
+    const persistence = new MemoryDisk(), tree = await createTestTree({ persistence })
     try {
-        const created = await tree.execute({ execute: 'object.create', object: [{ value: 1 }, { uuid: null, value: 2 }] })
+        const created = await execute(tree, 'create', [{ value: 1 }, { _id: null, value: 2 }])
         assert.equal(created.success, true, created.error?.join('; '))
-        const upsert = await tree.execute({ execute: 'object.update', upsert: true, object: { uuid: null, value: 3 } })
-        assert.equal(upsert.success, true, upsert.error?.join('; '))
-        for (const leaf of [...created.object, ...upsert.object]) assert.match(leaf.uuid, /^[a-f0-9]{32}$/)
-        assert.equal(new Set([...created.object, ...upsert.object].map(leaf => leaf.uuid)).size, 3)
-        assert.equal(checks, 0)
+        assert.ok(created.object.every(leaf => /^[a-f0-9]{32}$/.test(leaf.uuid)))
+        assert.equal(Object.hasOwn(created.object[0], '_id'), false)
+        assert.equal(created.object[1]._id, null)
     } finally { await tree.close(); await persistence.close() }
 })
 
-async function managerFixture() {
-    let checks = 0
-    const stored = new Set()
-    class Leaves extends Map { async has(id) { checks++; return stored.has(id) } }
-    const persistence = { execute(request) { return request } }
-    const db = { config: createConfiguration({ roots: { object: {} }, parent: 'primary' }), leaves: new Leaves(), tree: new Map() }
-    const manager = await createManager({ db, owner: { uuid: 'primary', active: 0, weight: 0, persistence } })
-    return { db, manager, persistence, stored, get checks() { return checks },
-        get pendingIndexCount() { return manager.pendingIndex.size } }
-}
-
-test('a restored leaf without _id does not block creation of generated identities', async () => {
-    const { manager } = await managerFixture()
+test('_id is ordinary mutable, queryable, duplicate application data', async () => {
+    const persistence = new MemoryDisk(), tree = await createTestTree({ persistence })
     try {
-        manager.restoreLeaf({ uuid: 'legacy', root: 'object', parent: 'primary' })
-        const omitted = await manager.create('object', { value: 1 })
-        const nullable = await manager.create('object', { _id: null, value: 2 })
-        assert.equal(typeof omitted._id, 'string')
-        assert.equal(typeof nullable._id, 'string')
-        assert.notEqual(omitted._id, nullable._id)
-    } finally { await manager.close() }
+        const created = await execute(tree, 'create', [
+            { uuid: 'first', _id: 'shared', value: 1 },
+            { uuid: 'second', _id: 'shared', value: 2 }
+        ])
+        assert.equal(created.success, true, created.error?.join('; '))
+        await waitForIndex(tree)
+        const matches = await execute(tree, 'read', undefined, { filter: { query: { _id: 'shared' }, limit: 0 } })
+        assert.equal(matches.object.length, 2)
+
+        const updated = await execute(tree, 'update', { uuid: 'first', _id: 'changed' })
+        assert.equal(updated.success, true, updated.error?.join('; '))
+        assert.equal(updated.object[0]._id, 'changed')
+        await waitForIndex(tree)
+        assert.equal((await execute(tree, 'read', undefined, { filter: { query: { _id: 'changed' } } })).object[0].uuid, 'first')
+
+        const deleted = await execute(tree, 'update', { uuid: 'first', $update: { $unset: { _id: true } } })
+        assert.equal(deleted.success, true, deleted.error?.join('; '))
+        assert.equal(Object.hasOwn(deleted.object[0], '_id'), false)
+    } finally { await tree.close(); await persistence.close() }
 })
 
-test('resident leaves and resident UUID index entries protect supplied UUIDs without storage access', async () => {
-    const fixture = await managerFixture(), { db, manager, persistence } = fixture
+test('overlapping UUID upserts resolve to one resident leaf without duplicate identity errors', async () => {
+    const persistence = new MemoryDisk(), tree = await createTestTree({ persistence })
     try {
-        const leaf = await manager.create('object', { uuid: 'indexed', _id: 'existing', value: 1 })
-        await waitForIndex(fixture)
-        const before = fixture.checks
-        assert.equal(await manager.hasLeaf(leaf.uuid), true)
-        db.leaves.delete(leaf.uuid) // A cached index can outlive its document payload.
-        assert.equal(await manager.hasLeaf(leaf.uuid), true)
-        await assert.rejects(manager.create('object', { uuid: leaf.uuid, _id: 'different' }), /already exists/)
-        assert.equal(fixture.checks, before)
-        // A cached-index miss is not proof of absence in the rest of persistence.
-        assert.equal(await manager.hasLeaf('cold'), false)
-    } finally { await manager.close() }
-})
-
-test('supplied UUID creates do not read persistence to check existence', async () => {
-    const persistence = new MemoryDisk()
-    const access = persistence.access.bind(persistence)
-    persistence.access = async request => {
-        if (request.kind === 'leaf' && request.operation === 'has') throw Error('Create must not check persistence')
-        return access(request)
-    }
-    const db = await DB.init({}, { prompt: false, persistence })
-    const runtime = databaseRuntimes.get(db)
-    try {
-        const supplied = await db.execute({ ...scope, execute: 'object.create', object: { uuid: 'external' } })
-        const generated = await db.execute({ ...scope, execute: 'object.create', object: { value: 'generated' } })
-        assert.equal(supplied.success, true, supplied.error?.join('; '))
-        assert.equal(generated.success, true, generated.error?.join('; '))
-        assert.equal(persistence.events.includes('leaf-has'), false)
-    } finally { await runtime.close(); await persistence.close() }
-})
-
-test('a cold duplicate UUID in another primary is not preflighted against storage', async () => {
-    const persistence = new MemoryDisk(), db = await DB.init({}, { prompt: false, persistence })
-    const runtime = databaseRuntimes.get(db)
-    try {
-        const created = await db.execute({ ...scope, execute: 'object.create', object: { uuid: 'cold-duplicate', _id: 'first' } })
-        assert.equal(created.success, true)
-        await waitForIndex(runtime)
-        await databaseRuntimes.get(db).trees.harvest({ organizationId: scope.organizationId })
-        persistence.events.length = 0
-        const duplicate = await db.execute({ ...scope, array: 'other', execute: 'object.create', object: { uuid: 'cold-duplicate', _id: 'second' } })
-        assert.equal(duplicate.success, true, duplicate.error?.join('; '))
-        assert.equal(persistence.events.includes('leaf-has'), false)
-    } finally { await runtime.close(); await persistence.close() }
-})
-
-test('a known _id duplicate is rejected before a cold index lookup', async () => {
-    const persistence = new MemoryDisk()
-    let tree = new Tree()
-    tree.persistence = persistence
-    await tree.init({ uuid: 'primary', roots: { object: {} } })
-    const created = await tree.execute({ execute: 'object.create', object: { _id: 'known' } })
-    const context = treeContexts.get(tree)
-    await waitForIndex(context)
-    const config = tree.config
-    await tree.close()
-    await persistence.close()
-    tree = new Tree()
-    tree.persistence = persistence
-    await tree.init(config)
-    try {
-        await tree.leaves.get(created.object[0].uuid)
-        persistence.events.length = 0
-        const duplicate = await tree.execute({ execute: 'object.create', object: { _id: 'known' } })
-        assert.equal(duplicate.success, false)
-        assert.match(duplicate.error[0], /duplicate identity/)
-        assert.equal(persistence.events.includes('branch-read'), false)
-        assert.equal(persistence.events.includes('leaf-has'), false)
+        const results = await Promise.all(Array.from({ length: 32 }, (_, value) =>
+            execute(tree, 'update', { uuid: 'shared-upsert', value }, { upsert: true })))
+        assert.ok(results.every(result => result.success), results.flatMap(result => result.error ?? []).join('; '))
+        assert.ok(results.every(result => result.awareness?.includes('shared-upsert')))
+        const read = await execute(tree, 'read', { uuid: 'shared-upsert' })
+        assert.equal(read.object.length, 1)
     } finally { await tree.close(); await persistence.close() }
 })

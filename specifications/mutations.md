@@ -6,7 +6,7 @@ In adaptive mode, each successful create, update or delete applies its mutation 
 
 After acknowledgement, indexing reconciles derived indexes and hands serialized file operations to Persistence through `execute()`. Persistence snapshots the bytes, owns oplog state and materializes files independently of Tree residency. DB retains no persistence queue or completion callbacks. Distributed mutation ownership is forwarded through optional `serverId` and `workerId` fields and is applied by Persistence. `tree.close()` finishes indexing and handoff; the DB lifecycle closes persistence after admitted work drains.
 
-Update applies shared createUpdate to the live leaf, validates identity and values, removes affected index entries, and attaches changed entries. Deferred indexing carries the changed field paths so the Tree reconciles only those entries. A working clone is reserved for stale-date smart merges that need to reconcile incoming and resident values. Direct scalar setValue can move an entry without replacing the leaf. No atomic batch or conflict reconciliation guarantee is made.
+Update applies shared createUpdate to the live leaf, validates UUID and values, removes affected index entries, and attaches changed entries. Deferred indexing carries the changed field paths so the Tree reconciles only those entries. A working clone is reserved for stale-date smart merges that need to reconcile incoming and resident values. Direct scalar setValue can move an entry without replacing the leaf. No atomic batch or conflict reconciliation guarantee is made.
 
 ```js
 {
@@ -23,22 +23,9 @@ The snapshot is abbreviated; actual updated entries contain the complete resulti
 
 Transform accepted mutation intent when conflict handling requires it; do not advertise rejected changes as applied. Preserve operation identity and original timestamp, explicitly represent removed keys, and handle relative operators exactly once per recipient. Reduce clone/diff overhead without bypassing validation or index maintenance. See [reconciliation](reconciliation.md).
 
-## Creation identity preflight
+## Creation identity
 
-The public create path preserves caller-supplied UUIDs and generates an ID only
-when one is omitted or null. It does not perform an existence preflight against
-local persistence. A supplied ID already known in the current worker can still
-produce the existing duplicate error; distributed collision resolution is a
-separate lifecycle concern.
-
-Supplied UUID checks first use resident leaves, the owning primary's latest
-queued leaf operation, and positive membership in an already-resident root
-index. The resident index probe never hydrates a branch. A queued write reserves
-an ID; a queued delete reports it removed after index cleanup. Pending index
-removal still protects deleted identities. Routing also checks resident identities
-across the organization's Trees and reserves concurrent supplied-ID creates.
-
-A miss in a cached or partial index does not trigger a storage existence read.
-Known `_id` duplicates are rejected from the existing identity map before a cold
-`_id` index traversal. Cold reads and old-index lookup for updates/deletes remain
-request-dependent acquisition; writes/deletes after indexing remain detached.
+Object creates preserve supplied UUIDs and generate a UUID when it is omitted or
+null. UUID is the only native document identity. `_id` is ordinary application
+data and does not participate in identity checks, generation, uniqueness or
+immutability.

@@ -191,10 +191,9 @@ establish identity. For missing files, those filesystem access calls reject with
 ENOENT, which Disk translates into `has: false`; these are expected misses.
 
 Use `--id-mode=generated` (or `BENCH_ID_MODE=generated`) to exercise DB-assigned
-identifiers. The fixture omits both `uuid` and `_id` before IPC, and the worker
-checks they are absent before `db.execute`; DB assigns both. Worker counters and
-correctness assertions verify that both identifiers were omitted from requests
-and returned by DB; follow-up CRUD uses the returned UUIDs.
+UUIDs. The fixture omits `uuid` before IPC; `_id` remains ordinary application
+data and retains its fixture value. Worker counters and correctness assertions
+verify UUID input and assignment; follow-up CRUD uses the returned UUIDs.
 
 ```sh
 node test/benchmarks/diagnostics/create-identity.mjs --total-records=600000 --workers=2 --crud-operations=100

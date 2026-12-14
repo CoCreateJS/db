@@ -197,7 +197,7 @@ calls the persistence resource's `close()` method when present.
 
 ```js
 const organization = await db.organizations.get(context.organizationId)
-organization._id                 // tenant identity
+organization.uuid                // tenant identity
 organization.roots               // resolved root entry map
 organization.db.root.get()       // root configuration API
 await organization.db.execute(payload) // organization-scoped payload dispatch

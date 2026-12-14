@@ -1,4 +1,4 @@
-import { applyUpdate, queryData, searchData, sortData, ObjectId, uuid } from '@cocreate/utils'
+import { applyUpdate, queryData, searchData, sortData, uuid } from '@cocreate/utils'
 import { rangeRead, updateBranches } from './branches.js'
 import { open, request, transact } from './store.js'
 
@@ -72,7 +72,6 @@ function openTree(organization, uuid) {
 
 const select = (leaf, value) => value.uuid
     ? leaf.uuid === value.uuid
-    : value._id !== undefined ? leaf._id === value._id
     : value.name !== undefined && leaf.name === value.name
 
 function stamp(leaf) {
@@ -120,7 +119,6 @@ async function executeTree(db, root, operation, values, payload, filter, ingest,
                     result.push(value)
                 } else {
                     const leaf = { ...value, uuid: value.uuid ?? newUuid(), _tree: root }
-                    if (root === 'object') leaf._id ??= newUuid().slice(0, 24)
                     leaves.add(leaf, leaf.uuid)
                     updateBranches(branches, undefined, leaf)
                     result.push(leaf)
@@ -142,12 +140,11 @@ async function executeTree(db, root, operation, values, payload, filter, ingest,
                 const leaf = await lookup(value)
                 if (leaf) scoped.set(leaf.uuid, { leaf, value })
                 else if (operation === 'update' && payload.upsert && values.length === 1 && !Array.isArray(payload.$update)) {
-                    const { uuid, _id, $update, ...fields } = value
-                    const identity = root === 'object' ? { _id: _id ?? newUuid().slice(0, 24) } : {}
-                    const created = { ...identity, uuid: uuid ?? newUuid(), _tree: root }
+                    const { uuid, $update, ...fields } = value
+                    const created = { uuid: uuid ?? newUuid(), _tree: root }
                     const id = created.uuid
                     await applyUpdate(created, { ...fields, ...payload.$update, ...$update })
-                    if (created.uuid !== id || created._id !== identity._id || created._tree !== root || created.parent !== undefined)
+                    if (created.uuid !== id || created._tree !== root || created.parent !== undefined)
                         throw new Error('immutable identity')
                     save(undefined, created)
                     result.push(created)
@@ -159,16 +156,15 @@ async function executeTree(db, root, operation, values, payload, filter, ingest,
         const page = [...scoped.values()].slice(filter ? start : 0, filter && limit ? start + limit : undefined)
         for (const { leaf, value } of page) {
             if (operation === 'update') {
-                const { uuid, _id, _tree: ignoredTree, parent, $update, ...fields } = value ?? {}
+                const { uuid, _tree: ignoredTree, parent, $update, ...fields } = value ?? {}
                 const updated = structuredClone(leaf)
                 const patch = { ...fields, ...(Array.isArray(payload.$update) ? {} : payload.$update), ...$update }
                 const { mutation } = await applyUpdate(updated, patch)
                 if (mutation) {
-                    if (updated.uuid !== leaf.uuid || updated._id !== leaf._id ||
-                        updated._tree !== leaf._tree || updated.parent !== leaf.parent)
+                    if (updated.uuid !== leaf.uuid || updated._tree !== leaf._tree || updated.parent !== leaf.parent)
                         throw new Error('immutable identity')
                     save(leaf, updated)
-                    mutations.push({ ...mutation, uuid: leaf.uuid, ...(leaf._id === undefined ? {} : { _id: leaf._id }) })
+                    mutations.push({ ...mutation, uuid: leaf.uuid })
                 }
                 result.push(updated)
                 continue
@@ -284,8 +280,7 @@ export async function init({ config, roots = { storage: {}, database: {}, array:
         const isDatabaseOperation = Boolean(root && operations.has(operation))
         if (hasLocalStorage && isDatabaseOperation && operation === 'create' && requestPayload[root] !== undefined) {
             const identify = value => value && typeof value === 'object'
-                ? { ...value, uuid: value.uuid ?? newUuid(),
-                    ...(root === 'object' && value._id == null ? { _id: ObjectId().toString() } : {}) }
+                ? { ...value, uuid: value.uuid ?? newUuid() }
                 : value
             requestPayload[root] = Array.isArray(requestPayload[root])
                 ? requestPayload[root].map(identify) : identify(requestPayload[root])

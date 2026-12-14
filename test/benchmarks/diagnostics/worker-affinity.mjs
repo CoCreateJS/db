@@ -94,7 +94,7 @@ const result = {
     organizationIdsSource: configuredOrganizationIds ? 'explicit --organization-ids or BENCH_ORGANIZATION_IDS' : 'stable test organization IDs; deterministic fallback for workers beyond the fixed fixture list',
     organizationCount: workerCount, batchSize, idMode,
     memoryAdmissionPolicy: { rejectAtPercent, resumeAtPercent },
-    uuidSource: idMode === 'generated' ? 'fixture omits uuid and _id before IPC; worker verifies omission and DB generates both identifiers' : 'fixture supplies deterministic uuid and _id',
+    uuidSource: idMode === 'generated' ? 'fixture omits uuid before IPC; DB generates UUID while _id remains application data' : 'fixture supplies deterministic uuid and _id application data',
     resourceSampling: 'one-second heartbeat/resource samples and periodic phase checkpoints; queue totals are O(primary-count), queue detail scans only on explicit snapshots',
     timeouts: { requestTimeoutMs, retryIntervalMs, observationTimeoutMs, noProgressTimeoutMs, heartbeatTimeoutMs, indexTimeoutMs },
     capacityRetryPolicy: { fixedDelayMs: retryIntervalMs, maximumDelayMs: retryIntervalMs,
@@ -907,10 +907,8 @@ try {
     result.correctness = {
         uuidModeVerified: result.finalWorkers.every(worker => worker.uuidInputs?.[idMode] === worker.records + crudOperations && worker.uuidInputs?.[idMode === 'supplied' ? 'generated' : 'supplied'] === 0),
         identityModeVerified: result.finalWorkers.every(worker => idMode === 'generated'
-            ? worker.identityInputs?.uuidGenerated === worker.records + crudOperations && worker.identityInputs?.objectIdGenerated === worker.records + crudOperations &&
-                worker.identityInputs?.uuidSupplied === 0 && worker.identityInputs?.objectIdSupplied === 0
-            : worker.identityInputs?.uuidSupplied === worker.records + crudOperations && worker.identityInputs?.objectIdSupplied === worker.records + crudOperations &&
-                worker.identityInputs?.uuidGenerated === 0 && worker.identityInputs?.objectIdGenerated === 0),
+            ? worker.identityInputs?.uuidGenerated === worker.records + crudOperations && worker.identityInputs?.uuidSupplied === 0
+            : worker.identityInputs?.uuidSupplied === worker.records + crudOperations && worker.identityInputs?.uuidGenerated === 0),
         oneOrganizationPerWorker: true,
         allWorkersUsed: new Set(result.finalWorkers.map(row => row.workerId)).size === workerCount,
         distinctWorkerProcesses: new Set(result.finalWorkers.map(row => row.pid)).size === workerCount,

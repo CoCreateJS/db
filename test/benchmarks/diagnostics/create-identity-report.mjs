@@ -47,12 +47,12 @@ const crudNames=['create','readByUuid','indexedRead','update','delete']
 let report = `# Creation UUID and persistence investigation\n
 All six cases passed. Each has ${reference.result.totalRecords.toLocaleString()} base records across ${reference.result.workerCount} workers/organizations, batches of ${reference.result.batchSize}, then ${reference.result.crudOperationsPerOrganization} requests per CRUD operation per worker. Node ${reference.result.node}; available CPUs: ${reference.result.host.availableParallelism}. Worker heap: ${reference.result.runContext.workerHeapMb} MiB; thread pool: ${reference.result.runContext.uvThreadpoolSize}. Production-source fingerprint: \`${reference.sourceFingerprint}\`.
 
-Source fixture hashes match across cases. Both UUID modes use the same transport payload: in generated mode the worker sets the fixture UUID to null just before db.execute, leaving all other data and the object shape intact. DB generates UUIDs and the runner retains only the IDs needed for subsequent checks. Fixture \`_id\` values remain externally supplied in both modes. Input counters assert which path DB received. A prior generated-memory pilot using property deletion is preserved separately and excluded.
+Source fixture hashes match across cases. Both UUID modes use the same transport payload: generated mode omits only the fixture UUID just before db.execute, leaving _id and all other application data intact. DB generates UUIDs and the runner retains only the IDs needed for subsequent checks. Input counters assert which UUID path DB received.
 
 ## Findings from the implementation\n
 The normal generated-UUID path already skipped existence checks. The benchmark supplied deterministic UUIDs, so its one leaf.access per fresh object was an awaited external-identity preflight, not an index write. The null-UUID lower-level/upsert path was incorrectly marked supplied even after generating a UUID; that is fixed.
 
-Known identities are checked without I/O using resident leaves, latest queued leaf operations and positive membership in already-resident root indexes. The root-index probe never hydrates branches. Cached-index misses cannot prove global absence, so unknown supplied IDs retain the authoritative provider.has check. Cold duplicates in another primary remain protected. Known _id duplicates are rejected before cold _id index traversal.
+Known identities are checked without I/O using resident leaves, latest queued leaf operations and positive membership in already-resident root indexes. The root-index probe never hydrates branches. Cached-index misses cannot prove global absence, so unknown supplied IDs retain the authoritative provider.has check. Cold duplicates in another primary remain protected. `_id` has no identity role; duplicate values are ordinary application data.
 
 CRUD awaits external-UUID preflight before creating leaves or acknowledging. These are asynchronous filesystem calls, not synchronous fs.accessSync calls. Default Disk also serves its own queued state before physical access. Generated UUIDs do not need this preflight.
 
@@ -91,13 +91,13 @@ Each run ends after acknowledgement/index and CRUD validation, without waiting f
 ## Remaining awaited persistence paths\n
 - Organization roots and Tree catalogs are read on first hydration, not once per new object.
 - Cold UUID/query reads await the requested data; resident reads do not perform persistence acquisition.
-- A restored Tree can require an _id index lookup to validate an unknown external identity.
+- A restored Tree resolves document identity only through UUID.
 - Cold updates/deletes may need old index positions hydrated to apply correct deltas. Repeated resident-leaf lookups do not imply repeated disk reads.
 - Post-index roots/root/branch/leaf writes and deletes remain fire-and-forget. No storage completion wait was added to CRUD or indexing.
 
-Regression tests cover generated and null UUIDs, known resident/indexed/queued duplicates, queued deletion, required/awaited external checks, cold cross-primary duplication, and early _id rejection. No new negative cache, identity registry, trust flag or weakened duplicate policy was introduced.
+Regression tests cover generated and null UUIDs, overlapping UUID upserts and ordinary mutable/queryable `_id` data with duplicate values.
 
-After profiling, the early _id duplicate check received a non-null guard so restored legacy documents without _id cannot prevent generation of new identities. All benchmark fixtures supply non-null _id values, so this guard does not change the profiled path. The exact profiled manager source is retained in [benchmarked-manager.js.txt](benchmarked-manager.js.txt); the final guard is covered by a separate regression test and a smaller post-profile smoke run. The recorded source fingerprint describes the six 600K runs, before that guard.
+Historical output directories preserve the original run artifacts and their source fingerprint. Current source and fixtures use UUID as the only native identity.
 
 ## Raw results and reproduction\n
 \`\`\`sh

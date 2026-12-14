@@ -478,7 +478,7 @@ if (process.argv[2] === '--instance') {
     const summary = {
         status: instances.some(instance => instance.status !== 'passed') ? 'disk-errors' : 'passed',
         benchmark: 'cocreatedb-local-crud-request-response',
-        identityMode: 'DB-generated UUID and _id; fixture supplied neither',
+        identityMode: 'DB-generated UUID; _id is ordinary fixture application data',
         operationSet: operations,
         totalRecords,
         independentDbInstances: instanceCount,

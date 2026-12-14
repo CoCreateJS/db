@@ -14,7 +14,7 @@ and distributed delivery belong to the host.
 `db.organizations.get(id)` returns a fresh merged organization document, resolving tenant records through the platform organization. `db.execute(payload)` uses the payload organization ID to select that context. DB startup roots bootstrap the platform organization; tenant roots and documents are resolved from the platform and tenant organization records. Memory thresholds and other engine policy remain DB-wide.
 
 Runtime configuration can set `db.storage` and `db.database` for platform organization lookups and for requests that omit their scope. These default to `production` and `app`. An explicit request scope or a resolved tenant host mapping takes precedence for ordinary requests.
-The Trees registry keeps one partition per organization UUID. Each partition keeps its resolved roots and resident Trees together. The organization document returned by DB keeps `_id`, `roots` and organization metadata at the top level; it has no nested organization `config` or persistence runtime state. `organization.db`
+The Trees registry keeps one partition per organization UUID. Each partition keeps its resolved roots and resident Trees together. The organization document returned by DB keeps its UUID, `roots` and organization metadata at the top level; it has no nested organization `config` or persistence runtime state. `organization.db`
 groups root management and organization-scoped payload execution. The physical
 persistence resource and resolved path remain DB/Tree dependencies, separate from
 organization configuration.

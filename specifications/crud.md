@@ -10,7 +10,7 @@ When the host supports `server.on()`, DB registers `$startsWith('db.')` during i
 
 After organization resolution, a matching organization host entry fills missing `storage` and `database` values. Explicit values take precedence. Platform requests may use the configured DB storage/database defaults (`production`/`app` unless configured otherwise). Tenant requests must provide both scope values directly or resolve them from their host mapping; DB returns an error when either is missing rather than silently selecting the platform default. Host matching is case-insensitive.
 
-The root must be configured. The target property accepts one object or an array. Ancestor references are supplied by envelope names, including dynamic root properties. A UUID can bypass named resolution while respecting supplied constraints. Object `_id` and other root `name` are name identities.
+The root must be configured. The target property accepts one object or an array. Ancestor references are supplied by envelope names, including dynamic root properties. A UUID can bypass named resolution while respecting supplied constraints. UUID is the only native document identity; `_id` and other application properties are ordinary queryable data. Structural roots may also use `name` for named resolution.
 
 DB owns organization resolution. Its startup roots initialize the platform context, which DB uses to resolve tenant records and their roots. DB does not discover persistence API records during organization resolution. DB initialization options own global engine policy, including memory thresholds; these are not organization settings.
 
