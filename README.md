@@ -184,7 +184,7 @@ Pruning is reserved for possible future removal of individual branches or leaves
 
 The public entry is `import DB from '@cocreate/db'` and `await DB.init(server, options)`.
 The result exposes `config`, `organizations`, `getOrganizationId`,
-`getOrganization`, `execute`, `close` and `availableMemory`. In Node,
+`getOrganization`, `execute`, `close`, `persistence` and `availableMemory`. In Node,
 `availableMemory` is the fixed number of host available-memory bytes captured
 when that DB instance starts. `getOrganization()` returns a fresh merged
 organization document; it does not discover persistence API records. DB startup
@@ -207,31 +207,53 @@ await organization.db.execute(payload) // organization-scoped payload dispatch
 import DB from '@cocreate/db'
 
 // Default local persistence is initialized internally; close drains accepted work.
-const db = await DB.init(server, { prompt: false, basePath: '/var/lib/cocreate/db' })
+const db = await DB.init(server, { config: { persistencePath: '/var/lib/cocreate/db' } })
 await db.close()
 // An independent DB with persistence explicitly disabled.
-const memory = await DB.init({}, { prompt: false, persistence: false })
+const memory = await DB.init({}, { config: { persistence: false, harvest: { enabled: false } } })
 ```
 
-The persistence resource is configured during initialization and is not exposed as
-mutable DB state. A host supplied resource implements `execute(payload)` and may
+The persistence resource is configured during initialization and exposed through
+`db.persistence`. A host supplied resource implements `execute(payload)` and may
 implement `close()` for lifecycle draining. The default Node target resolver is
 empty; external targets use the generic resolver interface.
 
 In standalone usage no server is required. The host initializes a complete DB in each worker. Every request executes locally; DB does not inspect process roles or forward requests. Network affinity and distributed delivery belong to the host. The `size` option controls index branch sizing.
 
-Local state defaults to `mode: 'adaptive'` with memory acknowledgement. Built-in persistence initialization uses `basePath` (or the existing `directory` setting); Tree adds each organization's directory. `mode: 'disk-cache'` clears the DB-managed base on startup.
+Local state defaults to `mode: 'adaptive'` with memory acknowledgement. Built-in persistence initialization uses `config.persistencePath`; Tree adds each organization's directory. `mode: 'disk-cache'` clears the DB-managed base on startup.
 
 In Node, each DB instance captures host `MemAvailable` once at startup as its
 fixed `availableMemory` baseline. Telemetry's node-wide `memory.max` is converted
 to memory pressure relative to that baseline; thresholds therefore refer to the
-same startup capacity throughout the DB lifetime. Each instance starts harvesting
-its own lowest-weight eligible Trees at 75% and stops at 50%. Active operations,
-indexing protects active work. Persistence owns handed-off bytes independently, so eligible Trees can be evicted without waiting for disk materialization.
+same startup capacity throughout the DB lifetime.
 
-Memory defaults to `{ harvestAt: 75, retainAt: 50, rejectAt: 85, resumeAt: 80 }`. With persistence enabled, `db.execute` starts rejecting all incoming CRUD when Telemetry utilization reaches `memory.rejectAt`, returning `success: false` with `error: ['Memory capacity exceeded']`. Rejection remains active until utilization falls to or below `memory.resumeAt`. Between these thresholds, the previous acceptance/rejection state is preserved. This check does not invoke harvesting or depend on reclaimable Trees. Existing operations, indexing, persistence and LFU harvesting continue independently. Memory-only admission is unchanged, and direct organization/standalone Tree APIs retain host-controlled admission. No recovery timer is used.
+DB merges defaults, server configuration, initialization options and database
+configuration into one live `db.config` object. Operational policies are read
+when needed; merging configuration does not recreate initialized resources.
 
-Eligible Tree engines are persisted and evicted through DB's internal lifecycle. Later requests hydrate the required indexes and payloads from stored roots and files. Traffic routing and node protection remain external.
+```js
+{
+    harvest: { enabled: true, startAt: 75, stopAt: 50 },
+    capacity: { enabled: true, rejectAt: 85, resumeAt: 80 }
+}
+```
+
+Harvesting removes the lowest-weight eligible Trees when pressure reaches
+`harvest.startAt` and stops at `harvest.stopAt`. Setting
+`db.config.harvest.enabled = false` disables automatic eviction, including
+disk-first eviction. Active operations and indexing protect active work.
+
+Capacity independently rejects new DB execution at `capacity.rejectAt` and
+resumes at `capacity.resumeAt`. Between thresholds the previous admission
+state is preserved. Set `db.config.capacity.enabled = false` to disable this
+policy. The main DB execution API returns a structured capacity error; direct
+organization execution uses its existing exception-based guard. Standalone
+Trees remain independent.
+
+Harvesting and capacity do not depend on persistence. Memory-only databases
+may enable eviction or disable it to retain resident data. With persistence,
+evicted resources can be recovered from storage. Persistence owns handed-off
+bytes independently; eviction does not wait for disk materialization.
 
 Import the standalone constructor with `import { Tree } from '@cocreate/db'`; configure
 standalone Trees directly with `Tree.init()` options. Organization Tree configuration
