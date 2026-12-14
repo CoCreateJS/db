@@ -1,12 +1,14 @@
 import { createHash } from 'node:crypto'
-import { mkdir, open, rename, writeFile, truncate, stat } from 'node:fs/promises'
+import { mkdir, open, rename, writeFile, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import cluster from 'node:cluster'
 
 function createStorage(access, {
     resolvePath = persistencePath, workerId = cluster.worker?.id ?? 0, onError = console.error
 } = {}) {
+    const materializationBatchSize = 128
     const logs = new Map()
+    const closingHandles = new Set()
     let clearing
     const scope = request => request.kind === 'file' || request.kind === 'roots'
         ? join(dirname(resolvePath(request)), 'log')
@@ -21,40 +23,42 @@ function createStorage(access, {
         state.operations = task.catch(error => { state.failure ??= error }).finally(() => { state.pendingOperations-- })
         return task
     }
-    async function range(filename, start, length) {
-        const file = await open(filename, 'r')
-        try {
-            const data = Buffer.alloc(length)
-            for (let offset = 0; offset < length;) {
-                const { bytesRead } = await file.read(data, offset, length - offset, start + offset)
-                if (!bytesRead) throw new Error('Incomplete oplog record')
-                offset += bytesRead
-            }
-            return data
-        } finally { await file.close() }
+    async function logHandle(log) {
+        if (log.handle) return log.handle
+        try { return log.handle = await open(log.filename, 'r+') }
+        catch (error) {
+            if (error.code !== 'ENOENT') throw error
+            return log.handle = await open(log.filename, 'w+')
+        }
     }
-    async function put(filename, data, position) {
-        const file = await open(filename, 'r+')
-        try {
-            for (let offset = 0; offset < data.length;) {
-                const { bytesWritten } = await file.write(data, offset, data.length - offset, position + offset)
-                if (!bytesWritten) throw new Error('Incomplete oplog write')
-                offset += bytesWritten
-            }
-        } finally { await file.close() }
+    async function range(log, start, length) {
+        const file = await logHandle(log), data = Buffer.alloc(length)
+        for (let offset = 0; offset < length;) {
+            const { bytesRead } = await file.read(data, offset, length - offset, start + offset)
+            if (!bytesRead) throw new Error('Incomplete oplog record')
+            offset += bytesRead
+        }
+        return data
+    }
+    async function put(log, data, position) {
+        const file = await logHandle(log)
+        for (let offset = 0; offset < data.length;) {
+            const { bytesWritten } = await file.write(data, offset, data.length - offset, position + offset)
+            if (!bytesWritten) throw new Error('Incomplete oplog write')
+            offset += bytesWritten
+        }
     }
     // Header: invalidation byte, metadata length, payload length (uint32 LE).
     async function load(log, latest) {
-        const file = await open(log.filename, 'a')
-        await file.close()
-        const { size } = await stat(log.filename)
+        const file = await logHandle(log)
+        const { size } = await file.stat()
         while (log.length < size) {
             const start = log.length
-            const header = await range(log.filename, start, 9)
+            const header = await range(log, start, 9)
             const metaLength = header.readUInt32LE(1), dataLength = header.readUInt32LE(5)
             const length = 9 + metaLength + dataLength
             if (start + length > size) throw new Error('Incomplete oplog tail')
-            const request = JSON.parse((await range(log.filename, start + 9, metaLength)).toString())
+            const request = JSON.parse((await range(log, start + 9, metaLength)).toString())
             delete request.persistenceGeneration
             delete request.revision
             request.recovered = true
@@ -88,14 +92,22 @@ function createStorage(access, {
     }
     function release(state) {
         if (!state.running && !state.pendingOperations && !state.incoming.length && !state.processing.length && !state.latest.size &&
-            logs.get(state.directory) === state) logs.delete(state.directory)
+            logs.get(state.directory) === state) {
+            logs.delete(state.directory)
+            for (const log of [state.incoming, state.processing]) if (log.handle) {
+                const handle = log.handle
+                log.handle = undefined
+                const closing = handle.close().catch(onError).finally(() => closingHandles.delete(closing))
+                closingHandles.add(closing)
+            }
+        }
     }
     async function invalidate(record) {
         if (!record || record.invalidated) return
-        await put(record.log.filename, Buffer.from([1]), record.start)
+        await put(record.log, Buffer.from([1]), record.start)
         record.invalidated = true
     }
-    const readData = record => range(record.log.filename, record.dataStart, record.dataLength)
+    const readData = record => range(record.log, record.dataStart, record.dataLength)
     async function append(state, request, path, data) {
         const log = state.incoming
         const previous = state.latest.get(path)
@@ -106,7 +118,7 @@ function createStorage(access, {
         const bytes = Buffer.concat([header, metadata, data])
         const record = { request, path, log, start: log.length, length: bytes.length,
             dataStart: log.length + 9 + metadata.length, dataLength: data.length, invalidated: false }
-        await put(log.filename, bytes, record.start)
+        await put(log, bytes, record.start)
         log.array.push(record)
         log.length += record.length
         state.latest.set(path, record)
@@ -119,6 +131,10 @@ function createStorage(access, {
         if (!state.incoming.length) return false
         const filename = state.incoming.filename
         const destination = state.processing.filename
+        if (state.processing.handle) {
+            await state.processing.handle.close()
+            state.processing.handle = undefined
+        }
         await rename(filename, destination)
         state.processing = state.incoming
         state.processing.filename = destination
@@ -130,23 +146,34 @@ function createStorage(access, {
         while (await serial(state, () => rotate(state))) {
             const log = state.processing
             while (log.array.length) {
-                const record = log.array.at(-1)
-                const request = await serial(state, async () => {
-                    if (record.invalidated) return
-                    record.inFlight = true
-                    return record.request.operation === 'write'
-                        ? { ...record.request, data: await readData(record) }
-                        : record.request
-                })
-                // server.js publishes successful local writes to the existing bucket stage.
-                if (request) await access(request, record.path)
+                const count = Math.min(materializationBatchSize, log.array.length)
+                const processed = []
+                while (processed.length < count) {
+                    const record = log.array.at(-1 - processed.length)
+                    const request = await serial(state, async () => {
+                        if (record.invalidated) return
+                        record.inFlight = true
+                        return record.request.operation === 'write'
+                            ? { ...record.request, data: await readData(record) }
+                            : record.request
+                    })
+                    // server.js publishes successful local writes to the existing bucket stage.
+                    if (request) await access(request, record.path)
+                    processed.push(record)
+                }
                 await serial(state, async () => {
-                    await truncate(log.filename, record.start)
-                    log.length = record.start
-                    log.array.pop()
-                    if (state.latest.get(record.path) === record) state.latest.delete(record.path)
+                    // Keep each bounded batch replayable until all of its accesses succeed.
+                    const end = processed.at(-1).start
+                    await (await logHandle(log)).truncate(end)
+                    for (const record of processed)
+                        if (state.latest.get(record.path) === record) state.latest.delete(record.path)
+                    log.array.splice(log.array.length - processed.length, processed.length)
+                    log.length = end
                 })
             }
+            const handle = log.handle
+            log.handle = undefined
+            await handle?.close()
         }
     }
     function schedule(state) {
@@ -157,8 +184,7 @@ function createStorage(access, {
         }).finally(() => {
             state.running = undefined
             if (!state.failure && (state.incoming.length || state.processing.length)) schedule(state)
-            if (!state.failure && !state.pendingOperations && !state.incoming.length && !state.processing.length && !state.latest.size && logs.get(state.directory) === state)
-                logs.delete(state.directory)
+            if (!state.failure) release(state)
         })
     }
     async function idle() {
@@ -166,9 +192,19 @@ function createStorage(access, {
             const states = await Promise.all([...logs.values()])
             await Promise.all(states.map(state => state.operations))
             const failed = states.find(state => state.failure)
-            if (failed) throw failed.failure
             const running = states.map(state => state.running).filter(Boolean)
-            if (!running.length) return
+            if (!running.length) {
+                if (closingHandles.size) { await Promise.all([...closingHandles]); continue }
+                const handles = []
+                for (const state of states) for (const log of [state.incoming, state.processing]) if (log.handle) {
+                    const handle = log.handle
+                    log.handle = undefined
+                    handles.push(handle.close())
+                }
+                if (handles.length) { await Promise.all(handles); continue }
+                if (failed) throw failed.failure
+                return
+            }
             await Promise.all(running)
         }
     }
@@ -447,6 +483,12 @@ export async function init(options = {}) {
     }
     const root = resolve(options.directory ?? join(homedir(), '.cocreate', 'db'))
     await mkdir(root, { recursive: true })
+    const directories = new Set([root])
+    async function ensureDirectory(directory) {
+        if (directories.has(directory)) return
+        await mkdir(directory, { recursive: true })
+        directories.add(directory)
+    }
     const external = new Map()
     let running, failure, sequence = 0, clearing
     const resolvePath = request => {
@@ -467,10 +509,14 @@ export async function init(options = {}) {
                 if (isMissingDiskError(error)) return []
                 throw error
             }
-            case 'clear': await rm(root, { recursive: true, force: true }); await mkdir(root, { recursive: true }); return true
+            case 'clear':
+                await rm(root, { recursive: true, force: true })
+                await mkdir(root, { recursive: true })
+                directories.clear(); directories.add(root)
+                return true
             case 'delete': await unlink(path).catch(error => { if (!isMissingDiskError(error)) throw error }); return true
             case 'write': {
-                await mkdir(dirname(path), { recursive: true })
+                await ensureDirectory(dirname(path))
                 const temporary = path + '.' + process.pid + '.' + sequence++ + '.tmp'
                 try { await writeFile(temporary, request.data); await rename(temporary, path) }
                 finally { await unlink(temporary).catch(error => { if (!isMissingDiskError(error)) throw error }) }

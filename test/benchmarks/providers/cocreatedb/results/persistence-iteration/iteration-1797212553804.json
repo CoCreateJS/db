@@ -1,0 +1,294 @@
+{
+  "requestsPerScenario": 1000,
+  "concurrency": 4,
+  "trialCount": 3,
+  "swap": "Filename\t\t\t\tType\t\tSize\t\tUsed\t\tPriority",
+  "crud": {
+    "baseline": {},
+    "current": {}
+  },
+  "persistence": {
+    "baseline": {
+      "status": "not-comparable",
+      "reason": "Baseline uses the pre-refactor persistence/server.js adapter and oplog format; current direct oplog workload does not map to it."
+    },
+    "current": {
+      "append-only": [
+        {
+          "mode": "append-only",
+          "recordsSubmitted": 1000,
+          "recordsMaterialized": 1000,
+          "appendRecordsPerSec": 5015.694710632936,
+          "submissionToAppendMs": {
+            "avgMs": 0.7636781840000004,
+            "p50Ms": 0.6246590000000083,
+            "p95Ms": 1.432914000000011,
+            "p99Ms": 2.472174999999993
+          },
+          "materializedRecordsPerSec": 1237.8665481450707,
+          "submissionElapsedMs": 199.37417599999998,
+          "persistenceCompletionMs": 807.841525,
+          "persistenceDrainMs": 608.467349,
+          "pendingAppendCount": 999,
+          "pendingAppendBytes": 181602,
+          "pendingMaterializationCount": 1,
+          "pendingMaterializationBytes": 178,
+          "peakRssBytes": 75579392,
+          "filesystemOperations": {
+            "mkdir": 3,
+            "open": 5,
+            "handle.write": 1000,
+            "rename": 1002,
+            "writeFile": 1002,
+            "handle.read": 1000,
+            "readdir": 5,
+            "readFile": 2,
+            "unlink": 1000,
+            "handle.truncate": 2
+          }
+        },
+        {
+          "mode": "append-only",
+          "recordsSubmitted": 1000,
+          "recordsMaterialized": 1000,
+          "appendRecordsPerSec": 5131.881687197863,
+          "submissionToAppendMs": {
+            "avgMs": 0.7496851310000007,
+            "p50Ms": 0.6123990000000106,
+            "p95Ms": 1.4571149999999875,
+            "p99Ms": 2.222688000000005
+          },
+          "materializedRecordsPerSec": 1250.9352633132853,
+          "submissionElapsedMs": 194.860299,
+          "persistenceCompletionMs": 799.401879,
+          "persistenceDrainMs": 604.5415800000001,
+          "pendingAppendCount": 999,
+          "pendingAppendBytes": 181602,
+          "pendingMaterializationCount": 1,
+          "pendingMaterializationBytes": 178,
+          "peakRssBytes": 75218944,
+          "filesystemOperations": {
+            "mkdir": 3,
+            "open": 5,
+            "handle.write": 1000,
+            "rename": 1002,
+            "writeFile": 1002,
+            "handle.read": 1000,
+            "readdir": 5,
+            "readFile": 2,
+            "unlink": 1000,
+            "handle.truncate": 2
+          }
+        },
+        {
+          "mode": "append-only",
+          "recordsSubmitted": 1000,
+          "recordsMaterialized": 1000,
+          "appendRecordsPerSec": 5161.4990469421045,
+          "submissionToAppendMs": {
+            "avgMs": 0.7441627050000003,
+            "p50Ms": 0.6100979999999936,
+            "p95Ms": 1.409752999999995,
+            "p99Ms": 2.2957990000000024
+          },
+          "materializedRecordsPerSec": 1265.0494264678307,
+          "submissionElapsedMs": 193.742165,
+          "persistenceCompletionMs": 790.482948,
+          "persistenceDrainMs": 596.740783,
+          "pendingAppendCount": 999,
+          "pendingAppendBytes": 181602,
+          "pendingMaterializationCount": 1,
+          "pendingMaterializationBytes": 178,
+          "peakRssBytes": 75567104,
+          "filesystemOperations": {
+            "mkdir": 3,
+            "open": 5,
+            "handle.write": 1000,
+            "rename": 1002,
+            "writeFile": 1002,
+            "handle.read": 1000,
+            "readdir": 5,
+            "readFile": 2,
+            "unlink": 1000,
+            "handle.truncate": 2
+          }
+        }
+      ],
+      "materialize-only": [
+        {
+          "mode": "materialize-only",
+          "recordsSubmitted": 0,
+          "recordsMaterialized": 1000,
+          "materializedRecordsPerSec": 1184.057436258118,
+          "persistenceCompletionMs": 844.553625,
+          "persistenceDrainMs": 0.11326299999996081,
+          "pendingAppendCount": 0,
+          "pendingAppendBytes": 0,
+          "pendingMaterializationCount": 0,
+          "pendingMaterializationBytes": 0,
+          "peakRssBytes": 78979072,
+          "filesystemOperations": {
+            "mkdir": 4,
+            "writeFile": 1002,
+            "open": 3,
+            "handle.read": 3000,
+            "rename": 1001,
+            "unlink": 1000,
+            "handle.truncate": 1,
+            "readdir": 5,
+            "readFile": 2
+          }
+        },
+        {
+          "mode": "materialize-only",
+          "recordsSubmitted": 0,
+          "recordsMaterialized": 1000,
+          "materializedRecordsPerSec": 1198.232560960453,
+          "persistenceCompletionMs": 834.562532,
+          "persistenceDrainMs": 0.14649400000007518,
+          "pendingAppendCount": 0,
+          "pendingAppendBytes": 0,
+          "pendingMaterializationCount": 0,
+          "pendingMaterializationBytes": 0,
+          "peakRssBytes": 78962688,
+          "filesystemOperations": {
+            "mkdir": 4,
+            "writeFile": 1002,
+            "open": 3,
+            "handle.read": 3000,
+            "rename": 1001,
+            "unlink": 1000,
+            "handle.truncate": 1,
+            "readdir": 5,
+            "readFile": 2
+          }
+        },
+        {
+          "mode": "materialize-only",
+          "recordsSubmitted": 0,
+          "recordsMaterialized": 1000,
+          "materializedRecordsPerSec": 1174.622975390474,
+          "persistenceCompletionMs": 851.337,
+          "persistenceDrainMs": 0.1440349999999171,
+          "pendingAppendCount": 0,
+          "pendingAppendBytes": 0,
+          "pendingMaterializationCount": 0,
+          "pendingMaterializationBytes": 0,
+          "peakRssBytes": 79200256,
+          "filesystemOperations": {
+            "mkdir": 4,
+            "writeFile": 1002,
+            "open": 3,
+            "handle.read": 3000,
+            "rename": 1001,
+            "unlink": 1000,
+            "handle.truncate": 1,
+            "readdir": 5,
+            "readFile": 2
+          }
+        }
+      ],
+      "concurrent": [
+        {
+          "mode": "concurrent",
+          "recordsSubmitted": 1000,
+          "recordsMaterialized": 1000,
+          "appendRecordsPerSec": 4015.491138395312,
+          "submissionToAppendMs": {
+            "avgMs": 0.9892795209999993,
+            "p50Ms": 0.8589059999999904,
+            "p95Ms": 1.6801410000000203,
+            "p99Ms": 2.9679590000000076
+          },
+          "materializedRecordsPerSec": 1350.1290266330789,
+          "submissionElapsedMs": 249.03553899999997,
+          "persistenceCompletionMs": 740.6699509999999,
+          "persistenceDrainMs": 491.63441199999994,
+          "pendingAppendCount": 747,
+          "pendingAppendBytes": 135954,
+          "pendingMaterializationCount": 216,
+          "pendingMaterializationBytes": 39186,
+          "peakRssBytes": 75198464,
+          "filesystemOperations": {
+            "mkdir": 3,
+            "open": 7,
+            "handle.write": 1000,
+            "rename": 1004,
+            "writeFile": 1004,
+            "handle.read": 1000,
+            "unlink": 1000,
+            "handle.truncate": 4,
+            "readdir": 5,
+            "readFile": 2
+          }
+        },
+        {
+          "mode": "concurrent",
+          "recordsSubmitted": 1000,
+          "recordsMaterialized": 1000,
+          "appendRecordsPerSec": 3654.1394435105194,
+          "submissionToAppendMs": {
+            "avgMs": 1.0874437790000002,
+            "p50Ms": 0.9045069999999953,
+            "p95Ms": 2.0270320000000055,
+            "p99Ms": 4.032862000000023
+          },
+          "materializedRecordsPerSec": 1305.8249281224014,
+          "submissionElapsedMs": 273.662244,
+          "persistenceCompletionMs": 765.7994409999999,
+          "persistenceDrainMs": 492.13719699999996,
+          "pendingAppendCount": 741,
+          "pendingAppendBytes": 134862,
+          "pendingMaterializationCount": 221,
+          "pendingMaterializationBytes": 40098,
+          "peakRssBytes": 74985472,
+          "filesystemOperations": {
+            "mkdir": 3,
+            "open": 7,
+            "handle.write": 1000,
+            "rename": 1004,
+            "writeFile": 1004,
+            "handle.read": 1000,
+            "unlink": 1000,
+            "handle.truncate": 4,
+            "readdir": 5,
+            "readFile": 2
+          }
+        },
+        {
+          "mode": "concurrent",
+          "recordsSubmitted": 1000,
+          "recordsMaterialized": 1000,
+          "appendRecordsPerSec": 4148.2285340570625,
+          "submissionToAppendMs": {
+            "avgMs": 0.9574249019999999,
+            "p50Ms": 0.8338660000000004,
+            "p95Ms": 1.6067789999999889,
+            "p99Ms": 3.314639999999997
+          },
+          "materializedRecordsPerSec": 1362.8180081479647,
+          "submissionElapsedMs": 241.066757,
+          "persistenceCompletionMs": 733.7736909999999,
+          "persistenceDrainMs": 492.70693399999993,
+          "pendingAppendCount": 737,
+          "pendingAppendBytes": 134134,
+          "pendingMaterializationCount": 224,
+          "pendingMaterializationBytes": 40646,
+          "peakRssBytes": 75141120,
+          "filesystemOperations": {
+            "mkdir": 3,
+            "open": 7,
+            "handle.write": 1000,
+            "rename": 1004,
+            "writeFile": 1004,
+            "handle.read": 1000,
+            "unlink": 1000,
+            "handle.truncate": 4,
+            "readdir": 5,
+            "readFile": 2
+          }
+        }
+      ]
+    }
+  }
+}

@@ -74,12 +74,16 @@ async function run(total) {
         const deleted = await db.execute({ ...scope, execute: 'object.read', object: { uuid: 'bench-0' } })
         if (!deleted.success || deleted.object.length) throw new Error('Delete verification failed')
         const elapsedMs = performance.now() - started
+        const drainStarted = performance.now()
         await db.close()
+        const persistenceDrainMs = performance.now() - drainStarted
+        const totalCompletionMs = performance.now() - started
         const files = await filesystemSummary(directory)
         latencies.sort((a, b) => a - b)
         const peakRssBytes = process.resourceUsage().maxRSS * (process.platform === 'darwin' ? 1 : 1024)
         const filesystemOperations = Object.fromEntries(Object.entries(ioCounts).map(([key, value]) => [key, value - (startingIo[key] ?? 0)]))
         console.log(JSON.stringify({ total, completed, concurrency, elapsedMs: +elapsedMs.toFixed(2),
+            persistenceDrainMs: +persistenceDrainMs.toFixed(2), totalCompletionMs: +totalCompletionMs.toFixed(2),
             throughputOpsSec: +(completed / (elapsedMs / 1000)).toFixed(2),
             avgLatencyMs: +(latencies.reduce((sum, value) => sum + value, 0) / latencies.length).toFixed(4),
             p50Ms: +percentile(latencies, .5).toFixed(4), p95Ms: +percentile(latencies, .95).toFixed(4),

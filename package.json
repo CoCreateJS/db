@@ -29,6 +29,8 @@
     "build": "NODE_ENV=production webpack --config webpack.config.js",
     "benchmark": "node test/benchmarks/lifecycle.mjs",
     "benchmark:persistence-refactor": "node test/benchmarks/persistence-refactor.mjs",
+    "benchmark:detailed-persistence": "node test/benchmarks/detailed-persistence-crud.mjs",
+    "benchmark:persistence-iteration": "node test/benchmarks/persistence-iteration.mjs",
     "benchmark:ranges": "node test/benchmarks/diagnostics/ranges.mjs",
     "benchmark:standard": "node test/benchmarks/standard.mjs",
     "benchmark:report": "node test/benchmarks/standard-report.mjs",

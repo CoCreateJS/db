@@ -1,0 +1,1697 @@
+{
+  "benchmark": "detailed-matched-crud",
+  "operationCount": 100000,
+  "trialCount": 3,
+  "concurrency": 4,
+  "baselineRevision": "/tmp/db-before-persistence",
+  "currentRevision": "/home/ubuntu/Dev/CoCreateJS/modules/db",
+  "dataset": "test/fixtures/lifecycle.mjs createBenchmarkRecord v3; same document schema and normal DB-built indexes; per-scenario dataset counts are reported",
+  "responseLatencyMeaning": "time from db.execute call until response; excludes index and persistence drain",
+  "coldReadMeaning": "single first read after closing and reopening the database on the persisted fixture",
+  "workloadSpecifications": {
+    "create-unique": "UUID/_id create into an empty primary, one returned object",
+    "update-uuid": "UUID update with $inc.revision over 100k preseeded records",
+    "delete-uuid": "UUID delete over 100k preseeded records",
+    "read-uuid": "fixed midpoint UUID, one returned object",
+    "read-multiple-uuid": "direct UUID array, 100 fixed IDs and 100 returned objects",
+    "equality": "group=group-3, 10% selectivity, limit 100 and 100 returned",
+    "nested-equality": "profile.team=team-7, 5% selectivity, limit 100 and 100 returned",
+    "numeric-range": "rank in [40%,60%), 20% selectivity, limit 100 and 100 returned",
+    "non-indexed-search": "payload search for needle, 128-record scan fixture, about 10% selectivity, limit 12 and 12 returned",
+    "and": "group-4 AND active=true, 10% selectivity, limit 100 and 100 returned",
+    "or": "group-1 OR group-8, 20% selectivity, limit 100 and 100 returned",
+    "sort-pagination": "group-3 over a 1k fixture, descending rank, offset 25, limit 50 and 50 returned"
+  },
+  "scenarios": {
+    "create-unique": {
+      "baseline": {
+        "response": {
+          "throughputOpsSec": 15543.741303548757,
+          "avgLatencyMs": 0.2521748843299956,
+          "p50Ms": 0.1887959999994564,
+          "p95Ms": 0.3311100000000806,
+          "p99Ms": 0.7009610000000066
+        },
+        "fixtureHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "datasetCount": 0,
+        "coldFirstReadFilesystemOperations": [
+          null,
+          null,
+          null
+        ],
+        "peakRssBytes": 874258432,
+        "indexDrainMs": 15966.140633000003,
+        "persistenceDrainMs": 18910.250110999998,
+        "totalCompletionMs": 41095.755382999996,
+        "fullTrialCompletionMs": 55836.689866,
+        "filesystemOperationCounts": {
+          "operation": {
+            "mkdir": 5,
+            "readFile": 6,
+            "unlink": 1,
+            "writeFile": 2
+          },
+          "drain": {
+            "mkdir": 4,
+            "open": 4,
+            "rename": 146420,
+            "writeFile": 146408
+          },
+          "total": {
+            "mkdir": 15,
+            "open": 8,
+            "opendir": 3,
+            "readFile": 27,
+            "rename": 153014,
+            "unlink": 1,
+            "writeFile": 153015
+          }
+        },
+        "finalOplogBytes": 0,
+        "finalOplogFileCount": 0,
+        "finalOplogSizes": {},
+        "persistedSampleVerification": true
+      },
+      "current": {
+        "response": {
+          "throughputOpsSec": 18530.250194924844,
+          "avgLatencyMs": 0.21140835785999193,
+          "p50Ms": 0.14979499999981272,
+          "p95Ms": 0.2791789999999992,
+          "p99Ms": 0.5542869999999311
+        },
+        "fixtureHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "datasetCount": 0,
+        "coldFirstReadFilesystemOperations": [
+          null,
+          null,
+          null
+        ],
+        "peakRssBytes": 1867612160,
+        "indexDrainMs": 27225.965082999996,
+        "persistenceDrainMs": 235706.0345,
+        "totalCompletionMs": 268424.411153,
+        "fullTrialCompletionMs": 282284.55718400003,
+        "filesystemOperationCounts": {
+          "operation": {
+            "mkdir": 8,
+            "open": 28,
+            "readFile": 5,
+            "rename": 6,
+            "stat": 10,
+            "truncate": 2,
+            "unlink": 2,
+            "writeFile": 6
+          },
+          "drain": {
+            "mkdir": 152994,
+            "open": 363724,
+            "rename": 152996,
+            "truncate": 181886,
+            "unlink": 152994,
+            "writeFile": 152996
+          },
+          "total": {
+            "mkdir": 153026,
+            "open": 363832,
+            "opendir": 7,
+            "readFile": 26,
+            "rename": 153015,
+            "stat": 30,
+            "truncate": 181901,
+            "unlink": 153009,
+            "writeFile": 153015
+          }
+        },
+        "finalOplogBytes": 0,
+        "finalOplogFileCount": 10,
+        "finalOplogSizes": {
+          "0.log": {
+            "files": 5,
+            "bytes": 0
+          },
+          "0.process.log": {
+            "files": 5,
+            "bytes": 0
+          }
+        },
+        "persistedSampleVerification": true
+      }
+    },
+    "update-uuid": {
+      "baseline": {
+        "response": {
+          "throughputOpsSec": 19680.370531467688,
+          "avgLatencyMs": 0.20247231863999773,
+          "p50Ms": 0.16900499999974272,
+          "p95Ms": 0.27240899999742396,
+          "p99Ms": 0.439514000001509
+        },
+        "fixtureHash": "54e32585c72cd09f9fcd9faaed6e84c11089007d76b48192a21ad317b88dacb0",
+        "datasetCount": 100000,
+        "coldFirstReadFilesystemOperations": [
+          null,
+          null,
+          null
+        ],
+        "peakRssBytes": 1012953088,
+        "indexDrainMs": 4630.128531999999,
+        "persistenceDrainMs": 18375.145211,
+        "totalCompletionMs": 28007.523692,
+        "fullTrialCompletionMs": 62546.428863999994,
+        "filesystemOperationCounts": {
+          "operation": {},
+          "drain": {
+            "mkdir": 4,
+            "open": 4,
+            "rename": 141060,
+            "unlink": 2420,
+            "writeFile": 141053
+          },
+          "total": {
+            "mkdir": 15,
+            "open": 8,
+            "opendir": 3,
+            "readFile": 27,
+            "rename": 153047,
+            "unlink": 3124,
+            "writeFile": 153048
+          }
+        },
+        "finalOplogBytes": 0,
+        "finalOplogFileCount": 0,
+        "finalOplogSizes": {},
+        "persistedSampleVerification": true
+      },
+      "current": {
+        "response": {
+          "throughputOpsSec": 19434.510378397325,
+          "avgLatencyMs": 0.2049395651999993,
+          "p50Ms": 0.17379499999515247,
+          "p95Ms": 0.2828689999951166,
+          "p99Ms": 0.3899620000011055
+        },
+        "fixtureHash": "54e32585c72cd09f9fcd9faaed6e84c11089007d76b48192a21ad317b88dacb0",
+        "datasetCount": 100000,
+        "coldFirstReadFilesystemOperations": [
+          null,
+          null,
+          null
+        ],
+        "peakRssBytes": 2337169408,
+        "indexDrainMs": 9706.690390000003,
+        "persistenceDrainMs": 358544.9768,
+        "totalCompletionMs": 373397.15313500003,
+        "fullTrialCompletionMs": 417313.993478,
+        "filesystemOperationCounts": {
+          "operation": {},
+          "drain": {
+            "mkdir": 152995,
+            "open": 574341,
+            "rename": 152997,
+            "truncate": 288772,
+            "unlink": 156118,
+            "writeFile": 152997
+          },
+          "total": {
+            "mkdir": 153027,
+            "open": 574481,
+            "opendir": 7,
+            "readFile": 26,
+            "rename": 153016,
+            "stat": 30,
+            "truncate": 288787,
+            "unlink": 156133,
+            "writeFile": 153016
+          }
+        },
+        "finalOplogBytes": 0,
+        "finalOplogFileCount": 10,
+        "finalOplogSizes": {
+          "0.log": {
+            "files": 5,
+            "bytes": 0
+          },
+          "0.process.log": {
+            "files": 5,
+            "bytes": 0
+          }
+        },
+        "persistedSampleVerification": true
+      }
+    }
+  },
+  "mixedCrud": {},
+  "rawTrials": {
+    "create-unique": {
+      "baseline": [
+        {
+          "repo": "/tmp/db-before-persistence",
+          "scenario": "create-unique",
+          "trial": 1,
+          "operationCount": 100000,
+          "concurrency": 4,
+          "datasetCount": 0,
+          "fixtureHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "prepopulationIndexDrainMs": 0.14690399999997794,
+          "setupMs": 99.15593100000001,
+          "responseElapsedMs": 6433.45756,
+          "response": {
+            "throughputOpsSec": 15543.741303548757,
+            "avgLatencyMs": 0.2521748843299956,
+            "p50Ms": 0.1887959999994564,
+            "p95Ms": 0.3311100000000806,
+            "p99Ms": 0.6881010000000174
+          },
+          "operationFilesystemOperations": {
+            "mkdir": 5,
+            "readFile": 6,
+            "writeFile": 2,
+            "unlink": 1
+          },
+          "indexDrainMs": 15752.047712,
+          "oplogsBeforeDrain": [],
+          "persistenceDrainMs": 18910.250110999998,
+          "totalCompletionMs": 41095.755382999996,
+          "peakRssBytes": 874258432,
+          "drainFilesystemOperations": {
+            "mkdir": 4,
+            "writeFile": 146087,
+            "rename": 146090,
+            "open": 4
+          },
+          "persistedSampleVerification": "passed (7 UUIDs after database reopen)",
+          "finalFilesystem": {
+            "files": 153009,
+            "bytes": 144794586,
+            "logs": []
+          },
+          "finalOplogBytes": 0,
+          "filesystemOperationCounts": {
+            "total": {
+              "mkdir": 15,
+              "opendir": 3,
+              "readFile": 27,
+              "writeFile": 153015,
+              "unlink": 1,
+              "rename": 153014,
+              "open": 8
+            }
+          },
+          "memoryAtEnd": {
+            "rss": 897748992,
+            "heapTotal": 751722496,
+            "heapUsed": 702937752,
+            "external": 40719997,
+            "arrayBuffers": 36191219
+          },
+          "fullTrialCompletionMs": 55836.689866,
+          "status": "passed"
+        },
+        {
+          "repo": "/tmp/db-before-persistence",
+          "scenario": "create-unique",
+          "trial": 2,
+          "operationCount": 100000,
+          "concurrency": 4,
+          "datasetCount": 0,
+          "fixtureHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "prepopulationIndexDrainMs": 0.14215500000000247,
+          "setupMs": 97.87454699999999,
+          "responseElapsedMs": 6435.002835,
+          "response": {
+            "throughputOpsSec": 15540.008693718002,
+            "avgLatencyMs": 0.25280520564999537,
+            "p50Ms": 0.1888760000001639,
+            "p95Ms": 0.33673099999987244,
+            "p99Ms": 0.7248520000002827
+          },
+          "operationFilesystemOperations": {
+            "mkdir": 5,
+            "readFile": 6,
+            "writeFile": 2,
+            "unlink": 1
+          },
+          "indexDrainMs": 16327.277213000001,
+          "oplogsBeforeDrain": [],
+          "persistenceDrainMs": 19209.617895000003,
+          "totalCompletionMs": 41971.897943,
+          "peakRssBytes": 882229248,
+          "drainFilesystemOperations": {
+            "mkdir": 4,
+            "writeFile": 146450,
+            "rename": 146459,
+            "open": 4
+          },
+          "persistedSampleVerification": "passed (7 UUIDs after database reopen)",
+          "finalFilesystem": {
+            "files": 153009,
+            "bytes": 144794586,
+            "logs": []
+          },
+          "finalOplogBytes": 0,
+          "filesystemOperationCounts": {
+            "total": {
+              "mkdir": 15,
+              "opendir": 3,
+              "readFile": 27,
+              "writeFile": 153015,
+              "unlink": 1,
+              "rename": 153014,
+              "open": 8
+            }
+          },
+          "memoryAtEnd": {
+            "rss": 908943360,
+            "heapTotal": 758034432,
+            "heapUsed": 694682648,
+            "external": 39939053,
+            "arrayBuffers": 35410275
+          },
+          "fullTrialCompletionMs": 56333.822417,
+          "status": "passed"
+        },
+        {
+          "repo": "/tmp/db-before-persistence",
+          "scenario": "create-unique",
+          "trial": 3,
+          "operationCount": 100000,
+          "concurrency": 4,
+          "datasetCount": 0,
+          "fixtureHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "prepopulationIndexDrainMs": 0.14414400000001137,
+          "setupMs": 98.37194200000002,
+          "responseElapsedMs": 6339.405485,
+          "response": {
+            "throughputOpsSec": 15774.349856089068,
+            "avgLatencyMs": 0.24793484839999597,
+            "p50Ms": 0.18636599999990722,
+            "p95Ms": 0.32883000000003904,
+            "p99Ms": 0.7009610000000066
+          },
+          "operationFilesystemOperations": {
+            "mkdir": 5,
+            "readFile": 6,
+            "writeFile": 2,
+            "unlink": 1
+          },
+          "indexDrainMs": 15966.140633000003,
+          "oplogsBeforeDrain": [],
+          "persistenceDrainMs": 18702.791480999997,
+          "totalCompletionMs": 41008.337599,
+          "peakRssBytes": 871145472,
+          "drainFilesystemOperations": {
+            "mkdir": 4,
+            "writeFile": 146408,
+            "rename": 146420,
+            "open": 4
+          },
+          "persistedSampleVerification": "passed (7 UUIDs after database reopen)",
+          "finalFilesystem": {
+            "files": 153009,
+            "bytes": 144794586,
+            "logs": []
+          },
+          "finalOplogBytes": 0,
+          "filesystemOperationCounts": {
+            "total": {
+              "mkdir": 15,
+              "opendir": 3,
+              "readFile": 27,
+              "writeFile": 153015,
+              "unlink": 1,
+              "rename": 153014,
+              "open": 8
+            }
+          },
+          "memoryAtEnd": {
+            "rss": 897736704,
+            "heapTotal": 750657536,
+            "heapUsed": 701162472,
+            "external": 40687885,
+            "arrayBuffers": 36159107
+          },
+          "fullTrialCompletionMs": 55463.576162000005,
+          "status": "passed"
+        }
+      ],
+      "current": [
+        {
+          "repo": "/home/ubuntu/Dev/CoCreateJS/modules/db",
+          "scenario": "create-unique",
+          "trial": 1,
+          "operationCount": 100000,
+          "concurrency": 4,
+          "datasetCount": 0,
+          "fixtureHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "prepopulationIndexDrainMs": 0.1460040000000049,
+          "setupMs": 92.90372799999999,
+          "responseElapsedMs": 5396.581209,
+          "response": {
+            "throughputOpsSec": 18530.250194924844,
+            "avgLatencyMs": 0.21140835785999193,
+            "p50Ms": 0.14979499999981272,
+            "p95Ms": 0.2791789999999992,
+            "p99Ms": 0.5542869999999311
+          },
+          "operationFilesystemOperations": {
+            "mkdir": 8,
+            "open": 28,
+            "stat": 10,
+            "readFile": 5,
+            "rename": 6,
+            "writeFile": 6,
+            "unlink": 2,
+            "truncate": 2
+          },
+          "indexDrainMs": 27090.799399,
+          "oplogsBeforeDrain": [
+            {
+              "path": "000000000000000000000000/01a271bf7e2b71588faf8969180dd5ad/log/0.log",
+              "bytes": 0
+            },
+            {
+              "path": "000000000000000000000000/01a271bf7e2b71588faf8969180dd5ad/log/0.process.log",
+              "bytes": 0
+            },
+            {
+              "path": "000000000000000000000000/01a271bf7e397598abbb42579ccfc79c/log/0.log",
+              "bytes": 0
+            },
+            {
+              "path": "000000000000000000000000/01a271bf7e397598abbb42579ccfc79c/log/0.process.log",
+              "bytes": 0
+            },
+            {
+              "path": "000000000000000000000000/01a271bf7e417320bc98bb0576bde7dd/log/0.log",
+              "bytes": 0
+            },
+            {
+              "path": "000000000000000000000000/01a271bf7e417320bc98bb0576bde7dd/log/0.process.log",
+              "bytes": 0
+            },
+            {
+              "path": "000000000000000000000000/01a271bf7e46780a846fb4e222a0b453/log/0.log",
+              "bytes": 35633
+            },
+            {
+              "path": "000000000000000000000000/01a271bf7e46780a846fb4e222a0b453/log/0.process.log",
+              "bytes": 0
+            },
+            {
+              "path": "000000000000000000000000/log/0.log",
+              "bytes": 0
+            },
+            {
+              "path": "000000000000000000000000/log/0.process.log",
+              "bytes": 0
+            }
+          ],
+          "persistenceDrainMs": 235625.42106099997,
+          "totalCompletionMs": 268112.80166899995,
+          "peakRssBytes": 1870520320,
+          "drainFilesystemOperations": {
+            "mkdir": 152994,
+            "open": 363725,
+            "rename": 152996,
+            "writeFile": 152996,
+            "unlink": 152994,
+            "truncate": 181886
+          },
+          "persistedSampleVerification": "passed (7 UUIDs after database reopen)",
+          "finalFilesystem": {
+            "files": 153019,
+            "bytes": 144794586,
+            "logs": [
+              {
+                "path": "000000000000000000000000/01a271bf7e2b71588faf8969180dd5ad/log/0.log",
+                "bytes": 0
+              },
+              {
+                "path": "000000000000000000000000/01a271bf7e2b71588faf8969180dd5ad/log/0.process.log",
+                "bytes": 0
+              },
+              {
+                "path": "000000000000000000000000/01a271bf7e397598abbb42579ccfc79c/log/0.log",
+                "bytes": 0
+              },
+              {
+                "path": "000000000000000000000000/01a271bf7e397598abbb42579ccfc79c/log/0.process.log",
+                "bytes": 0
+              },
+              {
+                "path": "000000000000000000000000/01a271bf7e417320bc98bb0576bde7dd/log/0.log",
+                "bytes": 0
+              },
+              {
+                "path": "000000000000000000000000/01a271bf7e417320bc98bb0576bde7dd/log/0.process.log",
+                "bytes": 0
+              },
+              {
+                "path": "000000000000000000000000/01a271bf7e46780a846fb4e222a0b453/log/0.log",
+                "bytes": 0
+              },
+              {
+                "path": "000000000000000000000000/01a271bf7e46780a846fb4e222a0b453/log/0.process.log",
+                "bytes": 0
+              },
+              {
+                "path": "000000000000000000000000/log/0.log",
+                "bytes": 0
+              },
+              {
+                "path": "000000000000000000000000/log/0.process.log",
+                "bytes": 0
+              }
+            ]
+          },
+          "finalOplogBytes": 0,
+          "filesystemOperationCounts": {
+            "total": {
+              "mkdir": 153026,
+              "opendir": 7,
+              "open": 363832,
+              "stat": 30,
+              "readFile": 26,
+              "rename": 153015,
+              "writeFile": 153015,
+              "unlink": 153009,
+              "truncate": 181901
+            }
+          },
+          "memoryAtEnd": {
+            "rss": 667009024,
+            "heapTotal": 207147008,
+            "heapUsed": 35670688,
+            "external": 5246067,
+            "arrayBuffers": 710835
+          },
+          "fullTrialCompletionMs": 281754.69802199997,
+          "status": "passed"
+        },
+        {
+          "repo": "/home/ubuntu/Dev/CoCreateJS/modules/db",
+          "scenario": "create-unique",
+          "trial": 2,
+          "operationCount": 100000,
+          "concurrency": 4,
+          "datasetCount": 0,
+          "fixtureHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "prepopulationIndexDrainMs": 0.1798560000000009,
+          "setupMs": 95.49410599999999,
+          "responseElapsedMs": 5169.683008,
+          "response": {
+            "throughputOpsSec": 19343.545792895162,
+            "avgLatencyMs": 0.20227791548999252,
+            "p50Ms": 0.14721499999996013,
+            "p95Ms": 0.2609780000000228,
+            "p99Ms": 0.5062259999999696
+          },
+          "operationFilesystemOperations": {
+            "mkdir": 8,
+            "open": 28,
+            "stat": 10,
+            "readFile": 5,
+            "rename": 5,
+            "writeFile": 5,
+            "unlink": 2,
+            "truncate": 2
+          },
+          "indexDrainMs": 27552.086839,
+          "oplogsBeforeDrain": [
+            {
+              "path": "000000000000000000000000/01a271c3e6cd7844a3da1b4b7646c381/log/0.log",
+              "bytes": 0
+            },
+            {
+              "path": "000000000000000000000000/01a271c3e6cd7844a3da1b4b7646c381/log/0.process.log",
+              "bytes": 0
+            },
+            {
+              "path": "000000000000000000000000/01a271c3e6db793aabb07dbd17191605/log/0.log",
+              "bytes": 0
+            },
+            {
+              "path": "000000000000000000000000/01a271c3e6db793aabb07dbd17191605/log/0.process.log",
+              "bytes": 0
+            },
+            {
+              "path": "000000000000000000000000/01a271c3e6e4788b9deacf554444de58/log/0.log",
+              "bytes": 0
+            },
+            {
+              "path": "000000000000000000000000/01a271c3e6e4788b9deacf554444de58/log/0.process.log",
+              "bytes": 0
+            },
+            {
+              "path": "000000000000000000000000/01a271c3e6e8736ea0d4af049dd7bb05/log/0.log",
+              "bytes": 35633
+            },
+            {
+              "path": "000000000000000000000000/01a271c3e6e8736ea0d4af049dd7bb05/log/0.process.log",
+              "bytes": 0
+            },
+            {
+              "path": "000000000000000000000000/log/0.log",
+              "bytes": 0
+            },
+            {
+              "path": "000000000000000000000000/log/0.process.log",
+              "bytes": 0
+            }
+          ],
+          "persistenceDrainMs": 237819.366705,
+          "totalCompletionMs": 270541.136552,
+          "peakRssBytes": 1867612160,
+          "drainFilesystemOperations": {
+            "mkdir": 152994,
+            "open": 363724,
+            "rename": 152996,
+            "writeFile": 152996,
+            "unlink": 152994,
+            "truncate": 181886
+          },
+          "persistedSampleVerification": "passed (7 UUIDs after database reopen)",
+          "finalFilesystem": {
+            "files": 153019,
+            "bytes": 144794586,
+            "logs": [
+              {
+                "path": "000000000000000000000000/01a271c3e6cd7844a3da1b4b7646c381/log/0.log",
+                "bytes": 0
+              },
+              {
+                "path": "000000000000000000000000/01a271c3e6cd7844a3da1b4b7646c381/log/0.process.log",
+                "bytes": 0
+              },
+              {
+                "path": "000000000000000000000000/01a271c3e6db793aabb07dbd17191605/log/0.log",
+                "bytes": 0
+              },
+              {
+                "path": "000000000000000000000000/01a271c3e6db793aabb07dbd17191605/log/0.process.log",
+                "bytes": 0
+              },
+              {
+                "path": "000000000000000000000000/01a271c3e6e4788b9deacf554444de58/log/0.log",
+                "bytes": 0
+              },
+              {
+                "path": "000000000000000000000000/01a271c3e6e4788b9deacf554444de58/log/0.process.log",
+                "bytes": 0
+              },
+              {
+                "path": "000000000000000000000000/01a271c3e6e8736ea0d4af049dd7bb05/log/0.log",
+                "bytes": 0
+              },
+              {
+                "path": "000000000000000000000000/01a271c3e6e8736ea0d4af049dd7bb05/log/0.process.log",
+                "bytes": 0
+              },
+              {
+                "path": "000000000000000000000000/log/0.log",
+                "bytes": 0
+              },
+              {
+                "path": "000000000000000000000000/log/0.process.log",
+                "bytes": 0
+              }
+            ]
+          },
+          "finalOplogBytes": 0,
+          "filesystemOperationCounts": {
+            "total": {
+              "mkdir": 153026,
+              "opendir": 7,
+              "open": 363832,
+              "stat": 30,
+              "readFile": 26,
+              "rename": 153015,
+              "writeFile": 153015,
+              "unlink": 153009,
+              "truncate": 181901
+            }
+          },
+          "memoryAtEnd": {
+            "rss": 694972416,
+            "heapTotal": 234672128,
+            "heapUsed": 38882216,
+            "external": 5396115,
+            "arrayBuffers": 860883
+          },
+          "fullTrialCompletionMs": 284428.580339,
+          "status": "passed"
+        },
+        {
+          "repo": "/home/ubuntu/Dev/CoCreateJS/modules/db",
+          "scenario": "create-unique",
+          "trial": 3,
+          "operationCount": 100000,
+          "concurrency": 4,
+          "datasetCount": 0,
+          "fixtureHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "prepopulationIndexDrainMs": 0.13800399999999513,
+          "setupMs": 137.721585,
+          "responseElapsedMs": 5492.41157,
+          "response": {
+            "throughputOpsSec": 18206.938559777303,
+            "avgLatencyMs": 0.2146048810299916,
+            "p50Ms": 0.15203500000006898,
+            "p95Ms": 0.2873490000001766,
+            "p99Ms": 0.5876779999999826
+          },
+          "operationFilesystemOperations": {
+            "mkdir": 8,
+            "open": 28,
+            "stat": 10,
+            "readFile": 5,
+            "rename": 6,
+            "writeFile": 6,
+            "unlink": 2,
+            "truncate": 2
+          },
+          "indexDrainMs": 27225.965082999996,
+          "oplogsBeforeDrain": [
+            {
+              "path": "000000000000000000000000/01a271c85b21721c90ca13adc4b3abd8/log/0.log",
+              "bytes": 0
+            },
+            {
+              "path": "000000000000000000000000/01a271c85b21721c90ca13adc4b3abd8/log/0.process.log",
+              "bytes": 0
+            },
+            {
+              "path": "000000000000000000000000/01a271c85b2e714a82aaeba00218723d/log/0.log",
+              "bytes": 0
+            },
+            {
+              "path": "000000000000000000000000/01a271c85b2e714a82aaeba00218723d/log/0.process.log",
+              "bytes": 0
+            },
+            {
+              "path": "000000000000000000000000/01a271c85b3871b394090e8e0573dce2/log/0.log",
+              "bytes": 0
+            },
+            {
+              "path": "000000000000000000000000/01a271c85b3871b394090e8e0573dce2/log/0.process.log",
+              "bytes": 0
+            },
+            {
+              "path": "000000000000000000000000/01a271c85b3d74dc9ff43c271527e482/log/0.log",
+              "bytes": 36490
+            },
+            {
+              "path": "000000000000000000000000/01a271c85b3d74dc9ff43c271527e482/log/0.process.log",
+              "bytes": 0
+            },
+            {
+              "path": "000000000000000000000000/log/0.log",
+              "bytes": 0
+            },
+            {
+              "path": "000000000000000000000000/log/0.process.log",
+              "bytes": 0
+            }
+          ],
+          "persistenceDrainMs": 235706.0345,
+          "totalCompletionMs": 268424.411153,
+          "peakRssBytes": 1866809344,
+          "drainFilesystemOperations": {
+            "mkdir": 152994,
+            "open": 363724,
+            "rename": 152996,
+            "writeFile": 152996,
+            "unlink": 152994,
+            "truncate": 181886
+          },
+          "persistedSampleVerification": "passed (7 UUIDs after database reopen)",
+          "finalFilesystem": {
+            "files": 153019,
+            "bytes": 144794586,
+            "logs": [
+              {
+                "path": "000000000000000000000000/01a271c85b21721c90ca13adc4b3abd8/log/0.log",
+                "bytes": 0
+              },
+              {
+                "path": "000000000000000000000000/01a271c85b21721c90ca13adc4b3abd8/log/0.process.log",
+                "bytes": 0
+              },
+              {
+                "path": "000000000000000000000000/01a271c85b2e714a82aaeba00218723d/log/0.log",
+                "bytes": 0
+              },
+              {
+                "path": "000000000000000000000000/01a271c85b2e714a82aaeba00218723d/log/0.process.log",
+                "bytes": 0
+              },
+              {
+                "path": "000000000000000000000000/01a271c85b3871b394090e8e0573dce2/log/0.log",
+                "bytes": 0
+              },
+              {
+                "path": "000000000000000000000000/01a271c85b3871b394090e8e0573dce2/log/0.process.log",
+                "bytes": 0
+              },
+              {
+                "path": "000000000000000000000000/01a271c85b3d74dc9ff43c271527e482/log/0.log",
+                "bytes": 0
+              },
+              {
+                "path": "000000000000000000000000/01a271c85b3d74dc9ff43c271527e482/log/0.process.log",
+                "bytes": 0
+              },
+              {
+                "path": "000000000000000000000000/log/0.log",
+                "bytes": 0
+              },
+              {
+                "path": "000000000000000000000000/log/0.process.log",
+                "bytes": 0
+              }
+            ]
+          },
+          "finalOplogBytes": 0,
+          "filesystemOperationCounts": {
+            "total": {
+              "mkdir": 153026,
+              "opendir": 7,
+              "open": 363832,
+              "stat": 30,
+              "readFile": 26,
+              "rename": 153015,
+              "writeFile": 153015,
+              "unlink": 153009,
+              "truncate": 181901
+            }
+          },
+          "memoryAtEnd": {
+            "rss": 682815488,
+            "heapTotal": 224448512,
+            "heapUsed": 38906040,
+            "external": 5396403,
+            "arrayBuffers": 861171
+          },
+          "fullTrialCompletionMs": 282284.55718400003,
+          "status": "passed"
+        }
+      ]
+    },
+    "update-uuid": {
+      "baseline": [
+        {
+          "repo": "/tmp/db-before-persistence",
+          "scenario": "update-uuid",
+          "trial": 1,
+          "operationCount": 100000,
+          "concurrency": 4,
+          "datasetCount": 100000,
+          "fixtureHash": "54e32585c72cd09f9fcd9faaed6e84c11089007d76b48192a21ad317b88dacb0",
+          "prepopulationIndexDrainMs": 15043.860086,
+          "setupMs": 19381.751557,
+          "responseElapsedMs": 5035.624598000002,
+          "response": {
+            "throughputOpsSec": 19858.50971490547,
+            "avgLatencyMs": 0.2006245684499908,
+            "p50Ms": 0.16779500000120606,
+            "p95Ms": 0.27240899999742396,
+            "p99Ms": 0.43022299999938696
+          },
+          "operationFilesystemOperations": {},
+          "indexDrainMs": 4630.128531999999,
+          "oplogsBeforeDrain": [],
+          "persistenceDrainMs": 18826.391617999998,
+          "totalCompletionMs": 28492.144748,
+          "peakRssBytes": 1010270208,
+          "drainFilesystemOperations": {
+            "mkdir": 4,
+            "writeFile": 141083,
+            "unlink": 2420,
+            "rename": 141085,
+            "open": 4
+          },
+          "persistedSampleVerification": "passed (7 UUIDs after database reopen)",
+          "finalFilesystem": {
+            "files": 153010,
+            "bytes": 144557437,
+            "logs": []
+          },
+          "finalOplogBytes": 0,
+          "filesystemOperationCounts": {
+            "total": {
+              "mkdir": 15,
+              "opendir": 3,
+              "readFile": 27,
+              "writeFile": 153048,
+              "unlink": 3124,
+              "rename": 153047,
+              "open": 8
+            }
+          },
+          "memoryAtEnd": {
+            "rss": 1033048064,
+            "heapTotal": 877019136,
+            "heapUsed": 826482008,
+            "external": 43992013,
+            "arrayBuffers": 39463235
+          },
+          "fullTrialCompletionMs": 62435.982386,
+          "status": "passed"
+        },
+        {
+          "repo": "/tmp/db-before-persistence",
+          "scenario": "update-uuid",
+          "trial": 2,
+          "operationCount": 100000,
+          "concurrency": 4,
+          "datasetCount": 100000,
+          "fixtureHash": "54e32585c72cd09f9fcd9faaed6e84c11089007d76b48192a21ad317b88dacb0",
+          "prepopulationIndexDrainMs": 15470.103066,
+          "setupMs": 19813.859588,
+          "responseElapsedMs": 5081.205145,
+          "response": {
+            "throughputOpsSec": 19680.370531467688,
+            "avgLatencyMs": 0.20248331715999968,
+            "p50Ms": 0.17229500000030384,
+            "p95Ms": 0.26833799999803887,
+            "p99Ms": 0.4560140000030515
+          },
+          "operationFilesystemOperations": {},
+          "indexDrainMs": 4689.931184999998,
+          "oplogsBeforeDrain": [],
+          "persistenceDrainMs": 18087.482804000003,
+          "totalCompletionMs": 27858.619134,
+          "peakRssBytes": 1012953088,
+          "drainFilesystemOperations": {
+            "mkdir": 4,
+            "writeFile": 140888,
+            "unlink": 2420,
+            "rename": 140896,
+            "open": 4
+          },
+          "persistedSampleVerification": "passed (7 UUIDs after database reopen)",
+          "finalFilesystem": {
+            "files": 153010,
+            "bytes": 144557437,
+            "logs": []
+          },
+          "finalOplogBytes": 0,
+          "filesystemOperationCounts": {
+            "total": {
+              "mkdir": 15,
+              "opendir": 3,
+              "readFile": 27,
+              "writeFile": 153048,
+              "unlink": 3124,
+              "rename": 153047,
+              "open": 8
+            }
+          },
+          "memoryAtEnd": {
+            "rss": 1041182720,
+            "heapTotal": 881614848,
+            "heapUsed": 831141664,
+            "external": 44059485,
+            "arrayBuffers": 39530707
+          },
+          "fullTrialCompletionMs": 62546.428863999994,
+          "status": "passed"
+        },
+        {
+          "repo": "/tmp/db-before-persistence",
+          "scenario": "update-uuid",
+          "trial": 3,
+          "operationCount": 100000,
+          "concurrency": 4,
+          "datasetCount": 100000,
+          "fixtureHash": "54e32585c72cd09f9fcd9faaed6e84c11089007d76b48192a21ad317b88dacb0",
+          "prepopulationIndexDrainMs": 15366.060758000001,
+          "setupMs": 19718.192845,
+          "responseElapsedMs": 5083.372901999999,
+          "response": {
+            "throughputOpsSec": 19671.978020864073,
+            "avgLatencyMs": 0.20247231863999773,
+            "p50Ms": 0.16900499999974272,
+            "p95Ms": 0.2772690000019793,
+            "p99Ms": 0.439514000001509
+          },
+          "operationFilesystemOperations": {},
+          "indexDrainMs": 4549.005579000001,
+          "oplogsBeforeDrain": [],
+          "persistenceDrainMs": 18375.145211,
+          "totalCompletionMs": 28007.523692,
+          "peakRssBytes": 1025687552,
+          "drainFilesystemOperations": {
+            "mkdir": 4,
+            "writeFile": 141053,
+            "unlink": 2420,
+            "rename": 141060,
+            "open": 4
+          },
+          "persistedSampleVerification": "passed (7 UUIDs after database reopen)",
+          "finalFilesystem": {
+            "files": 153010,
+            "bytes": 144557437,
+            "logs": []
+          },
+          "finalOplogBytes": 0,
+          "filesystemOperationCounts": {
+            "total": {
+              "mkdir": 15,
+              "opendir": 3,
+              "readFile": 27,
+              "writeFile": 153048,
+              "unlink": 3124,
+              "rename": 153047,
+              "open": 8
+            }
+          },
+          "memoryAtEnd": {
+            "rss": 1054040064,
+            "heapTotal": 889040896,
+            "heapUsed": 825136976,
+            "external": 43672509,
+            "arrayBuffers": 39143731
+          },
+          "fullTrialCompletionMs": 62601.690454999996,
+          "status": "passed"
+        }
+      ],
+      "current": [
+        {
+          "repo": "/home/ubuntu/Dev/CoCreateJS/modules/db",
+          "scenario": "update-uuid",
+          "trial": 1,
+          "operationCount": 100000,
+          "concurrency": 4,
+          "datasetCount": 100000,
+          "fixtureHash": "54e32585c72cd09f9fcd9faaed6e84c11089007d76b48192a21ad317b88dacb0",
+          "prepopulationIndexDrainMs": 26759.539892,
+          "setupMs": 30294.502498,
+          "responseElapsedMs": 5145.485944999997,
+          "response": {
+            "throughputOpsSec": 19434.510378397325,
+            "avgLatencyMs": 0.2049395651999993,
+            "p50Ms": 0.17387500000040745,
+            "p95Ms": 0.2828689999951166,
+            "p99Ms": 0.40697200000067824
+          },
+          "operationFilesystemOperations": {},
+          "indexDrainMs": 9706.690390000003,
+          "oplogsBeforeDrain": [
+            {
+              "path": "0000000000000000000186a0/01a271cfed557bc28daf54dea2e3fe2d/log/0.log",
+              "bytes": 0
+            },
+            {
+              "path": "0000000000000000000186a0/01a271cfed557bc28daf54dea2e3fe2d/log/0.process.log",
+              "bytes": 0
+            },
+            {
+              "path": "0000000000000000000186a0/01a271cfed677bcea547b0de180869bf/log/0.log",
+              "bytes": 0
+            },
+            {
+              "path": "0000000000000000000186a0/01a271cfed677bcea547b0de180869bf/log/0.process.log",
+              "bytes": 0
+            },
+            {
+              "path": "0000000000000000000186a0/01a271cfed6e7606ad0cd2b34a628d67/log/0.log",
+              "bytes": 0
+            },
+            {
+              "path": "0000000000000000000186a0/01a271cfed6e7606ad0cd2b34a628d67/log/0.process.log",
+              "bytes": 0
+            },
+            {
+              "path": "0000000000000000000186a0/01a271cfed7378029b44e8237607b846/log/0.log",
+              "bytes": 61414
+            },
+            {
+              "path": "0000000000000000000186a0/01a271cfed7378029b44e8237607b846/log/0.process.log",
+              "bytes": 0
+            },
+            {
+              "path": "0000000000000000000186a0/log/0.log",
+              "bytes": 0
+            },
+            {
+              "path": "0000000000000000000186a0/log/0.process.log",
+              "bytes": 0
+            }
+          ],
+          "persistenceDrainMs": 358544.9768,
+          "totalCompletionMs": 373397.15313500003,
+          "peakRssBytes": 2331901952,
+          "drainFilesystemOperations": {
+            "mkdir": 152995,
+            "open": 574341,
+            "rename": 152997,
+            "writeFile": 152997,
+            "unlink": 156118,
+            "truncate": 288772
+          },
+          "persistedSampleVerification": "passed (7 UUIDs after database reopen)",
+          "finalFilesystem": {
+            "files": 153020,
+            "bytes": 144557437,
+            "logs": [
+              {
+                "path": "0000000000000000000186a0/01a271cfed557bc28daf54dea2e3fe2d/log/0.log",
+                "bytes": 0
+              },
+              {
+                "path": "0000000000000000000186a0/01a271cfed557bc28daf54dea2e3fe2d/log/0.process.log",
+                "bytes": 0
+              },
+              {
+                "path": "0000000000000000000186a0/01a271cfed677bcea547b0de180869bf/log/0.log",
+                "bytes": 0
+              },
+              {
+                "path": "0000000000000000000186a0/01a271cfed677bcea547b0de180869bf/log/0.process.log",
+                "bytes": 0
+              },
+              {
+                "path": "0000000000000000000186a0/01a271cfed6e7606ad0cd2b34a628d67/log/0.log",
+                "bytes": 0
+              },
+              {
+                "path": "0000000000000000000186a0/01a271cfed6e7606ad0cd2b34a628d67/log/0.process.log",
+                "bytes": 0
+              },
+              {
+                "path": "0000000000000000000186a0/01a271cfed7378029b44e8237607b846/log/0.log",
+                "bytes": 0
+              },
+              {
+                "path": "0000000000000000000186a0/01a271cfed7378029b44e8237607b846/log/0.process.log",
+                "bytes": 0
+              },
+              {
+                "path": "0000000000000000000186a0/log/0.log",
+                "bytes": 0
+              },
+              {
+                "path": "0000000000000000000186a0/log/0.process.log",
+                "bytes": 0
+              }
+            ]
+          },
+          "finalOplogBytes": 0,
+          "filesystemOperationCounts": {
+            "total": {
+              "mkdir": 153027,
+              "opendir": 7,
+              "open": 574481,
+              "stat": 30,
+              "readFile": 26,
+              "rename": 153016,
+              "writeFile": 153016,
+              "unlink": 156133,
+              "truncate": 288787
+            }
+          },
+          "memoryAtEnd": {
+            "rss": 1372622848,
+            "heapTotal": 244338688,
+            "heapUsed": 38994624,
+            "external": 5396115,
+            "arrayBuffers": 860883
+          },
+          "fullTrialCompletionMs": 417313.993478,
+          "status": "passed"
+        },
+        {
+          "repo": "/home/ubuntu/Dev/CoCreateJS/modules/db",
+          "scenario": "update-uuid",
+          "trial": 2,
+          "operationCount": 100000,
+          "concurrency": 4,
+          "datasetCount": 100000,
+          "fixtureHash": "54e32585c72cd09f9fcd9faaed6e84c11089007d76b48192a21ad317b88dacb0",
+          "prepopulationIndexDrainMs": 26010.282009,
+          "setupMs": 29517.458003,
+          "responseElapsedMs": 5156.787813999999,
+          "response": {
+            "throughputOpsSec": 19391.916752617428,
+            "avgLatencyMs": 0.20543765015000987,
+            "p50Ms": 0.17379499999515247,
+            "p95Ms": 0.2830580000008922,
+            "p99Ms": 0.3899620000011055
+          },
+          "operationFilesystemOperations": {},
+          "indexDrainMs": 9661.502128,
+          "oplogsBeforeDrain": [
+            {
+              "path": "0000000000000000000186a0/01a271d66603749c8e947dbf936f9a43/log/0.log",
+              "bytes": 0
+            },
+            {
+              "path": "0000000000000000000186a0/01a271d66603749c8e947dbf936f9a43/log/0.process.log",
+              "bytes": 0
+            },
+            {
+              "path": "0000000000000000000186a0/01a271d666147451bbd3589777c7e716/log/0.log",
+              "bytes": 0
+            },
+            {
+              "path": "0000000000000000000186a0/01a271d666147451bbd3589777c7e716/log/0.process.log",
+              "bytes": 0
+            },
+            {
+              "path": "0000000000000000000186a0/01a271d6661c71ad8d330c62d69f195e/log/0.log",
+              "bytes": 0
+            },
+            {
+              "path": "0000000000000000000186a0/01a271d6661c71ad8d330c62d69f195e/log/0.process.log",
+              "bytes": 0
+            },
+            {
+              "path": "0000000000000000000186a0/01a271d66620766daef61c47369bde45/log/0.log",
+              "bytes": 61414
+            },
+            {
+              "path": "0000000000000000000186a0/01a271d66620766daef61c47369bde45/log/0.process.log",
+              "bytes": 0
+            },
+            {
+              "path": "0000000000000000000186a0/log/0.log",
+              "bytes": 0
+            },
+            {
+              "path": "0000000000000000000186a0/log/0.process.log",
+              "bytes": 0
+            }
+          ],
+          "persistenceDrainMs": 358075.969281,
+          "totalCompletionMs": 372894.25922300003,
+          "peakRssBytes": 2341879808,
+          "drainFilesystemOperations": {
+            "mkdir": 152995,
+            "open": 574341,
+            "rename": 152997,
+            "writeFile": 152997,
+            "unlink": 156118,
+            "truncate": 288772
+          },
+          "persistedSampleVerification": "passed (7 UUIDs after database reopen)",
+          "finalFilesystem": {
+            "files": 153020,
+            "bytes": 144557437,
+            "logs": [
+              {
+                "path": "0000000000000000000186a0/01a271d66603749c8e947dbf936f9a43/log/0.log",
+                "bytes": 0
+              },
+              {
+                "path": "0000000000000000000186a0/01a271d66603749c8e947dbf936f9a43/log/0.process.log",
+                "bytes": 0
+              },
+              {
+                "path": "0000000000000000000186a0/01a271d666147451bbd3589777c7e716/log/0.log",
+                "bytes": 0
+              },
+              {
+                "path": "0000000000000000000186a0/01a271d666147451bbd3589777c7e716/log/0.process.log",
+                "bytes": 0
+              },
+              {
+                "path": "0000000000000000000186a0/01a271d6661c71ad8d330c62d69f195e/log/0.log",
+                "bytes": 0
+              },
+              {
+                "path": "0000000000000000000186a0/01a271d6661c71ad8d330c62d69f195e/log/0.process.log",
+                "bytes": 0
+              },
+              {
+                "path": "0000000000000000000186a0/01a271d66620766daef61c47369bde45/log/0.log",
+                "bytes": 0
+              },
+              {
+                "path": "0000000000000000000186a0/01a271d66620766daef61c47369bde45/log/0.process.log",
+                "bytes": 0
+              },
+              {
+                "path": "0000000000000000000186a0/log/0.log",
+                "bytes": 0
+              },
+              {
+                "path": "0000000000000000000186a0/log/0.process.log",
+                "bytes": 0
+              }
+            ]
+          },
+          "finalOplogBytes": 0,
+          "filesystemOperationCounts": {
+            "total": {
+              "mkdir": 153027,
+              "opendir": 7,
+              "open": 574481,
+              "stat": 30,
+              "readFile": 26,
+              "rename": 153016,
+              "writeFile": 153016,
+              "unlink": 156133,
+              "truncate": 288787
+            }
+          },
+          "memoryAtEnd": {
+            "rss": 757370880,
+            "heapTotal": 241455104,
+            "heapUsed": 39106376,
+            "external": 5394963,
+            "arrayBuffers": 859731
+          },
+          "fullTrialCompletionMs": 415965.735617,
+          "status": "passed"
+        },
+        {
+          "repo": "/home/ubuntu/Dev/CoCreateJS/modules/db",
+          "scenario": "update-uuid",
+          "trial": 3,
+          "operationCount": 100000,
+          "concurrency": 4,
+          "datasetCount": 100000,
+          "fixtureHash": "54e32585c72cd09f9fcd9faaed6e84c11089007d76b48192a21ad317b88dacb0",
+          "prepopulationIndexDrainMs": 26431.612460999997,
+          "setupMs": 30133.838635,
+          "responseElapsedMs": 5104.703941,
+          "response": {
+            "throughputOpsSec": 19589.77467759085,
+            "avgLatencyMs": 0.20331442237000424,
+            "p50Ms": 0.17339499999798136,
+            "p95Ms": 0.27497899999434594,
+            "p99Ms": 0.38311199999952805
+          },
+          "operationFilesystemOperations": {},
+          "indexDrainMs": 9786.157848000003,
+          "oplogsBeforeDrain": [
+            {
+              "path": "0000000000000000000186a0/01a271dcd9567eaabe3206a2f7fe22b7/log/0.log",
+              "bytes": 0
+            },
+            {
+              "path": "0000000000000000000186a0/01a271dcd9567eaabe3206a2f7fe22b7/log/0.process.log",
+              "bytes": 0
+            },
+            {
+              "path": "0000000000000000000186a0/01a271dcd9697fe8b73ef5ca331bc6fd/log/0.log",
+              "bytes": 0
+            },
+            {
+              "path": "0000000000000000000186a0/01a271dcd9697fe8b73ef5ca331bc6fd/log/0.process.log",
+              "bytes": 0
+            },
+            {
+              "path": "0000000000000000000186a0/01a271dcd9717af983b019a595c5daf1/log/0.log",
+              "bytes": 0
+            },
+            {
+              "path": "0000000000000000000186a0/01a271dcd9717af983b019a595c5daf1/log/0.process.log",
+              "bytes": 0
+            },
+            {
+              "path": "0000000000000000000186a0/01a271dcd9767ba9b829f3a762a4b1c5/log/0.log",
+              "bytes": 61414
+            },
+            {
+              "path": "0000000000000000000186a0/01a271dcd9767ba9b829f3a762a4b1c5/log/0.process.log",
+              "bytes": 0
+            },
+            {
+              "path": "0000000000000000000186a0/log/0.log",
+              "bytes": 0
+            },
+            {
+              "path": "0000000000000000000186a0/log/0.process.log",
+              "bytes": 0
+            }
+          ],
+          "persistenceDrainMs": 360856.893758,
+          "totalCompletionMs": 375747.755547,
+          "peakRssBytes": 2337169408,
+          "drainFilesystemOperations": {
+            "mkdir": 152995,
+            "open": 574341,
+            "rename": 152997,
+            "writeFile": 152997,
+            "unlink": 156118,
+            "truncate": 288772
+          },
+          "persistedSampleVerification": "passed (7 UUIDs after database reopen)",
+          "finalFilesystem": {
+            "files": 153020,
+            "bytes": 144557437,
+            "logs": [
+              {
+                "path": "0000000000000000000186a0/01a271dcd9567eaabe3206a2f7fe22b7/log/0.log",
+                "bytes": 0
+              },
+              {
+                "path": "0000000000000000000186a0/01a271dcd9567eaabe3206a2f7fe22b7/log/0.process.log",
+                "bytes": 0
+              },
+              {
+                "path": "0000000000000000000186a0/01a271dcd9697fe8b73ef5ca331bc6fd/log/0.log",
+                "bytes": 0
+              },
+              {
+                "path": "0000000000000000000186a0/01a271dcd9697fe8b73ef5ca331bc6fd/log/0.process.log",
+                "bytes": 0
+              },
+              {
+                "path": "0000000000000000000186a0/01a271dcd9717af983b019a595c5daf1/log/0.log",
+                "bytes": 0
+              },
+              {
+                "path": "0000000000000000000186a0/01a271dcd9717af983b019a595c5daf1/log/0.process.log",
+                "bytes": 0
+              },
+              {
+                "path": "0000000000000000000186a0/01a271dcd9767ba9b829f3a762a4b1c5/log/0.log",
+                "bytes": 0
+              },
+              {
+                "path": "0000000000000000000186a0/01a271dcd9767ba9b829f3a762a4b1c5/log/0.process.log",
+                "bytes": 0
+              },
+              {
+                "path": "0000000000000000000186a0/log/0.log",
+                "bytes": 0
+              },
+              {
+                "path": "0000000000000000000186a0/log/0.process.log",
+                "bytes": 0
+              }
+            ]
+          },
+          "finalOplogBytes": 0,
+          "filesystemOperationCounts": {
+            "total": {
+              "mkdir": 153027,
+              "opendir": 7,
+              "open": 574481,
+              "stat": 30,
+              "readFile": 26,
+              "rename": 153016,
+              "writeFile": 153016,
+              "unlink": 156133,
+              "truncate": 288787
+            }
+          },
+          "memoryAtEnd": {
+            "rss": 752685056,
+            "heapTotal": 236998656,
+            "heapUsed": 39199104,
+            "external": 5399715,
+            "arrayBuffers": 864483
+          },
+          "fullTrialCompletionMs": 419512.68692,
+          "status": "passed"
+        }
+      ]
+    },
+    "delete-uuid": {
+      "baseline": [
+        {
+          "repo": "/tmp/db-before-persistence",
+          "scenario": "delete-uuid",
+          "trial": 1,
+          "operationCount": 100000,
+          "concurrency": 4,
+          "datasetCount": 100000,
+          "fixtureHash": "54e32585c72cd09f9fcd9faaed6e84c11089007d76b48192a21ad317b88dacb0",
+          "prepopulationIndexDrainMs": 15664.964699,
+          "setupMs": 20255.071245,
+          "responseElapsedMs": 2788.3044310000005,
+          "response": {
+            "throughputOpsSec": 35864.0896195599,
+            "avgLatencyMs": 0.11083773078999791,
+            "p50Ms": 0.09117299999707029,
+            "p95Ms": 0.14509499999985565,
+            "p99Ms": 0.23296699999991688
+          },
+          "operationFilesystemOperations": {},
+          "indexDrainMs": 18095.127746,
+          "oplogsBeforeDrain": [],
+          "persistenceDrainMs": 5594.770243999999,
+          "totalCompletionMs": 26478.202420999998,
+          "peakRssBytes": 961650688,
+          "drainFilesystemOperations": {
+            "mkdir": 3,
+            "writeFile": 21,
+            "unlink": 143561,
+            "rename": 21,
+            "open": 4
+          },
+          "persistedSampleVerification": "passed (7 UUIDs after database reopen)",
+          "finalFilesystem": {
+            "files": 33,
+            "bytes": 7402,
+            "logs": []
+          },
+          "finalOplogBytes": 0,
+          "filesystemOperationCounts": {
+            "total": {
+              "mkdir": 14,
+              "opendir": 3,
+              "readFile": 27,
+              "writeFile": 811,
+              "unlink": 152993,
+              "rename": 810,
+              "open": 8
+            }
+          },
+          "memoryAtEnd": {
+            "rss": 963878912,
+            "heapTotal": 844525568,
+            "heapUsed": 781603752,
+            "external": 11379003,
+            "arrayBuffers": 6842947
+          },
+          "fullTrialCompletionMs": 47291.726696000005,
+          "status": "passed"
+        },
+        {
+          "repo": "/tmp/db-before-persistence",
+          "scenario": "delete-uuid",
+          "trial": 2,
+          "operationCount": 100000,
+          "concurrency": 4,
+          "datasetCount": 100000,
+          "fixtureHash": "54e32585c72cd09f9fcd9faaed6e84c11089007d76b48192a21ad317b88dacb0",
+          "prepopulationIndexDrainMs": 15106.941935,
+          "setupMs": 19414.61082,
+          "responseElapsedMs": 2868.3514160000013,
+          "response": {
+            "throughputOpsSec": 34863.231695456925,
+            "avgLatencyMs": 0.11397112325000766,
+            "p50Ms": 0.09154299999863724,
+            "p95Ms": 0.15106399999785936,
+            "p99Ms": 0.244857999998203
+          },
+          "operationFilesystemOperations": {},
+          "indexDrainMs": 18168.251371,
+          "oplogsBeforeDrain": [],
+          "persistenceDrainMs": 5552.189514999998,
+          "totalCompletionMs": 26588.792301999998,
+          "peakRssBytes": 939307008,
+          "drainFilesystemOperations": {
+            "mkdir": 3,
+            "writeFile": 21,
+            "unlink": 143745,
+            "rename": 21,
+            "open": 4
+          },
+          "persistedSampleVerification": "passed (7 UUIDs after database reopen)",
+          "finalFilesystem": {
+            "files": 33,
+            "bytes": 7402,
+            "logs": []
+          },
+          "finalOplogBytes": 0,
+          "filesystemOperationCounts": {
+            "total": {
+              "mkdir": 14,
+              "opendir": 3,
+              "readFile": 27,
+              "writeFile": 811,
+              "unlink": 152993,
+              "rename": 810,
+              "open": 8
+            }
+          },
+          "memoryAtEnd": {
+            "rss": 939700224,
+            "heapTotal": 819646464,
+            "heapUsed": 765850448,
+            "external": 10919803,
+            "arrayBuffers": 6383747
+          },
+          "fullTrialCompletionMs": 46501.314046,
+          "status": "passed"
+        },
+        {
+          "repo": "/tmp/db-before-persistence",
+          "scenario": "delete-uuid",
+          "trial": 3,
+          "operationCount": 100000,
+          "concurrency": 4,
+          "datasetCount": 100000,
+          "fixtureHash": "54e32585c72cd09f9fcd9faaed6e84c11089007d76b48192a21ad317b88dacb0",
+          "prepopulationIndexDrainMs": 15603.077654,
+          "setupMs": 19987.064002000003,
+          "responseElapsedMs": 2761.455475999999,
+          "response": {
+            "throughputOpsSec": 36212.787375754175,
+            "avgLatencyMs": 0.10972752281000106,
+            "p50Ms": 0.0905430000020715,
+            "p95Ms": 0.14194400000269525,
+            "p99Ms": 0.22678699999960372
+          },
+          "operationFilesystemOperations": {},
+          "indexDrainMs": 18127.127905999998,
+          "oplogsBeforeDrain": [],
+          "persistenceDrainMs": 5517.303852999998,
+          "totalCompletionMs": 26405.887234999995,
+          "peakRssBytes": 952025088,
+          "drainFilesystemOperations": {
+            "mkdir": 3,
+            "writeFile": 21,
+            "unlink": 143574,
+            "rename": 21,
+            "open": 4
+          },
+          "persistedSampleVerification": "passed (7 UUIDs after database reopen)",
+          "finalFilesystem": {
+            "files": 33,
+            "bytes": 7402,
+            "logs": []
+          },
+          "finalOplogBytes": 0,
+          "filesystemOperationCounts": {
+            "total": {
+              "mkdir": 14,
+              "opendir": 3,
+              "readFile": 27,
+              "writeFile": 811,
+              "unlink": 152993,
+              "rename": 810,
+              "open": 8
+            }
+          },
+          "memoryAtEnd": {
+            "rss": 952811520,
+            "heapTotal": 825270272,
+            "heapUsed": 770668248,
+            "external": 10985403,
+            "arrayBuffers": 6449347
+          },
+          "fullTrialCompletionMs": 46939.299665,
+          "status": "passed"
+        }
+      ]
+    }
+  }
+}
