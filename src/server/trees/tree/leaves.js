@@ -309,7 +309,7 @@ async function updateScalarLeaf(object,patch,targets,origin,reconciliation){
 export async function updateLeaf(object,patch,origin,reconciliation){
     if(await object[Symbol.for("cocreate.isLiveLeaf")]?.()===false)throw Error("Leaf not found")
     const targets=scalarUpdateTargets(object,patch)
-    if(targets)return await updateScalarLeaf(object,patch,targets,origin)
+    if(targets)return await updateScalarLeaf(object,patch,targets,origin,reconciliation)
     await object.getIndex()
     const identity = { uuid: object.uuid, parent: object.parent, _tree: object._tree, name: object.name }
     for (const [key, value] of Object.entries(patch)) {
