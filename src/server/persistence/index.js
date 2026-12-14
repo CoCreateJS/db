@@ -51,6 +51,7 @@ export async function init(options = {}) {
             } else if (request.operation === 'sync') {
                 const result = await syncResources(request, {
                     list: resource => disk.list({ ...resource, path: request.path }),
+                    listExternal: resource => destination.execute({ ...resource, localOnly: true }),
                     execute: resource => disk.execute({ ...resource, path: request.path }),
                     read: resource => destination.execute(resource),
                     write: resource => destination.execute(resource),
