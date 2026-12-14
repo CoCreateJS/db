@@ -126,16 +126,26 @@ function createStorage(access, {
         record.invalidated = true
     }
     const readData = record => range(record.log, record.dataStart, record.dataLength)
-    async function append(state, request, path, data) {
-        const log = state.incoming
-        const previous = state.latest.get(path)
+    function encodeRecord(request, data) {
         const metadata = Buffer.from(JSON.stringify(request))
         const header = Buffer.alloc(9)
         header.writeUInt32LE(metadata.length, 1)
         header.writeUInt32LE(data.length, 5)
-        const bytes = Buffer.concat([header, metadata, data])
+        return Buffer.concat([header, metadata, data])
+    }
+    async function archive(state, bytes) {
+        const file = await open(join(state.directory, 'error'), 'a')
+        try {
+            const { bytesWritten } = await file.write(bytes)
+            if (bytesWritten !== bytes.length) throw new Error('Incomplete oplog error archive write')
+        } finally { await file.close() }
+    }
+    async function append(state, request, path, data) {
+        const log = state.incoming
+        const previous = state.latest.get(path)
+        const bytes = encodeRecord(request, data)
         const record = { request, path, log, start: log.length, length: bytes.length,
-            dataStart: log.length + 9 + metadata.length, dataLength: data.length, invalidated: false }
+            dataStart: log.length + 9 + bytes.readUInt32LE(1), dataLength: data.length, invalidated: false }
         await put(log, bytes, record.start)
         log.array.push(record)
         log.length += record.length
