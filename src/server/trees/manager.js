@@ -357,6 +357,10 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         if (isRoot && (typeof value.name !== 'string' || !value.name || names.has(JSON.stringify([root, value.name])))) throw Error('Invalid or duplicate root name')
         // Reject collisions already known in this worker without hydrating persistence.
         if (deleted.has(value.uuid) || suppliedUuid && Map.prototype.has.call(db.leaves, value.uuid)) throw new Error(`Leaf UUID already exists: ${value.uuid}`)
+        value.created ??= {}
+        if (!isRecord(value.created)) throw new TypeError('created must contain an object')
+        value.created.on ??= Date.now()
+        if (origin?.by != null) value.created.by ??= origin.by
         const leaf = createLeaf(value, isRoot)
         db.leaves.set(leaf.uuid, leaf)
         bindLeaf(leaf)
