@@ -2,9 +2,11 @@ import { isDeepStrictEqual } from 'node:util'
 import { exportResources } from './export.js'
 
 function timestamp(resource) {
-    const value = (resource.object ?? resource).updated?.on
-    const time = typeof value === 'number' ? value : Date.parse(value)
-    return Number.isFinite(time) ? time : undefined
+    const object = resource.object ?? resource
+    for (const value of [object.updated?.on, object.created?.on]) {
+        const time = typeof value === 'number' ? value : typeof value === 'string' ? Date.parse(value) : NaN
+        if (Number.isFinite(time)) return time
+    }
 }
 
 function isObject(value) {
@@ -31,7 +33,7 @@ export function reconcile(local, external, resource) {
     const localTime = timestamp(left)
     const externalTime = right === undefined ? undefined : timestamp(right)
     if (resource.kind === 'leaf' && (localTime === undefined || (right !== undefined && externalTime === undefined)))
-        console.error('Sync resource missing valid updated.on', {
+        console.error('Sync resource missing valid updated.on or created.on', {
             organizationId: resource.organizationId,
             uuid: resource.uuid,
             kind: resource.kind,
