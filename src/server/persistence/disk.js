@@ -81,10 +81,9 @@ function createStorage(access, {
         let state = logs.get(directory)
         if (state) return await state
         state = (async () => {
-            await mkdir(directory, { recursive: true })
             const workerDirectory = join(directory, String(workerId))
             await mkdir(workerDirectory, { recursive: true })
-            // Move legacy files only when the destination does not exist.
+            // Recover this worker's legacy files when opening an unscanned scope.
             for (const [legacy, name] of [[workerId + '.process.log', 'process'], [workerId + '.log', 'incoming']]) {
                 const source = join(directory, legacy)
                 const destination = join(workerDirectory, name)
@@ -368,10 +367,11 @@ function createStorage(access, {
     }
     async function recoverDirectory(directory) {
         try {
-            // Legacy process files precede legacy incoming files.
+            // A worker must never replay another active worker's files.
             for (const pattern of [/^\d+\.process\.log$/, /^\d+\.log$/]) {
                 for await (const entry of await opendir(directory)) {
-                    if (entry.isFile() && pattern.test(entry.name)) {
+                    if (entry.isFile() && pattern.test(entry.name) &&
+                        (workerId === 0 || entry.name === workerId + '.process.log' || entry.name === workerId + '.log')) {
                         const filename = join(directory, entry.name)
                         await replay(filename)
                         await unlink(filename)
@@ -379,7 +379,8 @@ function createStorage(access, {
                 }
             }
             for await (const entry of await opendir(directory)) {
-                if (!entry.isDirectory() || !/^\d+$/.test(entry.name)) continue
+                if (!entry.isDirectory() || !/^\d+$/.test(entry.name) ||
+                    (workerId !== 0 && entry.name !== String(workerId))) continue
                 for (const name of ['process', 'stage', 'incoming'])
                     await replay(join(directory, entry.name, name))
             }
