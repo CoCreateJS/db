@@ -242,11 +242,11 @@ class DB {
         const uuid = entry.uuid
         const roots = record ? record.roots : this.initialConfig.roots
         const organization = await this.trees.initializeOrganization(entry, { roots }, {
-            _id: record?._id, path: this.#treeOptions.path, treeOptions: this.#treeOptions,
+            path: this.#treeOptions.path, treeOptions: this.#treeOptions,
             guard: operation => this.#track(operation)
         })
         if (record) for (const [key, value] of Object.entries(record)) {
-            if (['roots', 'persistence', '_id', 'organizationId', 'uuid'].includes(key) || key in organization) continue
+            if (['roots', 'persistence', 'organizationId', 'uuid'].includes(key) || key in organization) continue
             organization[key] = structuredClone(value)
         }
         if (platform && this.#server.host && organization.host === undefined)
