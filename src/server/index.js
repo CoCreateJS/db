@@ -144,7 +144,7 @@ class DB {
         this.memory = { availableMemory, totalMemory: options.memoryBaseline?.total,
             nodeUsedPercent: 0, hostUsedPercent: 0, peakNodeUsedPercent: 0, harvesting: false, rejecting: false,
             harvestCycles: 0, treesHarvested: 0, harvestError: undefined, lastHarvest: undefined }
-        this.trees = new Trees({ persistence, planner: plan, execute: options.execute, diskFirst: mode === 'disk-first',
+        this.trees = new Trees({ config: () => this.config, persistence, planner: plan, execute: options.execute, diskFirst: mode === 'disk-first',
             onHarvest: result => {
                 this.memory.harvestCycles++
                 this.memory.treesHarvested += result.count
@@ -319,8 +319,10 @@ class DB {
         if (usedPercent >= this.config.memory.rejectAt) memory.rejecting = true
         else if (usedPercent <= this.config.memory.resumeAt) memory.rejecting = false
         let active = memory.harvesting
-        if (usedPercent >= this.config.memory.harvestAt) active = true
-        else if (usedPercent <= this.config.memory.retainAt) active = false
+        const harvest = this.config.harvest
+        if (!harvest.enabled) active = false
+        else if (usedPercent >= harvest.startAt) active = true
+        else if (usedPercent <= harvest.stopAt) active = false
         memory.harvesting = active
         this.trees.setPressure(active).catch(error => { memory.harvestError = error })
     }
