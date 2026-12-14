@@ -86,6 +86,8 @@ const result = await database.send({
 
 ## CRUD operations
 
+Native leaf creation initializes missing `created.on` (Unix milliseconds) and `created.by`; updates that change a leaf set `updated.on` and `updated.by`. Actor precedence is `by`, `userId`, `clientId`, then `serverId`; absent identity is omitted. Creation preserves supplied metadata and does not initialize `updated`. Reads, hydration and persistence transfers preserve metadata.
+
 ### Read
 
 Read by UUID directly, by a named identity, or by a filter:
@@ -280,7 +282,7 @@ The browser DB client uses the existing `window.CoCreate.socket` service when av
 
 ### Persistence and awareness
 
-Public resource operations use `db.execute({ execute: 'db.persistence.read', organizationId, root, kind, uuid })`. The same namespace supports `write`, `delete`, `has`, `list`, `import`, `export` and `sync`. Explicit sync reconciles existing local resources with selected destinations using `updated.on`; it does not replicate automatically or propagate deletions. See the persistence specification for transfer limitations and recovery behavior.
+Public resource operations use `db.execute({ execute: 'db.persistence.read', organizationId, root, kind, uuid })`. The same namespace supports `write`, `delete`, `has`, `list`, `import`, `export` and `sync`. Explicit sync reconciles existing local resources with selected destinations using `updated.on` or falling back to `created.on`; it does not replicate automatically or propagate deletions. See the persistence specification for transfer limitations and recovery behavior.
 
 The native resource kinds are `roots`, `root`, `branch` and `leaf`. Awareness uses the same four array names under `system/awareness`. A root is the primary Tree metadata record; field/type index root branches remain ordinary `branch` resources.
 
