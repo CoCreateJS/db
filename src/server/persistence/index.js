@@ -111,7 +111,7 @@ export async function init(options = {}) {
     }
     await disk.recover()
     await disk.idle()
-    return { execute, async close() { awareness.close(); await idle() } }
+    return { execute, idle }
 }
 export const emptyPersistence = Object.freeze({
     execute(request) {
@@ -120,5 +120,5 @@ export const emptyPersistence = Object.freeze({
         if (request.operation === 'list') return []
         return request
     },
-    async close() {}
+    async idle() {}
 })
