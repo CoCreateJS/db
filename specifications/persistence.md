@@ -10,7 +10,7 @@ await persistence.execute({
     operation: 'write', // read, write, delete, has, list, clear, invalidate
     kind: 'leaf',       // roots, root, branch, leaf; directory for clear
     organizationId,
-    primary,
+    root,
     uuid,
     path,               // configured storage scope
     data                // serialized contents for write
@@ -23,7 +23,7 @@ membership, ask for pending resource data, or issue persistence harvesting.
 
 ## Operation logs and recovery
 
-Each primary Tree and worker has an incoming log and a processing log. Writes and
+Each root and worker has incoming, process and stage logs. Writes and
 deletes snapshot their payload into the incoming log before `execute` acknowledges
 the handoff. When a primary is idle, incoming rotates to processing. New requests
 append to the new incoming log while processing continues. The processing log is
@@ -35,8 +35,7 @@ Appending a newer operation marks its previous record invalid. Materialization
 checks record identity before removing the latest index entry, so completing an
 older record cannot discard a newer incoming operation. Reads check the latest
 valid operation log record before disk, and delete records mask older files.
-Startup discovers log directories, rebuilds latest-operation indexes from both
-logs, invalidates superseded records and resumes materialization. A successful
+Startup discovers log directories and replays valid records sequentially, without rebuilding runtime Maps or arrays. Within a worker, replay follows process, stage, incoming order. Completed files are truncated after replay. Legacy flat worker logs are also discovered. Cross-worker ordering and concurrent startup ownership remain unverified. A successful
 `close()` drains local log work and external tasks. A process crash can lose an
 operation that had not reached the filesystem; memory acknowledgement is not a
 durability guarantee.
@@ -52,11 +51,11 @@ Tree resources. DB eviction does not inspect persistence state or wait for I/O.
 The filesystem layout is derived from logical identities and configured scope:
 
 - `<organization>/roots.json` stores organization root definitions.
-- `<organization>/<primary>/root.json` stores a primary Tree's root references.
-- `<organization>/<primary>/branch/<uuid>.json` stores index branches.
-- `<organization>/<primary>/leaf/<hex-uuid>.json` stores leaf documents.
-- `<organization>/<primary>/log/<worker>.log` and `<worker>.process.log` hold
-  incoming and processing operations.
+- `<organization>/<root>/root.json` stores a primary Tree's root references.
+- `<organization>/<root>/branch/<uuid>.json` stores index branches.
+- `<organization>/<root>/leaf/<hex-uuid>.json` stores leaf documents.
+- `<organization>/<root>/log/<worker>/incoming`, `process` and `stage` hold pending operations.
+- `<organization>/<root>/log/error` archives failed records. Organization roots configuration has its own organization-level log directory.
 
 Existing files in older layouts are not migrated automatically.
 
@@ -84,8 +83,8 @@ response is cached only if a second atomic local check still finds no newer log
 operation or file. This prevents delayed remote contents from replacing local
 updates or deletes. Awareness requests are tagged to prevent recursive discovery.
 
-`getTargets(payload)` supplies generic targets; its default result is an empty
-array. A target implements `execute(payload)`. External writes are scheduled only
+`getStorages(payload)` supplies generic storages; its default result is an empty
+array. A storage implements `execute(payload)`. The legacy getTargets option is temporarily accepted. External writes are scheduled only
 after a local file write or delete has completed. For writes, the engine rereads
 the confirmed local bytes before sending the payload. No provider-specific target
 or legacy Bucket stage is part of this package.
@@ -102,3 +101,14 @@ into synchronous filesystem transactions.
 The browser client uses its IndexedDB implementation and does not import the
 Node-only oplog engine. Shared Tree and indexing code have no persistence queue or
 filesystem imports.
+
+## Explicit resource transfers
+
+```js
+await db.execute({ execute: 'db.persistence.export', organizationId, root, storage, server })
+await db.execute({ execute: 'db.persistence.import', organizationId, root, server })
+```
+
+Organization and root selectors accept strings or arrays. Omitting root enumerates materialized roots. Organization selection is currently required. Transfers iterate roots configuration, root metadata, branches and leaves; logs are excluded. Export reads and writes one resource at a time; import lists and reads the source and submits local writes. Remote servers receive ordinary persistence list/read/write requests. No transfer is automatically invoked. The count measures transferred or accepted resources, not crash durability. Global enumeration, selector resolution, authorization, snapshot consistency, multi-source conflicts and resident state reconciliation require integration verification.
+
+Terminal oplog failures are reported and disable automatic harvesting through the live harvest.enabled policy. Capacity remains independent. Error archive recovery is not automatic. Fault-injection verification is pending.

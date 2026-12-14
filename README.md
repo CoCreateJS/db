@@ -216,7 +216,7 @@ const memory = await DB.init({}, { config: { persistence: false, harvest: { enab
 The persistence resource is configured during initialization and exposed through
 `db.persistence`. A host supplied resource implements `execute(payload)` and may
 implement `close()` for lifecycle draining. The default Node target resolver is
-empty; external targets use the generic resolver interface.
+empty; external storages use the generic getStorages resolver interface.
 
 In standalone usage no server is required. The host initializes a complete DB in each worker. Every request executes locally; DB does not inspect process roles or forward requests. Network affinity and distributed delivery belong to the host. The `size` option controls index branch sizing.
 
@@ -261,9 +261,9 @@ is an internal routing detail.
 DB sends logical resource identities and the configured storage scope; the
 adapter owns physical paths. The built-in filesystem backend stores organization root definitions in
 `<organization>/roots.json`, root records and index branches in
-`<organization>/<primary>/root.json` and
-`<organization>/<primary>/branch/<uuid>.json`, and documents in
-`<organization>/<primary>/leaf/<hex-encoded-uuid>.json`. Cold leaf reads resolve
+`<organization>/<root>/root.json` and
+`<organization>/<root>/branch/<uuid>.json`, and documents in
+`<organization>/<root>/leaf/<hex-encoded-uuid>.json`. Cold leaf reads resolve
 the primary before accessing storage; UUID-only requests without a full root path
 may check multiple candidate primaries. There is no separate `trees/`
 directory. Existing files in the earlier layout are not automatically migrated.
@@ -277,6 +277,8 @@ The browser package entry selects the native IndexedDB client. Organization conf
 The browser DB client uses the existing `window.CoCreate.socket` service when available to send requests and await their responses. It applies incoming successful database events locally without registering Socket listeners. Socket owns the connection; DB does not import Socket or establish one.
 
 ### Persistence and awareness
+
+Public resource operations use `db.execute({ execute: 'db.persistence.read', organizationId, root, kind, uuid })`. The same namespace supports `write`, `delete`, `has`, `list`, `import` and `export`. See the persistence specification for transfer limitations and recovery behavior.
 
 The native resource kinds are `roots`, `root`, `branch` and `leaf`. Awareness uses the same four array names under `system/awareness`. A root is the primary Tree metadata record; field/type index root branches remain ordinary `branch` resources.
 
@@ -378,7 +380,7 @@ filters use conservative ranges from existing numeric coordinate indexes when
 available, then always apply the exact shared predicate. Polygon filtering and
 unsupported coordinate layouts use residual document evaluation.
 
-The standalone Node persistence engine keeps per-primary incoming and processing
+The standalone Node persistence engine keeps per-root, per-worker incoming, process and stage
 operation logs. It snapshots accepted bytes before acknowledging handoff and
 materializes files independently of Tree residency. Reads consult pending logs
 before disk; `db.close()` drains persistence through its close lifecycle. CRUD
