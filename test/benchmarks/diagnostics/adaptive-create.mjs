@@ -25,7 +25,7 @@ const outputFile = join(outputDir, `adaptive-create-${sizeLabel}-${startedAt.toI
 const directory = await mkdtemp(join(tmpdir(), 'cocreatedb-adaptive-create-'))
 const root = lifecycleRoot(records)
 // Intentionally pass no mode, acknowledgement, memory-policy, or indexing options.
-const db = await createRuntime({}, { directory })
+const db = await createRuntime({}, { config: { persistencePath: directory } })
 const result = {
     benchmark: 'cocreatedb-adaptive-default-create-diagnostic',
     benchmarkVersion: 1,

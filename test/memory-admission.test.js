@@ -8,11 +8,11 @@ import { waitForCondition, waitForIndex } from './benchmarks/shared/wait-for-ind
 
 const request = (method, object, organizationId = 'capacity') => ({ organizationId, storage: 'test', database: 'app', array: 'items', execute: `object.${method}`, object })
 
-async function fixture({ persistence = new MemoryDisk(), memory, background = false } = {}) {
+async function fixture({ persistence = new MemoryDisk(), config, background = false } = {}) {
     const server = new EventEmitter()
     server.id = 'capacity-node'
     const totalMemory = 1000, availableMemoryAtStart = 800
-    const db = await DB.init(server, { prompt: false, persistence, memory, roots: { object: {} },
+    const db = await DB.init(server, { prompt: false, persistence, config, roots: { object: {} },
         memoryBaselineBytes: availableMemoryAtStart })
     const runtime = databaseRuntimes.get(db)
     // Isolate per-request admission from the separately tested background cycles.
@@ -35,7 +35,7 @@ async function fixture({ persistence = new MemoryDisk(), memory, background = fa
         },
         hold() { held = true },
         release() { held = false; release() },
-        async close() { held = false; release(); await runtime.close(); await persistence?.close?.() }
+        async close() { held = false; release(); await db.persistence?.close?.(); await db.trees.close() }
     }
 }
 
@@ -46,14 +46,13 @@ test('rejection uses rejectAt for all CRUD, independently of queue state or harv
         assert.equal(seed.success, true)
         const [first] = seed.object
         await waitForIndex(runtime)
-        f.hold()
-        assert.equal((await db.execute(request('update', { uuid: first.uuid, value: 3 }))).success, true)
-        await waitForIndex(runtime)
         const primary = [...runtime.trees.organizations.get('capacity').trees.keys()][0]
         assert.equal(persistence.events.includes('leaf-write'), true)
+        f.hold()
+        assert.equal((await db.execute(request('update', { uuid: first.uuid, value: 3 }))).success, true)
+        assert.ok(runtime.pendingIndexCount > 0, 'background indexing remains pending while handoff is blocked')
         f.sample(75)
         assert.equal((await db.execute(request('create', { value: 'queued' }))).success, true, 'no eligible Tree is required below rejectAt')
-        await waitForIndex(runtime)
         f.sample(85)
         for (const method of ['create', 'read', 'update', 'delete']) {
             const input = request(method, method === 'create' ? { value: 'rejected' } : { uuid: first.uuid, value: 4 })
@@ -66,6 +65,9 @@ test('rejection uses rejectAt for all CRUD, independently of queue state or harv
             assert.deepEqual(rejected.object, input.object)
             if (method === 'create') assert.equal(input.object.uuid, undefined)
         }
+        const organization = await db.organizations.get('capacity')
+        assert.throws(() => organization.db.execute(request('create', { value: 'scoped' })),
+            error => error.code === 'DB_CAPACITY_EXCEEDED')
         assert.equal(runtime.memory.treesHarvested, 0)
         f.release()
         await waitForIndex(runtime)
@@ -109,7 +111,7 @@ test('background LFU remains independent and skips active Trees while CRUD is re
 })
 
 test('custom reject/resume hysteresis follows telemetry crossings independently of harvesting', async () => {
-    const f = await fixture({ memory: { harvestAt: 80, retainAt: 40, rejectAt: 92, resumeAt: 86 } }), { db, runtime } = f
+    const f = await fixture({ config: { capacity: { enabled: true, rejectAt: 92, resumeAt: 86 } } }), { db, runtime } = f
     try {
         await db.execute(request('create', { value: 1 }))
         await waitForIndex(runtime)
@@ -137,8 +139,45 @@ test('custom reject/resume hysteresis follows telemetry crossings independently 
     } finally { await f.close() }
 })
 
-test('memory-only admission and LFU harvesting retain their existing behavior under pressure', async () => {
-    const f = await fixture({ persistence: false }), { db, runtime } = f
+test('harvest and capacity policies read live independent configuration changes', async () => {
+    const f = await fixture({ config: {
+        harvest: { enabled: true, startAt: 90, stopAt: 40 },
+        capacity: { enabled: true, rejectAt: 95, resumeAt: 80 }
+    } }), { db, runtime } = f
+    try {
+        await db.execute(request('create', { value: 1 }))
+        await waitForIndex(runtime)
+        f.sample(90)
+        assert.equal(runtime.memory.harvesting, true)
+        assert.equal((await db.execute(request('create', { value: 2 }))).success, true)
+        assert.equal(runtime.memory.rejecting, false)
+
+        db.config.harvest.enabled = false
+        db.config.capacity.rejectAt = 88
+        db.config.capacity.resumeAt = 82
+        f.sample(90)
+        assert.equal(runtime.memory.harvesting, false)
+        assert.equal(runtime.memory.rejecting, true)
+        assert.equal((await db.execute(request('read', {}))).success, false)
+
+        db.config.capacity.enabled = false
+        f.sample(90)
+        assert.equal(runtime.memory.rejecting, false)
+        assert.equal((await db.execute(request('read', {}))).success, true)
+
+        db.config.harvest.enabled = true
+        db.config.harvest.startAt = 85
+        db.config.harvest.stopAt = 45
+        db.config.capacity.enabled = true
+        f.sample(90)
+        assert.equal(runtime.memory.harvesting, true)
+        assert.equal(runtime.memory.rejecting, true)
+    } finally { await f.close() }
+})
+
+test('memory-only DBs can disable capacity independently and retain LFU harvesting', async () => {
+    const f = await fixture({ persistence: false,
+        config: { capacity: { enabled: false, rejectAt: 85, resumeAt: 80 } } }), { db, runtime } = f
     try {
         f.sample(100)
         const created = await db.execute(request('create', { value: 1 }))
@@ -179,10 +218,10 @@ test('an admitted CRUD operation, indexing and persistence complete during rejec
     } finally { release?.(); await f.close() }
 })
 
-test('reject/resume configuration validates percentages and threshold ordering at initialization', async () => {
+test('capacity configuration validates percentages and threshold ordering at initialization', async () => {
     for (const rejectAt of [-1, 101, NaN, Infinity, '95', null])
-        await assert.rejects(DB.init({}, { prompt: false, persistence: false, memory: { rejectAt } }), /rejectAt/)
-    for (const resumeAt of [-1, 90, 91, NaN, Infinity, '85', null])
-        await assert.rejects(DB.init({}, { prompt: false, persistence: false, memory: { resumeAt } }), /resumeAt/)
-    await assert.rejects(DB.init({}, { prompt: false, persistence: false, memory: { rejectAt: 80 } }), /resumeAt/)
+        await assert.rejects(DB.init({}, { prompt: false, persistence: false, config: { capacity: { enabled: true, rejectAt, resumeAt: 80 } } }), /rejectAt/)
+    for (const resumeAt of [-1, 95, 96, NaN, Infinity, '85', null])
+        await assert.rejects(DB.init({}, { prompt: false, persistence: false, config: { capacity: { enabled: true, rejectAt: 95, resumeAt } } }), /resumeAt/)
+    await assert.rejects(DB.init({}, { prompt: false, persistence: false, config: { capacity: { enabled: true, rejectAt: 80, resumeAt: 80 } } }), /resumeAt/)
 })

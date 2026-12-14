@@ -1,5 +1,5 @@
 import { Trees } from '../src/server/trees/index.js'
-import { createConfiguration } from '../src/server/configuration.js'
+import { defaultConfiguration } from '../src/server/configuration.js'
 import { treeContexts } from '../src/server/trees/tree/context.js'
 
 const stores = new WeakMap()
@@ -7,7 +7,9 @@ const stores = new WeakMap()
 export async function createTestTree(options = {}) {
     const { persistence, config, ...treeOptions } = options
     const store = new Trees({ persistence })
-    const organization = await createOrganization(store, undefined, createConfiguration(config ?? treeOptions), { treeOptions })
+    const organizationConfig = { ...defaultConfiguration(), ...(config ?? {}),
+        roots: config?.roots ?? treeOptions.roots ?? defaultConfiguration().roots }
+    const organization = await createOrganization(store, undefined, organizationConfig, { treeOptions })
     stores.set(organization, store)
     return inspectOrganization(organization)
 }

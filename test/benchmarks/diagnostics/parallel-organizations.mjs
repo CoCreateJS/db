@@ -38,7 +38,7 @@ try {
     server.isPrimary = true
     server.isWorker = true
     db = await createRuntime(server, { persistence, size: 64 })
-    result.configuration.memory = db.config.memory
+    result.configuration.memory = { harvest: db.config.harvest, capacity: db.config.capacity }
     result.configuration.availableMemoryAtDatabaseStartBytes = db.memory.availableMemory
     const sample = () => server.emit('telemetry', { data: {
         serverId: server.id, workerId: 0, timestamp: new Date().toISOString(),
@@ -123,7 +123,8 @@ try {
     result.pendingAfterFinalWait = db.pendingIndexCount
     result.correctness = { uuidReads: 'passed', indexedReads: 'passed', separateDirectories: 'passed', updateAndDeleteIsolation: 'passed' }
     result.telemetry = { ...db.memory }
-    await db.close()
+    await db.persistence?.close()
+    await db.trees.close()
     db = undefined
     result.status = 'passed'
 } catch (error) {
@@ -133,7 +134,7 @@ try {
 } finally {
     clearInterval(telemetry)
     clearInterval(progress)
-    if (db) await db.close().catch(error => { result.closeError = error.message })
+    if (db) try { await db.persistence?.close(); await db.trees.close() } catch (error) { result.closeError = error.message }
     result.completedAt = new Date().toISOString()
     await writeFile(join(output, 'result.json'), JSON.stringify(result, null, 2) + '\n')
     await writeFile(join(output, 'report.md'), `# Parallel organization benchmark\n\nStatus: ${result.status}. One process, ${organizationCount} concurrent organization Trees, ${size.toLocaleString()} records each.\n\n| Organization | Acknowledged at (s) | Remaining index drain (s) | Create + index (s) |\n| --- | ---: | ---: | ---: |\n${result.organizations.map(row => `| ${row.organizationId} | ${(row.allAcknowledgedAtMs / 1000).toFixed(2)} | ${(row.remainingIndexDrainMs / 1000).toFixed(2)} | ${(row.createAndIndexMs / 1000).toFixed(2)} |`).join('\n')}\n\nCombined create/index wall time: ${(result.createAndIndexMs / 1000).toFixed(2)} s. Throughput: ${result.recordsPerSecond?.toFixed(0)} records/s. Peak process RSS: ${(result.memory?.peakRssBytes / 1048576).toFixed(1)} MiB.\n\nPer-organization timings overlap and must not be summed. Telemetry, persistence writes and indexing share the process. This diagnostic does not include the standard sustained workloads. Correctness checks: ${JSON.stringify(result.correctness ?? result.failure)}.\n`)

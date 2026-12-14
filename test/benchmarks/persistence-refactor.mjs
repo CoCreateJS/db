@@ -75,7 +75,8 @@ async function run(total) {
         if (!deleted.success || deleted.object.length) throw new Error('Delete verification failed')
         const elapsedMs = performance.now() - started
         const drainStarted = performance.now()
-        await db.close()
+        await db.persistence?.close()
+        await db.trees.close()
         const persistenceDrainMs = performance.now() - drainStarted
         const totalCompletionMs = performance.now() - started
         const files = await filesystemSummary(directory)
@@ -89,7 +90,8 @@ async function run(total) {
             p50Ms: +percentile(latencies, .5).toFixed(4), p95Ms: +percentile(latencies, .95).toFixed(4),
             p99Ms: +percentile(latencies, .99).toFixed(4), peakRssBytes, ...files, filesystemOperations }))
     } finally {
-        await db.close().catch(() => {})
+        await db.persistence?.close().catch(() => {})
+        await db.trees.close().catch(() => {})
         roots.delete(directory)
         await rm(directory, { recursive: true, force: true })
     }

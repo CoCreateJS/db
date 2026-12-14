@@ -223,9 +223,9 @@ const observeWorker = (worker, message, source = 'resource') => {
         capacityRecovery: Boolean(worker.capacityEpisode),
         memoryUsedPercent: message.dbMemory?.nodeUsedPercent, hostUsedPercent: message.dbMemory?.hostUsedPercent,
         availableMemoryAtDatabaseStartBytes: message.dbMemory?.availableMemory, peakRssBytes: message.peakRssBytes,
-        harvestActive: message.dbMemory?.harvesting, harvestAtPercent: worker.readyMessage?.memoryPolicy?.harvestAt,
-        capacityRejectAtPercent: worker.readyMessage?.memoryPolicy?.rejectAt,
-        capacityResumeAtPercent: worker.readyMessage?.memoryPolicy?.resumeAt,
+        harvestActive: message.dbMemory?.harvesting, harvestAtPercent: worker.readyMessage?.memoryPolicy?.harvest?.startAt,
+        capacityRejectAtPercent: worker.readyMessage?.memoryPolicy?.capacity?.rejectAt,
+        capacityResumeAtPercent: worker.readyMessage?.memoryPolicy?.capacity?.resumeAt,
         rejectionActive: message.dbMemory?.rejecting,
         harvestCycles: message.dbMemory?.harvestCycles })
 }
@@ -380,7 +380,7 @@ const terminateWorkers = async () => {
     }))
 }
 const sourceHash = createHash('sha256')
-for (const file of ['src/server/index.js', 'src/server/configuration.js', 'src/server/context.js', 'src/server/trees/index.js', 'src/server/persistence.js', 'src/server/trees/index.js', 'src/server/trees/tree/index.js', 'src/server/trees/manager.js', 'src/server/trees/tree/execute.js', 'src/server/trees/tree/leaves.js', 'src/server/trees/tree/branches.js', 'test-support/worker-affinity-db.mjs', 'test/benchmarks/diagnostics/worker-affinity.mjs', 'test/benchmarks/shared/remove-fixture.mjs'])
+for (const file of ['src/server/index.js', 'src/server/configuration.js', 'src/server/context.js', 'src/server/trees/index.js', 'src/server/persistence/index.js', 'src/server/trees/tree/index.js', 'src/server/trees/manager.js', 'src/server/trees/tree/execute.js', 'src/server/trees/tree/leaves.js', 'src/server/trees/tree/branches.js', 'test-support/worker-affinity-db.mjs', 'test/benchmarks/diagnostics/worker-affinity.mjs', 'test/benchmarks/shared/remove-fixture.mjs'])
     sourceHash.update(readFileSync(resolve(repoRoot, file)))
 const runContext = {
     sourceFingerprint: sourceHash.digest('hex'), idMode, persistenceMode, workerHeapMb: heapMb ?? null,
@@ -495,14 +495,14 @@ try {
     await Promise.all(workers.map(worker => worker.ready))
     result.memoryPolicy = { thresholds: workers[0].readyMessage?.memoryPolicy,
         percentageBasis: 'percentage of available system memory captured once when each DB instance starts',
-        harvestingBeginsAtPercent: workers[0].readyMessage?.memoryPolicy?.harvestAt,
-        capacityRejectionBeginsAtPercent: workers[0].readyMessage?.memoryPolicy?.rejectAt,
-        capacityAcceptanceResumesAtPercent: workers[0].readyMessage?.memoryPolicy?.resumeAt,
+        harvestingBeginsAtPercent: workers[0].readyMessage?.memoryPolicy?.harvest?.startAt,
+        capacityRejectionBeginsAtPercent: workers[0].readyMessage?.memoryPolicy?.capacity?.rejectAt,
+        capacityAcceptanceResumesAtPercent: workers[0].readyMessage?.memoryPolicy?.capacity?.resumeAt,
         workerBaselines: workers.map(worker => ({ workerId: worker.workerId, organizationId: worker.organizationId,
             ...worker.readyMessage?.memoryBaseline })),
         workerPolicies: workers.map(worker => ({ workerId: worker.workerId, organizationId: worker.organizationId,
             ...worker.readyMessage?.memoryPolicy })) }
-    result.capacityRetryPolicy.resumeBelowPercent = workers[0].readyMessage?.memoryPolicy?.resumeAt ?? null
+    result.capacityRetryPolicy.resumeBelowPercent = workers[0].readyMessage?.memoryPolicy?.capacity?.resumeAt ?? null
     runContext.capacityRetryPolicy.resumeBelowPercent = result.capacityRetryPolicy.resumeBelowPercent
     workloadStartedAt = performance.now()
     if (observationTimeoutMs) observationTimer = setTimeout(() => {
@@ -647,8 +647,8 @@ try {
                             operationId, offset, records: records.length, startedAt: new Date(now).toISOString(),
                             acknowledgedRecordsAtStart: result.acknowledgedRecords ?? 0,
                             memoryUsedPercentAtStart: error.capacity?.usedPercent ?? snapshot.dbMemory?.nodeUsedPercent ?? null,
-                            capacityThresholdPercent: error.capacity?.thresholdPercent ?? worker.readyMessage?.memoryPolicy?.rejectAt ?? null,
-                            capacityResumeBelowPercent: worker.readyMessage?.memoryPolicy?.resumeAt ?? null,
+                            capacityThresholdPercent: error.capacity?.thresholdPercent ?? worker.readyMessage?.memoryPolicy?.capacity?.rejectAt ?? null,
+                            capacityResumeBelowPercent: worker.readyMessage?.memoryPolicy?.capacity?.resumeAt ?? null,
                             pendingPersistenceAtStart: snapshot.pendingPersistenceCount ?? null,
                             pendingIndexAtStart: snapshot.pendingIndexCount ?? null,
                             persistenceCompletedAtStart: snapshot.persistenceRequests?.fulfilledRequests ?? 0,

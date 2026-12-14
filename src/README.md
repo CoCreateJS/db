@@ -1,7 +1,7 @@
 # CoCreateDB source API
 
 The Node entry is `server/index.js`; it composes the DB engine with the standalone
-Node persistence engine in `server/persistence.js`. The browser entry is
+Node persistence engine in `server/persistence/`. The browser entry is
 `client/index.js` and uses IndexedDB. `@cocreate/db/tree` exports the platform-
 independent Tree engine.
 
@@ -10,7 +10,8 @@ import DB, { Tree } from '@cocreate/db'
 
 const db = await DB.init(server, { prompt: false, persistence: false })
 await db.execute(payload)
-await db.close()
+await db.persistence?.close()
+await db.trees.close()
 
 const tree = new Tree()
 await tree.init({ uuid: primaryUuid, roots: { object: {} } })
@@ -23,8 +24,9 @@ DB and Tree send serialized resource operations through
 the request, then owns its operation logs and filesystem lifecycle. DB does not
 inspect persistence queues or wait for materialization before releasing memory.
 The normal CRUD response acknowledges the in-memory mutation; it does not promise
-crash durability. `db.close()` waits for indexing handoff and the persistence
-engine's close boundary.
+crash durability. Shutdown closes the persistence resource first to stop and
+drain awareness notifications, then closes resident Trees to drain final
+indexing handoffs. Persistence remains able to accept those final writes.
 
 The Node persistence engine keeps per-primary incoming and processing oplogs for
 each worker. It reads pending log resources before local files and can use known

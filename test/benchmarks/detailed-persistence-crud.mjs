@@ -105,6 +105,12 @@ const responseCheck = (response, label) => {
     if (!response || response.success === false) throw new Error(`${label}: ${response?.error?.join('; ') ?? 'request failed'}`)
     return response
 }
+async function closeForBenchmark(db) {
+    if (typeof db?.trees?.close === 'function') {
+        await db.persistence?.close()
+        await db.trees.close()
+    } else await db?.close?.()
+}
 
 function makeReadRequest(scenario, scope, size, sequence) {
     const workloads = standardWorkloads(size)
@@ -164,9 +170,14 @@ async function loadDatabase(repo, directory, organizationId, persistenceMode = '
     let persistence, trace
     const config = { persistencePath: directory, ...(persistenceMode === 'disabled' ? { persistence: false } : {}) }
     if (persistenceMode !== 'disabled') {
+        let persistenceSource
         try {
-            await fs.access(join(repo, 'src/server/persistence.js'))
-            const { init } = await import(pathToFileURL(join(repo, 'src/server/persistence.js')))
+            for (const candidate of ['src/server/persistence.js', 'src/server/persistence/index.js']) {
+                try { await fs.access(join(repo, candidate)); persistenceSource = candidate; break }
+                catch (error) { if (error.code !== 'ENOENT') throw error }
+            }
+            if (!persistenceSource) throw Object.assign(new Error('Persistence module not found'), { code: 'ENOENT' })
+            const { init } = await import(pathToFileURL(join(repo, persistenceSource)))
             const disk = await init({ directory })
             trace = { enabled: false, pending: new Set(), latencies: [], firstSubmissionAt: undefined, lastAppendAt: undefined }
             trace.waitForAppends = async () => {
@@ -259,7 +270,7 @@ async function runChild({ repo, scenario, trial, persistenceMode = 'full' }) {
         await waitForIndex(runtime)
         result.prepopulationIndexDrainMs = performance.now() - prepopulationIndexStart
         if (scenario.startsWith('read-') || ['equality', 'nested-equality', 'numeric-range', 'non-indexed-search', 'and', 'or', 'sort-pagination'].includes(scenario)) {
-            await db.close()
+            await closeForBenchmark(db)
             ;({ db, runtime } = await loadDatabase(repo, directory, organizationId, persistenceMode))
         } else if (runtime.persistenceTrace && ['update-uuid', 'delete-uuid'].includes(scenario)) {
             // Let seed writes finish while keeping the fixture resident in this DB instance.
@@ -406,7 +417,7 @@ async function runChild({ repo, scenario, trial, persistenceMode = 'full' }) {
             materializationTrace.releaseAt = performance.now()
             releaseMaterialization()
         }
-        await db.close()
+        await closeForBenchmark(db)
         db = undefined
         result.persistenceDrainMs = performance.now() - drainStarted
         result.materializationElapsedMs = materializationTrace.firstAt === undefined ? 0 :
@@ -432,7 +443,7 @@ async function runChild({ repo, scenario, trial, persistenceMode = 'full' }) {
                 }
             }
             result.persistedSampleVerification = 'passed (7 UUIDs after database reopen)'
-            await db.close()
+            await closeForBenchmark(db)
             db = undefined
         } else if (!result.persistedSampleVerification) result.persistedSampleVerification = 'passed (cold read verified persisted dataset)'
 
@@ -451,7 +462,7 @@ async function runChild({ repo, scenario, trial, persistenceMode = 'full' }) {
     } finally {
         releaseMaterialization()
         restoreFilesystemHooks()
-        await db?.close().catch(() => {})
+        await closeForBenchmark(db).catch(() => {})
         await fs.rm(directory, { recursive: true, force: true })
     }
 }

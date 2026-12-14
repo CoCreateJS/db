@@ -24,10 +24,10 @@ const outputFile = join(outputDir, `continuous-${runId}.json`)
 const directory = join(tmpdir(), `cocreatedb-continuous-${process.pid}-${Date.now()}`)
 const root = lifecycleRoot(target)
 const db = await createRuntime({}, {
-    directory,
     size: 64,
-    config: { memory: 25 },
-    memoryPolicy: { systemMemory, interval: 1000 }
+    config: { persistencePath: directory,
+        harvest: { enabled: false, startAt: 75, stopAt: 50 },
+        capacity: { enabled: false, rejectAt: 85, resumeAt: 80 } }
 })
 const send = (method, extra) => db.execute({ ...root, execute: `object.${method}`, ...extra })
 const createdProgress = createProgressReporter('cocreatedb-continuous', target)
@@ -130,7 +130,7 @@ const result = {
     platform: `${process.platform}-${process.arch}`,
     cpuCount: availableParallelism(),
     systemMemoryBytes: systemMemory,
-    memoryPolicy: db.config.memory,
+    memoryPolicy: { harvest: db.config.harvest, capacity: db.config.capacity },
     targetCreations: target
 }
 

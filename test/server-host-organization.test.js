@@ -29,7 +29,7 @@ test('the configured server hostname resolves to the platform organization witho
             /Organization not found for host/
         )
     } finally {
-        await db.close()
+        await db.trees.close()
         await persistence.close()
     }
 })
@@ -68,7 +68,7 @@ test('the configured server hostname applies stored platform host routing metada
         assert.equal(read.storage, 'dev')
         assert.equal(read.database, 'app')
     } finally {
-        await db.close()
+        await db.trees.close()
         await persistence.close()
     }
 })

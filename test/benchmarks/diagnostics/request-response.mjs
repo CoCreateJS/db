@@ -370,7 +370,8 @@ async function runInstance(instance, outputPath, totalRecords, instanceCount, pe
         await writeFile(outputPath, JSON.stringify(result, null, 2))
         await unlink(progressPath).catch(() => {})
     } finally {
-        await db.close()
+        await db.persistence?.close()
+        await db.trees.close()
     }
 }
 

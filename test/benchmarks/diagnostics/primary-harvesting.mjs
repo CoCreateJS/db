@@ -78,7 +78,7 @@ try {
     server.id = 'primary-harvesting-benchmark'
     server.isPrimary = true
     db = await createRuntime(server, { persistence, size: 64, roots })
-    result.configuration.memory = db.config.memory
+    result.configuration.memory = { harvest: db.config.harvest, capacity: db.config.capacity }
     result.configuration.availableMemoryAtDatabaseStartBytes = db.memory.availableMemory
     organization = await db.organizations.get(organizationId)
 
@@ -225,7 +225,8 @@ try {
         allPrimaryTreeUuidReads: 'passed',
         allPrimaryTreeIndexedReads: 'passed'
     }
-    await db.close()
+    await db.persistence?.close()
+    await db.trees.close()
     db = undefined
     result.status = 'passed'
 } catch (error) {
@@ -235,7 +236,7 @@ try {
 } finally {
     clearInterval(telemetry)
     clearInterval(progress)
-    if (db) await db.close().catch(error => { result.closeError = error.message })
+    if (db) try { await db.persistence?.close(); await db.trees.close() } catch (error) { result.closeError = error.message }
     result.completedAt = new Date().toISOString()
     await writeFile(join(output, 'result.json'), JSON.stringify(result, null, 2) + '\n')
     const report = `# One organization, ${totalRecords.toLocaleString()} records with natural primary-tree harvesting\n\n` +

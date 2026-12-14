@@ -216,7 +216,7 @@ async function childRun() {
         await new Promise(resolve => process.once('message', resolve))
     } finally {
         clearInterval(sampler)
-        // Do not call db.close(): it waits for the persistence queue, which is outside this report's lifecycle.
+        // This report intentionally exits before Tree eviction and persistence drain so it captures outstanding work.
         process.exit(error ? 1 : 0)
     }
 }

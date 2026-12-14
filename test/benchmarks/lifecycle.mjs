@@ -156,7 +156,8 @@ for (const size of sizes) {
         })
         console.log(`size=${size} create+index=${createBatchMs.toFixed(2)}ms uuid-p50=${readUuid.p50Ms.toFixed(3)}ms range-p50=${readRange.p50Ms.toFixed(3)}ms fixture=${fixtureHash}`)
     } finally {
-        await db.close?.()
+        await db.persistence?.close()
+        await db.trees.close()
     }
 }
 

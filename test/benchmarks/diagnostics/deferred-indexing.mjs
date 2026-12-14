@@ -21,7 +21,7 @@ const outputDir = resolve(process.env.BENCH_OUTPUT_DIR ?? join(here, 'results'))
 const outputFile = join(outputDir, `deferred-indexing-${runId}.json`)
 const directory = join(tmpdir(), `cocreatedb-deferred-${process.pid}-${Date.now()}`)
 const root = lifecycleRoot(size)
-const db = await createRuntime({}, { directory, mode: 'adaptive', size: 64 })
+const db = await createRuntime({}, { config: { persistencePath: directory }, mode: 'adaptive', size: 64 })
 const send = (method, extra) => db.execute({ ...root, execute: `object.${method}`, ...extra })
 const percentile = (values, ratio) => {
     const sorted = [...values].sort((a, b) => a - b)
@@ -55,7 +55,7 @@ const result = {
     chunkSize,
     mode: 'adaptive',
     acknowledgement: 'memory',
-    memoryPolicy: db.config.memory,
+    memoryPolicy: { harvest: db.config.harvest, capacity: db.config.capacity },
     updateCount,
     deleteCount,
     directReadCount,
@@ -247,7 +247,7 @@ try {
     result.completedAt = new Date().toISOString()
     await mkdir(outputDir, { recursive: true })
     await writeFile(outputFile, `${JSON.stringify(result, null, 2)}\n`)
-    try { await db.close() } catch (error) {
+    try { await db.persistence?.close(); await db.trees.close() } catch (error) {
         result.status = 'failed'
         result.cleanupFailure = error.message
     }

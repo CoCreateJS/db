@@ -17,12 +17,12 @@ test('Independent persistence close drains awareness work spawned by final local
         const created = await db.execute({ organizationId: server.organizationId, storage: 'test', database: 'app',
             array: 'items', execute: 'object.create', object: { uuid: 'awareness-close-item' } })
         assert.equal(created.success, true, created.error?.join('; '))
-        await db.trees.close()
         await db.persistence?.close()
+        await db.trees.close()
         assert.deepEqual(errors, [])
     } finally {
-        await db.trees.close()
         await db.persistence?.close()
+        await db.trees.close()
         await rm(directory, { recursive: true, force: true })
     }
 })

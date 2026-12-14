@@ -125,14 +125,16 @@ async function child() {
         assert.equal((await send({ execute: 'object.read', object: { uuid: benchmarkUuid(records) } })).object.length, 0)
         const loaded = await send({ execute: 'object.read', filter: { query: { rank: { $gte: 0 } }, limit: 0 } })
         assert.equal(loaded.object.length, records)
-        await db.close()
+        await db.persistence?.close()
+        await db.trees.close()
         const output = { status: 'passed', records, mutations, fixtureHash: benchmarkFixtureHash(records), concurrency,
             threadpoolSize: Number(process.env.UV_THREADPOOL_SIZE ?? 4), node: process.version, phases,
             physicalCountersVerified: Object.keys(physical).some(key => key.endsWith('.writeFile')),
             correctness: { indexedUpdates: true, coldIndexes: true, deletedFiles: true, finalRecords: loaded.object.length } }
         process.stdout.write(JSON.stringify(output) + '\n')
     } finally {
-        await db.close().catch(() => {})
+        await db.persistence?.close().catch(() => {})
+        await db.trees.close().catch(() => {})
         for (const [method, original] of Object.entries(native)) fs[method] = original
         syncBuiltinESMExports()
         await fs.rm(directory, { recursive: true, force: true })

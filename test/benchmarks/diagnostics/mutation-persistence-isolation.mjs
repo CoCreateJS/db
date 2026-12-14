@@ -13,7 +13,11 @@ const concurrency = 4
 const modes = ['disabled', 'append-only', 'full']
 const scenarios = ['update-uuid', 'delete-uuid']
 const revision = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, encoding: 'utf8' }).trim()
-const persistenceBlob = execFileSync('git', ['hash-object', 'src/server/persistence.js'], { cwd: repo, encoding: 'utf8' }).trim()
+const { access } = await import('node:fs/promises')
+let persistenceSource = 'src/server/persistence.js'
+try { await access(join(repo, persistenceSource)) }
+catch { persistenceSource = 'src/server/persistence/index.js' }
+const persistenceBlob = execFileSync('git', ['hash-object', persistenceSource], { cwd: repo, encoding: 'utf8' }).trim()
 const swaps = (await readFile('/proc/swaps', 'utf8')).trim().split('\n')
 if (swaps.length > 1) throw new Error('Swap is enabled; refusing to benchmark')
 if (!Number.isSafeInteger(operations) || operations !== 1000) throw new Error('This focused run requires exactly 1000 operations')
@@ -25,7 +29,7 @@ await mkdir(outputDirectory, { recursive: true })
 const timestamp = new Date().toISOString().replaceAll(':', '-').replaceAll('.', '-')
 const output = join(outputDirectory, `mutation-persistence-isolation-${timestamp}.json`)
 const progress = output.replace(/\.json$/, '.progress.json')
-const report = { status: 'running', revision, productionWorktree: { 'src/server/persistence.js': persistenceBlob },
+const report = { status: 'running', revision, productionWorktree: { [persistenceSource]: persistenceBlob },
     operations, concurrency, trials, swap: swaps[0] ?? '', scenarios: {}, raw: {} }
 const checkpoint = () => writeFile(progress, `${JSON.stringify(report, null, 2)}\n`)
 const median = values => {

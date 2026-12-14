@@ -52,4 +52,4 @@ try {
         cpu: process.cpuUsage(cpu), io }
     console.log(JSON.stringify(result, null, 2))
     if (process.argv[3]) await writeFile(process.argv[3], JSON.stringify(result, null, 2) + '\n')
-} finally { await db.close(); await rm(directory, { recursive: true, force: true }) }
+} finally { await db.persistence?.close(); await db.trees.close(); await rm(directory, { recursive: true, force: true }) }

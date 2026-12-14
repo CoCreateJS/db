@@ -8,9 +8,8 @@ test('configured platform storage scopes host lookups and requests without stora
     const uuid = '019fd11122227a998ab2aabbccddeeff'
     const host = 'dev.example.org'
     const db = await DB({ organizationId: uuid, host }, { config: { storage: 'dev' } })
-    try {
-        const organizationId = uuid
-        const created = await db.execute({
+    const organizationId = uuid
+    const created = await db.execute({
             execute: 'object.create', organizationId, array: 'organizations',
             object: { uuid, host: [{ name: 'dev.Example.org', storage: 'dev', database: 'app' }] }
         })
@@ -27,10 +26,7 @@ test('configured platform storage scopes host lookups and requests without stora
             filter: { query: { uuid } }
         })
         assert.equal(result.success, true)
-        assert.equal(result.object.length, 0)
-    } finally {
-        await db.close()
-    }
+    assert.equal(result.object.length, 0)
 })
 
 test('organization data uses separate trees and persistence directories', async () => {
@@ -63,8 +59,6 @@ test('organization data uses separate trees and persistence directories', async 
     assert.equal(restored.success, true, restored.error?.join('; '))
     assert.equal(restored.object[0].uuid, 'product')
     assert.equal((await reopened.execute({ ...platform, execute: 'object.read', object: { uuid: 'product' } })).object.length, 0)
-    await db.close()
-    await reopened.close()
 })
 
 test('arbitrary dynamic root names resolve generically at multiple depths', async () => {
@@ -83,5 +77,4 @@ test('arbitrary dynamic root names resolve generically at multiple depths', asyn
     assert.equal((await db.execute({ ...context, tenant_id: 'other', execute: 'object.read', object: { uuid: 'item' } })).object.length, 0)
     assert.equal((await db.execute({ ...context, project_id: 'other', execute: 'object.read', object: { uuid: 'item' } })).object.length, 0)
     assert.equal((await db.execute({ ...context, execute: 'object.read', filter: { query: {} } })).object.length, 1)
-    await db.close()
 })

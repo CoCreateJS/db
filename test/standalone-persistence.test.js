@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { init, persistencePath } from '../src/server/persistence.js'
+import { init, persistencePath } from '../src/server/persistence/index.js'
 
 async function fixture(t, options = {}) {
     const directory = await mkdtemp(join(tmpdir(), 'cocreate-persistence-'))
@@ -12,7 +12,7 @@ async function fixture(t, options = {}) {
     return { directory, persistence }
 }
 
-const leaf = (operation, data) => ({ operation, kind: 'leaf', organizationId: 'org', primary: 'root', uuid: 'leaf', ...(data === undefined ? {} : { data }) })
+const leaf = (operation, data) => ({ operation, kind: 'leaf', organizationId: 'org', root: 'root', uuid: 'leaf', ...(data === undefined ? {} : { data }) })
 
 test('standalone persistence exposes only execute and close and drains latest CRUD state', async t => {
     const { persistence } = await fixture(t)
@@ -52,7 +52,7 @@ test('startup recovers an unmaterialized incoming log record', async t => {
     const directory = await mkdtemp(join(tmpdir(), 'cocreate-persistence-recovery-'))
     t.after(() => rm(directory, { recursive: true, force: true }))
     const request = leaf('write', '{"recovered":true}')
-    const logDirectory = join(directory, request.organizationId, request.primary, 'log')
+    const logDirectory = join(directory, request.organizationId, request.root, 'log')
     await mkdir(logDirectory, { recursive: true })
     const metadata = Buffer.from(JSON.stringify({ ...request, data: undefined }).replace(/,"data":undefined/, ''))
     const data = Buffer.from(request.data)

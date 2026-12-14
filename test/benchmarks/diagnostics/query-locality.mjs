@@ -55,7 +55,7 @@ await mkdir(output, { recursive: true })
 const directory = await mkdtemp(join(output, 'locality-data-'))
 const resultFile = join(output, 'query-locality-' + mode + '-' + Date.now() + '.json')
 const root = { organizationId: 'locality', storage: 'benchmark', database: 'local', array: 'records' }
-const db = await createRuntime({}, { directory, size: branchSize, leafSize, mode: databaseMode, acknowledgement })
+const db = await createRuntime({}, { config: { persistencePath: directory }, size: branchSize, leafSize, mode: databaseMode, acknowledgement })
 const uuid = rank => rank.toString(16).padStart(32, '0')
 const value = (rank, fieldIndex) => rank + fieldIndex * records
 const revisions = new Uint32Array(records)

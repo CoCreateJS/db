@@ -71,10 +71,9 @@ test('DB.init is the only DB constructor and returns the thin public interface',
         for (const key of ['execute', 'harvest', 'close', 'treeConfiguration', 'dispatch', 'path', 'persistenceResource'])
             assert.equal(key in tree, false, `${key} belongs to DB internals or the organization DB namespace`)
         assert.equal('prune' in tree, false)
-        assert.equal(db.config.memory.harvestAt, 75)
-        assert.equal(db.config.memory.rejectAt, 85)
-        assert.equal(db.config.memory.resumeAt, 80)
-        assert.equal('pruneAt' in db.config.memory, false)
+        assert.deepEqual(db.config.harvest, { enabled: true, startAt: 75, stopAt: 50 })
+        assert.deepEqual(db.config.capacity, { enabled: true, rejectAt: 85, resumeAt: 80 })
+        assert.equal('memory' in db.config, false)
         assert.notEqual(tree, await db.organizations.get(payload.organizationId))
         const created = await db.execute({ ...payload, execute: 'object.create', object: { value: 1 } })
         assert.equal(created.success, true)
@@ -278,6 +277,78 @@ test('Organization eviction waits for active runtime and scoped requests', async
         assert.deepEqual(await closing, { success: true })
     } finally {
         for (const gate of gates.values()) gate.release.resolve()
+        await db.trees.close()
+    }
+})
+
+test('eviction removes idle Trees during concurrent CRUD and recreated organizations restore handed-off data', { timeout: 10000 }, async () => {
+    const persistence = new MemoryDisk()
+    let pendingWrites = 0
+    const executePersistence = persistence.execute.bind(persistence)
+    persistence.execute = async request => {
+        if (request.operation === 'write' || request.operation === 'delete') pendingWrites++
+        try { return await executePersistence(request) }
+        finally { if (request.operation === 'write' || request.operation === 'delete') pendingWrites-- }
+    }
+    const flushPersistence = async () => {
+        while (pendingWrites) await new Promise(resolve => setImmediate(resolve))
+    }
+    const db = await DB.init({}, { prompt: false, persistence })
+    const runtime = databaseRuntimes.get(db)
+    const scope = { ...payload, organizationId: 'eviction-recreate-org' }
+    try {
+        const first = await db.execute({ ...scope, array: 'first', execute: 'object.create', object: { uuid: 'first-record', value: 1 } })
+        const second = await db.execute({ ...scope, array: 'second', execute: 'object.create', object: { uuid: 'second-record', value: 1 } })
+        assert.equal(first.success, true)
+        assert.equal(second.success, true)
+        await waitForIndex(runtime)
+        await flushPersistence()
+
+        const partition = runtime.trees.organizations.get(scope.organizationId)
+        const activeTree = await runtime.trees.get(scope.organizationId, first.object[0].parent)
+        const idleTree = await runtime.trees.get(scope.organizationId, second.object[0].parent)
+        assert.notEqual(activeTree, idleTree)
+        const originalExecute = activeTree.execute
+        let entered
+        let release
+        const started = new Promise(resolve => { entered = resolve })
+        const blocked = new Promise(resolve => { release = resolve })
+        activeTree.execute = async function(request) {
+            if (request.uuid === 'hold-eviction') { entered(); await blocked }
+            return originalExecute.call(this, request)
+        }
+        const active = db.execute({ ...scope, array: 'first', execute: 'object.read', uuid: 'hold-eviction', object: { uuid: 'first-record' } })
+        await started
+
+        let evictionFinished = false
+        const eviction = db.trees.close(scope.organizationId).then(result => { evictionFinished = true; return result })
+        assert.equal(partition.trees.has(idleTree.uuid), false, 'idle Trees leave independently while the active Tree drains')
+        assert.equal(partition.trees.has(activeTree.uuid), true)
+
+        const duringEviction = await Promise.all([
+            db.execute({ ...scope, array: 'second', execute: 'object.update', object: { uuid: 'second-record', value: 2 } }),
+            db.execute({ ...scope, array: 'second', execute: 'object.create', object: { uuid: 'created-during-eviction', value: 3 } })
+        ])
+        assert.ok(duringEviction.every(result => result.success), JSON.stringify(duringEviction.map(result => result.error)))
+        assert.equal(evictionFinished, false, 'new CRUD does not cancel an in-progress organization eviction')
+        release()
+        assert.equal((await active).success, true)
+        await flushPersistence()
+        assert.deepEqual(await eviction, { success: true })
+        assert.equal(runtime.trees.organizations.has(scope.organizationId), false)
+
+        const restored = await Promise.all([
+            db.execute({ ...scope, array: 'first', execute: 'object.read', object: { uuid: 'first-record' } }),
+            db.execute({ ...scope, array: 'second', execute: 'object.read', filter: { query: {}, limit: 0 } })
+        ])
+        assert.equal(restored[0].object[0].value, 1)
+        assert.deepEqual(restored[1].object.map(object => [object.uuid, object.value]).sort(), [
+            ['created-during-eviction', 3], ['second-record', 2]
+        ])
+        await waitForIndex(runtime)
+        await flushPersistence()
+    } finally {
+        await db.persistence?.close()
         await db.trees.close()
     }
 })

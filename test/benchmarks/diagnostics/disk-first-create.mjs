@@ -27,7 +27,7 @@ const sizeLabel = records >= 1000 && records % 1000 === 0 ? `${records / 1000}k`
 const outputFile = join(outputDir, `persistence-first-create-${sizeLabel}-${acknowledgement}-${startedAt.toISOString().replaceAll(':', '-')}.json`)
 const directory = await mkdtemp(join(tmpdir(), `cocreatedb-persistence-first-${acknowledgement}-`))
 const root = lifecycleRoot(records)
-const db = await createRuntime({}, { directory, memoryPolicy: false, mode: 'disk-first', acknowledgement })
+const db = await createRuntime({}, { config: { persistencePath: directory }, mode: 'disk-first', acknowledgement })
 const started = performance.now()
 const result = {
     benchmark: 'cocreatedb-persistence-first-create-diagnostic',

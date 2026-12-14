@@ -181,7 +181,8 @@ async function runOne(size, runIndex, outputFile, uuidMode) {
         if (db) {
             try { await waitForIndex(db) }
             catch (error) { result.cleanupFailure = error.message; result.status = 'failed' }
-            await db.close?.()
+            await db.persistence?.close()
+            await db.trees.close()
         }
         await mkdir(dirname(outputFile), { recursive: true })
         await writeFile(outputFile, `${JSON.stringify(result, null, 2)}\n`)

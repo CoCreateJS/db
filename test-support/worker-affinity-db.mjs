@@ -179,7 +179,8 @@ resetPersistenceStats()
 process.send({ event: 'ready', workerId, organizationId, pid: process.pid, memory: process.memoryUsage(), persistenceDirectory,
     roots: organization.roots, arrayName,
     temporaryPersistence: !configuredPersistenceRoot,
-    memoryBaseline: { availableMemory: db.availableMemory, totalMemory: runtime.memory.totalMemory }, memoryPolicy: db.config.memory })
+    memoryBaseline: { availableMemory: db.availableMemory, totalMemory: runtime.memory.totalMemory },
+    memoryPolicy: { harvest: db.config.harvest, capacity: db.config.capacity } })
 
 process.on('message', async message => {
     try {
@@ -280,7 +281,7 @@ process.on('message', async message => {
         if (message.type === 'close') {
             clearInterval(telemetry)
             clearInterval(resources)
-            await runtime.trees.close(); await runtime.persistence?.close()
+            await runtime.persistence?.close(); await runtime.trees.close()
             await adapter?.idle?.()
             if (!configuredPersistenceRoot) await removeFixture(persistenceDirectory)
             closed = true
@@ -301,8 +302,8 @@ process.on('disconnect', async () => {
     clearInterval(telemetry)
     clearInterval(resources)
     if (!closed) {
-        await runtime.trees.close()
         await runtime.persistence?.close()
+        await runtime.trees.close()
     }
     process.exit(0)
 })

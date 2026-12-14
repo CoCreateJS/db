@@ -15,12 +15,13 @@ function fixture() {
 
 test('LFU selects live eligible Trees globally with UUID tie-breaking and no status snapshots', async () => {
     const { store, persistence, add } = fixture()
+    let heldTree
     try {
         await add('one', 'c', 2)
         await add('one', 'b', 2)
         await add('one', 'a', 2)
         await add('two', 'd', 1)
-        const active = await add('two', 'active', 0)
+        const active = heldTree = await add('two', 'active', 0)
         active.active++
         await add('one', 'queued', 0)
         store.status = () => { throw Error('Selection must not allocate diagnostic snapshots') }
@@ -34,7 +35,7 @@ test('LFU selects live eligible Trees globally with UUID tie-breaking and no sta
         assert.equal(store.organizations.get('one').trees.has('b'), false)
         assert.equal(store.organizations.get('one').trees.has('c'), true)
         assert.equal(store.organizations.get('two').trees.has('active'), true)
-    } finally { await store.close() }
+    } finally { if (heldTree) heldTree.active--; await store.close() }
 })
 
 test('scoped, targeted and limited harvesting retain their eligibility boundaries', async () => {

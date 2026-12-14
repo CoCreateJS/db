@@ -1,4 +1,4 @@
-const keyOf = request => [request.organizationId ?? '', request.primary ?? '', request.kind, request.uuid ?? ''].join('/')
+const keyOf = request => [request.organizationId ?? '', request.root ?? request.primary ?? '', request.kind, request.uuid ?? ''].join('/')
 
 export const leafPath = (uuid, organizationId, primary) => `${organizationId ?? ''}/${primary ?? ''}/leaf/${uuid}`
 
@@ -20,9 +20,10 @@ export class MemoryDisk {
             return [...this.files.keys()].filter(key => key.startsWith(prefix)).map(key => key.slice(prefix.length)).filter(Boolean)
         }
         const key = keyOf(request)
-        request.path ??= kind === 'leaf' ? leafPath(request.uuid, request.organizationId, request.primary) :
-            kind === 'branch' ? `${request.organizationId ?? ''}/${request.primary ?? ''}/branch/${request.uuid}` :
-            kind === 'root' ? `${request.organizationId ?? ''}/${request.primary ?? ''}/root.json` :
+        const root = request.root ?? request.primary
+        request.path ??= kind === 'leaf' ? leafPath(request.uuid, request.organizationId, root) :
+            kind === 'branch' ? `${request.organizationId ?? ''}/${root ?? ''}/branch/${request.uuid}` :
+            kind === 'root' ? `${request.organizationId ?? ''}/${root ?? ''}/root.json` :
             kind === 'roots' ? `${request.organizationId ?? ''}/roots.json` : undefined
         this.events.push(`${kind}-${operation}`)
         if (operation === 'read') return this.files.get(key)

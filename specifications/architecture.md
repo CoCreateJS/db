@@ -68,7 +68,7 @@ between DB instances. Standalone hosts without telemetry retain explicit control
 On platforms where DB cannot read a startup available-memory baseline, telemetry
 thresholds retain the supplied `memory.max` percentage semantics.
 
-Active requests, query iterators and pending indexing protect their engine. Persistence owns handed-off bytes and continues independently of Tree residency. `db.close()` blocks new requests, waits for active requests, drains Tree indexing and then calls the persistence `close()` lifecycle method when present.
+Active requests, query iterators and pending indexing protect their engine. Persistence owns handed-off bytes and continues independently of Tree residency. During runtime shutdown, `db.persistence.close()` first stops and drains awareness notifications; `db.trees.close()` then drains indexing handoff and evicts resident Trees. Persistence continues accepting those final tree writes.
 No secondary leaf cleanup or partial branch eviction is introduced.
 
 LFU selection scans live Tree references for the lowest eligible weight, breaking
@@ -79,15 +79,17 @@ Harvesting and hydration contain no benchmark payload serialization, per-item
 correlation maps or reload timing hooks. Request timings and external resource
 measurements belong to the benchmark harness.
 
-Memory configuration defaults to `{ harvestAt: 75, retainAt: 50, rejectAt: 85, resumeAt: 80 }`.
-Telemetry activates rejection at or above `memory.rejectAt` and deactivates it at
-or below `memory.resumeAt`, preserving the previous state between the thresholds.
-Configuration requires `0 <= resumeAt < rejectAt <= 100`, independently of the
-harvesting thresholds. With persistence attached, the centralized `db.execute` entry
-rejects all incoming CRUD while this state is active. It returns an unsuccessful
-response with `Memory capacity exceeded` before routing or mutating the request.
-Memory-only admission is unchanged. Direct organization/standalone Tree execution
-remains outside this DB-composer admission boundary.
+The live DB configuration keeps harvesting and admission independent:
+`harvest: { enabled, startAt: 75, stopAt: 50 }` and
+`capacity: { enabled, rejectAt: 85, resumeAt: 80 }`. Each policy can be disabled
+or updated without replacing the configuration object. Harvesting starts and
+stops at its own thresholds; capacity rejection starts at `rejectAt` and resumes
+at `resumeAt`, preserving state between the thresholds. Both policies require
+`0 <= stopAt < startAt <= 100` and `0 <= resumeAt < rejectAt <= 100` respectively.
+The central DB API and organization-scoped DB execution apply capacity admission
+regardless of persistence configuration. Central DB requests return an unsuccessful
+`Memory capacity exceeded` response before routing or mutation. Direct standalone
+Tree execution remains outside the DB-composer admission boundary.
 
 Rejection never invokes harvesting or consults its results. No recovery timer or
 storage completion subscription is involved. Existing operations,

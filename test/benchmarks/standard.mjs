@@ -5,7 +5,7 @@ import { availableParallelism, cpus, freemem, release as osRelease, tmpdir, tota
 import { EventEmitter } from 'node:events'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { init as initPersistence } from '../../src/server/persistence.js'
+import { init as initPersistence } from '../../src/server/persistence/index.js'
 import { nodeMemory } from './shared/node-memory.mjs'
 import DB from '@cocreate/db'
 import { defaultConfiguration } from '../../src/server/configuration.js'
@@ -85,7 +85,7 @@ const assertResponse = (response, label) => {
     return response
 }
 const uuidFor = benchmarkUuid
-const memoryPolicy = defaultConfiguration().memory
+const memoryPolicy = { harvest: defaultConfiguration().harvest, capacity: defaultConfiguration().capacity }
 const verifyIds = (response, expected, label) => {
     assertResponse(response, label)
     assert.deepEqual(response.object.map(value => value.uuid).sort(), [...expected].sort(), `${label} result ids`)
@@ -185,8 +185,8 @@ async function runOne(size, runIndex, outputFile, { samples, warmups, sustainMs,
         server.isWorker = true
         server.organizationId = root.organizationId
         db = await DB.init(server, { prompt: false, persistence,
-            config: { roots: defaultConfiguration().roots, memory: memoryPolicy }, size: 64 })
-        assert.deepEqual(Object.keys(db).sort(), ['availableMemory', 'close', 'config', 'execute', 'getOrganization', 'getOrganizationId', 'organizations'])
+            config: { roots: defaultConfiguration().roots, ...memoryPolicy }, size: 64 })
+        assert.deepEqual(Object.keys(db).sort(), ['availableMemory', 'config', 'execute', 'getOrganization', 'getOrganizationId', 'organizations', 'persistence', 'trees'])
         runtime = databaseRuntimes.get(db) // Observation and process cleanup only; requests use the public API.
         result.configuration.entryPoint = 'DB.init -> db.execute -> tree.execute'
         const emitTelemetry = () => server.emit('telemetry', { data: {
@@ -199,7 +199,7 @@ async function runOne(size, runIndex, outputFile, { samples, warmups, sustainMs,
         telemetryTimer = setInterval(emitTelemetry, 100)
         result.memoryPolicy = {
             scope: 'node startup available-memory baseline',
-            configuration: db.config.memory,
+            configuration: { harvest: db.config.harvest, capacity: db.config.capacity },
             percentageBasis: 'percentage of available system memory captured once when the DB instance starts',
             availableMemoryAtDatabaseStartBytes: db.availableMemory,
             initialNodeUsedPercent: runtime.memory.nodeUsedPercent
@@ -428,8 +428,10 @@ async function runOne(size, runIndex, outputFile, { samples, warmups, sustainMs,
         clearInterval(telemetryTimer)
         telemetryTimer = undefined
         await waitForIndex(runtime)
-        await runtime.close()
-        await runtime.close()
+        await runtime.persistence?.close()
+        await runtime.trees.close()
+        persistence = undefined
+        db = undefined
         result.memoryPolicy.telemetry = {
             nodeUsedPercent: runtime.memory.nodeUsedPercent,
             peakNodeUsedPercent: runtime.memory.peakNodeUsedPercent,
@@ -451,14 +453,17 @@ async function runOne(size, runIndex, outputFile, { samples, warmups, sustainMs,
         clearInterval(telemetryTimer)
         let drained = !persistence
         try {
-            if (db) await db.close()
+            if (db) {
+                await db.persistence?.close()
+                await db.trees.close()
+            }
             else if (persistence) await persistence.close()
             drained = true
             const diskFiles = databaseDirectory
                 ? await readdir(databaseDirectory, { recursive: true, withFileTypes: true })
                 : []
             result.persistenceDrain = {
-                adapter: '../../src/server/persistence.js',
+                adapter: '../../src/server/persistence/index.js',
                 closed: true,
                 filesOnDiskAfterDrain: diskFiles.filter(entry => entry.isFile()).length
             }

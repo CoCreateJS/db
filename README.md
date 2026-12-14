@@ -184,7 +184,7 @@ Pruning is reserved for possible future removal of individual branches or leaves
 
 The public entry is `import DB from '@cocreate/db'` and `await DB.init(server, options)`.
 The result exposes `config`, `organizations`, `getOrganizationId`,
-`getOrganization`, `execute`, `close` and `availableMemory`. In Node,
+`getOrganization`, `execute`, `trees.close()` and the `persistence` resource. In Node,
 `availableMemory` is the fixed number of host available-memory bytes captured
 when that DB instance starts. `getOrganization()` returns a fresh merged
 organization document; it does not discover persistence API records. DB startup
@@ -192,8 +192,10 @@ roots initialize the platform context and tenant records are resolved through
 that context. Each primary Tree owns execution and planning; Persistence owns
 its independent operation logs and filesystem lifecycle.
 
-`close()` rejects new work, waits for active requests and indexing handoff, then
-calls the persistence resource's `close()` method when present.
+Tree eviction and persistence shutdown are explicit independent operations.
+For runtime shutdown, close persistence first to stop and drain awareness
+notifications, then close Trees to drain indexing handoff and evict resident
+Trees. The persistence resource continues accepting those final writes.
 
 ```js
 const organization = await db.organizations.get(context.organizationId)
@@ -206,10 +208,10 @@ await organization.db.execute(payload) // organization-scoped payload dispatch
 ```js
 import DB from '@cocreate/db'
 
-// Default local persistence is initialized internally; close drains accepted work.
+// Default local persistence is initialized internally; quiesce awareness before eviction.
 const db = await DB.init(server, { config: { persistencePath: '/var/lib/cocreate/db' } })
-await db.trees.close()
 await db.persistence?.close()
+await db.trees.close()
 // An independent DB with persistence explicitly disabled.
 const memory = await DB.init({}, { config: { persistence: false, harvest: { enabled: false } } })
 ```
@@ -330,7 +332,7 @@ See the [specifications index](specifications/README.md) for detailed engine con
 src/
 ├── index.js          Public DB.init and Tree exports
 ├── runtime.js        Server composition, organization selection and node memory policy
-├── persistence.js   Standalone Node oplog and filesystem engine
+├── persistence/     Standalone Node oplog and filesystem engine
 └── trees/
     ├── index.js     Organization roots, Tree collections and lifecycle
     ├── manager.js    Own leaves, indexing, queue maintenance and hydration
@@ -383,6 +385,8 @@ unsupported coordinate layouts use residual document evaluation.
 The standalone Node persistence engine keeps per-root, per-worker incoming, process and stage
 operation logs. It snapshots accepted bytes before acknowledging handoff and
 materializes files independently of Tree residency. Reads consult pending logs
-before disk; `db.persistence.close()` drains persistence independently of tree eviction. CRUD
-acknowledgement does not promise crash durability. See
+before disk. Shutdown first calls `db.persistence.close()` to stop and drain
+awareness notifications, then `db.trees.close()` drains Tree indexing and hands
+final operations to persistence. CRUD acknowledgement does not promise crash
+durability. See
 [persistence](specifications/persistence.md).

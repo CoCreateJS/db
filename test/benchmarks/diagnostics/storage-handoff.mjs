@@ -69,6 +69,6 @@ try {
     console.log(JSON.stringify(result))
     if (process.env.BENCH_OUTPUT) await writeFile(process.env.BENCH_OUTPUT, JSON.stringify(result, null, 2)+'\n')
 } finally {
-    clearInterval(timer); observer.disconnect(); release(); await db.close()
+    clearInterval(timer); observer.disconnect(); release(); await db.persistence?.close(); await db.trees.close()
     while (Object.keys(adapter.queue).length) await new Promise(resolve => setImmediate(resolve))
 }

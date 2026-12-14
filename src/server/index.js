@@ -76,16 +76,21 @@ async function createRuntime(server = {}, options = {}) {
             }
         })
     }
-    const mode = options.mode ?? config.mode ?? (isNode || !persistence ? 'adaptive' : 'disk-first')
-    if (!modes.has(mode)) throw new Error(`Unsupported database mode: ${mode}`)
-    if (persistence && (typeof persistence.execute !== 'function'))
-        throw new TypeError('Persistence must expose execute(request)')
-    if (!persistence && mode !== 'adaptive') throw new Error(`${mode} mode requires persistence`)
-    if (mode === 'disk-cache') {
-        await persistence.execute({ operation: 'clear', kind: 'directory' })
+    try {
+        const mode = options.mode ?? config.mode ?? (isNode || !persistence ? 'adaptive' : 'disk-first')
+        if (!modes.has(mode)) throw new Error(`Unsupported database mode: ${mode}`)
+        if (persistence && (typeof persistence.execute !== 'function'))
+            throw new TypeError('Persistence must expose execute(request)')
+        if (!persistence && mode !== 'adaptive') throw new Error(`${mode} mode requires persistence`)
+        if (mode === 'disk-cache') {
+            await persistence.execute({ operation: 'clear', kind: 'directory' })
+        }
+        db = new DB({ ...options, config, server, mode, persistence, memoryBaseline, path })
+        return db
+    } catch (error) {
+        try { await persistence?.close?.() } catch {}
+        throw error
     }
-    db = new DB({ ...options, config, server, mode, persistence, memoryBaseline, path })
-    return db
 }
 
 async function init(server = {}, options = {}) {
@@ -95,29 +100,42 @@ async function init(server = {}, options = {}) {
     if (options.config) dotNotationToObject(options.config, config)
     if (options.roots !== undefined) config.roots = options.roots
     const runtime = await createRuntime(server, { ...options, config })
-    if (server.organizationId) await runtime.initializeLocalOrganization()
-    const db = {
-        get config() { return runtime.config },
-        get availableMemory() { return runtime.memory.availableMemory },
-        organizations: runtime.organizations,
-        getOrganizationId: runtime.getOrganizationId.bind(runtime),
-        async getOrganization(selector) {
-            try { return await runtime.organizations.get(selector) }
-            catch (error) { return { serverOrganization: false, error: error.message } }
-        },
-        execute: runtime.execute.bind(runtime),
-        trees: Object.freeze({ close: runtime.trees.close.bind(runtime.trees) }),
-        persistence: runtime.persistence
+    const previousDb = server.db
+    let db
+    try {
+        if (server.organizationId) await runtime.initializeLocalOrganization()
+        db = {
+            get config() { return runtime.config },
+            get availableMemory() { return runtime.memory.availableMemory },
+            organizations: runtime.organizations,
+            getOrganizationId: runtime.getOrganizationId.bind(runtime),
+            async getOrganization(selector) {
+                try { return await runtime.organizations.get(selector) }
+                catch (error) { return { serverOrganization: false, error: error.message } }
+            },
+            execute: runtime.execute.bind(runtime),
+            trees: Object.freeze({ close: runtime.trees.close.bind(runtime.trees) }),
+            persistence: runtime.persistence
+        }
+        databaseRuntimes.set(db, runtime)
+        if (server.organizationId && server.config?.query) {
+            server.db = db
+            const dbConfig = await server.config.query('db')
+            if (dbConfig) dotNotationToObject(dbConfig, config)
+            validatePolicies(config)
+        }
+        runtime.listen()
+        return db
+    } catch (error) {
+        if (db) databaseRuntimes.delete(db)
+        if (server.db === db) {
+            if (previousDb === undefined) delete server.db
+            else server.db = previousDb
+        }
+        try { await runtime.persistence?.close?.() } catch {}
+        try { await runtime.trees.close() } catch {}
+        throw error
     }
-    databaseRuntimes.set(db, runtime)
-    if (server.organizationId && server.config?.query) {
-        server.db = db
-        const dbConfig = await server.config.query('db')
-        if (dbConfig) dotNotationToObject(dbConfig, config)
-        validatePolicies(config)
-    }
-    runtime.listen()
-    return db
 }
 
 class DB {
