@@ -25,7 +25,7 @@ CoCreateDB runs as a local database in both browser clients and Node.js servers.
 
 ## Client-server database model
 
-Application code imports the same `@cocreate/db` entry in both environments. The entry composes Tree, CRUD, query planning and one `persistence` resource. By default DB initializes its internal persistence subsystem; host supplied persistence resources use the `execute(request)` contract and an optional `close()` lifecycle method. Set `persistence: false` for memory-only operation.
+Application code imports the same `@cocreate/db` entry in both environments. The entry composes Tree, CRUD, query planning and one `persistence` resource. By default DB initializes its internal persistence subsystem; host supplied persistence resources use the `execute(request)` contract and an optional `idle()` observation method. Set `persistence: false` for memory-only operation.
 
 | Runtime | Storage and default | Processing model |
 | --- | --- | --- |
@@ -208,16 +208,16 @@ await organization.db.execute(payload) // organization-scoped payload dispatch
 ```js
 import DB from '@cocreate/db'
 
-// Default local persistence is initialized internally; quiesce awareness before eviction.
+// Default local persistence is initialized internally; observe completion when needed.
 const db = await DB.init(server, { config: { persistencePath: '/var/lib/cocreate/db' } })
-await db.persistence?.close()
 await db.trees.close()
+await db.persistence?.idle()
 // An independent DB with persistence explicitly disabled.
 const memory = await DB.init({}, { config: { persistence: false, harvest: { enabled: false } } })
 ```
 
 The persistence resource is configured during initialization. Public persistence operations use `db.execute()` with the `db.persistence.*` namespace. A host supplied resource implements `execute(payload)` and may
-implement `close()` for lifecycle draining. The default Node target resolver is
+implement `idle()` to await pending work. The default Node target resolver is
 empty; external storages use the generic getStorages resolver interface.
 
 In standalone usage no server is required. The host initializes a complete DB in each worker. Every request executes locally; DB does not inspect process roles or forward requests. Network affinity and distributed delivery belong to the host. The `size` option controls index branch sizing.
@@ -287,10 +287,9 @@ The native resource kinds are `roots`, `root`, `branch` and `leaf`. Awareness us
 Tree hands serialized resource operations to `persistence.execute(request)`. The
 persistence engine snapshots write data, owns operation logs and filesystem
 materialization, and checks its logs before disk on reads. It exposes only
-`execute()` and `close()`; DB does not inspect persistence state or wait for
+`execute()` and `idle()`; DB does not inspect persistence state or wait for
 materialization before evicting a Tree. CRUD responses acknowledge in-memory
-changes, not crash durability. `db.trees.close()` waits for indexing handoff; persistence independently
-closes persistence. External storage is opt-in through generic targets and runs
+changes, not crash durability. `db.trees.close()` waits for indexing handoff; persistence independently processes accepted work. External storage is opt-in through generic targets and runs
 after local materialization confirms the resource bytes.
 
 These integration designs are documented in [persistence](specifications/persistence.md) and [CRUD awareness](specifications/awareness.md). External orchestration, complete acquired-leaf hydration, durable ordering and deduplication are not implemented by this engine checkpoint.
@@ -385,8 +384,7 @@ unsupported coordinate layouts use residual document evaluation.
 The standalone Node persistence engine keeps per-root, per-worker incoming, process and stage
 operation logs. It snapshots accepted bytes before acknowledging handoff and
 materializes files independently of Tree residency. Reads consult pending logs
-before disk. Shutdown first calls `db.persistence.close()` to stop and drain
-awareness notifications, then `db.trees.close()` drains Tree indexing and hands
-final operations to persistence. CRUD acknowledgement does not promise crash
+before disk. Tree eviction hands final index operations to persistence. `db.persistence.idle()`
+observes pending persistence and awareness work without disabling future operations. CRUD acknowledgement does not promise crash
 durability. See
 [persistence](specifications/persistence.md).

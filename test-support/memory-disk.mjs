@@ -33,7 +33,7 @@ export class MemoryDisk {
         return undefined
     }
 
-    async close() {}
+    async idle() {}
     hasLeaf(uuid) { return [...this.files.keys()].some(path => path.endsWith(`/leaf/${uuid}`)) }
     readLeaf(uuid) { return [...this.files].find(([path]) => path.endsWith(`/leaf/${uuid}`))?.[1] }
 }

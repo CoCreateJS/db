@@ -107,8 +107,9 @@ const responseCheck = (response, label) => {
 }
 async function closeForBenchmark(db) {
     if (typeof db?.trees?.close === 'function') {
-        await db.persistence?.close()
         await db.trees.close()
+        if (db.persistence?.idle) await db.persistence.idle()
+        else await db.persistence?.close?.()
     } else await db?.close?.()
 }
 
@@ -198,7 +199,7 @@ async function loadDatabase(repo, directory, organizationId, persistenceMode = '
                     return task
                 },
                 waitForAppends: trace.waitForAppends,
-                close: () => disk.close()
+                idle: () => disk.idle ? disk.idle() : disk.close()
             }
         } catch (error) {
             if (error.code !== 'ENOENT') throw error

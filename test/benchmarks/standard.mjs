@@ -428,8 +428,8 @@ async function runOne(size, runIndex, outputFile, { samples, warmups, sustainMs,
         clearInterval(telemetryTimer)
         telemetryTimer = undefined
         await waitForIndex(runtime)
-        await runtime.persistence?.close()
         await runtime.trees.close()
+        await runtime.persistence?.idle()
         persistence = undefined
         db = undefined
         result.memoryPolicy.telemetry = {
@@ -454,10 +454,10 @@ async function runOne(size, runIndex, outputFile, { samples, warmups, sustainMs,
         let drained = !persistence
         try {
             if (db) {
-                await db.persistence?.close()
                 await db.trees.close()
+                await db.persistence?.idle()
             }
-            else if (persistence) await persistence.close()
+            else if (persistence) await persistence.idle()
             drained = true
             const diskFiles = databaseDirectory
                 ? await readdir(databaseDirectory, { recursive: true, withFileTypes: true })
