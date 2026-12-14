@@ -143,38 +143,39 @@ function createStorage(access, {
     }
     async function appendBytes(state, bytes) {
         let log = state.incoming
-        try { await put(log, bytes, log.length); return log }
-        catch {
-            try { await put(log, bytes, log.length); return log }
-            catch {
+        try {
+            if (!state.appendFailed) {
+                for (let attempt = 0; attempt < 2; attempt++) {
+                    try { await put(log, bytes, log.length); return log }
+                    catch {}
+                }
                 await (await logHandle(log)).truncate(log.length)
+                if (log.length && !state.stage.length) {
+                    const filename = log.filename
+                    const destination = state.stage.filename
+                    if (state.stage.handle) {
+                        await state.stage.handle.close()
+                        state.stage.handle = undefined
+                    }
+                    await rename(filename, destination)
+                    state.stage = log
+                    log.filename = destination
+                    state.incoming = log = empty(filename)
+                }
             }
-        }
-        if (log.length && !state.stage.length) {
-            const filename = log.filename
-            const destination = state.stage.filename
-            if (state.stage.handle) {
-                await state.stage.handle.close()
-                state.stage.handle = undefined
+            try { await put(log, bytes, log.length); return log }
+            catch (error) {
+                await (await logHandle(log)).truncate(log.length)
+                await archive(state, bytes)
+                if (state.appendFailed) throw error
+                state.appendFailed = true
+                onError(error)
+                schedule(state)
+                return undefined
             }
-            await rename(filename, destination)
-            state.stage = log
-            log.filename = destination
-            state.incoming = log = empty(filename)
-        }
-        try { await put(log, bytes, log.length); return log }
-        catch (error) {
-            await (await logHandle(log)).truncate(log.length)
-            try { await archive(state, bytes) }
-            catch (archiveError) {
-                state.failedRecord = bytes
-                throw archiveError
-            }
-            if (state.appendFailed) throw error
-            state.appendFailed = true
-            onError(error)
-            schedule(state)
-            return undefined
+        } catch (error) {
+            state.failedRecord = bytes
+            throw error
         }
     }
     async function append(state, request, path, data) {
