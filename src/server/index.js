@@ -260,7 +260,10 @@ class DB {
         const roots = record ? record.roots : this.config.roots
         const organization = await this.trees.initializeOrganization(entry, { roots }, {
             path: this.#treeOptions.path, treeOptions: this.#treeOptions,
-            guard: operation => this.#track(operation)
+            guard: operation => this.#track(() => {
+                this.#checkCapacity()
+                return operation()
+            })
         })
         if (record) for (const [key, value] of Object.entries(record)) {
             if (['roots', 'persistence', 'organizationId', 'uuid'].includes(key) || key in organization) continue
@@ -335,6 +338,11 @@ class DB {
         this.trees.setPressure(active).catch(error => { memory.harvestError = error })
     }
 
+    #checkCapacity() {
+        if (this.#updateCapacity())
+            throw capacityError(this.memory.nodeUsedPercent, this.config.capacity.rejectAt)
+    }
+
     #updateCapacity() {
         const { enabled, rejectAt, resumeAt } = this.config.capacity
         const memory = this.memory
@@ -362,8 +370,7 @@ class DB {
             }
             this.#beginSend(allowDuringClose)
             started = true
-            if (this.#updateCapacity())
-                throw capacityError(this.memory.nodeUsedPercent, this.config.capacity.rejectAt)
+            this.#checkCapacity()
             if (typeof execute === 'string' && execute.startsWith('db.persistence.')) {
                 const operation = execute.slice('db.persistence.'.length)
                 if (!['read', 'write', 'delete', 'has', 'list'].includes(operation))
