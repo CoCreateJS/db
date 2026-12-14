@@ -67,7 +67,7 @@ async function createRuntime(server = {}, options = {}) {
                 ;(options.onError ?? console.error)(error)
             },
             server,
-            getTargets: options.getTargets,
+            getStorages: options.getStorages ?? options.getTargets,
             awarenessExecute: async request => {
                 if (!db) return { success: false, error: ['DB is initializing'] }
                 const result = await db.execute(request, { [internalAwareness]: true })

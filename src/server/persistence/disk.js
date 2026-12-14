@@ -111,7 +111,7 @@ function createStorage(access, {
         catch (error) { if (logs.get(directory) === state) logs.delete(directory); throw error }
     }
     function release(state) {
-        if (!state.running && !state.pendingOperations && !state.incoming.length && !state.stage.length && !state.processing.length && !state.latest.size &&
+        if (!state.failure && !state.appendFailed && !state.running && !state.pendingOperations && !state.incoming.length && !state.stage.length && !state.processing.length && !state.latest.size &&
             logs.get(state.directory) === state) {
             logs.delete(state.directory)
             for (const log of [state.incoming, state.stage, state.processing]) if (log.handle) {
@@ -313,7 +313,7 @@ function createStorage(access, {
         if (request.operation !== 'write' && request.operation !== 'delete')
             throw new Error('Unsupported oplog operation: ' + request.operation)
         // Snapshot before yielding so eviction cannot discard the source.
-        const { data: supplied, bucketCache, onlyIfMissing, localOnly, ...resource } = request
+        const { data: supplied, onlyIfMissing, localOnly, ...resource } = request
         const value = request.operation === 'write' ? supplied : ''
         if (value === undefined) throw new Error('Missing resource: ' + path)
         const data = typeof value === 'string' || ArrayBuffer.isView(value) || value instanceof ArrayBuffer
@@ -330,7 +330,7 @@ function createStorage(access, {
                 } catch (error) { if (!isMissingDiskError(error)) throw error }
             }
             const result = await append(state, resource, path, data)
-            return onlyIfMissing ? { cached: true } : result
+            return onlyIfMissing && result.accepted ? { cached: true } : result
         })
     }
     async function deleted(request) {

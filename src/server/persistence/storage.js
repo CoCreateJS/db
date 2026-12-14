@@ -1,7 +1,7 @@
 export function initStorage(options, { resolvePath: keyFor, physical }) {
     const pending = new Map()
     let running, failure
-    const getStorages = options.getTargets ?? (async payload => [])
+    const getStorages = options.getStorages ?? options.getTargets ?? (async () => [])
     function schedule() {
         if (running || failure || !pending.size) return
         running = (async () => {
