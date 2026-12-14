@@ -280,7 +280,7 @@ The browser DB client uses the existing `window.CoCreate.socket` service when av
 
 ### Persistence and awareness
 
-Public resource operations use `db.execute({ execute: 'db.persistence.read', organizationId, root, kind, uuid })`. The same namespace supports `write`, `delete`, `has`, `list`, `import` and `export`. See the persistence specification for transfer limitations and recovery behavior.
+Public resource operations use `db.execute({ execute: 'db.persistence.read', organizationId, root, kind, uuid })`. The same namespace supports `write`, `delete`, `has`, `list`, `import`, `export` and `sync`. Explicit sync reconciles existing local resources with selected destinations using `updated.on`; it does not replicate automatically or propagate deletions. See the persistence specification for transfer limitations and recovery behavior.
 
 The native resource kinds are `roots`, `root`, `branch` and `leaf`. Awareness uses the same four array names under `system/awareness`. A root is the primary Tree metadata record; field/type index root branches remain ordinary `branch` resources.
 
