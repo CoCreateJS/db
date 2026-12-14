@@ -9,7 +9,6 @@ export { Tree } from './trees/tree/index.js'
 
 const requestPrefix = 'db.'
 const requestEvent = "$startsWith('db.')"
-const internalAwareness = Symbol('internal-awareness')
 
 const modes = new Set(['adaptive', 'disk-first', 'disk-cache'])
 const isNode = typeof globalThis.process?.versions?.node === 'string'
@@ -70,7 +69,7 @@ async function createRuntime(server = {}, options = {}) {
             getStorages: options.getStorages ?? options.getTargets,
             awarenessExecute: async request => {
                 if (!db) return { success: false, error: ['DB is initializing'] }
-                const result = await db.execute(request, { [internalAwareness]: true })
+                const result = await db.execute(request)
                 if (result.success && typeof server.send === 'function' && !request.execute.endsWith('.read'))
                     try { await server.send(result) } catch {}
                 return result
@@ -128,10 +127,6 @@ class DB {
     #timestamps = new Map()
     #hosts = new Map()
     #platformOrganizationUuid
-    #closing = false
-    #activeSends = 0
-    #drainSends
-    #closePromise
 
     constructor(options) {
         const { server, persistence, config, mode } = options
@@ -160,7 +155,7 @@ class DB {
                 this.memory.treesHarvested += result.count
                 this.memory.lastHarvest = result
             } })
-        this.organizations = Object.freeze({ get: selector => this.#track(async () => {
+        this.organizations = Object.freeze({ get: async selector => {
             const host = isRecord(selector) ? selector.host : undefined
             let organizationId = typeof selector === 'string' ? selector : selector?.organizationId ?? selector?.uuid
             if (host && this.#platformOrganizationUuid) {
@@ -176,7 +171,7 @@ class DB {
             const tenant = uuid !== platform ? await this.#readOrganizationRecord(entry, { uuid }) : undefined
             return { ...record, ...tenant, uuid, roots: entry.organization.roots, db: entry.organization.db,
                 ...(platform === uuid && !record?.host && this.#server.host ? { host: [this.#server.host] } : {}) }
-        }) })
+        } })
     }
 
     async initializeLocalOrganization() {
@@ -196,19 +191,17 @@ class DB {
     }
 
     async getOrganizationId({ host } = {}) {
-        return this.#track(async () => {
-            if (typeof host !== 'string' || !host) throw new TypeError('host is required')
-            if (!this.#platformOrganizationUuid) throw new Error('Platform organization is required to resolve a host')
-            const key = host.toLowerCase()
-            const cached = this.#hosts.get(key)
-            if (cached !== undefined) return cached
-            const uuid = matchesHostname(host, this.#server.host)
-                ? this.#platformOrganizationUuid
-                : (await this.#readPlatformOrganization({ host }))?.uuid
-            if (typeof uuid !== 'string' || !uuid) throw new Error(`Organization not found for host: ${host}`)
-            this.#hosts.set(key, uuid)
-            return uuid
-        })
+        if (typeof host !== 'string' || !host) throw new TypeError('host is required')
+        if (!this.#platformOrganizationUuid) throw new Error('Platform organization is required to resolve a host')
+        const key = host.toLowerCase()
+        const cached = this.#hosts.get(key)
+        if (cached !== undefined) return cached
+        const uuid = matchesHostname(host, this.#server.host)
+            ? this.#platformOrganizationUuid
+            : (await this.#readPlatformOrganization({ host }))?.uuid
+        if (typeof uuid !== 'string' || !uuid) throw new Error(`Organization not found for host: ${host}`)
+        this.#hosts.set(key, uuid)
+        return uuid
     }
 
     async #getOrganization(selector) {
@@ -259,10 +252,10 @@ class DB {
         const roots = record ? record.roots : this.config.roots
         const organization = await this.trees.initializeOrganization(entry, { roots }, {
             path: this.#treeOptions.path, treeOptions: this.#treeOptions,
-            guard: operation => this.#track(() => {
+            guard: operation => {
                 this.#checkCapacity()
                 return operation()
-            })
+            }
         })
         if (record) for (const [key, value] of Object.entries(record)) {
             if (['roots', 'persistence', 'organizationId', 'uuid'].includes(key) || key in organization) continue
@@ -356,19 +349,16 @@ class DB {
         return this.trees.options.diskFirst
     }
 
-    async execute(request, { send = false, [internalAwareness]: allowDuringClose = false } = {}) {
+    async execute(request, { send = false } = {}) {
         request = { ...request }
         if (send) delete request.response
         let outgoing
         request.timeStamp ||= new Date().toISOString()
         const execute = request.execute
-        let started = false
         try {
             if (send && (typeof execute !== 'string' || !execute.startsWith(requestPrefix))) {
                 return outgoing = { ...request, success: false, error: ['Expected a db.* execute operation'] }
             }
-            this.#beginSend(allowDuringClose)
-            started = true
             this.#checkCapacity()
             if (typeof execute === 'string' && execute.startsWith('db.persistence.')) {
                 const operation = execute.slice('db.persistence.'.length)
@@ -464,54 +454,15 @@ class DB {
             errorCode: error.code ?? 'DB_OPERATION_FAILED', retryable: error.retryable === true,
             ...(error.capacity ? { capacity: error.capacity } : {}) } }
         finally {
-            if (started) this.#endSend()
             if (send && outgoing && typeof this.#server.send === 'function') await this.#server.send(outgoing)
         }
-    }
-
-    #track(operation) {
-        this.#beginSend()
-        return Promise.resolve().then(operation).finally(() => this.#endSend())
-    }
-
-    #beginSend(allowDuringClose = false) {
-        if (this.#closing && !allowDuringClose) throw new Error('DB is closing')
-        this.#activeSends++
-    }
-
-    #endSend() {
-        if (--this.#activeSends !== 0 || !this.#drainSends) return
-        const resolve = this.#drainSends
-        this.#drainSends = undefined
-        resolve()
     }
 
     // Internal diagnostics only; CRUD never waits for filesystem materialization.
     async status() { return this.trees.status() }
     get pendingIndexCount() { return this.trees.pendingIndexCount }
 
-    async close() {
-        if (this.#closePromise) return await this.#closePromise
-        this.#closing = true
-        this.#closePromise = (async () => {
-            // Active requests only need a promise when shutdown is waiting.
-            await (this.#activeSends ? new Promise(resolve => { this.#drainSends = resolve }) : undefined)
-            if (this.#telemetryListener) {
-                this.#server.off('telemetry', this.#telemetryListener)
-                this.#telemetryListener = undefined
-            }
-            if (this.#requestListener) {
-                this.#server.off(requestEvent, this.#requestListener)
-                this.#requestListener = undefined
-            }
-            if (typeof this.persistence?.close === 'function') await this.persistence.close()
-            await this.trees.close()
-            if (typeof this.persistence?.close === 'function') await this.persistence.close()
-            if (this.memory.harvestError) throw this.memory.harvestError
-            return { success: true }
-        })()
-        return await this.#closePromise
-    }
+
 }
 
 export default { init }
