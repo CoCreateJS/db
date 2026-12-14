@@ -23,6 +23,8 @@ test('sync writes only changed sides and copies missing external resources', () 
     const b = data(newer, { name: 'new' })
     assert.deepEqual(reconcile(a, a, resource), {})
     assert.deepEqual(reconcile(a, undefined, resource), { external: a })
+    assert.deepEqual(reconcile(undefined, a, resource), { local: a })
+    assert.deepEqual(reconcile(undefined, undefined, resource), {})
     assert.deepEqual(reconcile(a, b, resource), { local: b })
     assert.deepEqual(reconcile(b, a, resource), { external: b })
     assert.deepEqual(reconcile(b, data(newer, { name: 'other' }), resource), { external: b })
@@ -43,7 +45,7 @@ test('sync reports missing timestamps with resource identity and continues', t =
     assert.equal(log.mock.callCount(), 3)
 })
 
-test('sync traverses selected local resources and never enumerates the destination', async () => {
+test('sync traverses the union of selected local and destination resources', async () => {
     const a = data(older, { name: 'old', local: true })
     const b = data(newer, { name: 'new', remote: true })
     const localWrites = [], externalWrites = [], reads = []
@@ -53,17 +55,27 @@ test('sync traverses selected local resources and never enumerates the destinati
             assert.equal(request.root, 'tree')
             if (request.kind === 'leaf') yield 'item'
         },
+        async listExternal(request) {
+            assert.equal(request.operation, 'list')
+            return request.kind === 'leaf' ? ['item', 'remote-only'] : []
+        },
         async execute(request) {
             assert.equal(request.localOnly, true)
-            if (request.kind === 'leaf') return a
+            if (request.uuid === 'item') return a
         },
-        async read(request) { reads.push(request); return b },
+        async read(request) {
+            if (request.kind !== 'leaf') return undefined
+            reads.push(request)
+            return b
+        },
         async write(request) { externalWrites.push(request) },
         async writeLocal(request) { localWrites.push(request) }
     })
-    assert.deepEqual(result, { count: 1 })
-    assert.deepEqual(reads, [{ ...resource, operation: 'read' }])
-    assert.equal(localWrites.length, 1)
+    assert.deepEqual(result, { count: 2 })
+    assert.deepEqual(reads, [{ ...resource, operation: 'read', localOnly: true }, { ...resource, uuid: 'remote-only', operation: 'read', localOnly: true }])
+    assert.equal(localWrites.length, 2)
+    assert.equal(localWrites[1].uuid, 'remote-only')
+    assert.equal(localWrites[1].data, b)
     assert.equal(externalWrites.length, 1)
     assert.deepEqual(localWrites[0], externalWrites[0])
     assert.equal(localWrites[0].operation, 'write')
