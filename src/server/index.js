@@ -381,10 +381,10 @@ class DB {
             this.#checkCapacity()
             if (typeof execute === 'string' && execute.startsWith('db.persistence.')) {
                 const operation = execute.slice('db.persistence.'.length)
-                if (!['read', 'write', 'delete', 'has', 'list', 'import', 'export'].includes(operation))
+                if (!['read', 'write', 'delete', 'has', 'list', 'import', 'export', 'sync'].includes(operation))
                     throw new Error('Unsupported persistence operation: ' + operation)
                 if (!this.persistence) throw new Error('Persistence is disabled')
-                if (operation === 'import' || operation === 'export') {
+                if (operation === 'import' || operation === 'export' || operation === 'sync') {
                     const { organizationId, root, storage, server } = request
                     const value = await this.persistence.execute({
                         operation, organizationId, root, storage, server, path: this.#treeOptions.path
