@@ -70,7 +70,7 @@ export class Tree {
             owner: this,
             size: this.#size,
             leafSize: this.#leafSize,
-            onIdle: () => this.#onIndexed?.()
+            onIdle: error => this.#onIndexed?.(error)
         })
         this.leaves = Object.freeze({
             get: async uuid => {
@@ -84,7 +84,8 @@ export class Tree {
         treeContexts.set(this, {
             leaves: { get: this.#manager.getLeaf, has: this.#manager.hasLeaf },
             branches: this.#branches,
-            get canDrop() { return !tree.active && !tree.#manager.pendingIndex.size },
+            get canDrop() { return !tree.active && !tree.#manager.pendingIndex.size && !tree.#manager.indexError },
+            get indexError() { return tree.#manager.indexError },
             get diskFirst() { return tree.#diskFirst },
             get leafCount() { return tree.#database.leaves.size },
             referenceLeaf: uuid => Map.prototype.get.call(tree.#database.leaves, uuid),
