@@ -140,13 +140,43 @@ function createStorage(access, {
             if (bytesWritten !== bytes.length) throw new Error('Incomplete oplog error archive write')
         } finally { await file.close() }
     }
+    async function appendBytes(state, bytes) {
+        let log = state.incoming
+        try { await put(log, bytes, log.length); return log }
+        catch {
+            try { await put(log, bytes, log.length); return log }
+            catch {
+                await (await logHandle(log)).truncate(log.length)
+            }
+        }
+        if (log.length && !state.stage.length) {
+            const filename = log.filename
+            const destination = state.stage.filename
+            if (state.stage.handle) {
+                await state.stage.handle.close()
+                state.stage.handle = undefined
+            }
+            await rename(filename, destination)
+            state.stage = log
+            log.filename = destination
+            state.incoming = log = empty(filename)
+        }
+        try { await put(log, bytes, log.length); return log }
+        catch (error) {
+            await (await logHandle(log)).truncate(log.length)
+            await archive(state, bytes)
+            onError(error)
+            schedule(state)
+            return undefined
+        }
+    }
     async function append(state, request, path, data) {
-        const log = state.incoming
         const previous = state.latest.get(path)
         const bytes = encodeRecord(request, data)
+        const log = await appendBytes(state, bytes)
+        if (!log) return { accepted: false, archived: true }
         const record = { request, path, log, start: log.length, length: bytes.length,
             dataStart: log.length + 9 + bytes.readUInt32LE(1), dataLength: data.length, invalidated: false }
-        await put(log, bytes, record.start)
         log.array.push(record)
         log.length += record.length
         state.latest.set(path, record)
