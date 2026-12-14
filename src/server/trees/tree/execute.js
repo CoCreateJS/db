@@ -40,7 +40,8 @@ function addAwareness(leaf, awareness, parent = false) {
 /** Default stateless execution path, called as tree.execute(payload). */
 export default async function execute(request = {}) {
     const tree = treeContexts.get(this)
-    const origin = { serverId: request.serverId, workerId: request.workerId }
+    const origin = { serverId: request.serverId, workerId: request.workerId,
+        ...(request._dbAwareness ? { _dbAwareness: true } : {}) }
     let pagination
     const response = { ...request }
     delete response.awareness
