@@ -107,8 +107,15 @@ filesystem imports.
 ```js
 await db.execute({ execute: 'db.persistence.export', organizationId, root, storage, server })
 await db.execute({ execute: 'db.persistence.import', organizationId, root, server })
+await db.execute({ execute: 'db.persistence.sync', organizationId, root, storage, server })
 ```
 
 Organization and root selectors accept strings or arrays. Omitting root enumerates materialized roots. Organization selection is currently required. Transfers iterate roots configuration, root metadata, branches and leaves; logs are excluded. Export reads and writes one resource at a time; import lists and reads the source and submits local writes. Remote servers receive ordinary persistence list/read/write requests. No transfer is automatically invoked. The count measures transferred or accepted resources, not crash durability. Global enumeration, selector resolution, authorization, snapshot consistency, multi-source conflicts and resident state reconciliation require integration verification.
 
 Terminal oplog failures are reported and disable automatic harvesting through the live harvest.enabled policy. Capacity remains independent. Error archive recovery is not automatic. Fault-injection verification is pending.
+
+### Explicit synchronization
+
+Sync reuses export's local resource traversal and the existing transfer destination selectors. For each existing local resource, it reads the corresponding destination resource. Missing destination resources are copied; identical resources require no writes. Differing JSON objects are recursively merged, with newer `updated.on` values taking precedence for conflicting fields and arrays replaced rather than combined. A valid timestamp takes precedence over a missing timestamp; equal or both missing timestamps favor local content. Missing or invalid timestamps on differing resources are reported with organization ID, UUID, resource kind and affected sides. Only changed sides are written.
+
+Sync does not enumerate destination-only resources, propagate deletions, or run automatically. A previously deleted resource may be recreated if it exists locally. The returned count measures visited local resources per destination, not the number of writes or their durability. Local writes use the existing cache-write path. Structural resource consistency, timestamp coverage, resident state visibility and multi-destination reconciliation remain subject to integration verification. Sync is not a transactional snapshot or a replacement for replication.
