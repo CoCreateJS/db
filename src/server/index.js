@@ -62,6 +62,10 @@ async function createRuntime(server = {}, options = {}) {
         persistence = await initializePersistence({
             directory: path,
             onError: options.onError,
+            onFailure: error => {
+                config.harvest.enabled = false
+                ;(options.onError ?? console.error)(error)
+            },
             server,
             getTargets: options.getTargets,
             awarenessExecute: async request => {

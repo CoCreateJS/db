@@ -4,7 +4,7 @@ import { homedir } from 'node:os'
 import cluster from 'node:cluster'
 
 function createStorage(access, {
-    resolvePath = persistencePath, workerId = cluster.worker?.id ?? 0, onError = console.error
+    resolvePath = persistencePath, workerId = cluster.worker?.id ?? 0, onError = console.error, onFailure = onError
 } = {}) {
     const materializationBatchSize = 128
     const logs = new Map()
@@ -20,7 +20,9 @@ function createStorage(access, {
             if (state.failure) throw state.failure
             return fn()
         })
-        state.operations = task.catch(error => { state.failure ??= error }).finally(() => { state.pendingOperations-- })
+        state.operations = task.catch(error => {
+            if (!state.failure) { state.failure = error; onFailure(error) }
+        }).finally(() => { state.pendingOperations-- })
         return task
     }
     async function logHandle(log) {
@@ -164,7 +166,13 @@ function createStorage(access, {
         try { await put(log, bytes, log.length); return log }
         catch (error) {
             await (await logHandle(log)).truncate(log.length)
-            await archive(state, bytes)
+            try { await archive(state, bytes) }
+            catch (archiveError) {
+                state.failedRecord = bytes
+                throw archiveError
+            }
+            if (state.appendFailed) throw error
+            state.appendFailed = true
             onError(error)
             schedule(state)
             return undefined
@@ -175,6 +183,7 @@ function createStorage(access, {
         const bytes = encodeRecord(request, data)
         const log = await appendBytes(state, bytes)
         if (!log) return { accepted: false, archived: true }
+        state.appendFailed = false
         const record = { request, path, log, start: log.length, length: bytes.length,
             dataStart: log.length + 9 + bytes.readUInt32LE(1), dataLength: data.length, invalidated: false }
         log.array.push(record)
@@ -238,8 +247,7 @@ function createStorage(access, {
     function schedule(state) {
         if (state.running || state.failure) return
         state.running = drain(state).catch(error => {
-            state.failure ??= error
-            onError(error)
+            if (!state.failure) { state.failure = error; onFailure(error) }
         }).finally(() => {
             state.running = undefined
             if (!state.failure && (state.incoming.length || state.stage.length || state.processing.length)) schedule(state)
