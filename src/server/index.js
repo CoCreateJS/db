@@ -1,5 +1,5 @@
 import { dotNotationToObject } from '@cocreate/utils'
-import { init as initializePersistence } from './persistence.js'
+import { init as initializePersistence } from './persistence/index.js'
 import planner from './trees/planner.js'
 import { Trees } from './trees/index.js'
 import { defaultConfiguration } from './configuration.js'

@@ -1,6 +1,6 @@
 import { touchRevision } from './revision.js'
 import { uuid, sortData } from '@cocreate/utils'
-import { emptyPersistence } from '../persistence.js'
+import { emptyPersistence } from '../persistence/index.js'
 import { Tree } from './tree/index.js'
 import { treeContexts } from './tree/context.js'
 

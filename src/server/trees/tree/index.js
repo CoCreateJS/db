@@ -4,7 +4,7 @@ import { treeContexts } from './context.js'
 import { Leaves, updateLeaf } from './leaves.js'
 import { BranchStorage } from './branches.js'
 import { createManager } from '../manager.js'
-import { emptyPersistence } from '../../persistence.js'
+import { emptyPersistence } from '../../persistence/index.js'
 
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 /**
