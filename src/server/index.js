@@ -2,7 +2,7 @@ import { dotNotationToObject } from '@cocreate/utils'
 import { init as initializePersistence } from './persistence.js'
 import planner from './trees/planner.js'
 import { Trees } from './trees/index.js'
-import { createConfiguration, defaultConfiguration } from './configuration.js'
+import { defaultConfiguration } from './configuration.js'
 import { databaseRuntimes } from './context.js'
 
 export { Tree } from './trees/tree/index.js'
@@ -40,8 +40,9 @@ const capacityError = (usedPercent, thresholdPercent) => Object.assign(new Error
 async function createRuntime(server = {}, options = {}) {
     const memoryBaseline = options.memoryBaselineBytes === undefined ? await readAvailableMemory() :
         { total: undefined, available: options.memoryBaselineBytes }
-    const config = createConfiguration({ ...options.config,
-        ...(options.roots === undefined ? {} : { roots: options.roots }) })
+    const config = options.config
+    if (!isRecord(config.roots)) throw new TypeError('roots must be an object')
+    if (!Array.isArray(config.indexes)) throw new TypeError('indexes must be an array')
     const path = config.persistencePath
     const configured = options.persistence ?? (config.persistence === false ? false : server.persistence)
     let db
@@ -79,9 +80,9 @@ async function init(server = {}, options = {}) {
     const sysConfig = await server.config?.get('db')
     if (sysConfig) dotNotationToObject(sysConfig, config)
     if (options.config) dotNotationToObject(options.config, config)
+    if (options.roots !== undefined) config.roots = options.roots
     const runtime = await createRuntime(server, { ...options, config })
     if (server.organizationId) await runtime.initializeLocalOrganization()
-    runtime.listen()
     const db = {
         config: runtime.config,
         get persistence() { return runtime.persistence },
@@ -101,6 +102,7 @@ async function init(server = {}, options = {}) {
         const dbConfig = await server.config.query('db')
         if (dbConfig) dotNotationToObject(dbConfig, db.config)
     }
+    runtime.listen()
     return db
 }
 
