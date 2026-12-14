@@ -351,7 +351,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         const isRoot = structural(root)
         if (isRoot && (typeof value.name !== 'string' || !value.name || names.has(JSON.stringify([root, value.name])))) throw Error('Invalid or duplicate root name')
         // Reject collisions already known in this worker without hydrating persistence.
-        if (deleted.has(value.uuid) || suppliedUuid && hasKnownLeaf(value.uuid)) throw new Error(`Leaf UUID already exists: ${value.uuid}`)
+        if (deleted.has(value.uuid) || suppliedUuid && Map.prototype.has.call(db.leaves, value.uuid)) throw new Error(`Leaf UUID already exists: ${value.uuid}`)
         const leaf = createLeaf(value, isRoot)
         db.leaves.set(leaf.uuid, leaf)
         bindLeaf(leaf)
@@ -395,15 +395,8 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         const leaf = await db.leaves.get(id)
         return deleted.has(id) ? undefined : leaf
     }
-    function hasKnownLeaf(id) {
-        if (typeof id !== 'string' || !id) return false
-        return Map.prototype.has.call(db.leaves, id)
-    }
-    async function hasLeaf(id) {
-        if (typeof id !== 'string' || !id || deleted.has(id)) return false
-        if (hasKnownLeaf(id)) return true
-        // Resolve a nonresident leaf through the normal read path.
-        return (await getLeaf(id)) !== undefined
+    async function hasLeaf(uuid) {
+        return (await getLeaf(uuid)) !== undefined
     }
     db.getLeaf = getLeaf
     db.readIndex = readIndex
