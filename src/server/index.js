@@ -88,7 +88,7 @@ async function createRuntime(server = {}, options = {}) {
         db = new DB({ ...options, config, server, mode, persistence, memoryBaseline, path })
         return db
     } catch (error) {
-        try { await persistence?.close?.() } catch {}
+        try { await persistence?.idle?.() } catch {}
         throw error
     }
 }
@@ -132,8 +132,8 @@ async function init(server = {}, options = {}) {
             if (previousDb === undefined) delete server.db
             else server.db = previousDb
         }
-        try { await runtime.persistence?.close?.() } catch {}
         try { await runtime.trees.close() } catch {}
+        try { await runtime.persistence?.idle?.() } catch {}
         throw error
     }
 }
