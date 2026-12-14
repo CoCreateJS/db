@@ -82,7 +82,10 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         const pending = []
         for (const uuid in leaves) pending.push(submit({ ...leaves[uuid], kind: 'leaf', uuid }))
         for (const uuid in branches) pending.push(submit({ ...branches[uuid], kind: 'branch', uuid }))
-        if (config) pending.push(submit({ operation: 'write', kind: 'root', uuid: owner.uuid, revision: touchRevision(db.config), data: JSON.stringify(db.config) }))
+        if (config) {
+            db.config.updated = { on: Date.now() }
+            pending.push(submit({ operation: 'write', kind: 'root', uuid: owner.uuid, revision: touchRevision(db.config), data: JSON.stringify(db.config) }))
+        }
         const results = await Promise.allSettled(pending)
         const failed = results.find(result => result.status === 'rejected')
         if (failed) throw failed.reason
@@ -456,7 +459,10 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
                 configurationDirty = true
             touchRevision(db.config)
                 const config = configurationChanged()
-                if (config) await submit({ operation: 'write', kind: 'root', uuid: owner.uuid, data: JSON.stringify(db.config) })
+                if (config) {
+                    db.config.updated = { on: Date.now() }
+                    await submit({ operation: 'write', kind: 'root', uuid: owner.uuid, data: JSON.stringify(db.config) })
+                }
             } finally { await activity.release() }
         },
         restoreLeaf, close, pendingIndex, get indexError() { return indexError }, operation: beginOperation, readIndex, getRootBranchRefs }
