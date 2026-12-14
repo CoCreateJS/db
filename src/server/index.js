@@ -54,7 +54,6 @@ async function createRuntime(server = {}, options = {}) {
         { total: undefined, available: options.memoryBaselineBytes }
     const config = options.config
     if (!isRecord(config.roots)) throw new TypeError('roots must be an object')
-    if (!Array.isArray(config.indexes)) throw new TypeError('indexes must be an array')
     const path = config.persistencePath
     const configured = options.persistence ?? (config.persistence === false ? false : server.persistence)
     let db
