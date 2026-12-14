@@ -96,8 +96,10 @@ function createStorage(access, {
             }
             const value = { directory, incoming: empty(join(workerDirectory, 'incoming')),
                 processing: empty(join(workerDirectory, 'process')),
+                stage: empty(join(workerDirectory, 'stage')),
                 latest: new Map(), operations: Promise.resolve(), pendingOperations: 0, failure: undefined, running: undefined }
             await load(value.processing, value.latest)
+            await load(value.stage, value.latest)
             await load(value.incoming, value.latest)
             logs.set(directory, value)
             return value
@@ -107,10 +109,10 @@ function createStorage(access, {
         catch (error) { if (logs.get(directory) === state) logs.delete(directory); throw error }
     }
     function release(state) {
-        if (!state.running && !state.pendingOperations && !state.incoming.length && !state.processing.length && !state.latest.size &&
+        if (!state.running && !state.pendingOperations && !state.incoming.length && !state.stage.length && !state.processing.length && !state.latest.size &&
             logs.get(state.directory) === state) {
             logs.delete(state.directory)
-            for (const log of [state.incoming, state.processing]) if (log.handle) {
+            for (const log of [state.incoming, state.stage, state.processing]) if (log.handle) {
                 const handle = log.handle
                 log.handle = undefined
                 const closing = handle.close().catch(onError).finally(() => closingHandles.delete(closing))
@@ -144,17 +146,18 @@ function createStorage(access, {
     }
     async function rotate(state) {
         if (state.processing.length) return true
-        if (!state.incoming.length) return false
-        const filename = state.incoming.filename
+        const source = state.stage.length ? 'stage' : 'incoming'
+        if (!state[source].length) return false
+        const filename = state[source].filename
         const destination = state.processing.filename
         if (state.processing.handle) {
             await state.processing.handle.close()
             state.processing.handle = undefined
         }
         await rename(filename, destination)
-        state.processing = state.incoming
+        state.processing = state[source]
         state.processing.filename = destination
-        state.incoming = empty(filename)
+        state[source] = empty(filename)
         await writeFile(filename, '')
         return true
     }
@@ -199,7 +202,7 @@ function createStorage(access, {
             onError(error)
         }).finally(() => {
             state.running = undefined
-            if (!state.failure && (state.incoming.length || state.processing.length)) schedule(state)
+            if (!state.failure && (state.incoming.length || state.stage.length || state.processing.length)) schedule(state)
             if (!state.failure) release(state)
         })
     }
@@ -212,7 +215,7 @@ function createStorage(access, {
             if (!running.length) {
                 if (closingHandles.size) { await Promise.all([...closingHandles]); continue }
                 const handles = []
-                for (const state of states) for (const log of [state.incoming, state.processing]) if (log.handle) {
+                for (const state of states) for (const log of [state.incoming, state.stage, state.processing]) if (log.handle) {
                     const handle = log.handle
                     log.handle = undefined
                     handles.push(handle.close())
