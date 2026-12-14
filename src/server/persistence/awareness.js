@@ -141,11 +141,10 @@ async function acquireAwareness(context, request) {
 
 
 export function initAwareness(options) {
-    let closing = false
     const awarenessContext = { awarenessExecute: options.awarenessExecute, awarenessServer: options.server }
     const notifications = new Set()
     function notify(request) {
-        if (closing || request._dbAwareness || typeof awarenessContext.awarenessExecute !== 'function') return
+        if (request._dbAwareness || typeof awarenessContext.awarenessExecute !== 'function') return
         let pending
         pending = Promise.resolve().then(() => mirrorAwareness(awarenessContext.awarenessExecute, awarenessContext.awarenessServer, request))
             .catch(options.onError ?? console.error).finally(() => notifications.delete(pending))
@@ -159,7 +158,6 @@ export function initAwareness(options) {
             if (!pending.length) return false
             await Promise.all(pending)
             return true
-        },
-        close() { closing = true }
+        }
     }
 }
