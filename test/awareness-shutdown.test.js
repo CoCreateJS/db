@@ -5,6 +5,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import DB from '../src/server/index.js'
+import { initAwareness } from '../src/server/persistence/awareness.js'
 
 test('Persistence idle observes awareness work spawned by final local persistence writes', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'cocreate-awareness-close-'))
@@ -25,4 +26,26 @@ test('Persistence idle observes awareness work spawned by final local persistenc
         await db.persistence?.idle()
         await rm(directory, { recursive: true, force: true })
     }
+})
+
+
+test('Awareness idle does not disable subsequent notifications', async () => {
+    const errors = []
+    let attempts = 0
+    const awareness = initAwareness({ server: { id: 'test-server' },
+        awarenessExecute: async () => { attempts++; throw new Error('test notification') },
+        onError: error => errors.push(error) })
+    const request = { operation: 'write', kind: 'leaf', organizationId: 'test-org', root: 'root', uuid: 'leaf' }
+    awareness.notify({ ...request, _dbAwareness: true })
+    assert.equal(await awareness.idle(), false)
+    assert.equal(attempts, 0)
+    awareness.notify(request)
+    assert.equal(await awareness.idle(), true)
+    assert.equal(await awareness.idle(), false)
+    awareness.notify(request)
+    assert.equal(await awareness.idle(), true)
+    assert.equal(attempts, 2)
+    assert.equal(errors.length, 2)
+    assert.equal(await awareness.idle(), false)
+    assert.equal(awareness.close, undefined)
 })
