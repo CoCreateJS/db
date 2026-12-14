@@ -87,7 +87,7 @@ export class Tree {
             get canDrop() { return !tree.active && !tree.#manager.pendingIndex.size },
             get diskFirst() { return tree.#diskFirst },
             get leafCount() { return tree.#database.leaves.size },
-            referenceLeaf: uuid => Map.prototype.get.call(tree.#database.leaves, uuid) ?? tree.#database.deleted.get(uuid),
+            referenceLeaf: uuid => Map.prototype.get.call(tree.#database.leaves, uuid),
             set onIndexed(callback) { tree.#onIndexed = callback },
             operation: this.#manager.operation,
             matchesRoots: roots => JSON.stringify(tree.#database.config.roots) === JSON.stringify(roots),
