@@ -81,7 +81,7 @@ test('outgoing native modification metadata survives replication and stale recon
         const metadata = { ...updated.object[0].updated }
         assert.equal(metadata.by, 'origin')
         assert.deepEqual(updated.$update[0].updated, metadata)
-        const replicated = await execute(target, 'update', { uuid, $update: updated.$update[0] }, { by: 'receiver' })
+        const replicated = await execute(target, 'update', updated.$update[0], { by: 'receiver' })
         assert.equal(replicated.success, true, replicated.error?.join('; '))
         assert.equal(replicated.object[0].name, 'second')
         assert.deepEqual(replicated.object[0].updated, metadata)
