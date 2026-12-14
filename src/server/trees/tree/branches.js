@@ -24,8 +24,10 @@ class Branch {
         else if(data?.entries)this.entries=data.entries.map(([value,ids])=>[value,ids.map(id=>tree.local.restore(id,this,value))])
         else this.entries=[]
         this.length=data?.length??0;this.firstValue=data?.firstValue;this.lastValue=data?.lastValue;this.firstUuid=data?.firstUuid;this.lastUuid=data?.lastUuid
+        this.created = data ? data.created : { on: Date.now() }
+        this.updated = data?.updated
         touchRevision(this)
-        if(!data)this.refresh()
+        if(!data)this.refresh(true)
         tree?.local?.add(this)
     }
     get uuid(){return this[UUID]}
@@ -46,6 +48,8 @@ class Branch {
         return this
     }
     restore(data) {
+        this.created = data.created
+        this.updated = data.updated
         this.parentUuid=this.parent?.uuid??data.parent??null;this.previousUuid=data.previous??null;this.nextUuid=data.next??null
         if(data.branches){this.branches=data.branches.map(ref=>({...ref}));delete this.entries}
         else this.entries=data.entries.map(([value,ids])=>[value,ids.map(id=>this.tree.local.restore(id,this,value))])
@@ -90,14 +94,15 @@ class Branch {
         return undefined
     }
     getData(){
-        if(this.onDisk)throw Error('Index must be loaded before serialization');const data={parent:this.parent?.getUuid()??this.parentUuid??null,previous:this.neighborUuid(-1)??this.previousUuid??null,next:this.neighborUuid(1)??this.nextUuid??null,length:this.length,firstValue:this.firstValue,lastValue:this.lastValue,firstUuid:this.firstUuid,lastUuid:this.lastUuid}
+        if(this.onDisk)throw Error('Index must be loaded before serialization');const data={created:this.created,updated:this.updated,parent:this.parent?.getUuid()??this.parentUuid??null,previous:this.neighborUuid(-1)??this.previousUuid??null,next:this.neighborUuid(1)??this.nextUuid??null,length:this.length,firstValue:this.firstValue,lastValue:this.lastValue,firstUuid:this.firstUuid,lastUuid:this.lastUuid}
         if(this.branches)data.branches=this.branches.map(p=>this.tree.reference(p))
         else data.entries=this.entries.map(([value,entries])=>[value,entries.map(entry=>entry.uuid)])
         return data
     }
     reference(){return {uuid:this.getUuid(),length:this.length,firstValue:this.firstValue,lastValue:this.lastValue,firstUuid:this.firstUuid,lastUuid:this.lastUuid}}
     getFile(){return {uuid:this.getUuid(),content:JSON.stringify(this.getData())}}
-    refreshBounds(){
+    refreshBounds(creating = false){
+        if (!creating) this.updated = { on: Date.now() }
         touchRevision(this)
         this.tree?.local?.dirty.add(this)
         const first=this.branches?.[0],last=this.branches?.at(-1)
@@ -106,9 +111,9 @@ class Branch {
         this.firstUuid=this.branches ? first?.firstUuid : this.entries[0]?.[1][0].uuid
         this.lastUuid=this.branches ? last?.lastUuid : this.entries.at(-1)?.[1].at(-1).uuid
     }
-    refresh(){
+    refresh(creating = false){
         this.length=this.branches ? this.branches.reduce((n,p)=>n+p.length,0) : this.entries.reduce((n,g)=>n+g[1].length,0)
-        this.refreshBounds()
+        this.refreshBounds(creating)
     }
 }
 const lastOf=p=>({value:p.lastValue,uuid:p.lastUuid})
