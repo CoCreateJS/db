@@ -58,6 +58,7 @@ export class Tree {
         const config = stored === undefined ? structuredClone(options) : JSON.parse(stored)
         if (!isRecord(config) || !isRecord(config.roots) || config.uuid !== this.uuid)
             throw new Error(`Invalid persisted tree configuration: ${this.uuid}`)
+        if (stored === undefined) config.created ??= { on: Date.now() }
         config.indexes ??= []
         this.#database = {
             config,
