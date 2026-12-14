@@ -280,7 +280,7 @@ process.on('message', async message => {
         if (message.type === 'close') {
             clearInterval(telemetry)
             clearInterval(resources)
-            await runtime.close()
+            await runtime.trees.close(); await runtime.persistence?.close()
             await adapter?.idle?.()
             if (!configuredPersistenceRoot) await removeFixture(persistenceDirectory)
             closed = true
@@ -300,6 +300,6 @@ process.on('uncaughtExceptionMonitor', error => process.send?.({ event: 'fatal',
 process.on('disconnect', async () => {
     clearInterval(telemetry)
     clearInterval(resources)
-    if (!closed) await runtime.close().catch(() => {})
+    if (!closed) await runtime.trees.close(); await runtime.persistence?.close().catch(() => {})
     process.exit(0)
 })

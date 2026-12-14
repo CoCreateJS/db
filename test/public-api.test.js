@@ -26,10 +26,10 @@ test('DB transport execution sends the namespaced result', async () => {
         assert.equal(local.object.length, 1)
         assert.deepEqual(delivered, [result])
         assert.equal((await db.execute({ ...request, execute: 'object.read' }, { send: true })).success, false)
-    } finally { await db.close() }
+    } finally { await db.trees.close() }
 })
 
-test('DB registers a single namespaced request listener and detaches it on close', async () => {
+test('DB registers a single namespaced request listener', async () => {
     const server = new EventEmitter()
     const db = await DB.init(server, { prompt: false, persistence: false })
     const event = "$startsWith('db.')"
@@ -46,8 +46,8 @@ test('DB registers a single namespaced request listener and detaches it on close
         const read = await db.execute({ ...payload, execute: 'object.read', object: { uuid: 'namespaced' } })
         assert.equal(read.execute, 'object.read')
         assert.equal(read.object[0].value, 1)
-    } finally { await db.close() }
-    assert.equal(server.listenerCount(event), 0)
+    } finally { await db.trees.close() }
+    assert.equal(server.listenerCount(event), 1)
 })
 
 test('DB.init is the only DB constructor and returns the thin public interface', async () => {
@@ -57,7 +57,7 @@ test('DB.init is the only DB constructor and returns the thin public interface',
     assert.equal(Tree, TreeSubpath)
     const db = await DB.init({}, { prompt: false, persistence: false })
     try {
-        assert.deepEqual(Object.keys(db).sort(), ['availableMemory', 'close', 'config', 'execute', 'getOrganization', 'getOrganizationId', 'organizations'])
+        assert.deepEqual(Object.keys(db).sort(), ['availableMemory', 'config', 'execute', 'getOrganization', 'getOrganizationId', 'organizations', 'persistence', 'trees'])
         assert.ok(Number.isFinite(db.availableMemory) && db.availableMemory > 0)
         assert.deepEqual(Object.keys(db.organizations), ['get'])
         const tree = await db.organizations.get(payload.organizationId)
@@ -83,7 +83,7 @@ test('DB.init is the only DB constructor and returns the thin public interface',
         assert.equal((await primary.leaves.get(created.object[0].uuid)).value, 1)
         await waitForIndex(databaseRuntimes.get(db))
         assert.equal(databaseRuntimes.get(db).trees.organizations.get(payload.organizationId).trees.get(primary.uuid), primary)
-    } finally { await databaseRuntimes.get(db).close() }
+    } finally { await databaseRuntimes.get(db).trees.close() }
 })
 
 test('each primary Tree owns replaceable stateless execute and planner functions', async () => {
@@ -112,7 +112,7 @@ test('each primary Tree owns replaceable stateless execute and planner functions
         assert.equal(read.object[0].uuid, created.object[0].uuid)
         assert.equal(planned, 1)
         assert.equal(calls, 1)
-    } finally { await databaseRuntimes.get(db).close() }
+    } finally { await databaseRuntimes.get(db).trees.close() }
 })
 
 test('standalone Tree executes CRUD and exposes configuration flags', async () => {
@@ -142,7 +142,7 @@ test('each worker context owns an independent local DB through the thin API', as
     try {
         const organizations = []
         for (const [value, db] of instances.entries()) {
-            assert.deepEqual(Object.keys(db).sort(), ['availableMemory', 'close', 'config', 'execute', 'getOrganization', 'getOrganizationId', 'organizations'])
+            assert.deepEqual(Object.keys(db).sort(), ['availableMemory', 'config', 'execute', 'getOrganization', 'getOrganizationId', 'organizations', 'persistence', 'trees'])
             const created = await db.execute({ ...payload, execute: 'object.create', object: { uuid: 'same-id', value } })
             assert.equal(created.success, true)
             const organization = await db.organizations.get(payload.organizationId)
@@ -152,12 +152,12 @@ test('each worker context owns an independent local DB through the thin API', as
             assert.equal((await tree.leaves.get('same-id')).value, value)
         }
         assert.equal(new Set(organizations).size, 3)
-        await databaseRuntimes.get(instances[0]).close()
+        await databaseRuntimes.get(instances[0]).trees.close()
         for (const value of [1, 2]) {
             const read = await instances[value].execute({ ...payload, execute: 'object.read', object: { uuid: 'same-id' } })
             assert.equal(read.object[0].value, value)
         }
-    } finally { await Promise.all(instances.map(db => databaseRuntimes.get(db).close())) }
+    } finally { await Promise.all(instances.map(db => databaseRuntimes.get(db).trees.close())) }
 })
 
 test('concurrent organization lookups reuse one partition and closing releases its Trees', async () => {
@@ -179,10 +179,10 @@ test('concurrent organization lookups reuse one partition and closing releases i
         await trees.close('same-org')
         assert.equal(trees.organizations.has('same-org'), false)
         assert.equal(partition.trees.size, 0)
-        const stale = await records[0].db.execute({ ...payload, execute: 'object.create', object: {} })
-        assert.equal(stale.success, false)
-        assert.match(stale.error[0], /Trees are closed/)
-    } finally { await db.close() }
+        const recreated = await db.organizations.get('same-org')
+        assert.equal(recreated.uuid, 'same-org')
+        assert.notEqual(trees.organizations.get('same-org'), partition)
+    } finally { await db.trees.close() }
 })
 
 test('Tree read ports and standalone close work as detached function references', async () => {
@@ -201,14 +201,6 @@ test('Tree read ports and standalone close work as detached function references'
     } finally { await close() }
 })
 
-test('DB lifecycle close prevents later organization access and execution', async () => {
-    const db = await DB.init({}, { prompt: false, persistence: false })
-    const organization = await db.organizations.get('lifecycle-org')
-    assert.deepEqual(await db.close(), { success: true })
-    assert.throws(() => db.organizations.get('lifecycle-org'), /DB is closing/)
-    assert.throws(() => organization.db.execute({ execute: 'object.read', organizationId: 'lifecycle-org' }), /DB is closing/)
-    assert.throws(() => organization.db.root.execute({ operation: 'set', path: 'extra', data: {} }), /DB is closing/)
-})
 
 test('resident reads preserve the request, pagination, and custom planner metadata', async () => {
     const db = await DB.init({}, { prompt: false, persistence: false })
@@ -245,10 +237,10 @@ test('resident reads preserve the request, pagination, and custom planner metada
         assert.equal(repeat.filter.count, 2)
         assert.equal(repeat.object[0].uuid, result.object[0].uuid)
         assert.equal(calls, 1)
-    } finally { await db.close() }
+    } finally { await db.trees.close() }
 })
 
-test('DB close waits for admitted runtime and scoped requests', async () => {
+test('Organization eviction waits for active runtime and scoped requests', async () => {
     const db = await DB.init({}, { prompt: false, persistence: false })
     const runtime = databaseRuntimes.get(db)
     const gates = new Map(['runtime', 'scoped'].map(uuid => [uuid, {
@@ -275,9 +267,9 @@ test('DB close waits for admitted runtime and scoped requests', async () => {
         await Promise.all([...gates.values()].map(gate => gate.entered.promise))
 
         let closed = false
-        const closing = db.close().then(result => { closed = true; return result })
-        assert.equal((await db.execute(request)).success, false)
-        assert.throws(() => organization.db.execute(request), /DB is closing/)
+        const closing = db.trees.close(payload.organizationId).then(result => { closed = true; return result })
+        assert.equal((await db.execute(request)).success, true)
+        assert.equal((await organization.db.execute(request)).success, true)
         gates.get('runtime').release.resolve()
         assert.equal((await direct).success, true)
         assert.equal(closed, false)
@@ -286,7 +278,7 @@ test('DB close waits for admitted runtime and scoped requests', async () => {
         assert.deepEqual(await closing, { success: true })
     } finally {
         for (const gate of gates.values()) gate.release.resolve()
-        await db.close()
+        await db.trees.close()
     }
 })
 
@@ -328,5 +320,5 @@ test('Tree reads preserve UUID scope, awareness, and filtered page counts', asyn
         assert.equal(page.awareness.includes('read-two'), true)
         assert.equal(page.awareness.includes('discard'), false)
         assert.equal(calls, 1)
-    } finally { await db.close() }
+    } finally { await db.trees.close() }
 })

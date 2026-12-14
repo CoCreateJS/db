@@ -208,7 +208,8 @@ import DB from '@cocreate/db'
 
 // Default local persistence is initialized internally; close drains accepted work.
 const db = await DB.init(server, { config: { persistencePath: '/var/lib/cocreate/db' } })
-await db.close()
+await db.trees.close()
+await db.persistence?.close()
 // An independent DB with persistence explicitly disabled.
 const memory = await DB.init({}, { config: { persistence: false, harvest: { enabled: false } } })
 ```
@@ -286,7 +287,7 @@ persistence engine snapshots write data, owns operation logs and filesystem
 materialization, and checks its logs before disk on reads. It exposes only
 `execute()` and `close()`; DB does not inspect persistence state or wait for
 materialization before evicting a Tree. CRUD responses acknowledge in-memory
-changes, not crash durability. `db.close()` waits for indexing handoff and then
+changes, not crash durability. `db.trees.close()` waits for indexing handoff; persistence independently
 closes persistence. External storage is opt-in through generic targets and runs
 after local materialization confirms the resource bytes.
 
@@ -382,6 +383,6 @@ unsupported coordinate layouts use residual document evaluation.
 The standalone Node persistence engine keeps per-root, per-worker incoming, process and stage
 operation logs. It snapshots accepted bytes before acknowledging handoff and
 materializes files independently of Tree residency. Reads consult pending logs
-before disk; `db.close()` drains persistence through its close lifecycle. CRUD
+before disk; `db.persistence.close()` drains persistence independently of tree eviction. CRUD
 acknowledgement does not promise crash durability. See
 [persistence](specifications/persistence.md).

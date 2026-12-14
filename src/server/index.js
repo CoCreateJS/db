@@ -106,7 +106,8 @@ async function init(server = {}, options = {}) {
             catch (error) { return { serverOrganization: false, error: error.message } }
         },
         execute: runtime.execute.bind(runtime),
-        close: runtime.close.bind(runtime)
+        trees: Object.freeze({ close: runtime.trees.close.bind(runtime.trees) }),
+        persistence: runtime.persistence
     }
     databaseRuntimes.set(db, runtime)
     if (server.organizationId && server.config?.query) {

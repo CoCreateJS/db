@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import DB from '../src/server/index.js'
 
-test('DB close drains awareness work spawned by final local persistence writes', async () => {
+test('Independent persistence close drains awareness work spawned by final local persistence writes', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'cocreate-awareness-close-'))
     const errors = []
     const server = new EventEmitter()
@@ -17,10 +17,12 @@ test('DB close drains awareness work spawned by final local persistence writes',
         const created = await db.execute({ organizationId: server.organizationId, storage: 'test', database: 'app',
             array: 'items', execute: 'object.create', object: { uuid: 'awareness-close-item' } })
         assert.equal(created.success, true, created.error?.join('; '))
-        await db.close()
+        await db.trees.close()
+        await db.persistence?.close()
         assert.deepEqual(errors, [])
     } finally {
-        await db.close()
+        await db.trees.close()
+        await db.persistence?.close()
         await rm(directory, { recursive: true, force: true })
     }
 })

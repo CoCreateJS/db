@@ -29,7 +29,7 @@ export async function createTestDatabase(server = {}, options = {}) {
 }
 
 export async function flushCreatedDatabases() {
-    await Promise.all([...instances].map(db => db.close()))
+    await Promise.all([...instances].map(async db => { await db.trees.close(); await db.persistence?.close() }))
 }
 
 
