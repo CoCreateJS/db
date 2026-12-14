@@ -122,15 +122,15 @@ class DB {
         const plan = options.planner ?? planner
         if (typeof plan !== 'function') throw new TypeError('planner must be a function')
         if (options.execute !== undefined && typeof options.execute !== 'function') throw new TypeError('execute must be a function')
-        const configuredMemory = options.memory ?? config.memory ?? {}
-        if (!isRecord(configuredMemory)) throw new TypeError('memory must describe node thresholds')
-        const policy = { ...defaultConfiguration().memory, ...config.memory, ...configuredMemory }
-        if (!Number.isFinite(policy.harvestAt) || !Number.isFinite(policy.retainAt) ||
-            !Number.isFinite(policy.rejectAt) || !Number.isFinite(policy.resumeAt) ||
-            policy.retainAt < 0 || policy.harvestAt > 100 || policy.retainAt >= policy.harvestAt ||
-            policy.resumeAt < 0 || policy.resumeAt >= policy.rejectAt || policy.rejectAt > 100)
-            throw new TypeError('memory requires 0 <= retainAt < harvestAt <= 100 and 0 <= resumeAt < rejectAt <= 100')
-        config.memory = policy
+        const { harvest, capacity } = config
+        if (!isRecord(harvest) || typeof harvest.enabled !== 'boolean' ||
+            !Number.isFinite(harvest.startAt) || !Number.isFinite(harvest.stopAt) ||
+            harvest.stopAt < 0 || harvest.startAt > 100 || harvest.stopAt >= harvest.startAt)
+            throw new TypeError('harvest requires 0 <= stopAt < startAt <= 100 and boolean enabled')
+        if (!isRecord(capacity) || typeof capacity.enabled !== 'boolean' ||
+            !Number.isFinite(capacity.rejectAt) || !Number.isFinite(capacity.resumeAt) ||
+            capacity.resumeAt < 0 || capacity.rejectAt > 100 || capacity.resumeAt >= capacity.rejectAt)
+            throw new TypeError('capacity requires 0 <= resumeAt < rejectAt <= 100 and boolean enabled')
         this.config = config
         this.mode = mode
         this.planner = plan
@@ -316,8 +316,7 @@ class DB {
         memory.currentAvailableMemory = currentAvailable
         memory.nodeUsedPercent = usedPercent
         memory.peakNodeUsedPercent = Math.max(memory.peakNodeUsedPercent, usedPercent)
-        if (usedPercent >= this.config.memory.rejectAt) memory.rejecting = true
-        else if (usedPercent <= this.config.memory.resumeAt) memory.rejecting = false
+        this.#updateCapacity()
         let active = memory.harvesting
         const harvest = this.config.harvest
         if (!harvest.enabled) active = false
@@ -325,6 +324,15 @@ class DB {
         else if (usedPercent <= harvest.stopAt) active = false
         memory.harvesting = active
         this.trees.setPressure(active).catch(error => { memory.harvestError = error })
+    }
+
+    #updateCapacity() {
+        const { enabled, rejectAt, resumeAt } = this.config.capacity
+        const memory = this.memory
+        if (!enabled) memory.rejecting = false
+        else if (memory.nodeUsedPercent >= rejectAt) memory.rejecting = true
+        else if (memory.nodeUsedPercent <= resumeAt) memory.rejecting = false
+        return memory.rejecting
     }
 
     setDiskFirst(enabled) {
@@ -345,8 +353,8 @@ class DB {
             }
             this.#beginSend(allowDuringClose)
             started = true
-            if (this.#persistence && this.memory.rejecting)
-                throw capacityError(this.memory.nodeUsedPercent, this.config.memory.rejectAt)
+            if (this.#updateCapacity())
+                throw capacityError(this.memory.nodeUsedPercent, this.config.capacity.rejectAt)
             if (typeof execute === 'string' && execute.startsWith('db.persistence.')) {
                 const operation = execute.slice('db.persistence.'.length)
                 if (!['read', 'write', 'delete', 'has', 'list'].includes(operation))
