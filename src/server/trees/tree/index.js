@@ -92,6 +92,7 @@ export class Tree {
             referenceLeaf: uuid => Map.prototype.get.call(tree.#database.leaves, uuid),
             set onIndexed(callback) { tree.#onIndexed = callback },
             operation: this.#manager.operation,
+            awaitIndex: this.#manager.awaitIndex,
             matchesRoots: roots => JSON.stringify(tree.#database.config.roots) === JSON.stringify(roots),
             configureRoots: this.#manager.configureRoots,
             hasRoot: this.#manager.hasRoot,

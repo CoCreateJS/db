@@ -225,7 +225,16 @@ export default async function execute(request = {}) {
         return result(true)
     } catch (error) {
         return result(false, error)
-    } finally { await activity.release() }
+    } finally {
+        try {
+            if (request.awaitIndex === true && operation !== 'read' && response.success) {
+                await Promise.all(output.map(leaf => tree.awaitIndex(leaf)))
+            }
+        } catch (error) {
+            response.success = false
+            response.error = [error.message]
+        } finally { await activity.release() }
+    }
 
 }
 

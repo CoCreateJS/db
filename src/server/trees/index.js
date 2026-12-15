@@ -130,6 +130,7 @@ export class Trees {
             tree = new Tree()
             tree.uuid = uuid
             tree.organizationId = entry.uuid
+            if (this.options.emitIndexed) tree.emitIndexed = this.options.emitIndexed
             if (this.options.persistence) tree.persistence = this.options.persistence
             if (this.options.planner) tree.planner = this.options.planner
             if (this.options.execute) tree.execute = this.options.execute

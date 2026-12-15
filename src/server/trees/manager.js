@@ -62,6 +62,17 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         }
     })
     const deleted = db.deleted = new Map()
+    let waiters
+    function awaitIndex(leaf) {
+        if (indexError) return Promise.reject(indexError)
+        if (!pendingIndex.has(leaf)) return
+        waiters ??= new Map()
+        return new Promise((resolve, reject) => {
+            let entries = waiters.get(leaf.uuid)
+            if (!entries) waiters.set(leaf.uuid, entries = [])
+            entries.push({ resolve, reject })
+        })
+    }
     let scheduled, indexError
     let indexWork = Promise.resolve()
     let configurationDirty = false
@@ -205,6 +216,10 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         } catch (error) {
             for (const {leaf,record} of batch) enqueue(leaf, record, true)
             indexError = error
+            if (waiters) {
+                for (const entries of waiters.values()) for (const waiter of entries) waiter.reject(error)
+                waiters.clear()
+            }
             throw error
         } finally {
             for (const {leaf} of batch) {
@@ -214,7 +229,21 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
             if (indexed) for (const { leaf } of batch)
                 if (deleted.get(leaf.uuid) === leaf && !queued(leaf)) deleted.delete(leaf.uuid)
         }
-        if (indexed) await onIdle()
+        if (indexed) {
+            for (const { leaf, record } of batch) {
+                if (queued(leaf) || leaf[revision] !== record.revision) continue
+                const entries = waiters?.get(leaf.uuid)
+                if (entries) {
+                    waiters.delete(leaf.uuid)
+                    for (const waiter of entries) waiter.resolve()
+                }
+                if (owner.emitIndexed) {
+                    try { owner.emitIndexed({ organizationId: owner.organizationId ?? owner.uuid, uuid: leaf.uuid, owner: owner.uuid }) }
+                    catch (error) { console.error(error) }
+                }
+            }
+            await onIdle()
+        }
         })
     }
     function schedule() {
@@ -430,7 +459,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         for (const value of values) leaves.push(await create(root, value, origin))
         return leaves
     }
-    return { create, createMany, getLeaf, hasLeaf,
+    return { create, createMany, getLeaf, hasLeaf, awaitIndex,
         findRoot: async (root, name) => {
             const id = names.get(JSON.stringify([root, name]))
             return id === undefined ? undefined : await getLeaf(id)
