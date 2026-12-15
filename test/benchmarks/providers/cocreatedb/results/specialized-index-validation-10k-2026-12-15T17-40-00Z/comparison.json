@@ -1,0 +1,504 @@
+{
+  "testedCommit": "87e857455dad21824f29d314ef6ef9053e6428be",
+  "historical": {
+    "commit": "c849e524c96c733d1b49711fbf743be7eba0bac1",
+    "reference": "crud-phases-10k-2026-12-15T16-50-01Z/comparison.md",
+    "totalLifecycleSeconds": 34.553,
+    "peakRssMiB": 342.49,
+    "trials": 2
+  },
+  "environment": {
+    "node": "v26.15.0",
+    "utils": "d486049b5893b489d915c8200546ff1b4aea01b6",
+    "recordsPerPhase": 10000,
+    "concurrency": 4,
+    "treeSize": 64,
+    "trialsPerConfiguration": 1,
+    "persistence": "local filesystem, fresh DB per trial",
+    "awaitIndex": false,
+    "swap": "disabled",
+    "workload": "test/fixtures/lifecycle.mjs createBenchmarkRecord; DB-generated UUIDs; normal hierarchical DB.execute path",
+    "platform": "Linux 7.0.0-1021-aws x86_64",
+    "dependencies": {
+      "@cocreate/db": {
+        "version": "2.1.2",
+        "commit": "87e857455dad21824f29d314ef6ef9053e6428be"
+      },
+      "@cocreate/utils": {
+        "version": "3.2.0",
+        "commit": "d486049b5893b489d915c8200546ff1b4aea01b6"
+      },
+      "@cocreate/config": {
+        "version": "3.0.2",
+        "commit": "5bc257c21f569cdb9e4a032527a5741b143dbac3"
+      },
+      "@cocreate/coson": {
+        "version": "2.0.1",
+        "commit": "b65cacfe656598e6111843adfcb3641da00f765b"
+      }
+    }
+  },
+  "trialA": {
+    "validation": "registered built-in handlers available; no specialized index definitions on benchmark array",
+    "directory": "crud-phases-10k-2026-12-15T17-37-10-840Z",
+    "summary": {
+      "status": "passed",
+      "benchmark": "cocreatedb-independent-crud-phases",
+      "mode": "normal",
+      "awaitIndex": false,
+      "validation": "unconfigured",
+      "records": 10000,
+      "concurrency": 4,
+      "treeSize": 64,
+      "trials": 1,
+      "node": "v26.15.0",
+      "utilsRevision": "d486049b5893b489d915c8200546ff1b4aea01b6",
+      "fixture": "test/fixtures/lifecycle.mjs createBenchmarkRecord; DB-generated UUIDs",
+      "persistence": "local filesystem persistence; fresh database per trial",
+      "operationMedians": {
+        "create": {
+          "recordsProcessed": 10000,
+          "durationSeconds": 0.819701672,
+          "operationsPerSecond": 12199.560329797643,
+          "averageLatencyMs": 0.31185749729999923,
+          "p50LatencyMs": 0.22095699999999852,
+          "p95LatencyMs": 0.5141360000000077,
+          "p99LatencyMs": 0.7962139999999636,
+          "totalDurationIncludingDrainSeconds": 14.646030165
+        },
+        "uuidRead": {
+          "recordsProcessed": 10000,
+          "durationSeconds": 0.2474716159999989,
+          "operationsPerSecond": 40408.67458512917,
+          "averageLatencyMs": 0.08872711129998861,
+          "p50LatencyMs": 0.07168199999978242,
+          "p95LatencyMs": 0.12460400000054506,
+          "p99LatencyMs": 0.21941599999991013,
+          "totalDurationIncludingDrainSeconds": 0.2474716159999989
+        },
+        "indexedRead": {
+          "recordsProcessed": 10000,
+          "durationSeconds": 1.063507896000001,
+          "operationsPerSecond": 9402.845091805497,
+          "averageLatencyMs": 0.41244163460000566,
+          "p50LatencyMs": 0.3311499999999796,
+          "p95LatencyMs": 0.5353459999987535,
+          "p99LatencyMs": 0.7076420000012149,
+          "totalDurationIncludingDrainSeconds": 1.063507896000001
+        },
+        "update": {
+          "recordsProcessed": 10000,
+          "durationSeconds": 0.8620111609999985,
+          "operationsPerSecond": 11600.777869742706,
+          "averageLatencyMs": 0.33493999620000703,
+          "p50LatencyMs": 0.2804790000009234,
+          "p95LatencyMs": 0.4794849999998405,
+          "p99LatencyMs": 1.279539000001023,
+          "totalDurationIncludingDrainSeconds": 9.212486495
+        },
+        "delete": {
+          "recordsProcessed": 10000,
+          "durationSeconds": 0.4145534030000017,
+          "operationsPerSecond": 24122.34449803795,
+          "averageLatencyMs": 0.15224011569999893,
+          "p50LatencyMs": 0.13017399999807822,
+          "p95LatencyMs": 0.1847249999991618,
+          "p99LatencyMs": 0.624959000000672,
+          "totalDurationIncludingDrainSeconds": 6.958281878000002
+        }
+      },
+      "drainMedians": {
+        "create": {
+          "indexingSeconds": 4.984856612000001,
+          "persistenceSeconds": 8.841471881
+        },
+        "update": {
+          "indexingSeconds": 2.07546127,
+          "persistenceSeconds": 6.275014064000002
+        },
+        "delete": {
+          "indexingSeconds": 3.9851252700000006,
+          "persistenceSeconds": 2.5586032049999994
+        }
+      },
+      "phaseMemoryRssBytes": {
+        "create": 295919616,
+        "uuidRead": 302604288,
+        "indexedRead": 345374720,
+        "update": 316801024,
+        "delete": 321961984
+      },
+      "crudLifecycleSeconds": 32.12777805,
+      "peakRssBytes": 358744064,
+      "trialResults": [
+        "trial-1.json"
+      ],
+      "correctness": "passed",
+      "startedAt": "2026-12-15T17-37-10-840Z"
+    }
+  },
+  "trialB": {
+    "validation": "logical parent array configured with indexes.rank.type=number; rank exists on every benchmark fixture record and is validated on create and update",
+    "directory": "crud-phases-10k-2026-12-15T17-38-14-099Z",
+    "summary": {
+      "status": "passed",
+      "benchmark": "cocreatedb-independent-crud-phases",
+      "mode": "normal",
+      "awaitIndex": false,
+      "validation": "rank-number",
+      "records": 10000,
+      "concurrency": 4,
+      "treeSize": 64,
+      "trials": 1,
+      "node": "v26.15.0",
+      "utilsRevision": "d486049b5893b489d915c8200546ff1b4aea01b6",
+      "fixture": "test/fixtures/lifecycle.mjs createBenchmarkRecord; DB-generated UUIDs",
+      "persistence": "local filesystem persistence; fresh database per trial",
+      "operationMedians": {
+        "create": {
+          "recordsProcessed": 10000,
+          "durationSeconds": 0.7345369789999999,
+          "operationsPerSecond": 13614.018471355956,
+          "averageLatencyMs": 0.2809166927999993,
+          "p50LatencyMs": 0.21040700000003199,
+          "p95LatencyMs": 0.4771339999999782,
+          "p99LatencyMs": 0.8983479999999417,
+          "totalDurationIncludingDrainSeconds": 14.389387741
+        },
+        "uuidRead": {
+          "recordsProcessed": 10000,
+          "durationSeconds": 0.2382533739999999,
+          "operationsPerSecond": 41972.12334126275,
+          "averageLatencyMs": 0.08543822289999989,
+          "p50LatencyMs": 0.06849200000033306,
+          "p95LatencyMs": 0.12469400000009045,
+          "p99LatencyMs": 0.20654599999943457,
+          "totalDurationIncludingDrainSeconds": 0.2382533739999999
+        },
+        "indexedRead": {
+          "recordsProcessed": 10000,
+          "durationSeconds": 1.0069508420000002,
+          "operationsPerSecond": 9930.971386982561,
+          "averageLatencyMs": 0.38886138840000606,
+          "p50LatencyMs": 0.3140789999997651,
+          "p95LatencyMs": 0.5099460000001272,
+          "p99LatencyMs": 0.834365999999136,
+          "totalDurationIncludingDrainSeconds": 1.0069508420000002
+        },
+        "update": {
+          "recordsProcessed": 10000,
+          "durationSeconds": 1.3264778769999994,
+          "operationsPerSecond": 7538.761236347407,
+          "averageLatencyMs": 0.5166919881000125,
+          "p50LatencyMs": 0.39184199999726843,
+          "p95LatencyMs": 0.7778340000004391,
+          "p99LatencyMs": 3.107006000000183,
+          "totalDurationIncludingDrainSeconds": 9.829997632000001
+        },
+        "delete": {
+          "recordsProcessed": 10000,
+          "durationSeconds": 0.33217418499999984,
+          "operationsPerSecond": 30104.68739465713,
+          "averageLatencyMs": 0.12304016509998801,
+          "p50LatencyMs": 0.10063300000183517,
+          "p95LatencyMs": 0.1802559999996447,
+          "p99LatencyMs": 0.25813799999741605,
+          "totalDurationIncludingDrainSeconds": 6.810197592999997
+        }
+      },
+      "drainMedians": {
+        "create": {
+          "indexingSeconds": 5.042370856000001,
+          "persistenceSeconds": 8.612479906
+        },
+        "update": {
+          "indexingSeconds": 2.097596300000001,
+          "persistenceSeconds": 6.405923455
+        },
+        "delete": {
+          "indexingSeconds": 3.891707055999999,
+          "persistenceSeconds": 2.586316351999998
+        }
+      },
+      "phaseMemoryRssBytes": {
+        "create": 289505280,
+        "uuidRead": 297238528,
+        "indexedRead": 340168704,
+        "update": 305799168,
+        "delete": 315621376
+      },
+      "crudLifecycleSeconds": 32.274787182,
+      "peakRssBytes": 343707648,
+      "trialResults": [
+        "trial-1.json"
+      ],
+      "correctness": "passed",
+      "startedAt": "2026-12-15T17-38-14-099Z"
+    }
+  },
+  "historicalComparison": {
+    "create": {
+      "historical": {
+        "ops": 9248.9,
+        "avg": 0.4639,
+        "p50": 0.3053,
+        "p95": 0.8118,
+        "p99": 2.835,
+        "index": 6.523,
+        "persistence": 8.658,
+        "total": 16.389,
+        "rss": 282.98
+      },
+      "trialA": {
+        "ops": 12199.560329797643,
+        "avg": 0.31185749729999923,
+        "p50": 0.22095699999999852,
+        "p95": 0.5141360000000077,
+        "p99": 0.7962139999999636,
+        "index": 4.984856612000001,
+        "persistence": 8.841471881,
+        "total": 14.646030165,
+        "rss": 282.2109375
+      },
+      "trialB": {
+        "ops": 13614.018471355956,
+        "avg": 0.2809166927999993,
+        "p50": 0.21040700000003199,
+        "p95": 0.4771339999999782,
+        "p99": 0.8983479999999417,
+        "index": 5.042370856000001,
+        "persistence": 8.612479906,
+        "total": 14.389387741,
+        "rss": 276.09375
+      },
+      "historicalToA": {
+        "ops": 31.902824441800036,
+        "avg": -32.77484429834032,
+        "p50": -27.62626924336767,
+        "p95": -36.66715939886577,
+        "p99": -71.9148500881847
+      },
+      "AtoB": {
+        "ops": 11.594337036093615,
+        "avg": -9.921456039338258,
+        "p50": -4.774684667137317,
+        "p95": -7.19692843917348,
+        "p99": 12.827455935211246
+      }
+    },
+    "uuidRead": {
+      "historical": {
+        "ops": 43182.35,
+        "avg": 0.0835,
+        "p50": 0.0711,
+        "p95": 0.1225,
+        "p99": 0.1673,
+        "index": 0,
+        "persistence": 0,
+        "total": 0.232,
+        "rss": 288.52
+      },
+      "trialA": {
+        "ops": 40408.67458512917,
+        "avg": 0.08872711129998861,
+        "p50": 0.07168199999978242,
+        "p95": 0.12460400000054506,
+        "p99": 0.21941599999991013,
+        "index": 0,
+        "persistence": 0,
+        "total": 0.2474716159999989,
+        "rss": 288.5859375
+      },
+      "trialB": {
+        "ops": 41972.12334126275,
+        "avg": 0.08543822289999989,
+        "p50": 0.06849200000033306,
+        "p95": 0.12469400000009045,
+        "p99": 0.20654599999943457,
+        "index": 0,
+        "persistence": 0,
+        "total": 0.2382533739999999,
+        "rss": 283.46875
+      },
+      "historicalToA": {
+        "ops": -6.423169222774646,
+        "avg": 6.26001353292049,
+        "p50": 0.8185654005378666,
+        "p95": 1.7175510208531093,
+        "p99": 31.151225343640238
+      },
+      "AtoB": {
+        "ops": 3.869091902135645,
+        "avg": -3.7067457193201196,
+        "p50": -4.450210651849891,
+        "p95": 0.07222882053947263,
+        "p99": -5.865570423524642
+      }
+    },
+    "indexedRead": {
+      "historical": {
+        "ops": 9931.47,
+        "avg": 0.3907,
+        "p50": 0.3169,
+        "p95": 0.5,
+        "p99": 0.7215,
+        "index": 0,
+        "persistence": 0,
+        "total": 1.007,
+        "rss": 330.78
+      },
+      "trialA": {
+        "ops": 9402.845091805497,
+        "avg": 0.41244163460000566,
+        "p50": 0.3311499999999796,
+        "p95": 0.5353459999987535,
+        "p99": 0.7076420000012149,
+        "index": 0,
+        "persistence": 0,
+        "total": 1.063507896000001,
+        "rss": 329.375
+      },
+      "trialB": {
+        "ops": 9930.971386982561,
+        "avg": 0.38886138840000606,
+        "p50": 0.3140789999997651,
+        "p95": 0.5099460000001272,
+        "p99": 0.834365999999136,
+        "index": 0,
+        "persistence": 0,
+        "total": 1.0069508420000002,
+        "rss": 324.41015625
+      },
+      "historicalToA": {
+        "ops": -5.322725721313184,
+        "avg": 5.5647900179180105,
+        "p50": 4.496686651934242,
+        "p95": 7.069199999750708,
+        "p99": -1.920720720552338
+      },
+      "AtoB": {
+        "ops": 5.616664850060349,
+        "avg": -5.717232263146324,
+        "p50": -5.155065680270453,
+        "p95": -4.744595084055067,
+        "p99": 17.90792519348816
+      }
+    },
+    "update": {
+      "historical": {
+        "ops": 11672.14,
+        "avg": 0.3329,
+        "p50": 0.2836,
+        "p95": 0.4776,
+        "p99": 0.7978,
+        "index": 2.131,
+        "persistence": 6.495,
+        "total": 9.482,
+        "rss": 306.51
+      },
+      "trialA": {
+        "ops": 11600.777869742706,
+        "avg": 0.33493999620000703,
+        "p50": 0.2804790000009234,
+        "p95": 0.4794849999998405,
+        "p99": 1.279539000001023,
+        "index": 2.07546127,
+        "persistence": 6.275014064000002,
+        "total": 9.212486495,
+        "rss": 302.125
+      },
+      "trialB": {
+        "ops": 7538.761236347407,
+        "avg": 0.5166919881000125,
+        "p50": 0.39184199999726843,
+        "p95": 0.7778340000004391,
+        "p99": 3.107006000000183,
+        "index": 2.097596300000001,
+        "persistence": 6.405923455,
+        "total": 9.829997632000001,
+        "rss": 291.6328125
+      },
+      "historicalToA": {
+        "ops": -0.611388573623121,
+        "avg": 0.6127954941445043,
+        "p50": -1.100493652706845,
+        "p95": 0.39468174201015216,
+        "p99": 60.3834294310633
+      },
+      "AtoB": {
+        "ops": -35.01503674154387,
+        "avg": 54.26404548935193,
+        "p50": 39.70457681180351,
+        "p95": 62.22280154763921,
+        "p99": 142.82229771798274
+      }
+    },
+    "delete": {
+      "historical": {
+        "ops": 26959.07,
+        "avg": 0.1379,
+        "p50": 0.1235,
+        "p95": 0.1845,
+        "p99": 0.2841,
+        "index": 4.101,
+        "persistence": 2.971,
+        "total": 7.443,
+        "rss": 310.45
+      },
+      "trialA": {
+        "ops": 24122.34449803795,
+        "avg": 0.15224011569999893,
+        "p50": 0.13017399999807822,
+        "p95": 0.1847249999991618,
+        "p99": 0.624959000000672,
+        "index": 3.9851252700000006,
+        "persistence": 2.5586032049999994,
+        "total": 6.958281878000002,
+        "rss": 307.046875
+      },
+      "trialB": {
+        "ops": 30104.68739465713,
+        "avg": 0.12304016509998801,
+        "p50": 0.10063300000183517,
+        "p95": 0.1802559999996447,
+        "p99": 0.25813799999741605,
+        "index": 3.891707055999999,
+        "persistence": 2.586316351999998,
+        "total": 6.810197592999997,
+        "rss": 301
+      },
+      "historicalToA": {
+        "ops": -10.522341838802488,
+        "avg": 10.3989236403183,
+        "p50": 5.404048581439852,
+        "p95": 0.12195121905789288,
+        "p99": 119.97852868731852
+      },
+      "AtoB": {
+        "ops": 24.80000605706368,
+        "avg": -19.180194698190924,
+        "p50": -22.693471812097012,
+        "p95": -2.4192718903978276,
+        "p99": -58.695210406260486
+      }
+    }
+  },
+  "correctness": {
+    "trialA": "passed",
+    "trialB": "passed",
+    "validationFunctionalHarness": "passed",
+    "asyncHandlerDispatchHarness": "passed",
+    "awaitIndexSmoke": "passed"
+  },
+  "fullSuite": {
+    "tests": 95,
+    "passed": 91,
+    "failed": 4,
+    "failures": [
+      "test/query-planner.test.js:416 vector predicates/metric sorting expected three IDs but received none",
+      "test/query-planner.test.js:442 bounded vector distance expected three matches but received zero",
+      "test/server-host-organization.test.js:6 teardown calls persistence.close(), which is not present on the current public interface",
+      "test/server-host-organization.test.js:37 same stale persistence.close() teardown call"
+    ]
+  }
+}

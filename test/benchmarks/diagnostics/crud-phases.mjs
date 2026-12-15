@@ -24,6 +24,8 @@ const treeSize = 64
 const trials = Number(process.env.COCREATE_CRUD_PHASES_TRIALS ?? 3)
 const mode = process.env.COCREATE_CRUD_PHASES_MODE ?? 'normal'
 if (!['normal', 'awaited'].includes(mode)) throw new Error('COCREATE_CRUD_PHASES_MODE must be normal or awaited')
+const validation = process.env.COCREATE_CRUD_PHASES_VALIDATION ?? 'unconfigured'
+if (!['unconfigured', 'rank-number'].includes(validation)) throw new Error('COCREATE_CRUD_PHASES_VALIDATION must be unconfigured or rank-number')
 const awaitIndex = mode === 'awaited'
 const percentile = (values, p) => {
     const sorted = [...values].sort((a, b) => a - b)
@@ -92,6 +94,12 @@ async function runTrial(trial) {
         })
         const organizationId = benchmarkOrganizationId(0)
         const root = { organizationId, storage: 'bench', database: 'app', array: 'records' }
+        if (validation === 'rank-number') {
+            const configured = await runtime.execute({ ...root, execute: 'array.create', array: {
+                name: root.array, indexes: { rank: { type: 'number' } }
+            } })
+            assert.equal(configured?.success, true, `configure validation index: ${configured?.error?.join('; ')}`)
+        }
         const fixtureStarted = performance.now()
         const documents = Array.from({ length: records }, (_, rank) =>
             createBenchmarkRecord(rank, records, organizationId, { includeIdentity: false }))
@@ -194,7 +202,7 @@ async function runTrial(trial) {
             Object.values(drains).reduce((sum, item) => sum + item.indexDrainMs + item.persistenceDrainMs, 0)
         const wallThroughVerificationMs = performance.now() - lifecycleStarted
         const result = {
-            status: 'passed', trial, mode, awaitIndex, records, concurrency, treeSize,
+            status: 'passed', trial, mode, awaitIndex, validation, records, concurrency, treeSize,
         node: process.version, utilsRevision,
             persistence: 'local filesystem persistence; fresh temporary directory per trial',
             fixture: 'createBenchmarkRecord from test/fixtures/lifecycle.mjs; DB-generated UUIDs',
@@ -225,7 +233,7 @@ function median(values) {
 function summary(trialResults) {
     const operations = ['create', 'uuidRead', 'indexedRead', 'update', 'delete']
     return {
-        status: 'passed', benchmark: 'cocreatedb-independent-crud-phases', mode, awaitIndex,
+        status: 'passed', benchmark: 'cocreatedb-independent-crud-phases', mode, awaitIndex, validation,
         records, concurrency, treeSize, trials,
         node: process.version,
         utilsRevision,
@@ -287,7 +295,7 @@ async function main() {
         `| ${name} | ${(value.indexingSeconds * 1000).toFixed(2)} | ${(value.persistenceSeconds * 1000).toFixed(2)} |`).join('\n')
     const markdown = `# CoCreateDB 10K independent CRUD phases\n\n` +
         `Commit: ${dbRevision}; Node: ${report.node}; Utils: ${report.utilsRevision}; Tree size: ${treeSize}; concurrency: ${concurrency}; trials: ${trials}.\n\n` +
-        `Mode: ${mode}; awaitIndex on mutation requests: ${awaitIndex}. Fixture: ${report.fixture}. Each trial used a fresh DB and local persistence directory. Request latency is measured around each DB request. Index and persistence drains are reported separately and are excluded from request latency. Immediate visibility probes run after timed mutation phases and are excluded from request timings.\n\n` +
+        `Mode: ${mode}; awaitIndex on mutation requests: ${awaitIndex}; specialized validation: ${validation}. Fixture: ${report.fixture}. Each trial used a fresh DB and local persistence directory. Request latency is measured around each DB request. Index and persistence drains are reported separately and are excluded from request latency. Immediate visibility probes run after timed mutation phases and are excluded from request timings.\n\n` +
         `## Operation medians\n\n| Operation | Records | Execution (s) | Total incl. drain (s) | Ops/s | Avg (ms) | P50 (ms) | P95 (ms) | P99 (ms) | RSS after phase (MiB) |\n|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n${operations}\n\n` +
         `## Mutation phase drains\n\n| After phase | Index drain (ms) | Persistence drain (ms) |\n|---|---:|---:|\n${drains}\n\n` +
         `CRUD lifecycle median: ${report.crudLifecycleSeconds.toFixed(3)} seconds, including mutation phase drains. Peak RSS median: ${(report.peakRssBytes / 1048576).toFixed(2)} MiB. Correctness checks passed for counts, UUID reads, indexed queries, updated revisions, deletion, and empty final state.\n\n` +
