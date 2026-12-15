@@ -29,6 +29,7 @@ export async function mirrorAwareness(execute, server, request) {
     const identity = awarenessUuid(serverId, root, kind, uuid)
     const object = operation === 'delete' ? { uuid: identity } : {
         uuid: identity, resourceId: uuid, root, kind, path, serverId,
+        $addToSet: { workers: workerId },
         ...(server.clusterId == null ? {} : { clusterId: server.clusterId })
     }
     const result = await execute({
@@ -39,13 +40,6 @@ export async function mirrorAwareness(execute, server, request) {
         object
     })
     if (!result?.success) throw new Error(result?.error?.join?.(', ') || 'Awareness CRUD failed')
-    if (operation !== 'delete') {
-        const workers = await execute({ execute: 'db.object.update', organizationId, ...awarenessAddress,
-            array: { name: array },
-            object: { uuid: identity, $addToSet: { workers: workerId } } })
-        if (!workers?.success) throw new Error(workers?.error?.join?.(', ') || 'Awareness worker update failed')
-        return workers
-    }
     return result
 }
 
