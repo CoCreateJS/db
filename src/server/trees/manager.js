@@ -153,7 +153,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
             else for (const path of record.paths) if (!current.paths.includes(path)) current.paths.push(path)
         }
     }
-    function queueIndex(leaf, changedPaths, origin) {
+    async function queueIndex(leaf, changedPaths, origin) {
         touchRevision(leaf)
         enqueue(leaf, {
             operation: deleted.get(leaf.uuid) === leaf ? 'delete' : 'write',
@@ -161,6 +161,14 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
             origin,
             paths: changedPaths === undefined ? null : [...changedPaths]
         })
+        const operation = deleted.get(leaf.uuid) === leaf ? 'delete' : 'write'
+        try {
+            await submit({ kind: 'leaf', uuid: leaf.uuid, operation, revision: leaf[revision], ...origin,
+                ...(operation === 'write' ? { data: JSON.stringify({ object: leaf }) } : {}) })
+        } catch (error) {
+            indexError = error
+            throw error
+        }
         schedule()
     }
     const handler={queue:queueIndex}
@@ -188,7 +196,6 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
             for (const {leaf,changedPaths} of batch) await flushLeaf(leaf,changedPaths,collectEntry)
             if (insertBatch.length) await insertEntries(insertBatch)
             syncRootBranchRefs()
-            const leaves = Object.create(null)
             for (const { leaf, record } of batch) {
                 // A newer mutation has its own pending reconciliation. Do not certify it here.
                 if (pendingChanges[leaf.uuid] || leaf[revision] !== record.revision) {
@@ -198,10 +205,8 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
                         revision: leaf[revision], origin: pendingChanges[leaf.uuid]?.origin ?? record.origin, paths: null }, true)
                     continue
                 }
-                leaves[leaf.uuid] = { operation: record.operation, revision: record.revision, ...record.origin,
-                    ...(record.operation === 'write' ? { data: JSON.stringify({ object: leaf }) } : {}) }
             }
-            await storeChanges(leaves, db.local?.takeChanges(), configurationChanged())
+            await storeChanges(undefined, db.local?.takeChanges(), configurationChanged())
             indexed = true
         } catch (error) {
             for (const {leaf,record} of batch) enqueue(leaf, record, true)
@@ -367,8 +372,8 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         const leaf = createLeaf(value, isRoot)
         db.leaves.set(leaf.uuid, leaf)
         bindLeaf(leaf)
-        queueIndex(leaf, undefined, origin)
         if (isRoot) names.set(JSON.stringify([root, leaf.name]), leaf.uuid)
+        await queueIndex(leaf, undefined, origin)
         return leaf
     }
     function bindLeaf(leaf) {
@@ -421,7 +426,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         deleted.set(id,leaf)
         db.leaves.delete(id)
         if (structural(leaf._tree)) names.delete(JSON.stringify([leaf._tree, leaf.name]))
-        queueIndex(leaf, undefined, origin)
+        await queueIndex(leaf, undefined, origin)
         return true
     }
 

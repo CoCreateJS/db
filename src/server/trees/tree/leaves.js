@@ -299,7 +299,7 @@ async function updateScalarLeaf(object,patch,targets,origin,reconciliation){
 
     if(object[DEFER]){
         for(const key of changed){const entry=index[key];if(entry?.index&&!Object.hasOwn(entry,SNAPSHOT))entry[SNAPSHOT]=before.get(key)}
-        object[DEFER].queue(object,changed,origin)
+        await object[DEFER].queue(object,changed,origin)
         return object
     }
     const reinsert=[]
@@ -353,7 +353,7 @@ export async function updateLeaf(object,patch,origin,reconciliation){
             const entry=await object.getIndex(key)
             if(entry.index&&!Object.hasOwn(entry,SNAPSHOT))entry[SNAPSHOT]=entry.value
         }
-        object[DEFER].queue(object,changed,origin)
+        await object[DEFER].queue(object,changed,origin)
         return object
     }
 
