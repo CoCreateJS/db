@@ -81,6 +81,11 @@ function scalarUpdateTargets(object,patch){
     targets.sort((a,b)=>a.length-b.length)
     return [...new Set(targets.filter((path,index)=>!targets.slice(0,index).some(parent=>path.startsWith(parent+'.')||path.startsWith(parent+'['))))]
 }
+function sameValues(before, after) {
+    if (before.size !== after.size) return false
+    for (const [key, value] of before) if (!after.has(key) || !Object.is(value, after.get(key))) return false
+    return true
+}
 function overlapsPath(key,target){
     const normalized=key.replace(/\[(\d+)\]/g,'.$1')
     const prefix=target.replace(/\[(\d+)\]/g,'.$1')
@@ -283,12 +288,13 @@ async function updateScalarLeaf(object,patch,targets,origin,reconciliation){
         const entry=await object.getIndex(key)
         if(entry)before.set(key,entry.value)
     }
+    const current = valuesAtTargets(object, targets)
     if(createUpdate(object,patch)===false)throw Error('Invalid update')
     if(object[STRUCTURAL]&&object.name!==identity.name)throw Error('Root rename not supported yet')
     if(object.uuid!==identity.uuid||object.parent!==identity.parent||object._tree!==identity._tree)throw Error('immutable identity')
     const after=valuesAtTargets(object,targets),candidates=new Set([...before.keys(),...after.keys()]),changed=[]
+    if (sameValues(current, after)) return object
     for(const key of candidates)if(!Object.is(before.get(key),after.get(key))||before.has(key)!==after.has(key))changed.push(key)
-    if(!changed.length)return object
     addMetadataChanges(object, before, after, changed, origin, reconciliation)
 
     if(object[DEFER]){
@@ -328,6 +334,7 @@ export async function updateLeaf(object,patch,origin,reconciliation){
             if(object[STRUCTURAL]&&first==='name')throw Error('Root rename not supported yet')
         }
     }
+    const current = paths(object)
     if(createUpdate(object,patch)===false)throw Error('Invalid update')
     if(object[STRUCTURAL]&&object.name!==identity.name)throw Error("Root rename not supported yet")
     if(object.uuid!==identity.uuid||object.parent!==identity.parent||object._tree!==identity._tree)throw Error('immutable identity')
@@ -338,7 +345,7 @@ export async function updateLeaf(object,patch,origin,reconciliation){
         if(!after.has(key)||!Object.is(value,after.get(key)))changed.push(key)
     }
     for(const key of after.keys())if(key!=='uuid'&&!index[key])changed.push(key)
-    if(!changed.length)return object
+    if (sameValues(current, after)) return object
     addMetadataChanges(object,before,after,changed,origin,reconciliation)
     if(object[DEFER]){
         for(const key of changed){
