@@ -44,10 +44,14 @@ export async function resolveAwareness(execute, organizationId) {
             database: { uuid: databaseUuid } })
         const database = databaseResult.success && databaseResult.database?.find(value => value.uuid === databaseUuid)
         if (!database?.parent) throw new Error(databaseResult?.error?.join?.(', ') || 'Cannot resolve awareness storage parent')
+        const storageResult = await execute({ ...scope, execute: 'db.storage.read',
+            storage: { uuid: database.parent } })
+        const storage = storageResult.success && storageResult.storage?.find(value => value.uuid === database.parent)
+        if (!storage?.parent) throw new Error(storageResult?.error?.join?.(', ') || 'Cannot resolve awareness storage root')
         roots.add(database.uuid)
         roots.add(database.parent)
         return { storage: database.parent, database: database.uuid, arrays, roots,
-            parentRoots: new Set([database.parent]) }
+            parentRoots: new Set([database.parent, storage.parent]) }
     })
     organizations.set(organizationId, pending)
     try {
