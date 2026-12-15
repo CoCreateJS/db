@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
-import { traverse } from './traverse.js'
+import { exportResources } from './export.js'
 
 function timestamp(resource) {
     const object = resource.object ?? resource
@@ -57,39 +57,40 @@ export function reconcile(local, external, resource) {
     }
 }
 
-// Traverse the union of materialized resource identifiers.
+// Reuse export traversal over the union of materialized resource identifiers.
 export async function syncResources(request, { list, listExternal, execute, read, write, writeLocal }) {
-    async function* union(resource) {
-        const seen = new Set()
-        for await (const uuid of await list(resource)) {
-            if (seen.has(uuid)) continue
-            seen.add(uuid)
-            yield uuid
+    return exportResources(request, {
+        async *list(resource) {
+            const seen = new Set()
+            for await (const uuid of await list(resource)) {
+                if (seen.has(uuid)) continue
+                seen.add(uuid)
+                yield uuid
+            }
+            for await (const uuid of await listExternal({ ...resource, operation: 'list' })) {
+                if (seen.has(uuid)) continue
+                seen.add(uuid)
+                yield uuid
+            }
+        },
+        async execute(resource) {
+            const local = await execute(resource)
+            const external = await read({ ...resource, localOnly: true })
+            if (local == null && external == null) return undefined
+            return { local, external }
+        },
+        async write({ operation, data, ...resource }) {
+            const changes = reconcile(data.local, data.external, resource)
+            if (changes.local !== undefined) {
+                const result = await writeLocal({ ...resource, operation: 'write', data: changes.local })
+                if (result?.accepted === false || result?.success === false)
+                    throw new Error('Sync local write failed: ' + resource.uuid)
+            }
+            if (changes.external !== undefined) {
+                const result = await write({ ...resource, operation: 'write', data: changes.external })
+                if (result?.accepted === false || result?.success === false)
+                    throw new Error('Sync external write failed: ' + resource.uuid)
+            }
         }
-        for await (const uuid of await listExternal({ ...resource, operation: 'list' })) {
-            if (seen.has(uuid)) continue
-            seen.add(uuid)
-            yield uuid
-        }
-    }
-    let count = 0
-    for await (const resource of traverse(request, union)) {
-        const query = { ...resource, operation: 'read', localOnly: true }
-        const local = await execute(query)
-        const external = await read(query)
-        if (local == null && external == null) continue
-        const changes = reconcile(local, external, resource)
-        if (changes.local !== undefined) {
-            const result = await writeLocal({ ...resource, operation: 'write', data: changes.local })
-            if (result?.accepted === false || result?.success === false)
-                throw new Error('Sync local write failed: ' + resource.uuid)
-        }
-        if (changes.external !== undefined) {
-            const result = await write({ ...resource, operation: 'write', data: changes.external })
-            if (result?.accepted === false || result?.success === false)
-                throw new Error('Sync external write failed: ' + resource.uuid)
-        }
-        count++
-    }
-    return { count }
+    })
 }
