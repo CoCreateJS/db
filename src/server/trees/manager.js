@@ -153,14 +153,14 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         }
     }
     async function queueIndex(leaf, changedPaths, origin) {
-        touchRevision(leaf)
+        const version = touchRevision(leaf)
+        const operation = deleted.get(leaf.uuid) === leaf ? 'delete' : 'write'
         enqueue(leaf, {
-            revision: leaf[revision],
+            revision: version,
             paths: changedPaths === undefined ? null : [...changedPaths]
         })
-        const operation = deleted.get(leaf.uuid) === leaf ? 'delete' : 'write'
         try {
-            await submit({ kind: 'leaf', uuid: leaf.uuid, operation, revision: leaf[revision], ...origin,
+            await submit({ kind: 'leaf', uuid: leaf.uuid, operation, revision: version, ...origin,
                 ...(operation === 'write' ? { data: JSON.stringify({ object: leaf }) } : {}) })
         } catch (error) {
             indexError = error
@@ -198,7 +198,6 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
                     // Reconcile the entire leaf again: asynchronous index work may
                     // have observed more than one mutation during this batch.
                     enqueue(leaf, { revision: leaf[revision], paths: null }, true)
-                    continue
                 }
             }
             await storeChanges()
