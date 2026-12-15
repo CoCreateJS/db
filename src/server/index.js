@@ -432,7 +432,7 @@ class DB {
                 organizationId = this.#platformOrganizationUuid
             }
             if (!organizationId && !host)
-                throw new TypeError('organizationId UUID or host is required to select a database')
+                organizationId = this.#platformOrganizationUuid
 
             if (host && this.#platformOrganizationUuid) {
                 const resolved = await this.getOrganizationId({ host })
