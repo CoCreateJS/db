@@ -109,7 +109,7 @@ async function acquireAwareness(context, request) {
     const array = awarenessArray(request)
     if (!array || typeof server?.send !== 'function') return
     const awareness = typeof execute === 'function' ? resolvedAwareness.get(execute)?.get(organizationId) : undefined
-    const payload = { execute: 'db.persistence.read', organizationId, kind, root, uuid }
+    const payload = { execute: 'db.persistence.read', organizationId, kind, root, uuid, localOnly: true }
     if (awareness && isAwarenessResource(awareness, request)) return
     if (awareness && server.id != null) {
         try {
@@ -148,7 +148,7 @@ export function initAwareness(options) {
         if (typeof awarenessContext.awarenessExecute !== 'function') return
         const identity = resolvedAwareness.get(awarenessContext.awarenessExecute)?.get(request.organizationId)
         if (identity && isAwarenessResource(identity, request)) return
-        if (!identity && request._dbAwareness) return
+        if (request._dbAwareness) return
         let pending
         pending = Promise.resolve().then(() => mirrorAwareness(awarenessContext.awarenessExecute, awarenessContext.awarenessServer, request))
             .catch(options.onError ?? console.error).finally(() => notifications.delete(pending))
