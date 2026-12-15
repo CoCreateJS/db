@@ -62,6 +62,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         }
     })
     const deleted = db.deleted = new Map()
+    const submissions = new Set()
     let scheduled, indexError
     let indexWork = Promise.resolve()
     let configurationDirty = false
@@ -152,20 +153,18 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
             else for (const path of record.paths) if (!current.paths.includes(path)) current.paths.push(path)
         }
     }
-    async function queueIndex(leaf, changedPaths, origin) {
+    function queueIndex(leaf, changedPaths, origin) {
         const version = touchRevision(leaf)
         const operation = deleted.get(leaf.uuid) === leaf ? 'delete' : 'write'
         enqueue(leaf, {
             revision: version,
             paths: changedPaths === undefined ? null : [...changedPaths]
         })
-        try {
-            await submit({ kind: 'leaf', uuid: leaf.uuid, operation, revision: version, ...origin,
-                ...(operation === 'write' ? { data: JSON.stringify({ object: leaf }) } : {}) })
-        } catch (error) {
-            indexError = error
-            throw error
-        }
+        const submission = submit({ kind: 'leaf', uuid: leaf.uuid, operation, revision: version, ...origin,
+            ...(operation === 'write' ? { data: JSON.stringify({ object: leaf }) } : {}) })
+            .catch(error => { indexError ??= error })
+            .finally(() => submissions.delete(submission))
+        submissions.add(submission)
         schedule()
     }
     const handler={queue:queueIndex}
@@ -200,6 +199,8 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
                     enqueue(leaf, { revision: leaf[revision], paths: null }, true)
                 }
             }
+            await Promise.all(submissions)
+            if (indexError) throw indexError
             await storeChanges()
             indexed = true
         } catch (error) {
@@ -364,7 +365,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         db.leaves.set(leaf.uuid, leaf)
         bindLeaf(leaf)
         if (isRoot) names.set(JSON.stringify([root, leaf.name]), leaf.uuid)
-        await queueIndex(leaf, undefined, origin)
+        queueIndex(leaf, undefined, origin)
         return leaf
     }
     function bindLeaf(leaf) {
@@ -417,7 +418,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         deleted.set(id,leaf)
         db.leaves.delete(id)
         if (structural(leaf._tree)) names.delete(JSON.stringify([leaf._tree, leaf.name]))
-        await queueIndex(leaf, undefined, origin)
+        queueIndex(leaf, undefined, origin)
         return true
     }
 
