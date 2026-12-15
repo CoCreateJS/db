@@ -6,12 +6,30 @@ import validateIndexes from '../validators.js'
 const methods = new Set(['create', 'read', 'update', 'delete'])
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 
+function rejectValidation(errors) {
+    if (!errors.length) return
+    const error = new Error(errors.join(', '))
+    error.validationErrors = errors
+    throw error
+}
+
 async function validate(object, definitions, context) {
-    const errors = await validateIndexes(object, definitions, context)
-    if (errors.length) {
-        const error = new Error(errors.join(', '))
-        error.validationErrors = errors
-        throw error
+    rejectValidation(await validateIndexes(object, definitions, context))
+}
+
+const validatingUpdates = new WeakMap()
+
+async function validatedUpdate(object, input, global, origin, definitions, context) {
+    const previous = validatingUpdates.get(object)
+    let release
+    const pending = new Promise(resolve => { release = resolve })
+    validatingUpdates.set(object, pending)
+    try {
+        if (previous) await previous
+        return await update(object, input, global, origin, definitions, context)
+    } finally {
+        if (validatingUpdates.get(object) === pending) validatingUpdates.delete(object)
+        release()
     }
 }
 
@@ -123,11 +141,7 @@ export default async function execute(request = {}) {
                 const errors = []
                 for (const value of values)
                     errors.push(...await validateIndexes(value, definitions, { tree: this, request, operation }))
-                if (errors.length) {
-                    const error = new Error(errors.join(', '))
-                    error.validationErrors = errors
-                    throw error
-                }
+                rejectValidation(errors)
             }
             for (const leaf of await tree.createLeaves(root, values, origin)) {
                 output.push(leaf)
@@ -187,7 +201,9 @@ export default async function execute(request = {}) {
                     output.push(leaf)
                     break
                 case 'update': {
-                    const updated = await update(leaf, input, request.$update, origin, definitions, definitions ? { tree: this, request, operation, previous: leaf } : undefined)
+                    const updated = definitions
+                        ? await validatedUpdate(leaf, input, request.$update, origin, definitions, { tree: this, request, operation, previous: leaf })
+                        : await update(leaf, input, request.$update, origin)
                     if (updated.mutation) (response.$update ??= []).push(updated.mutation)
                     output.push(updated.object)
                     break
