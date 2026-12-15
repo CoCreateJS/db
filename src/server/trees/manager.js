@@ -62,7 +62,6 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         }
     })
     const deleted = db.deleted = new Map()
-    const submissions = new Set()
     let scheduled, indexError
     let indexWork = Promise.resolve()
     let configurationDirty = false
@@ -160,11 +159,9 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
             revision: version,
             paths: changedPaths === undefined ? null : [...changedPaths]
         })
-        const submission = submit({ kind: 'leaf', uuid: leaf.uuid, operation, revision: version, ...origin,
+        submit({ kind: 'leaf', uuid: leaf.uuid, operation, revision: version, ...origin,
             ...(operation === 'write' ? { data: JSON.stringify({ object: leaf }) } : {}) })
             .catch(error => { indexError ??= error })
-            .finally(() => submissions.delete(submission))
-        submissions.add(submission)
         schedule()
     }
     const handler={queue:queueIndex}
@@ -199,7 +196,6 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
                     enqueue(leaf, { revision: leaf[revision], paths: null }, true)
                 }
             }
-            await Promise.all(submissions)
             if (indexError) throw indexError
             await storeChanges()
             indexed = true
