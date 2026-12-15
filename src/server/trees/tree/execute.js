@@ -94,6 +94,7 @@ export default async function execute(request = {}) {
     const activity = tree.operation()
     const output = []
     if (root) response[root] = output
+    if (operation === 'update') response.$update = []
     const result = (success, error) => {
         if (pagination) response.filter = {
             ...request.filter,
@@ -111,7 +112,11 @@ export default async function execute(request = {}) {
     try {
         if (!root || !methods.has(operation)) throw new Error(`Unsupported CRUD operation: ${request.execute}`)
         const filter = request.filter?.isFilter === false ? undefined : request.filter
-        const input = request[root]
+        const replay = operation === 'update' && Array.isArray(request.$update)
+        const input = replay ? request.$update : request[root]
+        const global = replay ? undefined : request.$update
+        if (replay && (filter || request.upsert || input.some(value => !isRecord(value) || typeof value.uuid !== 'string' || !value.uuid)))
+            throw new Error('Mutation replay requires UUIDs without filters or upsert')
         if (operation === 'read' && !filter && isRecord(input) && typeof input.uuid === 'string' && input.uuid) {
             const leaf = await tree.leaves.get(input.uuid)
             if (leaf && tree.matchesRoot(root, leaf)) {
@@ -122,7 +127,7 @@ export default async function execute(request = {}) {
         }
         const values = inputs(input, root)
         if (operation === 'create' && filter) throw new Error('Filters are not supported for create')
-        if (root === 'object' && operation === 'update' && !values.length && !request.$update)
+        if (root === 'object' && operation === 'update' && !values.length && !global)
             return result(true)
 
         if (operation === 'create') {
@@ -202,9 +207,9 @@ export default async function execute(request = {}) {
                     break
                 case 'update': {
                     const updated = definitions
-                        ? await validatedUpdate(leaf, input, request.$update, origin, definitions, { tree: this, request, operation, previous: leaf })
-                        : await update(leaf, input, request.$update, origin)
-                    if (updated.mutation) (response.$update ??= []).push(updated.mutation)
+                        ? await validatedUpdate(leaf, input, global, origin, definitions, { tree: this, request, operation, previous: leaf })
+                        : await update(leaf, input, global, origin)
+                    if (updated.mutation) response.$update.push(updated.mutation)
                     output.push(updated.object)
                     break
                 }
@@ -260,7 +265,7 @@ export default async function execute(request = {}) {
             } else {
                 const { uuid, $update, ...fields } = value
                 const candidate = uuid === undefined ? {} : { uuid }
-                if (createUpdate(candidate, structuredClone({ ...fields, ...request.$update, ...$update })) === false)
+                if (createUpdate(candidate, structuredClone({ ...fields, ...global, ...$update })) === false)
                     throw new Error('Invalid update')
                 if (uuid !== undefined) candidate.uuid = uuid
                 if (definitions) await validate(candidate, definitions, { tree: this, request, operation: 'create' })
