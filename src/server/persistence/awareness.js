@@ -10,11 +10,17 @@ const awarenessUuid = (...identity) => 'awareness-' + createHash('sha256')
 const awarenessAddress = Object.freeze({ storage: 'system', database: 'awareness' })
 
 function isAwarenessResource(awareness, { kind, root, uuid, roots }) {
-    if (roots?.storage === awarenessAddress.storage && roots?.database === awarenessAddress.database) return true
+    if (roots?.storage === awarenessAddress.storage &&
+        (roots.database === undefined || roots.database === awarenessAddress.database)) return true
     if (!awareness) return false
     return awareness.roots.has(root) || awareness.roots.has(uuid) ||
         uuid === awareness.storage || uuid === awareness.database ||
         ((kind === 'root' || kind === 'branch') && awareness.parentRoots.has(root))
+}
+
+// Shared top-level hierarchy reads must not trigger discovery of that same hierarchy.
+function isSharedHierarchyRead({ operation, roots, kind }) {
+    return operation === 'read' && (kind === 'roots' || (roots && Object.keys(roots).length === 0))
 }
 
 // Resolve native hierarchy identities per runtime and organization.
@@ -75,7 +81,7 @@ export async function mirrorAwareness(execute, server, request) {
     if (!['read', 'write', 'delete'].includes(operation)) return
     const array = awarenessArray(request)
     if (!array) return
-    if (isAwarenessResource(undefined, request)) return
+    if (isSharedHierarchyRead(request) || isAwarenessResource(undefined, request)) return
     const awareness = await resolveAwareness(execute, organizationId)
     if (!awareness) return
     if (isAwarenessResource(awareness, request)) return
@@ -115,7 +121,7 @@ async function acquireAwareness(context, request) {
     if (!array || typeof server?.send !== 'function') return
     const awareness = typeof execute === 'function' ? resolvedAwareness.get(execute)?.get(organizationId) : undefined
     const payload = { execute: 'db.persistence.read', organizationId, kind, root, uuid, localOnly: true }
-    if (isAwarenessResource(awareness, request)) return
+    if (isSharedHierarchyRead(request) || isAwarenessResource(awareness, request)) return
     if (awareness && server.id != null) {
         try {
             const result = await execute({
@@ -153,7 +159,7 @@ export function initAwareness(options) {
         if (typeof awarenessContext.awarenessExecute !== 'function') return
         const identity = resolvedAwareness.get(awarenessContext.awarenessExecute)?.get(request.organizationId)
         if (isAwarenessResource(identity, request)) return
-        if (request._dbAwareness || (request.kind === 'roots' && request.operation === 'read')) return
+        if (request._dbAwareness || isSharedHierarchyRead(request)) return
         let pending
         pending = Promise.resolve().then(() => mirrorAwareness(awarenessContext.awarenessExecute, awarenessContext.awarenessServer, request))
             .catch(options.onError ?? console.error).finally(() => notifications.delete(pending))

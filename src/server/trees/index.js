@@ -399,10 +399,10 @@ export class Trees {
             return node
         }
         const entries = await this.#allTreeEntries(entry)
-        for (const { primary, rootName } of entries) {
+        for (const { primary, rootName, logicalRoots } of entries) {
             const oldConfig = this.#treeConfiguration(entry, primary, rootName)
             if (!roots[rootName]) {
-                if (await this.#executeTree(entry, { operation: 'hasRoot', uuid: primary, config: oldConfig, request: rootName }))
+                if (await this.#executeTree(entry, { operation: 'hasRoot', uuid: primary, logicalRoots, config: oldConfig, request: rootName }))
                     throw new Error('Cannot remove an occupied root')
                 continue
             }
@@ -415,7 +415,7 @@ export class Trees {
                 const changedLink = previousRoots[name]?.uuid !== roots[name]?.uuid ||
                     previousRoots[name]?.parent !== roots[name]?.parent
                 if ((sameStructure && !changedLink) ||
-                    !await this.#executeTree(entry, { operation: 'hasRoot', uuid: primary, config: oldConfig, request: name })) continue
+                    !await this.#executeTree(entry, { operation: 'hasRoot', uuid: primary, logicalRoots, config: oldConfig, request: name })) continue
                 throw new Error('Cannot remove or change the structure of an occupied root')
             }
         }
@@ -440,7 +440,7 @@ export class Trees {
                 continue
             }
             const config = this.#treeConfiguration(entry, primary, rootName)
-            await this.#executeTree(entry, { operation: 'configure', uuid: primary, config, roots: config.roots })
+            await this.#executeTree(entry, { operation: 'configure', uuid: primary, logicalRoots: entries.find(entry => entry.primary === primary)?.logicalRoots, config, roots: config.roots })
         }
         return structuredClone(path === undefined ? entry.roots : entry.roots[path])
     }
@@ -604,7 +604,7 @@ export class Trees {
                 if (operation === 'delete' && Object.values(entry.roots).some(root => root.parent === entry.roots[target].uuid)) {
                     const selected = await this.#run(entry, primary, { ...payload, execute: `${target}.read` })
                     if (!selected.success) return selected
-                    for (const leaf of selected[target]) await this.#assertRemovable(entry, leaf)
+                    for (const leaf of selected[target]) await this.#assertRemovable(entry, leaf, primary.roots)
                     response = await this.#run(entry, primary, { ...payload, filter: undefined, [target]: selected[target].map(({ uuid }) => ({ uuid })) })
                     if (selected.filter) response.filter = selected.filter
                 } else response = await this.#run(entry, primary, payload)
@@ -629,9 +629,10 @@ export class Trees {
                 for (const leaf of page) {
                     if (operation === 'read') response[target].push(leaf)
                     else {
-                        if (operation === 'delete') await this.#assertRemovable(entry, leaf)
+                        const primary = primaries.find(primary => primary.uuid === (leaf.parent ?? entry.roots[target].uuid))
+                        if (operation === 'delete') await this.#assertRemovable(entry, leaf, primary.roots)
                         const original = inputs.find(value => value.uuid === leaf.uuid) ?? inputs[0] ?? {}
-                        const result = await this.#run(entry, primaries.find(primary => primary.uuid === (leaf.parent ?? entry.roots[target].uuid)), { ...payload, filter: undefined, [target]: { ...original, uuid: leaf.uuid } })
+                        const result = await this.#run(entry, primary, { ...payload, filter: undefined, [target]: { ...original, uuid: leaf.uuid } })
                         if (!result.success) return result
                         response[target].push(...result[target])
                         if (result.$update) (response.$update ??= []).push(...result.$update)
@@ -646,16 +647,17 @@ export class Trees {
         } catch (error) { return { ...payload, success: false, error: [error.message] } }
     }
 
-    async #assertRemovable(entry, leaf) {
+    async #assertRemovable(entry, leaf, roots) {
         const root = entry.roots[leaf._tree]
         if (!root) return
         const children = Object.entries(entry.roots).filter(([, child]) => child.parent === root.uuid)
+        const logicalRoots = { ...roots, [leaf._tree]: leaf.name }
         for (const [name] of children) {
-            const result = await this.#run(entry, leaf.uuid, { execute: `${name}.read`, filter: { query: {}, limit: 0 } })
+            const result = await this.#run(entry, { uuid: leaf.uuid, roots: logicalRoots }, { execute: `${name}.read`, filter: { query: {}, limit: 0 } })
             if (!result.success) throw new Error(result.error.join(', '))
             if (result[name].length) throw new Error('Cannot delete a root that still has child leaves')
         }
-        if (children.length && await this.#executeTree(entry, { operation: 'occupied', uuid: leaf.uuid, config: this.#treeConfiguration(entry, leaf.uuid, children[0][0]) }))
+        if (children.length && await this.#executeTree(entry, { operation: 'occupied', uuid: leaf.uuid, logicalRoots, config: this.#treeConfiguration(entry, leaf.uuid, children[0][0]) }))
             throw new Error('Cannot delete a root that still has child leaves')
     }
 

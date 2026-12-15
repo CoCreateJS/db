@@ -49,3 +49,15 @@ test('Awareness idle does not disable subsequent notifications', async () => {
     assert.equal(await awareness.idle(), false)
     assert.equal(awareness.close, undefined)
 })
+
+test('Awareness excludes its logical hierarchy and shared top-level reads', async () => {
+    let attempts = 0
+    const awareness = initAwareness({ server: { id: 'test-server' },
+        awarenessExecute: async () => { attempts++; throw new Error('unexpected discovery') } })
+    const request = { organizationId: 'test-org', kind: 'branch', root: 'root', uuid: 'branch' }
+    awareness.notify({ ...request, operation: 'write', roots: { storage: 'system', database: 'awareness', array: 'leaf' } })
+    awareness.notify({ ...request, operation: 'read', roots: { storage: 'system' } })
+    awareness.notify({ ...request, operation: 'read', roots: {} })
+    assert.equal(await awareness.idle(), false)
+    assert.equal(attempts, 0)
+})
