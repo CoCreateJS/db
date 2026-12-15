@@ -44,14 +44,10 @@ export async function resolveAwareness(execute, organizationId) {
             database: { uuid: databaseUuid } })
         const database = databaseResult.success && databaseResult.database?.find(value => value.uuid === databaseUuid)
         if (!database?.parent) throw new Error(databaseResult?.error?.join?.(', ') || 'Cannot resolve awareness storage parent')
-        const storageResult = await execute({ ...scope, execute: 'db.storage.read',
-            storage: { uuid: database.parent } })
-        const storage = storageResult.success && storageResult.storage?.find(value => value.uuid === database.parent)
-        if (!storage?.parent) throw new Error(storageResult?.error?.join?.(', ') || 'Cannot resolve awareness storage root')
         roots.add(database.uuid)
         roots.add(database.parent)
         return { storage: database.parent, database: database.uuid, arrays, roots,
-            parentRoots: new Set([database.parent, storage.parent]) }
+            parentRoots: new Set([database.parent]) }
     })
     organizations.set(organizationId, pending)
     try {
@@ -152,7 +148,7 @@ export function initAwareness(options) {
         if (typeof awarenessContext.awarenessExecute !== 'function') return
         const identity = resolvedAwareness.get(awarenessContext.awarenessExecute)?.get(request.organizationId)
         if (identity && isAwarenessResource(identity, request)) return
-        if (request._dbAwareness) return
+        if (request._dbAwareness || (request.kind === 'roots' && request.operation === 'read')) return
         let pending
         pending = Promise.resolve().then(() => mirrorAwareness(awarenessContext.awarenessExecute, awarenessContext.awarenessServer, request))
             .catch(options.onError ?? console.error).finally(() => notifications.delete(pending))
