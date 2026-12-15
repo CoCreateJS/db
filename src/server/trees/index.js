@@ -488,23 +488,24 @@ export class Trees {
 
     async #findPrimaries(entry, payload, target, create) {
         const path = this.#rootPath(entry, target)
-        let primaries = [entry.roots[path[0]].uuid]
+        let primaries = [{ uuid: entry.roots[path[0]].uuid, roots: {} }]
         for (let depth = 0; depth < path.length - 1; depth++) {
             const root = path[depth]
             const ref = reference(payload, root)
             if (!ref && create) throw new Error('Missing root reference')
             let next
-            for (const primary of primaries) {
+            for (const { uuid: primary, roots } of primaries) {
+                const resolve = leaf => ({ uuid: leaf.uuid, roots: { ...roots, [root]: leaf.name } })
                 let leaves = []
                 if (ref?.name) {
                     const leaf = await this.#executeTree(entry, { operation: 'findRoot', uuid: primary, root, name: ref.name })
                     if (leaf) {
                         if (primaries.length === 1) {
-                            primaries[0] = leaf.uuid
+                            primaries[0] = resolve(leaf)
                             break
                         }
                         next ??= []
-                        next.push(leaf.uuid)
+                        next.push(resolve(leaf))
                         continue
                     }
                     const found = await this.#run(entry, primary, { execute: `${root}.read`, [root]: { name: ref.name } }, root)
@@ -540,7 +541,7 @@ export class Trees {
                 }
                 if (!leaves.length && create) throw new Error(`Root leaf not found: ${root}`)
                 next ??= []
-                for (const leaf of leaves) next.push(leaf.uuid)
+                for (const leaf of leaves) next.push(resolve(leaf))
             }
             if (next) primaries = next
         }
