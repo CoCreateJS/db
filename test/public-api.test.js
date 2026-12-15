@@ -97,8 +97,9 @@ test('each primary Tree owns replaceable stateless execute and planner functions
         assert.notEqual(tree, other)
         assert.equal(tree.execute, other.execute)
         assert.equal(tree.planner, other.planner)
-        for (const key of ['getLeaf', 'createLeaf', 'updateLeaf', 'removeLeaf', 'getPrimaryBranch', 'getLeaves', 'range', 'branches', 'pendingIndexCount', 'roots'])
+        for (const key of ['getLeaf', 'createLeaf', 'updateLeaf', 'removeLeaf', 'getPrimaryBranch', 'getLeaves', 'range', 'branches', 'pendingIndexCount'])
             assert.equal(key in tree, false, `${key} is internal or belongs to Organization`)
+        assert.deepEqual(tree.roots, { storage: 'test', database: 'app', array: 'items' })
         const execute = tree.execute
         let calls = 0
         tree.execute = async function(request) { calls++; return execute.call(this, request) }
