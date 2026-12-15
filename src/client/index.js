@@ -219,9 +219,9 @@ export async function init({ config, roots = { storage: {}, database: {}, array:
             if (root === 'object' && !replay) values = values.filter(value => typeof value !== 'string')
             if (filter !== undefined && (!isRecord(filter) || operation === 'create'))
                 throw new Error('Invalid filter')
-            if (replay && (filter || payload.upsert || values.some(value => !value?.uuid)))
+            if (replay && (filter || payload.upsert || values.some(value => !isRecord(value) || typeof value.uuid !== 'string' || !value.uuid)))
                 throw new Error('Mutation replay requires UUIDs without filters or upsert')
-            if (operation === 'update' && !ingest && !values.length && !filter && payload[root] === undefined)
+            if (operation === 'update' && !ingest && !replay && !values.length && !filter && payload[root] === undefined)
                 throw new Error(`${root}.update requires an identity or filter`)
             if (values.some(value => !isRecord(value))) throw new TypeError(`${root} must contain objects`)
             const partition = await organization(organizationId)
@@ -238,10 +238,8 @@ export async function init({ config, roots = { storage: {}, database: {}, array:
                 ...(filter ? { filter: { ...filter, startingIndex: result.start,
                     index: result.start + result.leaves.length, limit: result.limit, count: result.count } } : {})
             }
-            if (operation === 'update' && !ingest) {
-                delete response.$update
-                if (result.mutations?.length) response.$update = result.mutations
-            }
+            if (operation === 'update' && !ingest)
+                response.$update = result.mutations ?? []
             return response
         })().catch(error => failure(payload, error))
         pending.add(task)
