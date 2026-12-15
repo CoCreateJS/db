@@ -21,3 +21,8 @@ Tree size 64, and local filesystem persistence. Indexing and persistence drain
 between mutation phases. See the [report](crud-phases-10k-2026-12-15T16-10-09-531Z/report.md),
 [median summary](crud-phases-10k-2026-12-15T16-10-09-531Z/summary.json), and the
 [reusable runner](../../diagnostics/crud-phases.mjs).
+
+The follow-up indexed-event comparison reused that baseline and ran two fresh
+trials each on `c849e524` with and without `awaitIndex`:
+[comparison report](indexed-event-10k-2026-12-15T16-50-01Z/comparison.md),
+[comparison data](indexed-event-10k-2026-12-15T16-50-01Z/comparison.json).

@@ -34,6 +34,12 @@ then verifies the complete dataset and final deletion state outside request
 latency measurements. Trial JSON and the median report are saved under
 `providers/cocreatedb/results/crud-phases-10k-*`.
 
+For an indexed-event comparison, select two trials per mode with
+`COCREATE_CRUD_PHASES_TRIALS=2` and set `COCREATE_CRUD_PHASES_MODE=normal` or
+`COCREATE_CRUD_PHASES_MODE=awaited`. Awaited mode adds `awaitIndex: true` to
+create, update, and delete requests; reads remain unchanged. Immediate filtered
+visibility probes run outside request timing.
+
 The standard dataset sizes are **10,000, 100,000, and 1,000,000 leaves**. The default is five independent runs per size, 40 measured samples and 10 warmups per latency operation, five-second sustained read/write/mixed windows, and concurrency levels 1 and 8. The v3 fixture, CRUD operations, query predicates, index coverage, validation, and sustained workload definitions are shared across providers and have not been changed by this reorganization.
 
 Run CoCreateDB:
