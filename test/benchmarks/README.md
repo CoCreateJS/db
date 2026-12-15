@@ -12,11 +12,27 @@ test/
     ├── lifecycle.mjs                      Legacy v2 comparison runner
     ├── shared/                             Sizes, expected workloads, progress, child watchdog
     ├── diagnostics/                       CoCreateDB-only range/residency diagnostics
+    │   ├── crud-phases.mjs                 Independent 10K CRUD phases with index and disk drains
     │   ├── fixtures/residency.mjs          Diagnostic-only fixture; separate from v3
     └── providers/<provider>/               Adapter, configuration, summary and raw results
 ```
 
 ## Standard benchmark
+
+### Independent 10K CRUD phase baseline
+
+Run three fresh-database trials for 10,000 creates, UUID reads, indexed equality
+reads, updates, and deletes at concurrency 4:
+
+```sh
+npm run benchmark:crud-phases
+```
+
+The runner reuses the lifecycle document fixture, Node local Disk persistence,
+and Tree size 64. It drains indexing and persistence after each mutation phase,
+then verifies the complete dataset and final deletion state outside request
+latency measurements. Trial JSON and the median report are saved under
+`providers/cocreatedb/results/crud-phases-10k-*`.
 
 The standard dataset sizes are **10,000, 100,000, and 1,000,000 leaves**. The default is five independent runs per size, 40 measured samples and 10 warmups per latency operation, five-second sustained read/write/mixed windows, and concurrency levels 1 and 8. The v3 fixture, CRUD operations, query predicates, index coverage, validation, and sustained workload definitions are shared across providers and have not been changed by this reorganization.
 
