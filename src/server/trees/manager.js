@@ -146,9 +146,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
             if (!Object.hasOwn(inFlight, leaf.uuid)) pendingCount++
         } else {
             if (!retry) {
-                current.operation = record.operation
                 current.revision = record.revision
-                current.origin = record.origin
             }
             if (current.paths === null || record.paths === null) current.paths = null
             else for (const path of record.paths) if (!current.paths.includes(path)) current.paths.push(path)
@@ -157,9 +155,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
     async function queueIndex(leaf, changedPaths, origin) {
         touchRevision(leaf)
         enqueue(leaf, {
-            operation: deleted.get(leaf.uuid) === leaf ? 'delete' : 'write',
             revision: leaf[revision],
-            origin,
             paths: changedPaths === undefined ? null : [...changedPaths]
         })
         const operation = deleted.get(leaf.uuid) === leaf ? 'delete' : 'write'
@@ -201,8 +197,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
                 if (pendingChanges[leaf.uuid] || leaf[revision] !== record.revision) {
                     // Reconcile the entire leaf again: asynchronous index work may
                     // have observed more than one mutation during this batch.
-                    enqueue(leaf, { operation: deleted.get(leaf.uuid) === leaf ? 'delete' : 'write',
-                        revision: leaf[revision], origin: pendingChanges[leaf.uuid]?.origin ?? record.origin, paths: null }, true)
+                    enqueue(leaf, { revision: leaf[revision], paths: null }, true)
                     continue
                 }
             }
@@ -309,7 +304,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         if (scheduled) cancelDefer(scheduled)
         scheduled = undefined
         do { await drain() } while (pendingCount)
-        await storeChanges()
+        await serializeIndex(() => storeChanges())
     }
 
     async function visitRange(key, valueType, { min, max, branchUuid } = {}, visit) {
@@ -460,7 +455,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
                 db.config.roots = structuredClone(roots)
                 configurationDirty = true
                 touchRevision(db.config)
-                await storeChanges()
+                await serializeIndex(() => storeChanges())
             } finally { await activity.release() }
         },
         restoreLeaf, close, pendingIndex, get indexError() { return indexError }, operation: beginOperation, readIndex, getRootBranchRefs }
