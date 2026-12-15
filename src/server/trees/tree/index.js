@@ -54,7 +54,7 @@ export class Tree {
         this.uuid = options.uuid
         this.path = options.path ?? options.basePath ?? options.directory
         if (typeof this.uuid !== 'string' || !this.uuid) throw new TypeError('Tree.init requires a primary branch UUID')
-        const stored = this.#persistence ? await this.persistence.execute({ operation: 'read', kind: 'root', organizationId: this.organizationId ?? this.uuid, root: this.uuid, uuid: this.uuid, path: this.path }) : undefined
+        const stored = this.#persistence ? await this.persistence.execute({ operation: 'read', kind: 'root', organizationId: this.organizationId ?? this.uuid, root: this.uuid, uuid: this.uuid, roots: this.roots, path: this.path }) : undefined
         const config = stored === undefined ? structuredClone(options) : JSON.parse(stored)
         if (!isRecord(config) || !isRecord(config.roots) || config.uuid !== this.uuid)
             throw new Error(`Invalid persisted tree configuration: ${this.uuid}`)
@@ -129,7 +129,7 @@ export class Tree {
     }
 
     #attachStorage() {
-        const local = new BranchStorage(request => this.persistence.execute({ organizationId: this.organizationId ?? this.uuid, root: this.uuid, uuid: this.uuid, path: this.path, ...request }), undefined, {
+        const local = new BranchStorage(request => this.persistence.execute({ organizationId: this.organizationId ?? this.uuid, root: this.uuid, uuid: this.uuid, roots: this.roots, path: this.path, ...request }), undefined, {
             referenceLeaf: id => this.#database.leaves.reference(id) ?? this.#database.deleted?.get(id),
             resolveLeaf: async id => await this.#database.leaves.get(id) ?? this.#database.deleted?.get(id)
         })

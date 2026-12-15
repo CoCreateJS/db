@@ -74,7 +74,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
     }
     async function submit(request) {
         const result = await owner.persistence.execute({ organizationId: owner.organizationId ?? owner.uuid,
-            root: owner.uuid, path: owner.path, ...request })
+            root: owner.uuid, roots: owner.roots, path: owner.path, ...request })
         if (result?.accepted === false || result?.success === false)
             throw Error('Persistence handoff failed: ' + request.uuid)
     }
