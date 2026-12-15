@@ -6,7 +6,7 @@ import { importResources } from './import.js'
 import { syncResources } from './sync.js'
 import { initStorage } from './storage.js'
 import { initAwareness } from './awareness.js'
-export { resolveAwareness, mirrorAwareness } from './awareness.js'
+export { mirrorAwareness } from './awareness.js'
 
 export async function init(options = {}) {
     const awareness = initAwareness(options)
@@ -100,7 +100,7 @@ export async function init(options = {}) {
         }
         if (request.localOnly || (operation !== 'list' && (await disk.deleted(request) || storage.deleted(request))))
             return operation === 'has' ? false : operation === 'list' ? [] : undefined
-        if (operation === 'read' && !request._dbAwareness) data = await awareness.acquire(request)
+        if (operation === 'read') data = await awareness.acquire(request)
         if (data === undefined || operation !== 'read') data = await storage.execute(request, data)
         if (operation === 'read' && data !== undefined) {
             if (storage.deleted(request)) return undefined

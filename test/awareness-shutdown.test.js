@@ -36,7 +36,7 @@ test('Awareness idle does not disable subsequent notifications', async () => {
         awarenessExecute: async () => { attempts++; throw new Error('test notification') },
         onError: error => errors.push(error) })
     const request = { operation: 'write', kind: 'leaf', organizationId: 'test-org', root: 'root', uuid: 'leaf' }
-    awareness.notify({ ...request, _dbAwareness: true })
+    awareness.notify({ ...request, roots: { storage: 'system', database: 'awareness' } })
     assert.equal(await awareness.idle(), false)
     assert.equal(attempts, 0)
     awareness.notify(request)

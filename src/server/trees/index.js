@@ -130,7 +130,6 @@ export class Trees {
             tree = new Tree()
             tree.uuid = uuid
             tree.organizationId = entry.uuid
-            tree.awarenessRootPrimary = entry.roots?.storage?.uuid
             if (this.options.persistence) tree.persistence = this.options.persistence
             if (this.options.planner) tree.planner = this.options.planner
             if (this.options.execute) tree.execute = this.options.execute
@@ -428,19 +427,19 @@ export class Trees {
         entry.rootNamesByUuid = namesByUuid
         await this.#save(entry, { serverId, workerId })
         const trees = new Map()
-        for (const { primary, rootName } of entries) {
-            let names = trees.get(primary)
-            if (!names) trees.set(primary, names = [])
-            names.push(rootName)
+        for (const { primary, rootName, logicalRoots } of entries) {
+            let tree = trees.get(primary)
+            if (!tree) trees.set(primary, tree = { names: [], logicalRoots })
+            tree.names.push(rootName)
         }
-        for (const [primary, names] of trees) {
+        for (const [primary, { names, logicalRoots }] of trees) {
             const rootName = names.find(name => roots[name])
             if (!rootName) {
                 await this.#executeTree(entry, { operation: 'drop', uuid: primary })
                 continue
             }
             const config = this.#treeConfiguration(entry, primary, rootName)
-            await this.#executeTree(entry, { operation: 'configure', uuid: primary, logicalRoots: entries.find(entry => entry.primary === primary)?.logicalRoots, config, roots: config.roots })
+            await this.#executeTree(entry, { operation: 'configure', uuid: primary, logicalRoots, config, roots: config.roots })
         }
         return structuredClone(path === undefined ? entry.roots : entry.roots[path])
     }
@@ -463,7 +462,7 @@ export class Trees {
     }
 
     #run(entry, primary, request, root = String(request.execute ?? '').split('.')[0]) {
-        const { uuid, roots: logicalRoots } = typeof primary === 'string' ? { uuid: primary } : primary
+        const { uuid, roots: logicalRoots } = primary
         return this.#executeTree(entry, { operation: 'execute', uuid, root, request, logicalRoots })
     }
 
@@ -533,8 +532,7 @@ export class Trees {
                     if (!pending) {
                         pending = (async () => {
                             const result = await this.#run(entry, { uuid: primary, roots }, { execute: `${root}.create`, [root]: { name: ref.name }, serverId: payload.serverId, workerId: payload.workerId,
-                                by: payload.by, userId: payload.userId, clientId: payload.clientId,
-                                ...(payload._dbAwareness ? { _dbAwareness: true } : {}) })
+                                by: payload.by, userId: payload.userId, clientId: payload.clientId })
                             if (!result.success) throw new Error(result.error.join(', '))
                             return result[root]
                         })()
