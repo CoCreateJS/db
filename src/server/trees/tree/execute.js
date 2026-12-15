@@ -258,8 +258,13 @@ export default async function execute(request = {}) {
                 if (!tree.matchesRoot(root, existing) || filter) throw new Error('Leaf UUID already exists')
                 await operate(existing, value)
             } else {
-                if (definitions) await validate(value, definitions, { tree: this, request, operation: 'create' })
-                const created = await tree.createLeaf(root, value, origin)
+                const { uuid, $update, ...fields } = value
+                const candidate = uuid === undefined ? {} : { uuid }
+                if (createUpdate(candidate, structuredClone({ ...fields, ...request.$update, ...$update })) === false)
+                    throw new Error('Invalid update')
+                if (uuid !== undefined) candidate.uuid = uuid
+                if (definitions) await validate(candidate, definitions, { tree: this, request, operation: 'create' })
+                const created = await tree.createLeaf(root, candidate, origin)
                 output.push(created)
                 awareness.add(created.parent ?? this.uuid)
             }
