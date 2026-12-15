@@ -145,7 +145,7 @@ export default async function execute(request = {}) {
             }
             for (const leaf of await tree.createLeaves(root, values, origin)) {
                 output.push(leaf)
-                addAwareness(leaf, awareness, true)
+                awareness.add(leaf.parent ?? this.uuid)
             }
             return result(true)
         }
@@ -214,7 +214,8 @@ export default async function execute(request = {}) {
                     break
                 }
             }
-            addAwareness(leaf, awareness, true)
+            if (operation === 'read') addAwareness(leaf, awareness, true)
+            else awareness.add(operation === 'update' && request.upsert === true ? leaf.parent ?? this.uuid : leaf.uuid)
             returned++
             if (returned >= limit) stopped = true
         }
@@ -260,7 +261,7 @@ export default async function execute(request = {}) {
                 if (definitions) await validate(value, definitions, { tree: this, request, operation: 'create' })
                 const created = await tree.createLeaf(root, value, origin)
                 output.push(created)
-                addAwareness(created, awareness, true)
+                awareness.add(created.parent ?? this.uuid)
             }
         } else if (operation === 'update' && matched === 0 && !filter) {
             throw new Error(refs.length ? `${root} not found` : `${root}.update requires identity or filter`)

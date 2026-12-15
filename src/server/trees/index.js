@@ -638,10 +638,12 @@ export class Trees {
                         if (!result.success) return result
                         response[target].push(...result[target])
                         if (result.$update) (response.$update ??= []).push(...result.$update)
+                        response.awareness.push(...result.awareness)
                     }
-                    response.awareness.push(leaf.uuid)
+                    if (operation === 'read') response.awareness.push(leaf.uuid)
                 }
             }
+            if (primaries.length > 1) response.awareness = [...new Set(response.awareness)]
             if (response.success && operation === 'delete') for (const leaf of response[target])
                 if (Object.values(entry.roots).some(root => root.parent === entry.roots[target].uuid))
                     await this.#executeTree(entry, { operation: 'drop', uuid: leaf.uuid })
