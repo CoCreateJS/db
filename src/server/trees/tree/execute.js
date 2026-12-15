@@ -1,16 +1,31 @@
-import { applyUpdate, queryData, searchData, sortData } from '@cocreate/utils'
+import { applyUpdate, createUpdate, queryData, searchData, sortData } from '@cocreate/utils'
 import { updateLeaf } from './leaves.js'
 import { treeContexts } from './context.js'
+import validateIndexes from '../validators.js'
 
 const methods = new Set(['create', 'read', 'update', 'delete'])
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 
-async function update(object, input, global = {}, origin) {
+async function validate(object, definitions, context) {
+    const errors = await validateIndexes(object, definitions, context)
+    if (errors.length) {
+        const error = new Error(errors.join(', '))
+        error.validationErrors = errors
+        throw error
+    }
+}
+
+async function update(object, input, global = {}, origin, definitions, context) {
     const { uuid, $update, ...fields } = input
     const patch = { ...fields, ...global, ...$update }
     let generated
     const result = await applyUpdate(object, patch, {
         apply: async (object, patch, reconciliation) => {
+            if (definitions) {
+                const candidate = structuredClone(object)
+                if (createUpdate(candidate, structuredClone(patch)) === false) throw new Error('Invalid update')
+                await validate(candidate, definitions, context)
+            }
             const previous = object.updated
             const result = await updateLeaf(object, patch, origin, reconciliation)
             if (reconciliation?.timestamp === undefined && object.updated !== previous)
@@ -50,6 +65,7 @@ function addAwareness(leaf, awareness, parent = false) {
 /** Default stateless execution path, called as tree.execute(payload). */
 export default async function execute(request = {}) {
     const tree = treeContexts.get(this)
+    const definitions = this.indexDefinitions
     const origin = { serverId: request.serverId, workerId: request.workerId,
         by: request.by ?? request.userId ?? request.clientId ?? request.serverId }
     let pagination
@@ -70,7 +86,7 @@ export default async function execute(request = {}) {
         }
         response.awareness = [...awareness]
         response.success = success
-        if (error) response.error = [error.message]
+        if (error) response.error = error.validationErrors ?? [error.message]
         return response
     }
 
@@ -102,6 +118,16 @@ export default async function execute(request = {}) {
             if (!values.length) {
                 tree.getPrimaryBranch(request)
                 return result(true)
+            }
+            if (definitions) {
+                const errors = []
+                for (const value of values)
+                    errors.push(...await validateIndexes(value, definitions, { tree: this, request, operation }))
+                if (errors.length) {
+                    const error = new Error(errors.join(', '))
+                    error.validationErrors = errors
+                    throw error
+                }
             }
             for (const leaf of await tree.createLeaves(root, values, origin)) {
                 output.push(leaf)
@@ -161,7 +187,7 @@ export default async function execute(request = {}) {
                     output.push(leaf)
                     break
                 case 'update': {
-                    const updated = await update(leaf, input, request.$update, origin)
+                    const updated = await update(leaf, input, request.$update, origin, definitions, definitions ? { tree: this, request, operation, previous: leaf } : undefined)
                     if (updated.mutation) (response.$update ??= []).push(updated.mutation)
                     output.push(updated.object)
                     break
@@ -215,6 +241,7 @@ export default async function execute(request = {}) {
                 if (!tree.matchesRoot(root, existing) || filter) throw new Error('Leaf UUID already exists')
                 await operate(existing, value)
             } else {
+                if (definitions) await validate(value, definitions, { tree: this, request, operation: 'create' })
                 const created = await tree.createLeaf(root, value, origin)
                 output.push(created)
                 addAwareness(created, awareness, true)
