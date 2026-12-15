@@ -35,7 +35,7 @@ async function fixture({ persistence = new MemoryDisk(), config, background = fa
         },
         hold() { held = true },
         release() { held = false; release() },
-        async close() { held = false; release(); await db.persistence?.close?.(); await db.trees.close() }
+        async close() { held = false; release(); await db.trees.close() }
     }
 }
 

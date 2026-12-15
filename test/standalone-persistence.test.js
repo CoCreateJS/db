@@ -26,20 +26,30 @@ test('standalone persistence exposes only execute and idle and drains latest CRU
     assert.equal(await persistence.execute(leaf('has')), false)
 })
 
-test('external writes receive data only after local materialization and default target resolution is empty', async t => {
+test('external writes receive data only after local materialization and default storage resolution is empty', async t => {
     const calls = []
     const target = { async execute(request) { calls.push(request); return true } }
-    const { persistence } = await fixture(t, { getTargets: async request => request.organizationId === 'org' ? [target] : [] })
+    const { persistence } = await fixture(t, { getStorages: async request => request.organizationId === 'org' ? [target] : [] })
     await persistence.execute(leaf('write', 'confirmed'))
     await persistence.idle()
     assert.ok(calls.some(request => request.operation === 'write' && request.data?.toString() === 'confirmed'))
+})
+
+
+test('legacy getTargets configuration is ignored', async t => {
+    const calls = []
+    const target = { async execute(request) { calls.push(request); return true } }
+    const { persistence } = await fixture(t, { getTargets: async () => [target] })
+    await persistence.execute(leaf('write', 'local-only'))
+    await persistence.idle()
+    assert.deepEqual(calls, [])
 })
 
 test('stale external reads cannot overwrite a newer local mutation', async t => {
     let resolveRemote
     const remote = new Promise(resolve => { resolveRemote = resolve })
     const target = { execute: async request => request.operation === 'read' ? remote : true }
-    const { persistence } = await fixture(t, { getTargets: async () => [target] })
+    const { persistence } = await fixture(t, { getStorages: async () => [target] })
     const staleRead = persistence.execute(leaf('read'))
     await new Promise(resolve => setTimeout(resolve, 5))
     await persistence.execute(leaf('write', 'new-local'))
@@ -71,7 +81,7 @@ test('startup recovers an unmaterialized incoming log record', async t => {
 test('origin identifiers retain local and external persistence ownership', async t => {
     const external = []
     const target = { async execute(request) { if (request.operation === 'read') return undefined; external.push(request); return true } }
-    const { persistence } = await fixture(t, { getTargets: async () => [target] })
+    const { persistence } = await fixture(t, { getStorages: async () => [target] })
     await persistence.execute(leaf('write', 'ordinary'))
     await persistence.execute({ ...leaf('write', 'worker-only'), uuid: 'worker-only', workerId: 4 })
     await persistence.execute({ ...leaf('write', 'server'), uuid: 'server', serverId: 'server-a' })
