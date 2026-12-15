@@ -99,9 +99,8 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         if (rootBranchRef.key !== '_tree') {
             tree.recoverRoot = () => recoverIndex(rootBranchRef)
             tree.persistRoot = async () => {
-                await storeChanges(undefined, db.local.takeChanges(tree))
                 syncRootBranchRef(tree)
-                await storeChanges(undefined, undefined, configurationChanged())
+                await storeChanges(undefined, db.local.takeChanges(tree), configurationChanged())
             }
         }
         const fields = db.tree
@@ -457,12 +456,8 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
             try {
                 db.config.roots = structuredClone(roots)
                 configurationDirty = true
-            touchRevision(db.config)
-                const config = configurationChanged()
-                if (config) {
-                    db.config.updated = { on: Date.now() }
-                    await submit({ operation: 'write', kind: 'root', uuid: owner.uuid, data: JSON.stringify(db.config) })
-                }
+                touchRevision(db.config)
+                await storeChanges(undefined, undefined, configurationChanged())
             } finally { await activity.release() }
         },
         restoreLeaf, close, pendingIndex, get indexError() { return indexError }, operation: beginOperation, readIndex, getRootBranchRefs }
