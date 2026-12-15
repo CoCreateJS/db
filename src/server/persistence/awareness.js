@@ -7,7 +7,11 @@ const awarenessArray = ({ kind }) => awarenessArrays.includes(kind) ? kind : und
 const awarenessUuid = (...identity) => 'awareness-' + createHash('sha256')
     .update(JSON.stringify(identity)).digest('hex').slice(0, 32)
 
-function isAwarenessResource(awareness, { kind, root, uuid }) {
+const awarenessAddress = Object.freeze({ storage: 'system', database: 'awareness' })
+
+function isAwarenessResource(awareness, { kind, root, uuid, roots }) {
+    if (roots?.storage === awarenessAddress.storage && roots?.database === awarenessAddress.database) return true
+    if (!awareness) return false
     return awareness.roots.has(root) || awareness.roots.has(uuid) ||
         uuid === awareness.storage || uuid === awareness.database ||
         ((kind === 'root' || kind === 'branch') && awareness.parentRoots.has(root))
@@ -25,7 +29,7 @@ export async function resolveAwareness(execute, organizationId) {
         const arrays = {}
         const roots = new Set()
         for (const name of awarenessArrays) {
-            const arrayRequest = { ...scope, storage: 'system', database: 'awareness',
+            const arrayRequest = { ...scope, ...awarenessAddress,
                 execute: 'db.array.read', array: { name } }
             let result = await execute(arrayRequest)
             let array = result.success && result.array?.find(value => value.name === name)
@@ -71,6 +75,7 @@ export async function mirrorAwareness(execute, server, request) {
     if (!['read', 'write', 'delete'].includes(operation)) return
     const array = awarenessArray(request)
     if (!array) return
+    if (isAwarenessResource(undefined, request)) return
     const awareness = await resolveAwareness(execute, organizationId)
     if (!awareness) return
     if (isAwarenessResource(awareness, request)) return
@@ -83,16 +88,16 @@ export async function mirrorAwareness(execute, server, request) {
     }
     const result = await execute({
         execute: operation === 'delete' ? 'db.object.delete' : 'db.object.update',
-        organizationId, storage: 'system', database: 'awareness',
-        array: { uuid: awareness.arrays[array].uuid },
+        organizationId, ...awarenessAddress,
+        array: { name: array },
         _dbAwareness: true,
         ...(operation === 'delete' ? {} : { upsert: true }),
         object
     })
     if (!result?.success) throw new Error(result?.error?.join?.(', ') || 'Awareness CRUD failed')
     if (operation !== 'delete') {
-        const workers = await execute({ execute: 'db.object.update', organizationId, storage: 'system',
-            database: 'awareness', array: { uuid: awareness.arrays[array].uuid }, _dbAwareness: true,
+        const workers = await execute({ execute: 'db.object.update', organizationId, ...awarenessAddress,
+            array: { name: array }, _dbAwareness: true,
             object: { uuid: identity, $addToSet: { workers: workerId } } })
         if (!workers?.success) throw new Error(workers?.error?.join?.(', ') || 'Awareness worker update failed')
         return workers
@@ -110,12 +115,12 @@ async function acquireAwareness(context, request) {
     if (!array || typeof server?.send !== 'function') return
     const awareness = typeof execute === 'function' ? resolvedAwareness.get(execute)?.get(organizationId) : undefined
     const payload = { execute: 'db.persistence.read', organizationId, kind, root, uuid, localOnly: true }
-    if (awareness && isAwarenessResource(awareness, request)) return
+    if (isAwarenessResource(awareness, request)) return
     if (awareness && server.id != null) {
         try {
             const result = await execute({
-                execute: 'db.object.read', organizationId, storage: 'system',
-                database: 'awareness', array: { uuid: awareness.arrays[array].uuid },
+                execute: 'db.object.read', organizationId, ...awarenessAddress,
+                array: { name: array },
                 _dbAwareness: true,
                 filter: { query: { root, resourceId: uuid, kind }, limit: 0 }
             })
@@ -147,7 +152,7 @@ export function initAwareness(options) {
     function notify(request) {
         if (typeof awarenessContext.awarenessExecute !== 'function') return
         const identity = resolvedAwareness.get(awarenessContext.awarenessExecute)?.get(request.organizationId)
-        if (identity && isAwarenessResource(identity, request)) return
+        if (isAwarenessResource(identity, request)) return
         if (request._dbAwareness || (request.kind === 'roots' && request.operation === 'read')) return
         let pending
         pending = Promise.resolve().then(() => mirrorAwareness(awarenessContext.awarenessExecute, awarenessContext.awarenessServer, request))
