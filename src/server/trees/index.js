@@ -529,7 +529,8 @@ export class Trees {
                     if (!pending) {
                         pending = (async () => {
                             const result = await this.#run(entry, primary, { execute: `${root}.create`, [root]: { name: ref.name }, serverId: payload.serverId, workerId: payload.workerId,
-                                by: payload.by, userId: payload.userId, clientId: payload.clientId })
+                                by: payload.by, userId: payload.userId, clientId: payload.clientId,
+                                ...(payload._dbAwareness ? { _dbAwareness: true } : {}) })
                             if (!result.success) throw new Error(result.error.join(', '))
                             return result[root]
                         })()
