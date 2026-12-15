@@ -122,7 +122,7 @@ export class Trees {
         })
     }
 
-    async #getTree(entry, uuid, config, ownedLayout = false) {
+    async #getTree(entry, uuid, config, ownedLayout = false, logicalRoots) {
         const tables = entry.trees
         let tree = tables.get(uuid)
         if (treeContexts.has(tree) && !entry.eviction) { this.#idle(entry, tree); tree = tables.get(uuid) }
@@ -136,6 +136,7 @@ export class Trees {
             if (this.options.execute) tree.execute = this.options.execute
             tables.set(uuid, tree)
         }
+        if (logicalRoots !== undefined) tree.roots = logicalRoots
         tree.active++
         try {
             if (!treeContexts.has(tree)) await tree.init(config)
@@ -269,7 +270,7 @@ export class Trees {
         this.scheduleHarvest()
     }
 
-    async #executeTree(entry, { operation, uuid, config, request, uuids, roots, root, name }) {
+    async #executeTree(entry, { operation, uuid, config, request, uuids, roots, root, name, logicalRoots }) {
         const tables = entry.trees
         if (operation === 'drop') {
             const tree = tables.get(uuid)
@@ -284,9 +285,10 @@ export class Trees {
         // Disk-first and memory pressure still run the normal residency checks.
         if (!context || this.#treeLayouts.get(tree) !== layout || this.harvesting ||
             this.options.diskFirst || context.diskFirst) {
-            pending = this.#getTree(entry, uuid, config ?? this.#treeConfiguration(entry, uuid, root), true)
+            pending = this.#getTree(entry, uuid, config ?? this.#treeConfiguration(entry, uuid, root), true, logicalRoots)
             tree = tables.get(uuid) ?? await pending
         }
+        if (logicalRoots !== undefined) tree.roots = logicalRoots
         tree.active++
         try {
             if (pending) {
@@ -460,8 +462,9 @@ export class Trees {
         return { ...entry.treeOptions, uuid, roots, ...(parent === undefined ? {} : { parent: uuid }) }
     }
 
-    #run(entry, uuid, request, root = String(request.execute ?? '').split('.')[0]) {
-        return this.#executeTree(entry, { operation: 'execute', uuid, root, request })
+    #run(entry, primary, request, root = String(request.execute ?? '').split('.')[0]) {
+        const { uuid, roots: logicalRoots } = typeof primary === 'string' ? { uuid: primary } : primary
+        return this.#executeTree(entry, { operation: 'execute', uuid, root, request, logicalRoots })
     }
 
     #rootPath(entry, target) {
@@ -498,7 +501,7 @@ export class Trees {
                 const resolve = leaf => ({ uuid: leaf.uuid, roots: { ...roots, [root]: leaf.name } })
                 let leaves = []
                 if (ref?.name) {
-                    const leaf = await this.#executeTree(entry, { operation: 'findRoot', uuid: primary, root, name: ref.name })
+                    const leaf = await this.#executeTree(entry, { operation: 'findRoot', uuid: primary, logicalRoots: roots, root, name: ref.name })
                     if (leaf) {
                         if (primaries.length === 1) {
                             primaries[0] = resolve(leaf)
@@ -508,19 +511,19 @@ export class Trees {
                         next.push(resolve(leaf))
                         continue
                     }
-                    const found = await this.#run(entry, primary, { execute: `${root}.read`, [root]: { name: ref.name } }, root)
+                    const found = await this.#run(entry, { uuid: primary, roots }, { execute: `${root}.read`, [root]: { name: ref.name } }, root)
                     if (!found.success) throw new Error(found.error.join(', '))
                     leaves = found[root]
                     if (leaves.length > 1) throw new Error(`Conflicting structural identity: ${root}/${ref.name}`)
                 } else if (!ref) {
-                    const resident = await this.#executeTree(entry, { operation: 'listRoots', uuid: primary,
+                    const resident = await this.#executeTree(entry, { operation: 'listRoots', uuid: primary, logicalRoots: roots,
                         root })
-                    const found = await this.#run(entry, primary, { execute: `${root}.read`, filter: { query: {}, limit: 0 } })
+                    const found = await this.#run(entry, { uuid: primary, roots }, { execute: `${root}.read`, filter: { query: {}, limit: 0 } })
                     if (!found.success) throw new Error(found.error.join(', '))
                     leaves = [...new Map([...resident, ...found[root]].map(leaf => [leaf.uuid, leaf])).values()]
                 }
                 if (!leaves.length && ref?.uuid) {
-                    const found = await this.#run(entry, primary, { execute: `${root}.read`, [root]: { uuid: ref.uuid } })
+                    const found = await this.#run(entry, { uuid: primary, roots }, { execute: `${root}.read`, [root]: { uuid: ref.uuid } })
                     if (!found.success) throw new Error(found.error.join(', '))
                     leaves = found[root]
                 }
@@ -529,7 +532,7 @@ export class Trees {
                     let pending = entry.resolving.get(key)
                     if (!pending) {
                         pending = (async () => {
-                            const result = await this.#run(entry, primary, { execute: `${root}.create`, [root]: { name: ref.name }, serverId: payload.serverId, workerId: payload.workerId,
+                            const result = await this.#run(entry, { uuid: primary, roots }, { execute: `${root}.create`, [root]: { name: ref.name }, serverId: payload.serverId, workerId: payload.workerId,
                                 by: payload.by, userId: payload.userId, clientId: payload.clientId,
                                 ...(payload._dbAwareness ? { _dbAwareness: true } : {}) })
                             if (!result.success) throw new Error(result.error.join(', '))
@@ -550,16 +553,16 @@ export class Trees {
 
     async #allTreeEntries(entry) {
         const entries = []
-        const visit = async (rootName, primary) => {
-            entries.push({ rootName, primary })
+        const visit = async (rootName, primary, logicalRoots = {}) => {
+            entries.push({ rootName, primary, logicalRoots })
             const resident = await this.#executeTree(entry, { operation: 'listRoots', uuid: primary,
-                config: this.#treeConfiguration(entry, primary, rootName), root: rootName })
-            const result = await this.#run(entry, primary, { execute: `${rootName}.read`, filter: { query: {}, limit: 0 } })
+                config: this.#treeConfiguration(entry, primary, rootName), root: rootName, logicalRoots })
+            const result = await this.#run(entry, { uuid: primary, roots: logicalRoots }, { execute: `${rootName}.read`, filter: { query: {}, limit: 0 } })
             if (!result.success) throw new Error(result.error.join(', '))
             const rootUuid = entry.roots[rootName].uuid
             const children = Object.entries(entry.roots).filter(([, root]) => root.parent === rootUuid)
             const leaves = [...new Map([...resident, ...result[rootName]].map(leaf => [leaf.uuid, leaf])).values()]
-            for (const leaf of leaves) for (const [child] of children) await visit(child, leaf.uuid)
+            for (const leaf of leaves) for (const [child] of children) await visit(child, leaf.uuid, { ...logicalRoots, [rootName]: leaf.name })
         }
         for (const [name, root] of Object.entries(entry.roots))
             if (root.parent === undefined) await visit(name, root.uuid)
@@ -628,7 +631,7 @@ export class Trees {
                     else {
                         if (operation === 'delete') await this.#assertRemovable(entry, leaf)
                         const original = inputs.find(value => value.uuid === leaf.uuid) ?? inputs[0] ?? {}
-                        const result = await this.#run(entry, leaf.parent ?? entry.roots[target].uuid, { ...payload, filter: undefined, [target]: { ...original, uuid: leaf.uuid } })
+                        const result = await this.#run(entry, primaries.find(primary => primary.uuid === (leaf.parent ?? entry.roots[target].uuid)), { ...payload, filter: undefined, [target]: { ...original, uuid: leaf.uuid } })
                         if (!result.success) return result
                         response[target].push(...result[target])
                         if (result.$update) (response.$update ??= []).push(...result.$update)
