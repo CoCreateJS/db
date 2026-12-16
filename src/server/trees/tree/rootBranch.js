@@ -36,6 +36,13 @@ export default class RootBranch extends Branches {
         return this
     }
 
+    async restoreSource(index, reference) {
+        await this.initialize()
+        this.entryCount = reference.count ?? 0
+        this.maximum = reference.max
+        return this.bindSource(index)
+    }
+
     async attach(index) {
         this.source = index
         await index.initialize()
@@ -82,12 +89,12 @@ export default class RootBranch extends Branches {
 
     metadata() {
         let node = this.rootBranch
-        while (node.branches) node = node.branches.at(-1)
-        const last = node.entries.at(-1)?.[1].at(-1)
+        while (node?.branches) node = node.branches.at(-1)
+        const last = node?.entries?.at(-1)?.[1].at(-1)
         return {
             count: this.entryCount,
             min: this.rootBranch.firstValue,
-            max: last?.lastValue
+            max: last?.lastValue ?? (this.entryCount ? this.maximum : undefined)
         }
     }
 
