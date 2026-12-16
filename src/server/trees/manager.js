@@ -27,15 +27,19 @@ function indexTree(tree, size, leafSize, entry, local, leaves, rootBranchRefs) {
     let index = types.get(valueType)
     if (!index) {
         const rootBranchRef = rootBranchRefs.find(ref => ref.key === entry.key && ref.type === valueType)
-        index = new Branches(size, local, entry.key, leafSize, rootBranchRef?.uuid, { independent: !rootBranchRef })
+        const rootDirectory = rootBranchRef?.kind === 'rootBranch'
+        index = new Branches(size, local, entry.key, leafSize,
+            rootDirectory ? undefined : rootBranchRef?.uuid,
+            { independent: !rootBranchRef || rootDirectory })
         types.set(valueType, index)
         index.rootBranchRef = rootBranchRef ?? { key: entry.key, type: valueType, uuid: index.rootBranch?.uuid }
         if (!rootBranchRef) rootBranchRefs.push(index.rootBranchRef)
         index.valueType = valueType
         index.resolveLeaf = async id => await leaves.get(id)
         if (!rootBranchRef) {
-            const directory = new RootBranch(index.rootDirectorySize ?? 5120).bindSource(index)
+            const directory = new RootBranch(index.rootDirectorySize ?? 5120, local).bindSource(index)
             index.rootBranchRef.uuid = directory.rootBranch.uuid
+            index.rootBranchRef.kind = 'rootBranch'
         }
     }
     return index
@@ -49,7 +53,9 @@ async function insertEntry(tree, size, leafSize, entry, local, leaves, rootBranc
 
 export async function attachDirectory(index, size = index.rootDirectorySize ?? 5120) {
     if (index.directory) return index.directory
-    index.directoryInitializing ??= new RootBranch(size).attach(index)
+    index.directoryInitializing ??= index.rootBranchRef?.kind === 'rootBranch'
+        ? new RootBranch(size, index.local, index.rootBranchRef.uuid).restoreSource(index, index.rootBranchRef)
+        : new RootBranch(size, index.local).attach(index)
     return index.directoryInitializing
 }
 
@@ -104,7 +110,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
     async function storeChanges(leaves, branches, config) {
         const pending = []
         for (const uuid in leaves) pending.push(submit({ ...leaves[uuid], kind: 'leaf', uuid }))
-        for (const uuid in branches) pending.push(submit({ ...branches[uuid], kind: 'branch', uuid }))
+        for (const uuid in branches) pending.push(submit({ kind: 'branch', ...branches[uuid], uuid }))
         if (config) {
             db.config.updated = { on: Date.now() }
             pending.push(submit({ operation: 'write', kind: 'root', uuid: owner.uuid, revision: touchRevision(db.config), data: JSON.stringify(db.config) }))
@@ -115,7 +121,9 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
     }
     for (const rootBranchRef of db.config.indexes) {
         if (!rootBranchRef || typeof rootBranchRef.key !== 'string' || typeof rootBranchRef.type !== 'string' || typeof rootBranchRef.uuid !== 'string') throw Error('Invalid root branch reference')
-        const tree = new Branches(size,db.local,rootBranchRef.key,leafSize,rootBranchRef.uuid)
+        const rootDirectory = rootBranchRef.kind === 'rootBranch'
+        const tree = new Branches(size, db.local, rootBranchRef.key, leafSize,
+            rootDirectory ? undefined : rootBranchRef.uuid, { independent: rootDirectory })
         tree.rootBranchRef = rootBranchRef
         tree.valueType = rootBranchRef.type
         tree.resolveLeaf = async id => await db.leaves.get(id)
@@ -273,7 +281,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
             { count: root.length, min: root.firstValue, max: root.lastValue }
         if (ref.uuid !== root.uuid || ref.count !== metadata.count ||
             !Object.is(ref.min, metadata.min) || !Object.is(ref.max, metadata.max)) {
-            Object.assign(ref, { uuid: root.uuid, ...metadata })
+            Object.assign(ref, { uuid: root.uuid, ...(tree.directory && { kind: 'rootBranch' }), ...metadata })
             configurationDirty = true
             touchRevision(db.config)
         }
@@ -281,7 +289,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
 
     function syncRootBranchRefs() {
         for (const types of db.tree.values())
-            for (const tree of types.values()) if (tree.initialized) syncRootBranchRef(tree)
+            for (const tree of types.values()) if (tree.initialized && (tree.directory || tree.rootBranch)) syncRootBranchRef(tree)
     }
 
     async function recoverIndex(ref) {
@@ -322,7 +330,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
             const rootBranch = index?.initialized ? index.rootBranch : undefined
             if (index?.directory) return { ...rootBranchRef, primary: owner.uuid,
                 ...index.directory.metadata(),
-                ...(includeBranches && { branches: [...index.directory.terminals.values()].map(({directoryEntry: {uuid,length,firstValue,lastValue,firstUuid,lastUuid}}) => ({uuid,length,firstValue,lastValue,firstUuid,lastUuid})) }) }
+                ...(includeBranches && { branches: index.directory.residentReferences() }) }
             return { ...rootBranchRef, primary: owner.uuid,
                 count: rootBranch?.length ?? rootBranchRef.count,
                 min: rootBranch ? rootBranch.firstValue : rootBranchRef.min,
@@ -340,6 +348,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
             const value = values ? values.get(key) : getValueFromObject(leaf, key)
             const index = readIndex(key, type(value))
             if (!index) continue
+            await attachDirectory(index)
             const entry = await index.lookup(value, leaf.uuid)
             if (entry) attachIndexEntry(leaf, entry)
         }
@@ -366,7 +375,9 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         await attachDirectory(index)
         let count = 0
         for (const range of ranges) {
-            const branch = range.branchUuid ? index.directory?.terminals.get(range.branchUuid) ?? await index.findUuid(range.branchUuid) : undefined
+            const branch = range.branchUuid
+                ? await index.directory.findTerminal(range.branchUuid, range.min, range.max)
+                : undefined
             if (range.branchUuid && !branch) continue
             for await (const entry of index.scan(range.min, range.max, branch)) {
                 const leaf = await getLeaf(entry.uuid)

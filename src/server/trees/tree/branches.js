@@ -97,7 +97,7 @@ class Branch {
     getData(){
         if(this.onDisk)throw Error('Index must be loaded before serialization');const data={created:this.created,updated:this.updated,parent:this.parent?.getUuid()??this.parentUuid??null,previous:this.neighborUuid(-1)??this.previousUuid??null,next:this.neighborUuid(1)??this.nextUuid??null,length:this.length,firstValue:this.firstValue,lastValue:this.lastValue,firstUuid:this.firstUuid,lastUuid:this.lastUuid}
         if(this.branches)data.branches=this.branches.map(p=>this.tree.reference(p))
-        else data.entries=this.entries.map(([value,entries])=>[value,entries.map(entry=>entry.uuid)])
+        else data.entries=this.entries.map(([value,entries])=>[value,entries.map(entry=>this.tree.serializeEntry?.(entry) ?? this.tree.local?.serialize(entry) ?? entry.uuid)])
         return data
     }
     reference(){return {uuid:this.getUuid(),length:this.length,firstValue:this.firstValue,lastValue:this.lastValue,firstUuid:this.firstUuid,lastUuid:this.lastUuid}}
@@ -136,7 +136,7 @@ export class Branches {
     async initialize() {
         if (this.initialized) return this
         this.initializing ??= (async () => {
-            const data = await this.local.readByUuid(this.rootBranchUuid)
+            const data = await this.local.readByUuid(this.rootBranchUuid, this.kind)
             if (data !== undefined) {
                 this.rootBranch.restore(data)
                 this.initialized = true
@@ -174,7 +174,7 @@ export class Branches {
         const ref=parent.branches[index]
         if(ref instanceof Branch)return ref.toMemory()
         if(!ref||typeof ref.uuid!=='string')throw Error('Invalid child index reference')
-        const data=await this.local?.readByUuid(ref.uuid)
+        const data=await this.local?.readByUuid(ref.uuid, this.kind)
         if (data === undefined) throw missingBranch(ref.uuid, this.key)
         if(parent.branches[index] instanceof Branch)return parent.branches[index].toMemory()
         const node=new Branch(parent,this,{uuid:ref.uuid})
@@ -183,7 +183,10 @@ export class Branches {
         return node
     }
     async findUuid(id,node=this.rootBranch){
-        if (this.directory) return this.directory.terminals.get(id)?.toMemory()
+        if (this.directory) {
+            const resident = this.local?.resident.get(id) ?? this.directory.terminals.get(id)
+            return resident?.tree === this && !resident.onDisk ? resident : undefined
+        }
         if(node.uuid===id)return node
         await node.toMemory()
         if(!node.branches)return undefined
@@ -194,7 +197,10 @@ export class Branches {
         }
     }
     async findUuidDeep(id,node=this.rootBranch){
-        if (this.directory) return this.directory.terminals.get(id)?.toMemory()
+        if (this.directory) {
+            const resident = this.local?.resident.get(id) ?? this.directory.terminals.get(id)
+            return resident?.tree === this && !resident.onDisk ? resident : undefined
+        }
         if(node.uuid===id)return await node.toMemory()
         node=await node.toMemory()
         if(!node.branches)return undefined
@@ -212,7 +218,7 @@ export class Branches {
         if(resident)return resident
         if(!this.local)return undefined
         let data
-        try{data=await this.local.readByUuid(id)}catch(error){if(error.code==='ENOENT'||error.name==='NotFoundError')return undefined;throw error}
+        try{data=await this.local.readByUuid(id, this.kind)}catch(error){if(error.code==='ENOENT'||error.name==='NotFoundError')return undefined;throw error}
         if(!data)return undefined
         const parent=data.parent?(await this.findUuid(data.parent)??await this.loadUuid(data.parent)):null
         const node=new Branch(parent,this,{uuid:id})
@@ -382,7 +388,7 @@ export class Branches {
         if (!this.initialized) await this.initialize()
         if (!node && this.directory) {
             for await (const reference of this.directory.select(min, max)) {
-                const terminal = this.directory.terminals.get(reference.uuid)
+                const terminal = await this.directory.resolveTerminal(reference)
                 if (terminal) yield* this.scan(min, max, terminal)
             }
             return
@@ -427,21 +433,28 @@ export class Branches {
 }
 
 export class BranchStorage {
-    constructor(persistence, resolve, { resolveLeaf, referenceLeaf } = {}) {
+    constructor(persistence, resolve, { resolveLeaf, referenceLeaf, kind = 'branch', serializeEntry, restoreEntry } = {}) {
         this.persistence = persistence
+        this.kind = kind
+        this.serializeEntry = serializeEntry
+        this.restoreEntry = restoreEntry
         this.resolve = resolve
         this.referenceLeaf = referenceLeaf
         this.resolveLeaf = resolveLeaf
         this.resident = new Map()
         this.dirty = new Set()
-        this.pendingDiscards = new Set()
+        this.pendingDiscards = new Map()
         this.reads = 0
     }
 
     add(index) { this.pendingDiscards.delete(index.uuid); this.resident.set(index.uuid, index) }
     remove(index) { if (this.resident.get(index.uuid) === index) this.resident.delete(index.uuid) }
 
+    serialize(entry) { return this.serializeEntry ? this.serializeEntry(entry) : entry.uuid }
+
     restore(id, index, value) {
+        if (index.tree.restoreEntry) return index.tree.restoreEntry(id, index, value)
+        if (this.restoreEntry) return this.restoreEntry(id, index, value)
         if (this.resolveLeaf) return restoreIndexEntry(this.referenceLeaf(id), index, value, id)
         return this.resolve(id, index.tree.key)
     }
@@ -449,23 +462,23 @@ export class BranchStorage {
     takeChanges(tree) {
         const changes = Object.create(null)
         if (!tree) {
-            for (const uuid of this.pendingDiscards) changes[uuid] = { operation: 'delete' }
+            for (const [uuid, kind] of this.pendingDiscards) changes[uuid] = { operation: 'delete', kind }
             this.pendingDiscards.clear()
         }
         for (const index of this.dirty) {
             if (tree && index.tree !== tree) continue
             this.dirty.delete(index)
             if (this.resident.get(index.uuid) !== index) continue
-            changes[index.uuid] = { operation: 'write', revision: index[revision], data: index.getFile().content }
+            changes[index.uuid] = { operation: 'write', kind: index.tree.kind ?? this.kind, revision: index[revision], data: index.getFile().content }
         }
         return changes
     }
 
-    read(index) { return this.readByUuid(index.uuid) }
+    read(index) { return this.readByUuid(index.uuid, index.tree.kind) }
 
-    async readByUuid(id) {
+    async readByUuid(id, kind = this.kind) {
         if (this.pendingDiscards.has(id)) return undefined
-        const content = await this.persistence({ operation: 'read', kind: 'branch', uuid: id })
+        const content = await this.persistence({ operation: 'read', kind, uuid: id })
         this.reads++
         if (content == null || typeof content === 'string' && !content.trim()) return undefined
         return JSON.parse(content) ?? undefined
@@ -474,7 +487,7 @@ export class BranchStorage {
     discard(index) {
         this.remove(index)
         this.dirty.delete(index)
-        this.pendingDiscards.add(index.uuid)
+        this.pendingDiscards.set(index.uuid, index.tree.kind ?? this.kind)
         index.onDisk = false
     }
 }

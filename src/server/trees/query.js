@@ -77,10 +77,11 @@ export default async function* getLeaves(plan, operation) {
         }
         return universe
     }
-    const inScope = uuid => {
+    const inScope = async uuid => {
         if (universe) return universe.has(uuid)
         if (!rootIndex) return false
         if (rootIndex.lookupResident(plan.target, uuid)) return true
+        await this.populateRootBranch('_tree', 'string')
         return rootIndex.lookup(plan.target, uuid)
     }
     const fieldEntries = async function* (node) {
@@ -156,6 +157,7 @@ export default async function* getLeaves(plan, operation) {
         if (equal?.every(scalar)) {
             for (const value of equal) for (const source of node.sources) {
                 if (source.type !== type(value)) continue
+                await this.populateRootBranch(source.key, source.type)
                 const index = this.readIndex(source.key, source.type)
                 const entry = index.lookupResident(value, uuid) ?? await index.lookup(value, uuid)
                 if (entry && queryData({ value: entry.value }, { value: node.condition })) return true

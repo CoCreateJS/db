@@ -181,8 +181,8 @@ export class Tree {
         for (const types of this.#database.tree.values()) {
             for (const index of types.values()) {
                 await attachDirectory(index, this.#database.config.rootBranchSize ?? 5120)
-                const branch = await index.findUuidDeep(uuid)
-                if (branch) return index.reference(branch)
+                for (const reference of await index.directory.references())
+                    if (reference.uuid === uuid) return reference
             }
         }
         return undefined
@@ -193,7 +193,7 @@ export class Tree {
         const index = this.#database.tree.get(key)?.get(type)
         if (!index) return
         await this.#populateRootBranch(key, type)
-        const branch = branchUuid ? index.directory?.terminals.get(branchUuid) ?? await index.findUuid(branchUuid) : undefined
+        const branch = branchUuid ? await index.directory.findTerminal(branchUuid, min, max) : undefined
         if (branchUuid && !branch) return
         yield* index.scan(min, max, branch)
     }

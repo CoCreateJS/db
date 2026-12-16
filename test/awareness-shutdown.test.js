@@ -58,6 +58,7 @@ test('Awareness excludes its logical hierarchy and shared top-level reads', asyn
     awareness.notify({ ...request, operation: 'write', roots: { storage: 'system', database: 'awareness', array: 'leaf' } })
     awareness.notify({ ...request, operation: 'read', roots: { storage: 'system' } })
     awareness.notify({ ...request, operation: 'read', roots: {} })
+    awareness.notify({ ...request, operation: 'write', kind: 'rootBranch', roots: { storage: 'app' } })
     assert.equal(await awareness.idle(), false)
     assert.equal(attempts, 0)
 })

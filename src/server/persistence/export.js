@@ -17,7 +17,7 @@ export async function exportResources(request, { list, execute, write }) {
             Array.isArray(root) ? root : [root]
         for await (const root of roots) {
             await transfer({ organizationId, root, kind: 'root', uuid: root })
-            for (const kind of ['branch', 'leaf']) {
+            for (const kind of ['branch', 'rootBranch', 'leaf']) {
                 for await (const uuid of list({ organizationId, root, kind }))
                     await transfer({ organizationId, root, kind, uuid })
             }
