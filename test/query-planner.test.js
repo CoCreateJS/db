@@ -493,3 +493,32 @@ test('bounded sorted prefix agrees with full Utils sorting and retains total cou
         }
     }
 })
+
+test('group and key apply after sorting and before and after pagination respectively', async () => {
+    const { tree, primary } = await fixture()
+    try {
+        for (const cold of [false, true]) {
+            if (cold) await tree.harvest({ uuid: primary })
+            const filter = { sort: [{ key: 'rank', direction: 'asc' }],
+                group: [{ key: 'team', limit: 1 }], startingIndex: 1, limit: 1,
+                key: { uuid: 1, 'profile.city': 1 } }
+            const result = await read(tree, filter)
+            assert.equal(result.success, true, result.error?.join('; '))
+            assert.deepEqual(result.object, [{ uuid: 'leaf-0001', profile: { city: 'Lima' } }])
+            assert.equal(result.filter.count, 3)
+            assert.equal(result.filter.index, 2)
+            const full = await tree.execute({ ...scope, execute: 'object.read', object: { uuid: 'leaf-0001' } })
+            assert.equal(full.object[0].team, 'red')
+            assert.equal(full.object[0].rank, 1)
+            const excluded = await read(tree, { query: { uuid: 'leaf-0001' }, key: { 'profile.city': 0, rank: 0 } })
+            assert.equal(excluded.success, true)
+            assert.equal(Object.hasOwn(excluded.object[0], 'rank'), false)
+            assert.deepEqual(excluded.object[0].profile, {})
+            const empty = await read(tree, { ...filter, startingIndex: 10 })
+            assert.equal(empty.filter.count, 3)
+            assert.deepEqual(empty.object, [])
+        }
+        const invalid = await read(tree, { group: { key: 'team', limit: -1 } })
+        assert.equal(invalid.success, false)
+    } finally { await tree.close() }
+})
