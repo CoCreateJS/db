@@ -490,7 +490,14 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
     return { create, createMany, getLeaf, hasLeaf, awaitIndex,
         findRoot: async (root, name) => {
             const id = names.get(JSON.stringify([root, name]))
-            return id === undefined ? undefined : await getLeaf(id)
+            if (id !== undefined) return await getLeaf(id)
+            const index = readIndex('name', 'string')
+            if (!index) return
+            await attachDirectory(index)
+            for await (const entry of index.scan(name, name)) {
+                const leaf = await getLeaf(entry.uuid)
+                if (leaf?._tree === root && leaf.name === name) return leaf
+            }
         },
         listRoots: async root => {
             const result = []
@@ -505,7 +512,10 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         async hasRoot(root) {
             for (const leaf of Map.prototype.values.call(db.leaves)) if (leaf._tree === root) return true
             const index = readIndex('_tree', 'string')
-            if (index) for await (const entry of index.scan(root, root)) if (!deleted.has(entry.uuid)) return true
+            if (index) {
+                await attachDirectory(index)
+                for await (const entry of index.scan(root, root)) if (!deleted.has(entry.uuid)) return true
+            }
             return false
         },
         async configureRoots(roots) {
