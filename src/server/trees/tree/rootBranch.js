@@ -34,33 +34,38 @@ export default class RootBranch extends Branches {
         return this
     }
 
+    async updateTerminal(branch, active = true) {
+        const previous = this.references.get(branch.uuid)
+        if (previous) await this.remove(previous)
+        this.references.delete(branch.uuid)
+        this.terminals.delete(branch.uuid)
+        if (active && !branch.branches && branch.length) {
+            this.references.set(branch.uuid, await this.addBranch(branch))
+            this.terminals.set(branch.uuid, branch)
+        }
+    }
+
     async reconcile() {
         const index = this.source
         const changes = [...index.changedBranches]
         for (const node of changes) index.changedBranches.delete(node)
-        for (const node of changes) {
-            const previous = this.references.get(node.uuid)
-            if (previous) {
-                await this.remove(previous)
-                this.references.delete(node.uuid)
-                this.terminals.delete(node.uuid)
-            }
-            if (!node.branches && node.length && (node.parent || node === index.rootBranch)) {
-                this.references.set(node.uuid, await this.addBranch(node))
-                this.terminals.set(node.uuid, node)
-            }
-        }
+        for (const node of changes)
+            await this.updateTerminal(node, Boolean(node.parent || node === index.rootBranch))
         this.changedBranches.clear()
         return this
     }
 
     async splitTerminal(left, right) {
-        for (const branch of [left, right]) {
-            const previous = this.references.get(branch.uuid)
-            if (previous) await this.remove(previous)
-            this.references.set(branch.uuid, await this.addBranch(branch))
-            this.terminals.set(branch.uuid, branch)
-        }
+        await this.updateTerminal(left)
+        await this.updateTerminal(right)
+        this.source.changedBranches.delete(left)
+        this.source.changedBranches.delete(right)
+        this.changedBranches.clear()
+    }
+
+    async removeTerminal(branch) {
+        await this.updateTerminal(branch, false)
+        this.source.changedBranches.delete(branch)
         this.changedBranches.clear()
     }
 
