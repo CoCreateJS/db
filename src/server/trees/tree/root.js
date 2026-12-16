@@ -45,7 +45,7 @@ export default class Root extends Branches {
                 await this.updateTerminal(node)
             }
         }
-        if (index.rootBranch) await visit(index.rootBranch)
+        if (index.topBranch) await visit(index.topBranch)
         return this.bindSource(index)
     }
 
@@ -67,7 +67,7 @@ export default class Root extends Branches {
             this.entryCount += branch.directoryEntry.length
         }
         this.source.changedBranches.delete(branch)
-        let node = await this.rootBranch.toMemory()
+        let node = await this.topBranch.toMemory()
         while (node.branches) node = await this.resolveChild(node, node.branches.length - 1)
         this.maximum = node.entries.at(-1)?.[1].at(-1)?.lastValue
     }
@@ -96,17 +96,17 @@ export default class Root extends Branches {
                     for (const entry of entries) references.push(this.serializeEntry(entry))
             }
         }
-        visit(this.rootBranch)
+        visit(this.topBranch)
         return references
     }
 
     metadata() {
-        let node = this.rootBranch
+        let node = this.topBranch
         while (node?.branches) node = node.branches.at(-1)
         const last = node?.entries?.at(-1)?.[1].at(-1)
         return {
             count: this.entryCount,
-            min: this.rootBranch.firstValue,
+            min: this.topBranch.firstValue,
             max: last?.lastValue ?? (this.entryCount ? this.maximum : undefined)
         }
     }
@@ -151,7 +151,7 @@ export default class Root extends Branches {
         // The preceding start-value group can overlap the lower bound.
         let start = min
         if (min !== undefined) {
-            let node = await this.rootBranch.toMemory()
+            let node = await this.topBranch.toMemory()
             let predecessor
             while (node.branches) {
                 const at = lower(node.branches, min, (ref, value) =>
