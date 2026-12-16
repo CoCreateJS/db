@@ -1,6 +1,5 @@
-import { byteLength } from './bytes.js'
 import { uuid, getValueFromObject } from '@cocreate/utils'
-import { serializeLeaf, createLeaf, initializeLeaf, bindIndexRestore, hasIndexEntry, attachIndexEntry, indexValues, type, deferLeaf, reconcileLeaf, removeIndexedEntry } from './tree/leaves.js'
+import { createLeaf, initializeLeaf, bindIndexRestore, hasIndexEntry, attachIndexEntry, indexValues, type, deferLeaf, reconcileLeaf, removeIndexedEntry } from './tree/leaves.js'
 import getLeaves from './query.js'
 import { Branches } from './tree/branches.js'
 import Root from './tree/root.js'
@@ -115,9 +114,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, r
         for (const uuid in branches) pending.push(submit({ kind: 'branch', ...branches[uuid], uuid }))
         if (config) {
             db.config.updated = { on: Date.now() }
-            const data = JSON.stringify(db.config)
-            db.config.bytes = byteLength(data)
-            pending.push(submit({ operation: 'write', kind: 'seed', uuid: owner.uuid, revision: touchRevision(db.config), data }))
+            pending.push(submit({ operation: 'write', kind: 'seed', uuid: owner.uuid, revision: touchRevision(db.config), data: db.config }))
         }
         const results = await Promise.allSettled(pending)
         const failed = results.find(result => result.status === 'rejected')
@@ -234,7 +231,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, r
                     continue
                 }
                 leaves[leaf.uuid] = { operation: record.operation, revision: record.revision, ...record.origin,
-                    ...(record.operation === 'write' ? { data: serializeLeaf(leaf) } : {}) }
+                    ...(record.operation === 'write' ? { data: leaf } : {}) }
             }
             await storeChanges(leaves, db.local?.takeChanges(), configurationChanged())
             indexed = true
