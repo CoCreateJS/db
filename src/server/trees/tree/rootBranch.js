@@ -53,14 +53,13 @@ export default class RootBranch extends Branches {
                 for (let i = 0; i < node.branches.length; i++)
                     await visit(await index.resolveChild(node, i))
             } else if (node.length) {
+                node.parent = null
+                node.parentUuid = null
                 await this.updateTerminal(node)
             }
         }
         if (index.rootBranch) await visit(index.rootBranch)
-        for (const branch of this.terminals.values()) {
-            branch.parent = null
-            branch.parentUuid = null
-        }
+
         return this.bindSource(index)
     }
 
@@ -74,7 +73,7 @@ export default class RootBranch extends Branches {
         this.terminals.delete(branch.uuid)
         if (active && !branch.branches && branch.length) {
             branch.directoryEntry = await this.addBranch(branch)
-            this.terminals.set(branch.uuid, branch)
+            if (!this.local) this.terminals.set(branch.uuid, branch)
             this.entryCount += branch.directoryEntry.length
         }
         this.source.changedBranches.delete(branch)
@@ -103,7 +102,7 @@ export default class RootBranch extends Branches {
         const branch = await this.source.loadUuid(reference.uuid)
         if (!branch) throw Error(`Missing terminal branch ${reference.uuid}`)
         branch.directoryEntry = reference
-        this.terminals.set(branch.uuid, branch)
+        if (!this.local) this.terminals.set(branch.uuid, branch)
         return branch
     }
 
