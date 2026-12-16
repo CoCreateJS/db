@@ -26,9 +26,26 @@ export class MemoryDisk {
             kind === 'seed' ? `${request.organizationId ?? ''}/${seed ?? ''}/seed.json` :
             kind === 'seeds' ? `${request.organizationId ?? ''}/seeds.json` : undefined
         this.events.push(`${kind}-${operation}`)
-        if (operation === 'read') return this.files.get(key)
+        if (operation === 'read') {
+            const source = this.files.get(key)
+            if (!request.structured || source == null) return source
+            const data = typeof source === 'string' ? JSON.parse(source) : structuredClone(source)
+            if (typeof source === 'string') data.bytes = Buffer.byteLength(source)
+            return data
+        }
         if (operation === 'has') return this.files.has(key)
-        if (operation === 'write') { this.files.set(key, request.data); return { accepted: true } }
+        if (operation === 'write') {
+            const value = request.data
+            let data = value
+            if (value && typeof value === 'object' && ['seeds', 'seed', 'root', 'branch', 'leaf'].includes(kind) && !ArrayBuffer.isView(value) && !(value instanceof ArrayBuffer)) {
+                data = JSON.stringify(typeof value.getData === 'function' ? await value.getData() : value)
+                const bytes = Buffer.byteLength(data)
+                if (typeof value.setBytes === 'function') value.setBytes(bytes)
+                else value.bytes = bytes
+            }
+            this.files.set(key, data)
+            return { accepted: true }
+        }
         if (operation === 'delete' || operation === 'invalidate') return this.files.delete(key)
         return undefined
     }
