@@ -4,7 +4,7 @@ import { Branches, lower, order } from './branches.js'
 export default class Root extends Branches {
     constructor(size = 5120, local = null, rootUuid) {
         super(size, local, 'firstValue', size, rootUuid)
-        this.kind = 'rootBranch'
+        this.kind = 'root'
         this.terminals = new Map()
         this.entryCount = 0
     }
