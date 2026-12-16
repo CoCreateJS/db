@@ -368,7 +368,7 @@ export class Trees {
     #save(entry, origin) {
         const persistence = this.options.persistence ?? emptyPersistence
         const request = { operation: 'write', kind: 'seeds', organizationId: entry.uuid, seed: entry.uuid, uuid: entry.uuid, path: entry.path, data: entry, ...origin }
-        persistence.execute(request)
+        persistence.execute(request)?.catch?.(() => {})
     }
 
     #setSeeds(entry, request) {
