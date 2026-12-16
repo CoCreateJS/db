@@ -327,7 +327,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
             const rootBranch = index?.initialized ? index.rootBranch : undefined
             if (index?.directory) return { ...rootBranchRef, primary: owner.uuid,
                 ...index.directory.metadata(),
-                ...(includeBranches && { branches: [...index.directory.terminals.values()].map(branch => branch.directoryEntry).map(({uuid,length,firstValue,lastValue,firstUuid,lastUuid}) => ({uuid,length,firstValue,lastValue,firstUuid,lastUuid})) }) }
+                ...(includeBranches && { branches: index.directory.residentReferences() }) }
             return { ...rootBranchRef, primary: owner.uuid,
                 count: rootBranch?.length ?? rootBranchRef.count,
                 min: rootBranch ? rootBranch.firstValue : rootBranchRef.min,
@@ -345,6 +345,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
             const value = values ? values.get(key) : getValueFromObject(leaf, key)
             const index = readIndex(key, type(value))
             if (!index) continue
+            await attachDirectory(index)
             const entry = await index.lookup(value, leaf.uuid)
             if (entry) attachIndexEntry(leaf, entry)
         }
@@ -371,7 +372,14 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         await attachDirectory(index)
         let count = 0
         for (const range of ranges) {
-            const branch = range.branchUuid ? index.directory?.terminals.get(range.branchUuid) ?? await index.findUuid(range.branchUuid) : undefined
+            let branch
+            if (range.branchUuid) {
+                for await (const reference of index.directory.select(range.min, range.max)) {
+                    if (reference.uuid !== range.branchUuid) continue
+                    branch = await index.directory.resolveTerminal(reference)
+                    break
+                }
+            }
             if (range.branchUuid && !branch) continue
             for await (const entry of index.scan(range.min, range.max, branch)) {
                 const leaf = await getLeaf(entry.uuid)
