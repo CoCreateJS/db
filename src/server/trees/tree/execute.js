@@ -188,7 +188,7 @@ export default async function execute(request = {}) {
             for await (const leaf of tree.getLeaves(plan, activity)) {
                 matched++
                 if (output.length >= limit) continue
-                output.push(leaf)
+                output.push(project ? project(leaf) : leaf)
                 addAwareness(leaf, awareness, true)
             }
             pagination.count = Math.max(matched, plan.count ?? plan.matched ?? 0)
