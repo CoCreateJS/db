@@ -34,7 +34,7 @@ function indexTree(tree, size, leafSize, entry, local, leaves, rootBranchRefs) {
         index.valueType = valueType
         index.resolveLeaf = async id => await leaves.get(id)
         if (!rootBranchRef) {
-            const directory = new RootBranch(index.rootDirectorySize ?? 5120).initializeSource(index)
+            const directory = new RootBranch(index.rootDirectorySize ?? 5120).bindSource(index)
             index.rootBranchRef.uuid = directory.rootBranch.uuid
         }
     }
@@ -322,7 +322,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
             const rootBranch = index?.initialized ? index.rootBranch : undefined
             if (index?.directory) return { ...rootBranchRef, primary: owner.uuid,
                 ...index.directory.metadata(),
-                ...(includeBranches && { branches: [...index.directory.terminals.values()].map(branch => branch.directoryEntry).map(({uuid,length,firstValue,lastValue,firstUuid,lastUuid}) => ({uuid,length,firstValue,lastValue,firstUuid,lastUuid})) }) }
+                ...(includeBranches && { branches: [...index.directory.terminals.values()].map(({directoryEntry: {uuid,length,firstValue,lastValue,firstUuid,lastUuid}}) => ({uuid,length,firstValue,lastValue,firstUuid,lastUuid})) }) }
             return { ...rootBranchRef, primary: owner.uuid,
                 count: rootBranch?.length ?? rootBranchRef.count,
                 min: rootBranch ? rootBranch.firstValue : rootBranchRef.min,

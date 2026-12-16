@@ -5,7 +5,7 @@ import RootBranch from '../src/server/trees/tree/rootBranch.js'
 
 function fixture() {
     const index = new Branches(8, null, 'value', 4, undefined, { independent: true })
-    const root = new RootBranch(3).initializeSource(index)
+    const root = new RootBranch(3).bindSource(index)
     return { index, root }
 }
 const entry = (value, id = value) => ({ value, uuid: String(id).padStart(8, '0') })
@@ -32,9 +32,11 @@ test('duplicate values, lookup, movement and empty index recreation', async () =
     for (const item of entries) await index.insert(item)
     assert.equal((await collect(index, 5, 5)).length, 20)
     for (const item of entries) assert.equal(await index.lookup(item.value, item.uuid), item)
+    assert.equal(await index.lookup(5, 'missing'), undefined)
+    assert.equal(await index.lookup(6, 'missing'), undefined)
     await index.move(entries[0], 9, () => { entries[0].value = 9 })
     assert.equal(await index.lookup(9, entries[0].uuid), entries[0])
-    for (const item of entries) await index.remove(item)
+    await Promise.all(entries.map(item => index.remove(item)))
     assert.deepEqual(root.metadata(), { count: 0, min: undefined, max: undefined })
     assert.equal(root.rootBranch.branches, undefined)
     assert.equal(root.rootBranch.length, 0)
@@ -42,6 +44,27 @@ test('duplicate values, lookup, movement and empty index recreation', async () =
     assert.deepEqual(await collect(index), [])
     await index.insert(entry(42))
     assert.deepEqual(await collect(index), [42])
+})
+
+test('attached directory detaches existing terminals and routes boundary lookups', async () => {
+    const index = new Branches(8, null, 'value', 4)
+    for (let value = 0; value < 80; value++) await index.insert(entry(value))
+    const root = await new RootBranch(3).attach(index)
+    assert.ok(root.terminals.size >= 20)
+    assert.equal(root.rootBranch.length, root.terminals.size)
+    for (const terminal of root.terminals.values()) assert.equal(terminal.parent, null)
+    assert.deepEqual(await collect(index, 38, 42), [38, 39, 40, 41, 42])
+    assert.equal((await index.lookup(40, entry(40).uuid))?.value, 40)
+    assert.equal(await index.lookup(40, 'absent'), undefined)
+    assert.equal(await index.lookup(-1, entry(-1).uuid), undefined)
+
+    for (const value of [-1, 40.5, 80]) await index.insert(entry(value, `edge-${value}`))
+    assert.deepEqual(await collect(index, -1, 80), [
+        -1, ...Array.from({length: 80}, (_, i) => i), 40.5, 80
+    ].sort((a, b) => a - b))
+    assert.equal(root.metadata().count, 83)
+    assert.equal(root.metadata().min, -1)
+    assert.equal(root.metadata().max, 80)
 })
 
 test('duplicate UUID order and direct terminal references survive root pages', async () => {

@@ -8,17 +8,6 @@ export default class RootBranch extends Branches {
         this.entryCount = 0
     }
 
-    async addBranch(branch) {
-        const reference = branch.reference()
-        // Order equal values by the first UUID while retaining the terminal UUID.
-        const entry = { ...reference, sortUuid: reference.firstUuid, value: reference.firstValue }
-        await this.insert(entry)
-        return entry
-    }
-    initializeSource(index) {
-        return this.bindSource(index)
-    }
-
     bindSource(index) {
         this.source = index
         index.changedBranches.clear()
@@ -28,10 +17,8 @@ export default class RootBranch extends Branches {
     }
 
     async attach(index) {
-        this.independent = independent
         this.source = index
         await index.initialize()
-        index.changedBranches.clear()
         const visit = async node => {
             node = await node.toMemory()
             if (node.branches) {
@@ -46,7 +33,7 @@ export default class RootBranch extends Branches {
             branch.parent = null
             branch.parentUuid = null
         }
-        return this.bindSource(index, independent)
+        return this.bindSource(index)
     }
 
     async updateTerminal(branch, active = true) {
@@ -58,7 +45,11 @@ export default class RootBranch extends Branches {
         branch.directoryEntry = undefined
         this.terminals.delete(branch.uuid)
         if (active && !branch.branches && branch.length) {
-            branch.directoryEntry = await this.addBranch(branch)
+            const reference = branch.reference()
+            // Order equal values by the first UUID while retaining the terminal UUID.
+            const directoryEntry = { ...reference, sortUuid: reference.firstUuid, value: reference.firstValue }
+            await this.insert(directoryEntry)
+            branch.directoryEntry = directoryEntry
             this.terminals.set(branch.uuid, branch)
             this.entryCount += branch.directoryEntry.length
         }
