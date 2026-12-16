@@ -325,8 +325,13 @@ function createStorage(access, {
                     if (stored !== undefined) return { cached: false, data: stored }
                 } catch (error) { if (!isMissingDiskError(error)) throw error }
             }
-            const data = typeof value === 'string' || ArrayBuffer.isView(value) || value instanceof ArrayBuffer
-                ? Buffer.from(value) : Buffer.from(await new Response(value).arrayBuffer())
+            let data
+            if (typeof value === 'string' || ArrayBuffer.isView(value) || value instanceof ArrayBuffer)
+                data = Buffer.from(value)
+            else if (value && ['seeds', 'seed', 'root', 'branch', 'leaf'].includes(resource.kind)) {
+                data = Buffer.from(JSON.stringify(typeof value.getData === 'function' ? value.getData() : value))
+                value.bytes = data.length
+            } else data = Buffer.from(await new Response(value).arrayBuffer())
             const result = await append(state, resource, path, data)
             return onlyIfMissing && result.accepted ? { cached: true } : result
         })
