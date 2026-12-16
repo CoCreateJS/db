@@ -14,6 +14,15 @@ export default class RootBranch extends Branches {
         await this.insert(entry)
         return entry
     }
+    initializeSource(index) {
+        this.independent = true
+        this.source = index
+        index.changedBranches.clear()
+        index.onBranchesChanged = () => this.reconcile()
+        index.directory = this
+        return this
+    }
+
     async attach(index, { independent = false } = {}) {
         this.independent = independent
         this.source = index
@@ -86,7 +95,7 @@ export default class RootBranch extends Branches {
         return { count, min, max }
     }
 
-    async locate(entry) {
+    async locateTerminal(entry) {
         let last
         for await (const reference of this.select(entry.value, undefined)) {
             const branch = this.terminals.get(reference.uuid)
