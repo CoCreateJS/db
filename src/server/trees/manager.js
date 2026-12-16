@@ -354,8 +354,8 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         if (!index.initialized) await index.initialize()
         let count = 0
         for (const range of ranges) {
-            const branch = range.branchUuid ? await index.findUuid(range.branchUuid) : index.rootBranch
-            if (!branch) continue
+            const branch = range.branchUuid ? index.directory?.terminals.get(range.branchUuid) ?? await index.findUuid(range.branchUuid) : undefined
+            if (range.branchUuid && !branch) continue
             for await (const entry of index.scan(range.min, range.max, branch)) {
                 const leaf = await getLeaf(entry.uuid)
                 if (!leaf || deleted.has(entry.uuid)) continue
