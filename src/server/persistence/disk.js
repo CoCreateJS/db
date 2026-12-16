@@ -10,9 +10,9 @@ function createStorage(access, {
     const logs = new Map()
     const closingHandles = new Set()
     let clearing
-    const scope = request => request.kind === 'file' || request.kind === 'roots'
+    const scope = request => request.kind === 'file' || request.kind === 'seeds'
         ? join(dirname(resolvePath(request)), 'log')
-        : join(dirname(resolvePath({ ...request, operation: 'read', kind: 'root', uuid: request.root })), 'log')
+        : join(dirname(resolvePath({ ...request, operation: 'read', kind: 'seed', uuid: request.root })), 'log')
     const empty = filename => ({ filename, array: [], length: 0 })
     function serial(state, fn) {
         state.pendingOperations++
@@ -391,17 +391,17 @@ function createStorage(access, {
 }
 
 
-const fileKinds = new Set(['file', 'leaf', 'branch', 'rootBranch', 'root', 'roots'])
+const fileKinds = new Set(['file', 'leaf', 'branch', 'root', 'seed', 'seeds'])
 const operations = new Set(['read', 'write', 'delete', 'has', 'list', 'clear', 'invalidate'])
 
 function validateShape({ operation, kind, uuid } = {}) {
     if (!operations.has(operation)) throw new Error(`Unsupported disk operation: ${operation}`)
 
     const directoryOperation = operation === 'list' || operation === 'clear'
-    if (operation === 'list' && ['root', 'branch', 'rootBranch', 'leaf'].includes(kind)) return { directoryOperation: false, kind }
+    if (operation === 'list' && ['seed', 'branch', 'root', 'leaf'].includes(kind)) return { directoryOperation: false, kind }
     const expectedKind = directoryOperation ? 'directory' : 'file'
     if (directoryOperation ? kind !== expectedKind : !fileKinds.has(kind)) throw new Error(`Disk ${operation} requires kind "${expectedKind}"`)
-    if (!directoryOperation && kind !== 'file' && kind !== 'roots' && (typeof uuid !== 'string' || !uuid))
+    if (!directoryOperation && kind !== 'file' && kind !== 'seeds' && (typeof uuid !== 'string' || !uuid))
         throw new TypeError(`Disk ${kind} requires uuid`)
     return { directoryOperation, kind }
 }
@@ -415,14 +415,14 @@ export function persistencePath(request) {
     if (organizationId !== undefined && (typeof organizationId !== 'string' || !organizationId))
         throw new TypeError('Disk organizationId must be a non-empty string')
     const organization = organizationId === undefined ? '' : `${encodeComponent(organizationId)}/`
-    if (operation === 'list' && kind === 'root') return organization
-    if (kind === 'roots') return `${organization}roots.json`
+    if (operation === 'list' && kind === 'seed') return organization
+    if (kind === 'seeds') return `${organization}seeds.json`
     if (typeof root !== 'string' || !root) throw new TypeError('Disk root, branch and leaf requests require root')
     const owner = `${organization}${encodeComponent(root)}/`
     if (operation === 'list') return owner + kind
-    if (kind === 'root') {
+    if (kind === 'seed') {
         if (uuid !== root) throw new Error('Root uuid must equal root')
-        return `${owner}root.json`
+        return `${owner}seed.json`
     }
     if (kind === 'branch' && uuid === root) throw new Error('Use root kind for the root resource')
     const id = kind === 'leaf' ? encodeUuid(uuid) : encodeComponent(uuid)
@@ -465,10 +465,10 @@ export async function initDisk(options, onMaterialized) {
         const path = resolvePath({ ...request, operation: 'list' })
         try {
                 for await (const entry of await opendir(path)) {
-                    if (request.kind === 'root') {
+                    if (request.kind === 'seed') {
                         if (!entry.isDirectory() || entry.name === 'log') continue
                         try {
-                            if (!(await stat(join(path, entry.name, 'root.json'))).isFile()) continue
+                            if (!(await stat(join(path, entry.name, 'seed.json'))).isFile()) continue
                         } catch (error) { if (isMissingDiskError(error)) continue; throw error }
                         yield decodeURIComponent(entry.name)
                     } else if (entry.isFile() && entry.name.endsWith('.json')) {
@@ -524,7 +524,7 @@ export async function initDisk(options, onMaterialized) {
             if (!entry.isDirectory()) continue
             const child = join(directory, entry.name)
             if (entry.name === 'log') await disk.recoverDirectory(child)
-            else if (!['leaf', 'branch', 'rootBranch'].includes(entry.name)) await discover(child, depth + 1)
+            else if (!['leaf', 'branch', 'root'].includes(entry.name)) await discover(child, depth + 1)
         }
     }
     return { ...disk, resolvePath, physical, list, recover: () => discover(root) }
