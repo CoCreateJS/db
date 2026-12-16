@@ -1,0 +1,176 @@
+import { Branches, lower, order } from './branches.js'
+
+// Root directory entries reference terminal index branches, not document leaves.
+export default class Root extends Branches {
+    constructor(size = 5120, local = null, rootUuid) {
+        super(size, local, 'firstValue', size, rootUuid)
+        this.kind = 'root'
+        this.terminals = new Map()
+        this.entryCount = 0
+    }
+
+    serializeEntry({ uuid, length, firstValue, lastValue, firstUuid, lastUuid }) {
+        return { uuid, length, firstValue, lastValue, firstUuid, lastUuid }
+    }
+
+    restoreEntry(reference, node, value) {
+        return { ...reference, value, sortUuid: reference.firstUuid, index: node, tree: this }
+    }
+    bindSource(index) {
+        this.source = index
+        index.changedBranches.clear()
+        index.onBranchesChanged = () => this.reconcile()
+        index.directory = this
+        return this
+    }
+
+    async restoreSource(index, reference) {
+        await this.initialize()
+        this.entryCount = reference.count ?? 0
+        this.maximum = reference.max
+        return this.bindSource(index)
+    }
+
+    async attach(index) {
+        this.source = index
+        await index.initialize()
+        const visit = async node => {
+            node = await node.toMemory()
+            if (node.branches) {
+                for (let i = 0; i < node.branches.length; i++)
+                    await visit(await index.resolveChild(node, i))
+            } else if (node.length) {
+                node.parent = null
+                node.parentUuid = null
+                await this.updateTerminal(node)
+            }
+        }
+        if (index.rootBranch) await visit(index.rootBranch)
+        return this.bindSource(index)
+    }
+
+    async updateTerminal(branch, active = true) {
+        const previous = branch.directoryEntry
+        if (previous) {
+            await this.remove(previous)
+            this.entryCount -= previous.length
+        }
+        branch.directoryEntry = undefined
+        this.terminals.delete(branch.uuid)
+        if (active && !branch.branches && branch.length) {
+            const reference = branch.reference()
+            // Order equal values by the first UUID while retaining the terminal UUID.
+            const directoryEntry = { ...reference, sortUuid: reference.firstUuid, value: reference.firstValue }
+            await this.insert(directoryEntry)
+            branch.directoryEntry = directoryEntry
+            if (!this.local) this.terminals.set(branch.uuid, branch)
+            this.entryCount += branch.directoryEntry.length
+        }
+        this.source.changedBranches.delete(branch)
+        let node = await this.rootBranch.toMemory()
+        while (node.branches) node = await this.resolveChild(node, node.branches.length - 1)
+        this.maximum = node.entries.at(-1)?.[1].at(-1)?.lastValue
+    }
+
+    async reconcile() {
+        const index = this.source
+        for (const node of index.changedBranches)
+            await this.updateTerminal(node)
+        return this
+    }
+
+    async references() {
+        const references = []
+        for await (const entry of this.select()) references.push(this.serializeEntry(entry))
+        return references
+    }
+
+    residentReferences() {
+        const references = []
+        const visit = node => {
+            if (!node || node.onDisk) return
+            if (node.branches) {
+                for (const child of node.branches) visit(child)
+            } else if (node.entries) {
+                for (const [, entries] of node.entries)
+                    for (const entry of entries) references.push(this.serializeEntry(entry))
+            }
+        }
+        visit(this.rootBranch)
+        return references
+    }
+
+    metadata() {
+        let node = this.rootBranch
+        while (node?.branches) node = node.branches.at(-1)
+        const last = node?.entries?.at(-1)?.[1].at(-1)
+        return {
+            count: this.entryCount,
+            min: this.rootBranch.firstValue,
+            max: last?.lastValue ?? (this.entryCount ? this.maximum : undefined)
+        }
+    }
+
+    async resolveTerminal(reference) {
+        if (!reference) return
+        const branch = await this.source.loadUuid(reference.uuid)
+        if (!branch) throw Error(`Missing terminal branch ${reference.uuid}`)
+        branch.directoryEntry = reference
+        if (!this.local) this.terminals.set(branch.uuid, branch)
+        return branch
+    }
+
+    async findTerminal(uuid, min, max) {
+        for await (const reference of this.select(min, max))
+            if (reference.uuid === uuid) return this.resolveTerminal(reference)
+    }
+
+    async locateTerminal(entry) {
+        const node = this.locateResident(entry) ?? await this.locate(entry)
+        if (!node) return
+        const at = lower(node.entries, entry.value, (group, value) =>
+            group[0] < value ? -1 : group[0] > value ? 1 : 0)
+        let reference
+        if (node.entries[at]?.[0] === entry.value) {
+            const group = node.entries[at][1]
+            const i = lower(group, entry, order)
+            reference = group[i] && order(group[i], entry) === 0
+                ? group[i] : group[i - 1]
+        }
+        reference ??= node.entries[at - 1]?.[1].at(-1)
+        if (!reference) {
+            const previous = await node.neighbor(-1)
+            reference = previous?.entries.at(-1)?.[1].at(-1)
+        }
+        reference ??= node.entries[0]?.[1][0]
+        return this.resolveTerminal(reference)
+    }
+
+    async *select(min, max) {
+        // Terminal branches partition the ordered source index.
+        // The preceding start-value group can overlap the lower bound.
+        let start = min
+        if (min !== undefined) {
+            let node = await this.rootBranch.toMemory()
+            let predecessor
+            while (node.branches) {
+                const at = lower(node.branches, min, (ref, value) =>
+                    ref.lastValue < value ? -1 : ref.lastValue > value ? 1 : 0)
+                if (at > 0) predecessor = node.branches[at - 1].lastValue
+                if (at === node.branches.length) break
+                node = await this.resolveChild(node, at)
+            }
+            if (node.entries) {
+                const at = lower(node.entries, min, (group, value) =>
+                    group[0] < value ? -1 : group[0] > value ? 1 : 0)
+                if (at > 0) predecessor = node.entries[at - 1][0]
+            }
+            start = predecessor ?? min
+            // Equal start values can span pages; scan the entire boundary group.
+        }
+        for await (const entry of this.scan(start, max)) {
+            if (min !== undefined && entry.lastValue < min) continue
+            yield entry
+        }
+    }
+}
