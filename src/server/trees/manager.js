@@ -20,41 +20,41 @@ const cancelDefer = deferred => {
     else globalThis.clearTimeout(deferred.handle)
 }
 
-function indexTree(tree, size, leafSize, entry, local, leaves, rootBranchRefs) {
+function indexTree(tree, size, leafSize, entry, local, leaves, rootRefs) {
     const valueType = type(entry.value)
     let types = tree.get(entry.key)
     if (!types) tree.set(entry.key, types = new Map())
     let index = types.get(valueType)
     if (!index) {
-        const rootBranchRef = rootBranchRefs.find(ref => ref.key === entry.key && ref.type === valueType)
-        const rootDirectory = rootBranchRef?.kind === 'root'
+        const rootRef = rootRefs.find(ref => ref.key === entry.key && ref.type === valueType)
+        const rootDirectory = rootRef?.kind === 'root'
         index = new Branches(size, local, entry.key, leafSize,
-            rootDirectory ? undefined : rootBranchRef?.uuid,
-            { independent: !rootBranchRef || rootDirectory })
+            rootDirectory ? undefined : rootRef?.uuid,
+            { independent: !rootRef || rootDirectory })
         types.set(valueType, index)
-        index.rootBranchRef = rootBranchRef ?? { key: entry.key, type: valueType, uuid: index.rootBranch?.uuid }
-        if (!rootBranchRef) rootBranchRefs.push(index.rootBranchRef)
+        index.rootRef = rootRef ?? { key: entry.key, type: valueType, uuid: index.rootBranch?.uuid }
+        if (!rootRef) rootRefs.push(index.rootRef)
         index.valueType = valueType
         index.resolveLeaf = async id => await leaves.get(id)
-        if (!rootBranchRef) {
+        if (!rootRef) {
             const directory = new Root(index.rootDirectorySize ?? 5120, local).bindSource(index)
-            index.rootBranchRef.uuid = directory.rootBranch.uuid
-            index.rootBranchRef.kind = 'root'
+            index.rootRef.uuid = directory.rootBranch.uuid
+            index.rootRef.kind = 'root'
         }
     }
     return index
 }
 
-async function insertEntry(tree, size, leafSize, entry, local, leaves, rootBranchRefs) {
-    const index = indexTree(tree, size, leafSize, entry, local, leaves, rootBranchRefs)
+async function insertEntry(tree, size, leafSize, entry, local, leaves, rootRefs) {
+    const index = indexTree(tree, size, leafSize, entry, local, leaves, rootRefs)
     await attachDirectory(index)
     await entry.insert(index)
 }
 
 export async function attachDirectory(index, size = index.rootDirectorySize ?? 5120) {
     if (index.directory) return index.directory
-    index.directoryInitializing ??= index.rootBranchRef?.kind === 'root'
-        ? new Root(size, index.local, index.rootBranchRef.uuid).restoreSource(index, index.rootBranchRef)
+    index.directoryInitializing ??= index.rootRef?.kind === 'root'
+        ? new Root(size, index.local, index.rootRef.uuid).restoreSource(index, index.rootRef)
         : new Root(size, index.local).attach(index)
     return index.directoryInitializing
 }
@@ -119,25 +119,25 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         const failed = results.find(result => result.status === 'rejected')
         if (failed) throw failed.reason
     }
-    for (const rootBranchRef of db.config.indexes) {
-        if (!rootBranchRef || typeof rootBranchRef.key !== 'string' || typeof rootBranchRef.type !== 'string' || typeof rootBranchRef.uuid !== 'string') throw Error('Invalid root branch reference')
-        const rootDirectory = rootBranchRef.kind === 'root'
-        const tree = new Branches(size, db.local, rootBranchRef.key, leafSize,
-            rootDirectory ? undefined : rootBranchRef.uuid, { independent: rootDirectory })
-        tree.rootBranchRef = rootBranchRef
-        tree.valueType = rootBranchRef.type
+    for (const rootRef of db.config.indexes) {
+        if (!rootRef || typeof rootRef.key !== 'string' || typeof rootRef.type !== 'string' || typeof rootRef.uuid !== 'string') throw Error('Invalid root reference')
+        const rootDirectory = rootRef.kind === 'root'
+        const tree = new Branches(size, db.local, rootRef.key, leafSize,
+            rootDirectory ? undefined : rootRef.uuid, { independent: rootDirectory })
+        tree.rootRef = rootRef
+        tree.valueType = rootRef.type
         tree.resolveLeaf = async id => await db.leaves.get(id)
-        if (rootBranchRef.key !== '_tree') {
-            tree.recoverRoot = () => recoverIndex(rootBranchRef)
+        if (rootRef.key !== '_tree') {
+            tree.recoverRoot = () => recoverIndex(rootRef)
             tree.persistRoot = async () => {
-                syncRootBranchRef(tree)
+                syncRootRef(tree)
                 await storeChanges(undefined, db.local.takeChanges(tree), configurationChanged())
             }
         }
         const fields = db.tree
-        let types = fields.get(rootBranchRef.key)
-        if (!types) fields.set(rootBranchRef.key, types = new Map())
-        types.set(rootBranchRef.type,tree)
+        let types = fields.get(rootRef.key)
+        if (!types) fields.set(rootRef.key, types = new Map())
+        types.set(rootRef.type,tree)
     }
     const insert = entry => insertEntry(db.tree, size, leafSize, entry, db.local, db.leaves, db.config.indexes)
     async function insertEntries(entries) {
@@ -217,7 +217,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         try {
             for (const {leaf,changedPaths} of batch) await flushLeaf(leaf,changedPaths,collectEntry)
             if (insertBatch.length) await insertEntries(insertBatch)
-            syncRootBranchRefs()
+            syncRootRefs()
             const leaves = Object.create(null)
             for (const { leaf, record } of batch) {
                 // A newer mutation has its own pending reconciliation. Do not certify it here.
@@ -274,8 +274,8 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
             schedule()
         })
     }
-    function syncRootBranchRef(tree) {
-        const ref = tree.rootBranchRef
+    function syncRootRef(tree) {
+        const ref = tree.rootRef
         const root = tree.directory ? tree.directory.rootBranch : tree.rootBranch
         const metadata = tree.directory ? tree.directory.metadata() :
             { count: root.length, min: root.firstValue, max: root.lastValue }
@@ -287,18 +287,18 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         }
     }
 
-    function syncRootBranchRefs() {
+    function syncRootRefs() {
         for (const types of db.tree.values())
-            for (const tree of types.values()) if (tree.initialized && (tree.directory || tree.rootBranch)) syncRootBranchRef(tree)
+            for (const tree of types.values()) if (tree.initialized && (tree.directory || tree.rootBranch)) syncRootRef(tree)
     }
 
     async function recoverIndex(ref) {
         const catalog = readIndex('_tree', 'string')
         if (!catalog ||
-            !Number.isSafeInteger(ref.count) || !Number.isSafeInteger(catalog.rootBranchRef.count)) return
+            !Number.isSafeInteger(ref.count) || !Number.isSafeInteger(catalog.rootRef.count)) return
         const ids = new Set()
         for await (const entry of catalog.scan()) ids.add(entry.uuid)
-        if (ids.size !== catalog.rootBranchRef.count) return
+        if (ids.size !== catalog.rootRef.count) return
 
         const entries = []
         for (const id of ids) {
@@ -324,17 +324,17 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         } }
     }
 
-    function getRootBranchRefs(includeBranches = true) {
-        return db.config.indexes.map(rootBranchRef => {
-            const index = db.tree.get(rootBranchRef.key)?.get(rootBranchRef.type)
+    function getRootRefs(includeBranches = true) {
+        return db.config.indexes.map(rootRef => {
+            const index = db.tree.get(rootRef.key)?.get(rootRef.type)
             const rootBranch = index?.initialized ? index.rootBranch : undefined
-            if (index?.directory) return { ...rootBranchRef, primary: owner.uuid,
+            if (index?.directory) return { ...rootRef, primary: owner.uuid,
                 ...index.directory.metadata(),
                 ...(includeBranches && { branches: index.directory.residentReferences() }) }
-            return { ...rootBranchRef, primary: owner.uuid,
-                count: rootBranch?.length ?? rootBranchRef.count,
-                min: rootBranch ? rootBranch.firstValue : rootBranchRef.min,
-                max: rootBranch ? rootBranch.lastValue : rootBranchRef.max,
+            return { ...rootRef, primary: owner.uuid,
+                count: rootBranch?.length ?? rootRef.count,
+                min: rootBranch ? rootBranch.firstValue : rootRef.min,
+                max: rootBranch ? rootBranch.lastValue : rootRef.max,
                 ...(includeBranches && { branches: rootBranch?.branches?.map(branch => index.reference(branch)) ?? [] }) }
         })
     }
@@ -358,7 +358,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         if (scheduled) cancelDefer(scheduled)
         scheduled = undefined
         do { await drain() } while (pendingCount)
-        syncRootBranchRefs()
+        syncRootRefs()
         const branches = db.local?.takeChanges()
         const config = configurationChanged()
         await storeChanges(undefined, branches, config)
@@ -532,5 +532,5 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
                 await storeChanges(undefined, undefined, configurationChanged())
             } finally { await activity.release() }
         },
-        restoreLeaf, close, pendingIndex, get indexError() { return indexError }, operation: beginOperation, readIndex, getRootBranchRefs }
+        restoreLeaf, close, pendingIndex, get indexError() { return indexError }, operation: beginOperation, readIndex, getRootRefs }
 }
