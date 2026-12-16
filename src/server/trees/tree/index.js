@@ -206,8 +206,9 @@ export class Tree {
     async *#range(key, type, { min, max, branchUuid } = {}) {
         const index = this.#database.tree.get(key)?.get(type)
         if (!index) return
-        const branch = branchUuid ? await index.findUuid(branchUuid) : index.rootBranch
-        if (!branch) return
+        await this.#populateRootBranch(key, type)
+        const branch = branchUuid ? index.directory?.terminals.get(branchUuid) ?? await index.findUuid(branchUuid) : undefined
+        if (branchUuid && !branch) return
         yield* index.scan(min, max, branch)
     }
 
