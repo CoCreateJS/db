@@ -103,7 +103,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
     }
     async function submit(request) {
         const result = await owner.persistence.execute({ organizationId: owner.organizationId ?? owner.uuid,
-            root: owner.uuid, roots: owner.roots, path: owner.path, ...request })
+            root: owner.uuid, seeds: owner.seeds, path: owner.path, ...request })
         if (result?.accepted === false || result?.success === false)
             throw Error('Persistence handoff failed: ' + request.uuid)
     }
@@ -402,9 +402,9 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
 
 
     const names = new Map()
-    const structural = root => Object.keys(db.config.roots[root] ?? {}).length > 0
+    const structural = root => Object.keys(db.config.seeds[root] ?? {}).length > 0
     const treeOf = value => value._tree ?? value.root
-    const belongs = value => value.parent === db.config.parent && Object.hasOwn(db.config.roots, treeOf(value))
+    const belongs = value => value.parent === db.config.parent && Object.hasOwn(db.config.seeds, treeOf(value))
     async function create(root, value, origin) {
         if (!isRecord(value)) throw new TypeError(`${root} must contain an object`)
         const suppliedUuid = value.uuid != null
@@ -439,7 +439,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         if (!belongs(value)) return undefined
         // Older persisted leaves used `root` for their tree name. Move that
         // internal marker so application documents can use `root` as data.
-        if (value._tree === undefined && Object.hasOwn(db.config.roots, value.root)) {
+        if (value._tree === undefined && Object.hasOwn(db.config.seeds, value.root)) {
             value._tree = value.root
             delete value.root
         }
@@ -482,7 +482,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
     }
 
     async function createMany(root, values, origin) {
-        if (!Object.hasOwn(db.config.roots, root)) throw new Error(`Root is not configured: ${root}`)
+        if (!Object.hasOwn(db.config.seeds, root)) throw new Error(`Root is not configured: ${root}`)
         const leaves = []
         for (const value of values) leaves.push(await create(root, value, origin))
         return leaves
@@ -523,10 +523,10 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
             }
             return false
         },
-        async configureSeeds(roots) {
+        async configureSeeds(seeds) {
             const activity = beginOperation()
             try {
-                db.config.roots = structuredClone(roots)
+                db.config.seeds = structuredClone(seeds)
                 configurationDirty = true
                 touchRevision(db.config)
                 await storeChanges(undefined, undefined, configurationChanged())
