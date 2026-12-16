@@ -1,4 +1,4 @@
-import { applyUpdate, queryData, searchData, sortData, groupData, keyData, uuid } from '@cocreate/utils'
+import { applyUpdate, queryData, searchData, sortData, compileGroup, compileKey, uuid } from '@cocreate/utils'
 import { rangeRead, updateBranches } from './branches.js'
 import { open, request, transact } from './store.js'
 
@@ -153,8 +153,13 @@ async function executeTree(db, root, operation, values, payload, filter, ingest,
         }
 
         const mutations = []
-        const selected = filter?.group == null ? [...scoped.values()] :
-            groupData([...scoped.values()].map(item => item.leaf), filter.group).map(leaf => scoped.get(leaf.uuid))
+        const group = filter?.group == null ? undefined : compileGroup(filter.group)
+        const selected = [...scoped.values()]
+        if (group) {
+            let count = 0
+            for (const item of selected) if (group(item.leaf)) selected[count++] = item
+            selected.length = count
+        }
         const page = selected.slice(filter ? start : 0, filter && limit ? start + limit : undefined)
         for (const { leaf, value } of page) {
             if (operation === 'update') {
@@ -216,11 +221,12 @@ export async function init({ config, roots = { storage: {}, database: {}, array:
             // Projected reads are partial views, not replica snapshots.
             if (ingest && operation === 'read' && payload.filter?.isFilter !== false && payload.filter?.key != null) return payload
             const filter = !ingest && payload.filter?.isFilter !== false ? payload.filter : undefined
+            let project
             if (filter?.key != null) {
                 if (operation !== 'read') throw new Error('Key projection is only supported for reads')
-                keyData({}, filter.key)
+                project = compileKey(filter.key)
             }
-            if (filter?.group != null) groupData([], filter.group)
+            if (filter?.group != null) compileGroup(filter.group)
             const replay = !ingest && operation === 'update' && Array.isArray(payload.$update)
             const input = replay ? payload.$update : payload[root]
             let values = (input === undefined ? [] : Array.isArray(input) ? input : [input]).map(value =>
@@ -248,7 +254,7 @@ export async function init({ config, roots = { storage: {}, database: {}, array:
                     index: result.start + result.leaves.length, limit: result.limit, count: result.count } } : {})
             }
             if (!ingest && operation === 'read' && filter?.key != null)
-                response[root] = result.leaves.map(leaf => keyData(leaf, filter.key))
+                response[root] = result.leaves.map(project)
             if (operation === 'update' && !ingest)
                 response.$update = result.mutations ?? []
             return response
