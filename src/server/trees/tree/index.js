@@ -204,6 +204,7 @@ export class Tree {
         }
         const directory = new RootBranch(this.#database.config.rootBranchSize ?? 5120)
         directory.source = index
+        directory.changedBranches = undefined
         directory.references = new Map()
         index.changedBranches.clear()
         const visit = async node => {
@@ -218,6 +219,7 @@ export class Tree {
         await visit(index.rootBranch)
         this.#getRootBranch(key, type)
         this.#database.rootBranch.get(key).set(type, directory)
+        index.onBranchesChanged = () => this.#populateRootBranch(key, type)
         return directory
     }
 
