@@ -6,7 +6,7 @@ import { importResources } from './import.js'
 import { syncResources } from './sync.js'
 import { initStorage } from './storage.js'
 import { initAwareness } from './awareness.js'
-export { mirrorAwareness } from './awareness.js'
+export { dbAwareness } from './awareness.js'
 
 export async function init(options = {}) {
     const awareness = initAwareness(options)
