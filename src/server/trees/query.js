@@ -95,7 +95,7 @@ export default async function* getLeaves(plan, operation) {
                 const entries = async function* () {
                     if (!directory) return
                     for await (const reference of directory.select(min, max)) {
-                        const branch = await index.loadUuid(reference.uuid)
+                        const branch = directory.terminals.get(reference.uuid)
                         if (branch) yield* index.scan(min, max, branch)
                     }
                 }
