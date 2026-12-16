@@ -427,8 +427,9 @@ export class Branches {
 }
 
 export class BranchStorage {
-    constructor(persistence, resolve, { resolveLeaf, referenceLeaf } = {}) {
+    constructor(persistence, resolve, { resolveLeaf, referenceLeaf, kind = 'branch' } = {}) {
         this.persistence = persistence
+        this.kind = kind
         this.resolve = resolve
         this.referenceLeaf = referenceLeaf
         this.resolveLeaf = resolveLeaf
@@ -465,7 +466,7 @@ export class BranchStorage {
 
     async readByUuid(id) {
         if (this.pendingDiscards.has(id)) return undefined
-        const content = await this.persistence({ operation: 'read', kind: 'branch', uuid: id })
+        const content = await this.persistence({ operation: 'read', kind: this.kind, uuid: id })
         this.reads++
         if (content == null || typeof content === 'string' && !content.trim()) return undefined
         return JSON.parse(content) ?? undefined
