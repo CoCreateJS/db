@@ -104,7 +104,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
     async function storeChanges(leaves, branches, config) {
         const pending = []
         for (const uuid in leaves) pending.push(submit({ ...leaves[uuid], kind: 'leaf', uuid }))
-        for (const uuid in branches) pending.push(submit({ ...branches[uuid], kind: 'branch', uuid }))
+        for (const uuid in branches) pending.push(submit({ kind: 'branch', ...branches[uuid], uuid }))
         if (config) {
             db.config.updated = { on: Date.now() }
             pending.push(submit({ operation: 'write', kind: 'root', uuid: owner.uuid, revision: touchRevision(db.config), data: JSON.stringify(db.config) }))
