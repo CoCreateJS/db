@@ -130,7 +130,7 @@ function lookupEntry(node, value, uuid) {
 }
 const firstOf=p=>({value:p.firstValue,uuid:p.firstUuid})
 export class Branches {
-    constructor(size=1024,local=null,key=null,leafSize=size,rootBranchUuid){if(size<2||leafSize<2)throw Error('index size');this.size=size;this.leafSize=leafSize;this.local=local;this.key=key;this.rootBranchUuid=rootBranchUuid;this.rootBranch=new Branch(null,this,rootBranchUuid?{uuid:rootBranchUuid}:undefined);this.initialized=!rootBranchUuid;this.changedBranches=new Set()}
+    constructor(size=1024,local=null,key=null,leafSize=size,rootBranchUuid,{independent=false}={}){if(size<2||leafSize<2)throw Error('index size');this.size=size;this.leafSize=leafSize;this.local=local;this.key=key;this.rootBranchUuid=rootBranchUuid;this.rootBranch=independent&&!rootBranchUuid?undefined:new Branch(null,this,rootBranchUuid?{uuid:rootBranchUuid}:undefined);this.initialized=!rootBranchUuid;this.changedBranches=new Set()}
     async initialize() {
         if (this.initialized) return this
         this.initializing ??= (async () => {
@@ -249,7 +249,7 @@ export class Branches {
         return node?.entries ? lookupEntry(node, value, uuid) : undefined
     }
     locateResident(entry,node=this.rootBranch){
-        if(!this.initialized||node.onDisk)return
+        if(!this.initialized||!node||node.onDisk)return
         while(node.branches){
             if(!node.branches.length)return node
             const at=Math.min(lower(node.branches,entry,compareBranchEnd),node.branches.length-1)
