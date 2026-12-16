@@ -30,6 +30,7 @@ export default class RootBranch extends Branches {
         }
         await visit(index.rootBranch)
         index.onBranchesChanged = () => this.reconcile()
+        index.directory = this
         return this
     }
 
@@ -51,6 +52,24 @@ export default class RootBranch extends Branches {
         }
         this.changedBranches.clear()
         return this
+    }
+
+    async locate(entry) {
+        let last
+        for await (const reference of this.select(entry.value, undefined)) {
+            const branch = this.terminals.get(reference.uuid)
+            if (!branch) continue
+            last = branch
+            if (reference.lastValue > entry.value ||
+                (reference.lastValue === entry.value && reference.lastUuid >= entry.uuid))
+                return branch
+        }
+        if (last) return last
+        // Insertion beyond the current maximum belongs to the rightmost branch.
+        let node = this.rootBranch
+        while (node.branches) node = node.branches.at(-1)
+        const reference = node.entries.at(-1)?.[1].at(-1)
+        return reference && this.terminals.get(reference.uuid)
     }
 
     async *select(min, max) {
