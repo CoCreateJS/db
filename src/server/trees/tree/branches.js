@@ -481,11 +481,8 @@ export class BranchStorage {
 
     async readByUuid(id, kind = this.kind) {
         if (this.pendingDiscards.has(id)) return undefined
-        const content = await this.persistence({ operation: 'read', kind, uuid: id })
+        const data = await this.persistence({ operation: 'read', kind, uuid: id })
         this.reads++
-        if (content == null || typeof content === 'string' && !content.trim()) return undefined
-        const data = JSON.parse(content)
-        if (data != null) data.bytes = byteLength(content)
         return data ?? undefined
     }
 
