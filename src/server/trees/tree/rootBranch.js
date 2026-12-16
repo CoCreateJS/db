@@ -5,6 +5,7 @@ export default class RootBranch extends Branches {
     constructor(size = 5120) {
         super(size, null, 'firstValue', size)
         this.terminals = new Map()
+        this.entryCount = 0
     }
 
     async addBranch(branch) {
@@ -53,12 +54,16 @@ export default class RootBranch extends Branches {
 
     async updateTerminal(branch, active = true) {
         const previous = branch.directoryEntry
-        if (previous) await this.remove(previous)
+        if (previous) {
+            await this.remove(previous)
+            this.entryCount -= previous.length
+        }
         branch.directoryEntry = undefined
         this.terminals.delete(branch.uuid)
         if (active && !branch.branches && branch.length) {
             branch.directoryEntry = await this.addBranch(branch)
             this.terminals.set(branch.uuid, branch)
+            this.entryCount += branch.directoryEntry.length
         }
     }
 
@@ -87,14 +92,14 @@ export default class RootBranch extends Branches {
     }
 
     metadata() {
-        let count = 0, min, max
-        for (const branch of this.terminals.values()) {
-            const ref = branch.directoryEntry
-            if (!count || ref.firstValue < min) min = ref.firstValue
-            if (!count || ref.lastValue > max) max = ref.lastValue
-            count += ref.length
+        let node = this.rootBranch
+        while (node.branches) node = node.branches.at(-1)
+        const last = node.entries.at(-1)?.[1].at(-1)
+        return {
+            count: this.entryCount,
+            min: this.rootBranch.firstValue,
+            max: last?.lastValue
         }
-        return { count, min, max }
     }
 
     async locateTerminal(entry) {
