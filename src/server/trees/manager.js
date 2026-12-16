@@ -47,9 +47,9 @@ async function insertEntry(tree, size, leafSize, entry, local, leaves, rootBranc
     await entry.insert(index)
 }
 
-async function attachDirectory(index) {
+export async function attachDirectory(index, size = index.rootDirectorySize ?? 5120) {
     if (index.directory) return index.directory
-    index.directoryInitializing ??= new RootBranch(index.rootDirectorySize ?? 5120).attach(index, { independent: true })
+    index.directoryInitializing ??= new RootBranch(size).attach(index, { independent: true })
     return index.directoryInitializing
 }
 
