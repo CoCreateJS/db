@@ -62,12 +62,8 @@ export default async function* getLeaves(plan, operation) {
     const scan = async function* (key, type, min, max) {
         const index = this.readIndex(key, type)
         if (!index) return
-        const directory = await this.populateRootBranch(key, type)
-        if (!directory) return
-        for await (const reference of directory.select(min, max)) {
-            const branch = directory.terminals.get(reference.uuid)
-            if (branch) yield* index.scan(min, max, branch)
-        }
+        await this.populateRootBranch(key, type)
+        yield* index.scan(min, max)
     }.bind(this)
     const rootEntries = async function* () {
         if (rootIndex) for await (const entry of scan('_tree', 'string', plan.target, plan.target)) yield entry.uuid
