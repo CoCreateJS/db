@@ -1,4 +1,4 @@
-import { Branches, lower } from './branches.js'
+import { Branches, lower, order } from './branches.js'
 
 // Root directory entries reference terminal index branches, not document leaves.
 export default class RootBranch extends Branches {
@@ -91,33 +91,21 @@ export default class RootBranch extends Branches {
     }
 
     async locateTerminal(entry) {
-        // Find the predecessor of the next terminal's start, using the
-        // same value/UUID ordering as the directory itself.
-        let node = this.rootBranch
-        let previous
-        const compareStart = (value, uuid) =>
-            value < entry.value ? -1 : value > entry.value ? 1 :
-            uuid < entry.uuid ? -1 : uuid > entry.uuid ? 1 : 0
-        while (node.branches) {
-            const at = Math.min(lower(node.branches, entry, ref =>
-                compareStart(ref.lastValue, ref.lastUuid)), node.branches.length - 1)
-            if (at > 0) previous = node.branches[at - 1]
-            node = node.branches[at]
-        }
+        const node = this.locateResident(entry)
+        if (!node) return
         const at = lower(node.entries, entry.value, (group, value) =>
             group[0] < value ? -1 : group[0] > value ? 1 : 0)
         let reference
-        if (at < node.entries.length && node.entries[at][0] === entry.value) {
+        if (node.entries[at]?.[0] === entry.value) {
             const group = node.entries[at][1]
-            const i = lower(group, entry.uuid, (ref, uuid) =>
-                ref.sortUuid < uuid ? -1 : ref.sortUuid > uuid ? 1 : 0)
-            if (group[i]?.sortUuid === entry.uuid) reference = group[i]
-            else if (i > 0) reference = group[i - 1]
+            const i = lower(group, entry, order)
+            reference = group[i] && order(group[i], entry) === 0
+                ? group[i] : group[i - 1]
         }
-        if (!reference && at > 0) reference = node.entries[at - 1][1].at(-1)
-        if (!reference && previous) {
-            while (previous.branches) previous = previous.branches.at(-1)
-            reference = previous.entries.at(-1)?.[1].at(-1)
+        reference ??= node.entries[at - 1]?.[1].at(-1)
+        if (!reference) {
+            const previous = await node.neighbor(-1)
+            reference = previous?.entries.at(-1)?.[1].at(-1)
         }
         reference ??= node.entries[0]?.[1][0]
         return reference && this.terminals.get(reference.uuid)
