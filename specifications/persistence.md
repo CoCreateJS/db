@@ -59,7 +59,7 @@ The filesystem layout is derived from logical identities and configured scope:
 - `<organization>/<seed>/log/<worker>/incoming`, `process` and `stage` hold pending operations.
 - `<organization>/<seed>/log/error` archives failed records. Organization Seeds configuration has its own organization-level log directory.
 
-Canonical files from the former `roots.json`, `<tree>/root.json` and `rootBranch` layout are not migrated automatically. Oplog recovery translates legacy queued owner fields and resource kinds, but it does not move or rewrite existing files. External persistence providers must adopt the `seed` owner field, the five native kinds, and the current resource paths.
+Browser IndexedDB configuration migrates the former `roots` key to `seeds` and preserves its UUIDs. Canonical files from the former `roots.json`, `<tree>/root.json` and `rootBranch` layout are not migrated automatically. Oplog recovery translates legacy queued owner fields and resource kinds, but it does not move or rewrite existing files. External persistence providers must adopt the `seed` owner field, the five native kinds, and the current resource paths.
 
 ## Mutation ownership
 

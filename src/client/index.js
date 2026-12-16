@@ -38,7 +38,7 @@ async function initializeConfig(name, definitions) {
         return await transact(db, ['config'], 'readwrite', async tx => {
             const store = tx.objectStore('config')
             const saved = await request(store.get('organization'))
-            const seeds = Object.assign(Object.create(null), saved?.seeds)
+            const seeds = Object.assign(Object.create(null), saved?.seeds ?? saved?.roots)
             const ids = new Set(Object.values(seeds).map(seed => seed.uuid))
             let changed = !saved
             for (const [name, supplied] of definitions) {
@@ -54,6 +54,7 @@ async function initializeConfig(name, definitions) {
                 changed = true
             }
             const config = { ...saved, seeds }
+            delete config.roots
             if (changed) store.put(config, 'organization')
             return config
         })

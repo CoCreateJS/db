@@ -12,6 +12,16 @@ const prefix = encodeURIComponent(namespace)
 const scope = { organizationId: 'first', execute: 'db.object.read' }
 let db
 
+async function createLegacyConfig() {
+    const opening = indexedDB.open(`${prefix}:config`, 1)
+    opening.onupgradeneeded = () => opening.result.createObjectStore('config')
+    const connection = await request(opening)
+    try {
+        await transact(connection, ['config'], 'readwrite', tx => request(
+            tx.objectStore('config').put({ roots: { object: { uuid: 'legacy-object' }, files: { uuid: 'files-root' } } }, 'organization')))
+    } finally { connection.close() }
+}
+
 async function ok(payload) {
     const result = await db.execute({ ...scope, ...payload })
     if (!result.success) throw new Error(result.error.join(', '))
@@ -19,6 +29,7 @@ async function ok(payload) {
 }
 
 async function run() {
+    await createLegacyConfig()
     db = await ClientDB.init({ namespace, config })
     const create = object => ok({ execute: 'db.object.create', object })
     const read = (query, page = {}) => ok({ filter: { query, ...page } })
@@ -40,7 +51,8 @@ async function run() {
         const saved = await transact(legendDb, ['config'], 'readonly', tx =>
             request(tx.objectStore('config').get('organization')))
         treeUuid = saved.seeds.object.uuid
-        equal(typeof treeUuid, 'string')
+        equal(treeUuid, 'legacy-object')
+        equal(Object.hasOwn(saved, 'roots'), false)
         equal(saved.seeds.files.uuid, 'files-root')
     } finally { legendDb.close() }
 
