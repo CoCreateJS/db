@@ -39,7 +39,7 @@ function indexTree(tree, branch, root, entry, local, leaves, rootRefs) {
         index.valueType = valueType
         index.resolveLeaf = async id => await leaves.get(id)
         if (!rootRef) {
-            const directory = new Root(root.length || Infinity, local).bindSource(index)
+            const directory = new Root(root, local).bindSource(index)
             index.rootRef.uuid = directory.topBranch.uuid
             index.rootRef.kind = 'root'
         }
@@ -56,8 +56,8 @@ async function insertEntry(tree, branch, root, entry, local, leaves, rootRefs) {
 export async function attachDirectory(index) {
     if (index.directory) return index.directory
     index.directoryInitializing ??= index.rootRef?.kind === 'root'
-        ? new Root(index.rootPolicy.length || Infinity, index.local, index.rootRef.uuid).restoreSource(index, index.rootRef)
-        : new Root(index.rootPolicy.length || Infinity, index.local).attach(index)
+        ? new Root(index.rootPolicy, index.local, index.rootRef.uuid).restoreSource(index, index.rootRef)
+        : new Root(index.rootPolicy, index.local).attach(index)
     return index.directoryInitializing
 }
 
