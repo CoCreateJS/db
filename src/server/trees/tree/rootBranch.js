@@ -10,7 +10,8 @@ export default class RootBranch extends Branches {
 
     async addBranch(branch) {
         const reference = branch.reference()
-        const entry = { ...reference, value: reference.firstValue }
+        // Order equal values by the first UUID while retaining the terminal UUID.
+        const entry = { ...reference, sortUuid: reference.firstUuid, value: reference.firstValue }
         await this.insert(entry)
         return entry
     }

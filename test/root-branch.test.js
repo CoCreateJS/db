@@ -5,7 +5,7 @@ import RootBranch from '../src/server/trees/tree/rootBranch.js'
 
 function fixture() {
     const index = new Branches(8, null, 'value', 4, undefined, { independent: true })
-    const root = new RootBranch(8).initializeSource(index)
+    const root = new RootBranch(3).initializeSource(index)
     return { index, root }
 }
 const entry = (value, id = value) => ({ value, uuid: String(id).padStart(8, '0') })
@@ -36,7 +36,75 @@ test('duplicate values, lookup, movement and empty index recreation', async () =
     assert.equal(await index.lookup(9, entries[0].uuid), entries[0])
     for (const item of entries) await index.remove(item)
     assert.deepEqual(root.metadata(), { count: 0, min: undefined, max: undefined })
+    assert.equal(root.rootBranch.branches, undefined)
+    assert.equal(root.rootBranch.length, 0)
+    assert.equal(root.references.size, 0)
+    assert.equal(root.terminals.size, 0)
     assert.deepEqual(await collect(index), [])
     await index.insert(entry(42))
     assert.deepEqual(await collect(index), [42])
+})
+
+test('duplicate UUID order and direct terminal references survive root pages', async () => {
+    const { index, root } = fixture()
+    const entries = Array.from({length: 80}, (_, i) => entry(5, i))
+    await Promise.all(entries.map(item => index.insert(item)))
+    const result = []
+    for await (const item of index.scan(5, 5)) result.push(item.uuid)
+    assert.deepEqual(result, entries.map(item => item.uuid))
+    assert.ok(root.rootBranch.branches)
+    assert.equal(root.references.size, root.terminals.size)
+    for (const [uuid, reference] of root.references) {
+        assert.equal(reference.uuid, uuid)
+        assert.equal(root.terminals.get(uuid).uuid, uuid)
+        assert.equal(await index.findUuid(uuid), root.terminals.get(uuid))
+    }
+})
+
+test('descending insertions retain ordered exact and inclusive range scans', async () => {
+    const { index, root } = fixture()
+    for (let value = 99; value >= 0; value--) await index.insert(entry(value))
+    assert.deepEqual(await collect(index, 40, 44), [40, 41, 42, 43, 44])
+    assert.deepEqual(await collect(index, 50, 50), [50])
+    assert.equal(root.metadata().count, 100)
+    assert.equal(root.metadata().min, 0)
+    assert.equal(root.metadata().max, 99)
+})
+
+test('range scan visits only relevant terminal branches', async () => {
+    const { index, root } = fixture()
+    for (let value = 0; value < 400; value++) await index.insert(entry(value))
+    const original = index.scan
+    const visited = new Set()
+    index.scan = async function* (min, max, node) {
+        if (node && !node.branches) visited.add(node.uuid)
+        yield* original.call(this, min, max, node)
+    }
+    const result = await collect(index, 190, 193)
+    assert.deepEqual(result, [190, 191, 192, 193])
+    assert.ok(visited.size > 0)
+    assert.ok(visited.size < root.terminals.size, `${visited.size} of ${root.terminals.size} terminals visited`)
+})
+
+test('randomized inserts and concurrent updates preserve directory metadata', async () => {
+    const { index, root } = fixture()
+    const values = Array.from({length: 120}, (_, i) => (i * 37) % 120)
+    for (const value of values) await index.insert(entry(value))
+    const items = values.map((value, i) => entry(value, `u${String(i).padStart(5, '0')}`))
+    await Promise.all(items.map(item => index.insert(item)))
+    assert.deepEqual(await collect(index), [...values, ...values].sort((a, b) => a - b))
+    await Promise.all(items.slice(0, 30).map(item => index.move(item, item.value + 200, () => { item.value += 200 })))
+    const all = []
+    for await (const item of index.scan()) all.push(item)
+    assert.equal(all.length, 240)
+    const refs = []
+    for await (const reference of root.scan()) refs.push(reference)
+    assert.equal(new Set(refs.map(ref => ref.uuid)).size, refs.length)
+    assert.equal(root.metadata().count, 240)
+    assert.equal(root.metadata().min, 0)
+    assert.equal(root.metadata().max, 313)
+    for (let i = 1; i < refs.length; i++) {
+        assert.ok(refs[i - 1].firstValue < refs[i].firstValue ||
+            refs[i - 1].firstValue === refs[i].firstValue && refs[i - 1].firstUuid < refs[i].firstUuid)
+    }
 })

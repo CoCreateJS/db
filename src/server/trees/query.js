@@ -156,7 +156,8 @@ export default async function* getLeaves(plan, operation) {
         if (equal?.every(scalar)) {
             for (const value of equal) for (const source of node.sources) {
                 if (source.type !== type(value)) continue
-                    const entry = index.lookupResident(value, uuid) ?? await index.lookup(value, uuid)
+                const index = this.readIndex(source.key, source.type)
+                const entry = index.lookupResident(value, uuid) ?? await index.lookup(value, uuid)
                 if (entry && queryData({ value: entry.value }, { value: node.condition })) return true
             }
             return false
@@ -256,7 +257,7 @@ export default async function* getLeaves(plan, operation) {
                 const sortPath = path(key)
                 for (const source of plan.fields) {
                     if (path(source.key) !== sortPath) continue
-                            for await (const entry of scan(source.key, source.type)) {
+                    for await (const entry of scan(source.key, source.type)) {
                         const row = rows.get(entry.uuid)
                         if (row) dotNotationToObject({ [key]: entry.value }, row)
                     }

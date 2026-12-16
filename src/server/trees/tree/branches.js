@@ -10,7 +10,8 @@ function missingBranch(id, key) {
 }
 
 const compare = (a,b) => a < b ? -1 : a > b ? 1 : 0
-export const order = (a,b) => compare(a.value,b.value) || compare(a.uuid,b.uuid)
+const entryUuid = entry => entry.sortUuid ?? entry.uuid
+export const order = (a,b) => compare(a.value,b.value) || compare(entryUuid(a),entryUuid(b))
 export function lower(items,value,compare){
     let first=0,last=items.length
     while(first<last){const middle=(first+last)>>>1; if(compare(items[middle],value)<0) first=middle+1; else last=middle}
@@ -108,8 +109,8 @@ class Branch {
         const first=this.branches?.[0],last=this.branches?.at(-1)
         this.firstValue=this.branches ? first?.firstValue : this.entries[0]?.[0]
         this.lastValue=this.branches ? last?.lastValue : this.entries.at(-1)?.[0]
-        this.firstUuid=this.branches ? first?.firstUuid : this.entries[0]?.[1][0].uuid
-        this.lastUuid=this.branches ? last?.lastUuid : this.entries.at(-1)?.[1].at(-1).uuid
+        this.firstUuid=this.branches ? first?.firstUuid : entryUuid(this.entries[0]?.[1][0] ?? {})
+        this.lastUuid=this.branches ? last?.lastUuid : entryUuid(this.entries.at(-1)?.[1].at(-1) ?? {})
         this.tree?.changedBranches?.add(this)
     }
     refresh(creating = false){
@@ -121,7 +122,7 @@ const lastOf=p=>({value:p.lastValue,uuid:p.lastUuid})
 const compareBranchEnd = (branch, entry) => compare(branch.lastValue, entry.value) || compare(branch.lastUuid, entry.uuid)
 const compareBranchValue = (branch, value) => compare(branch.lastValue, value)
 const compareGroupValue = (group, value) => compare(group[0], value)
-const compareEntryUuid = (entry, uuid) => compare(entry.uuid, uuid)
+const compareEntryUuid = (entry, uuid) => compare(entryUuid(entry), uuid)
 function lookupEntry(node, value, uuid) {
     const group = node.entries[lower(node.entries, value, compareGroupValue)]
     if (!group || compare(group[0], value)) return undefined
@@ -130,7 +131,8 @@ function lookupEntry(node, value, uuid) {
 }
 const firstOf=p=>({value:p.firstValue,uuid:p.firstUuid})
 export class Branches {
-    constructor(size=1024,local=null,key=null,leafSize=size,rootBranchUuid,{independent=false}={}){if(size<2||leafSize<2)throw Error('index size');this.size=size;this.leafSize=leafSize;this.local=local;this.key=key;this.rootBranchUuid=rootBranchUuid;this.rootBranch=independent&&!rootBranchUuid?undefined:new Branch(null,this,rootBranchUuid?{uuid:rootBranchUuid}:undefined);this.initialized=!rootBranchUuid;this.changedBranches=new Set()}
+    constructor(size=1024,local=null,key=null,leafSize=size,rootBranchUuid,{independent=false}={}){if(size<2||leafSize<2)throw Error('index size');this.size=size;this.leafSize=leafSize;this.local=local;this.key=key;this.rootBranchUuid=rootBranchUuid;this.rootBranch=independent&&!rootBranchUuid?undefined:new Branch(null,this,rootBranchUuid?{uuid:rootBranchUuid}:undefined);this.initialized=!rootBranchUuid;this.changedBranches=new Set();this.mutations=Promise.resolve()}
+    enqueueMutation(callback){const operation=this.mutations.then(callback);this.mutations=operation.catch(()=>{});return operation}
     async initialize() {
         if (this.initialized) return this
         this.initializing ??= (async () => {
@@ -262,7 +264,7 @@ export class Branches {
         const i=lower(node.entries,entry.value,compareGroupValue)
         let group=node.entries[i]
         if(!group||compare(group[0],entry.value)!==0){group=[entry.value,[]];node.entries.splice(i,0,group)}
-        const j=lower(group[1],entry.uuid,compareEntryUuid)
+        const j=lower(group[1],entryUuid(entry),compareEntryUuid)
         let added=true
         if(group[1][j]?.uuid===entry.uuid){
             if(group[1][j]===entry){entry.index=node;entry.tree=this;return}
@@ -275,6 +277,10 @@ export class Branches {
         return this.refresh(node)
     }
     insert(entry,start){
+        if(this.directory?.independent)return this.enqueueMutation(()=>this.insertNow(entry,start))
+        return this.insertNow(entry,start)
+    }
+    insertNow(entry,start){
         if (!start && this.directory) return this.locate(entry).then(node => this.insertAt(node, entry))
         const node=this.locateResident(entry,start??this.rootBranch)
         if(node)return this.insertAt(node,entry)
@@ -335,9 +341,13 @@ export class Branches {
         if(!node.parent){const rootBranch=new Branch(null,this);delete rootBranch.entries;rootBranch.branches=[node,right];rootBranch.length=node.length+right.length;node.parent=right.parent=rootBranch;node.parentUuid=right.parentUuid=rootBranch.uuid;node.refreshBounds();right.refreshBounds();rootBranch.refreshBounds();this.rootBranch=rootBranch}
         else {right.parent.branches.splice(right.parent.branches.indexOf(node)+1,0,right);right.parentUuid=right.parent.uuid}
     }
-    async remove(entry){
+    remove(entry){
+        if(this.directory?.independent)return this.enqueueMutation(()=>this.removeNow(entry))
+        return this.removeNow(entry)
+    }
+    async removeNow(entry){
         const node=await entry.index.toMemory();const i=lower(node.entries,entry.value,compareGroupValue),group=node.entries[i]
-        const j=lower(group[1],entry.uuid,compareEntryUuid);if(group[1][j]!==entry)throw Error('missing index entry')
+        const j=lower(group[1],entryUuid(entry),compareEntryUuid);if(group[1][j]!==entry)throw Error('missing index entry')
         group[1].splice(j,1);if(!group[1].length)node.entries.splice(i,1);entry.index=null
         if (this.directory?.independent) {
             node.refresh()
@@ -356,9 +366,11 @@ export class Branches {
     }
     async move(entry,value,write){
         if (this.directory?.independent) {
-            await this.remove(entry)
-            await write()
-            return this.insert(entry)
+            return this.enqueueMutation(async () => {
+                await this.removeNow(entry)
+                await write()
+                return this.insertNow(entry)
+            })
         }
         let start=entry.index;const target={value,uuid:entry.uuid}
         await start.toMemory()
