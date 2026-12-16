@@ -132,7 +132,7 @@ function lookupEntry(node, value, uuid) {
 }
 const firstOf=p=>({value:p.firstValue,uuid:p.firstUuid})
 export class Branches {
-    constructor(size=1024,local=null,key=null,leafSize=size,topBranchUuid,{independent=false}={}){if(size<2||leafSize<2)throw Error('index size');this.size=size;this.leafSize=leafSize;this.local=local;this.key=key;this.topBranchUuid=topBranchUuid;this.topBranch=independent&&!topBranchUuid?undefined:new Branch(null,this,topBranchUuid?{uuid:topBranchUuid}:undefined);this.initialized=!topBranchUuid;this.changedBranches=new Set();this.mutations=Promise.resolve()}
+    constructor(size=1024,local=null,key=null,leafSize=size,topBranchUuid,{independent=false}={}){if(size<2||leafSize<2)throw Error('index size');this.capacity={length:size,bytes:0};this.terminalLength=leafSize;this.local=local;this.key=key;this.topBranchUuid=topBranchUuid;this.topBranch=independent&&!topBranchUuid?undefined:new Branch(null,this,topBranchUuid?{uuid:topBranchUuid}:undefined);this.initialized=!topBranchUuid;this.changedBranches=new Set();this.mutations=Promise.resolve()}
     enqueueMutation(callback){const operation=this.mutations.then(callback);this.mutations=operation.catch(()=>{});return operation}
     async initialize() {
         if (this.initialized) return this
@@ -302,13 +302,13 @@ export class Branches {
         return entries.length
     }
     exceedsCapacity(node, count, capacity) {
-        return count > capacity || (count > 2 && this.byteLimit > 0 && node.bytes >= this.byteLimit)
+        return count > capacity || (count > (node.branches ? 2 : 1) && this.capacity.bytes > 0 && node.bytes >= this.capacity.bytes)
     }
     async refreshInserted(node){
         while(node){
             node.refreshBounds()
             const count=node.branches?.length??node.length
-            const capacity=node.branches?this.size:this.leafSize
+            const capacity=node.branches?this.capacity.length:this.terminalLength
             if(this.exceedsCapacity(node,count,capacity))await this.split(node)
             node=node.parent
         }
@@ -318,7 +318,7 @@ export class Branches {
         while (node) {
             node.refresh()
             const count = node.branches?.length ?? node.length
-            const capacity = node.branches ? this.size : this.leafSize
+            const capacity = node.branches ? this.capacity.length : this.terminalLength
             if (this.exceedsCapacity(node, count, capacity)) await this.split(node)
             node = node.parent
         }
