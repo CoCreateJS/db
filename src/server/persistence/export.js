@@ -12,12 +12,12 @@ export async function exportResources(request, { list, execute, write }) {
     for (const organizationId of organizations) {
         if (typeof organizationId !== 'string' || !organizationId)
             throw new TypeError('Export requires organizationId')
-        await transfer({ organizationId, kind: 'roots', root: organizationId, uuid: organizationId })
-        const roots = root === undefined ? list({ organizationId, kind: 'root' }) :
+        await transfer({ organizationId, kind: 'seeds', root: organizationId, uuid: organizationId })
+        const roots = root === undefined ? list({ organizationId, kind: 'seed' }) :
             Array.isArray(root) ? root : [root]
         for await (const root of roots) {
-            await transfer({ organizationId, root, kind: 'root', uuid: root })
-            for (const kind of ['branch', 'rootBranch', 'leaf']) {
+            await transfer({ organizationId, root, kind: 'seed', uuid: root })
+            for (const kind of ['branch', 'root', 'leaf']) {
                 for await (const uuid of list({ organizationId, root, kind }))
                     await transfer({ organizationId, root, kind, uuid })
             }
