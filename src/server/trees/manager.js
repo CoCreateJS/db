@@ -32,7 +32,7 @@ function indexTree(tree, branch, root, entry, local, leaves, rootRefs) {
             rootDirectory ? undefined : rootRef?.uuid,
             { independent: !rootRef || rootDirectory })
         index.rootPolicy = root
-        index.byteLimit = branch.bytes
+        index.capacity.bytes = branch.bytes
         types.set(valueType, index)
         index.rootRef = rootRef ?? { key: entry.key, type: valueType, uuid: index.topBranch?.uuid }
         if (!rootRef) rootRefs.push(index.rootRef)
@@ -121,7 +121,7 @@ export async function createManager({ db, owner, branch = db.config.branch, root
         const tree = new Branches(branch.length || Infinity, db.local, rootRef.key, branch.length || Infinity,
             rootDirectory ? undefined : rootRef.uuid, { independent: rootDirectory })
         tree.rootPolicy = root
-        tree.byteLimit = branch.bytes
+        tree.capacity.bytes = branch.bytes
         tree.rootRef = rootRef
         tree.valueType = rootRef.type
         tree.resolveLeaf = async id => await db.leaves.get(id)
