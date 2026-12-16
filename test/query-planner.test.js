@@ -548,3 +548,40 @@ test('grouped queries support sequential limits and aggregate-ready projections'
         assert.deepEqual(ids(residual.object), ['leaf-0092'])
     } finally { await tree.close() }
 })
+
+test('settled scalar grouping hydrates only the selected page, hot and cold', async () => {
+    const { tree, values, primary } = await fixture(96)
+    const getLeaf = tree.getLeaf
+    try {
+        for (const cold of [false, true]) {
+            for (const key of ['team', 'optional', 'mixed', 'uuid']) {
+                if (cold) await tree.harvest({ uuid: primary })
+                const seen = new Set()
+                const grouped = []
+                for (const value of [...values].sort((a, b) => b.rank - a.rank)) {
+                    if (seen.has(value[key])) continue
+                    seen.add(value[key])
+                    grouped.push(value.uuid)
+                }
+                let reads = 0
+                tree.getLeaf = function (...args) {
+                    reads++
+                    return getLeaf.apply(this, args)
+                }
+                const result = await read(tree, {
+                    sort: [{ key: 'rank', direction: 'desc' }],
+                    group: { key, limit: 1 }, startingIndex: 1, limit: 2,
+                    key: { uuid: 1 }
+                })
+                tree.getLeaf = getLeaf
+                assert.equal(result.success, true, result.error?.join('; '))
+                assert.deepEqual(ids(result.object), grouped.slice(1, 3))
+                assert.equal(result.filter.count, grouped.length)
+                assert.equal(reads, result.object.length, 'hydrate only returned rows: ' + key)
+            }
+        }
+    } finally {
+        tree.getLeaf = getLeaf
+        await tree.close()
+    }
+})
