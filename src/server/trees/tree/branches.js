@@ -183,7 +183,7 @@ export class Branches {
         return node
     }
     async findUuid(id,node=this.rootBranch){
-        if (this.directory?.independent) return this.directory.terminals.get(id)?.toMemory()
+        if (this.directory) return this.directory.terminals.get(id)?.toMemory()
         if(node.uuid===id)return node
         await node.toMemory()
         if(!node.branches)return undefined
@@ -194,7 +194,7 @@ export class Branches {
         }
     }
     async findUuidDeep(id,node=this.rootBranch){
-        if (this.directory?.independent) return this.directory.terminals.get(id)?.toMemory()
+        if (this.directory) return this.directory.terminals.get(id)?.toMemory()
         if(node.uuid===id)return await node.toMemory()
         node=await node.toMemory()
         if(!node.branches)return undefined
@@ -224,7 +224,7 @@ export class Branches {
         if (!this.initialized) await this.initialize()
         if (!node && this.directory) {
             node = await this.directory.locateTerminal(entry)
-            if (!node && this.directory.independent) node = new Branch(null, this)
+            if (!node) node = new Branch(null, this)
         }
         node ??= this.rootBranch
         if (node.onDisk) node = await node.toMemory()
@@ -237,7 +237,7 @@ export class Branches {
     }
     async lookup(value, uuid) {
         const entry = { value, uuid }
-        if (this.directory?.independent) {
+        if (this.directory) {
             const terminal = await this.directory.locateTerminal(entry)
             if (!terminal) return
             const node = await terminal.toMemory()
@@ -247,7 +247,7 @@ export class Branches {
         return lookupEntry(resident?.entries ? resident : await this.locate(entry), value, uuid)
     }
     lookupResident(value, uuid) {
-        if (this.directory?.independent) return undefined
+        if (this.directory) return undefined
         const node = this.locateResident({ value, uuid })
         return node?.entries ? lookupEntry(node, value, uuid) : undefined
     }
@@ -278,7 +278,7 @@ export class Branches {
         return this.refresh(node)
     }
     insert(entry,start){
-        if(this.directory?.independent)return this.enqueueMutation(()=>this.insertNow(entry,start))
+        if(this.directory)return this.enqueueMutation(()=>this.insertNow(entry,start))
         return this.insertNow(entry,start)
     }
     insertNow(entry,start){
@@ -334,24 +334,22 @@ export class Branches {
         if (!node.branches && this.directory) {
             await this.directory.updateTerminal(node)
             await this.directory.updateTerminal(right)
-            if (this.directory.independent) {
-                node.parent = right.parent = null
-                node.parentUuid = right.parentUuid = null
-                return
-            }
+            node.parent = right.parent = null
+            node.parentUuid = right.parentUuid = null
+            return
         }
         if(!node.parent){const rootBranch=new Branch(null,this);delete rootBranch.entries;rootBranch.branches=[node,right];rootBranch.length=node.length+right.length;node.parent=right.parent=rootBranch;node.parentUuid=right.parentUuid=rootBranch.uuid;node.refreshBounds();right.refreshBounds();rootBranch.refreshBounds();this.rootBranch=rootBranch}
         else {right.parent.branches.splice(right.parent.branches.indexOf(node)+1,0,right);right.parentUuid=right.parent.uuid}
     }
     remove(entry){
-        if(this.directory?.independent)return this.enqueueMutation(()=>this.removeNow(entry))
+        if(this.directory)return this.enqueueMutation(()=>this.removeNow(entry))
         return this.removeNow(entry)
     }
     async removeNow(entry){
         const node=await entry.index.toMemory();const i=lower(node.entries,entry.value,compareGroupValue),group=node.entries[i]
         const j=lower(group[1],entryUuid(entry),compareEntryUuid);if(group[1][j]!==entry)throw Error('missing index entry')
         group[1].splice(j,1);if(!group[1].length)node.entries.splice(i,1);entry.index=null
-        if (this.directory?.independent) {
+        if (this.directory) {
             node.refresh()
             if (!node.length) {
                 await this.directory.updateTerminal(node, false)
@@ -367,7 +365,7 @@ export class Branches {
         await this.onBranchesChanged?.()
     }
     async move(entry,value,write){
-        if (this.directory?.independent) {
+        if (this.directory) {
             return this.enqueueMutation(async () => {
                 await this.removeNow(entry)
                 await write()
@@ -382,7 +380,7 @@ export class Branches {
     }
     async *scan(min, max, node) {
         if (!this.initialized) await this.initialize()
-        if (!node && this.directory?.independent) {
+        if (!node && this.directory) {
             for await (const reference of this.directory.select(min, max)) {
                 const terminal = this.directory.terminals.get(reference.uuid)
                 if (terminal) yield* this.scan(min, max, terminal)
