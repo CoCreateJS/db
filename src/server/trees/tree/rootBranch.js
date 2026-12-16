@@ -65,6 +65,8 @@ export default class RootBranch extends Branches {
             this.terminals.set(branch.uuid, branch)
             this.entryCount += branch.directoryEntry.length
         }
+        this.source.changedBranches.delete(branch)
+        this.changedBranches.clear()
     }
 
     async reconcile() {
@@ -75,20 +77,6 @@ export default class RootBranch extends Branches {
             await this.updateTerminal(node, Boolean(this.independent || node.parent || node === index.rootBranch))
         this.changedBranches.clear()
         return this
-    }
-
-    async splitTerminal(left, right) {
-        await this.updateTerminal(left)
-        await this.updateTerminal(right)
-        this.source.changedBranches.delete(left)
-        this.source.changedBranches.delete(right)
-        this.changedBranches.clear()
-    }
-
-    async removeTerminal(branch) {
-        await this.updateTerminal(branch, false)
-        this.source.changedBranches.delete(branch)
-        this.changedBranches.clear()
     }
 
     metadata() {
