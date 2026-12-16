@@ -226,7 +226,7 @@ export async function reconcileLeaf(object,insert,changedPaths){
         pruneUndefined(object)
         for(const [key,value] of paths(object))if(key!=='uuid')index[key]=new Entry(object,key,object.uuid,value)
         object[ATTACH]=insert
-        for(const entry of residentIndexEntries(object))await insert(entry)
+        for(const entry of residentIndexEntries(object)){const result=insert(entry);if(result?.then)await result}
         return
     }
     if(!selective)pruneUndefined(object)
@@ -253,8 +253,8 @@ export async function reconcileLeaf(object,insert,changedPaths){
     }
     object[ATTACH]=insert
     if(selective){
-        for(const key of keys){const entry=index[key];if(entry instanceof Entry&&!entry.index)await insert(entry)}
-    } else for(const entry of residentIndexEntries(object))if(!entry.index)await insert(entry)
+        for(const key of keys){const entry=index[key];if(entry instanceof Entry&&!entry.index){const result=insert(entry);if(result?.then)await result}}
+    } else for(const entry of residentIndexEntries(object))if(!entry.index){const result=insert(entry);if(result?.then)await result}
 }
 // Include modification metadata in the same index mutation as the document.
 function stampUpdate(object, origin) {
