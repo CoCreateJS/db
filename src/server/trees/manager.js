@@ -2,7 +2,7 @@ import { uuid, getValueFromObject } from '@cocreate/utils'
 import { createLeaf, initializeLeaf, bindIndexRestore, hasIndexEntry, attachIndexEntry, indexValues, type, deferLeaf, reconcileLeaf, removeIndexedEntry } from './tree/leaves.js'
 import getLeaves from './query.js'
 import { Branches } from './tree/branches.js'
-import Root from './tree/rootBranch.js'
+import Root from './tree/root.js'
 import { revision, touchRevision } from './revision.js'
 
 const uuidValue = () => uuid().replaceAll('-', '')
