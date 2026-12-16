@@ -332,7 +332,8 @@ export class Branches {
         }
         node.refresh();right.refresh()
         if (!node.branches && this.directory) {
-            await this.directory.splitTerminal(node, right)
+            await this.directory.updateTerminal(node)
+            await this.directory.updateTerminal(right)
             if (this.directory.independent) {
                 node.parent = right.parent = null
                 node.parentUuid = right.parentUuid = null
@@ -353,16 +354,16 @@ export class Branches {
         if (this.directory?.independent) {
             node.refresh()
             if (!node.length) {
-                await this.directory.removeTerminal(node)
+                await this.directory.updateTerminal(node, false)
                 await this.local?.discard(node)
             }
             await this.onBranchesChanged?.()
             return
         }
         let p=node
-        while(p){p.refresh();const parent=p.parent;if(!p.length&&parent){parent.branches.splice(parent.branches.indexOf(p),1);await this.local?.discard(p);this.changedBranches.add(p);if(!p.branches&&this.directory)await this.directory.removeTerminal(p);p.parent=null;p.parentUuid=null}p=parent}
+        while(p){p.refresh();const parent=p.parent;if(!p.length&&parent){parent.branches.splice(parent.branches.indexOf(p),1);await this.local?.discard(p);this.changedBranches.add(p);if(!p.branches&&this.directory)await this.directory.updateTerminal(p, false);p.parent=null;p.parentUuid=null}p=parent}
         while(this.rootBranch.branches?.length===1){const old=this.rootBranch;this.rootBranch=await this.resolveChild(old,0);this.rootBranch.parent=null;this.rootBranch.parentUuid=null;this.rootBranch.refreshBounds();await this.local?.discard(old)}
-        if(!this.rootBranch.length){if(this.directory)await this.directory.removeTerminal(this.rootBranch);await this.local?.discard(this.rootBranch);this.rootBranch=new Branch(null,this)}
+        if(!this.rootBranch.length){if(this.directory)await this.directory.updateTerminal(this.rootBranch, false);await this.local?.discard(this.rootBranch);this.rootBranch=new Branch(null,this)}
         await this.onBranchesChanged?.()
     }
     async move(entry,value,write){
