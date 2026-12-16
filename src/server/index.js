@@ -160,8 +160,12 @@ class DB {
         this.persistence = persistence
         this.#platformOrganizationUuid = server.organizationId ?? config.organizationId
         this.#treeOptions = { ...options.treeOptions, path: config.persistencePath,
-            size: options.treeOptions?.size ?? options.size,
-            leafSize: options.treeOptions?.leafSize ?? options.leafSize }
+            size: options.treeOptions?.size ?? options.size ?? config.size,
+            leafSize: options.treeOptions?.leafSize ?? options.leafSize ?? config.leafSize,
+            rootSize: options.treeOptions?.rootSize ?? options.rootSize ?? config.rootSize,
+            sizeBytes: options.treeOptions?.sizeBytes ?? options.sizeBytes ?? config.sizeBytes,
+            leafSizeBytes: options.treeOptions?.leafSizeBytes ?? options.leafSizeBytes ?? config.leafSizeBytes,
+            rootSizeBytes: options.treeOptions?.rootSizeBytes ?? options.rootSizeBytes ?? config.rootSizeBytes }
         const availableMemory = options.memoryBaseline?.available
         this.memory = { availableMemory, totalMemory: options.memoryBaseline?.total,
             nodeUsedPercent: 0, hostUsedPercent: 0, peakNodeUsedPercent: 0, harvesting: false, rejecting: false,
