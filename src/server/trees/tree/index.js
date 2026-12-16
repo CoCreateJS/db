@@ -1,10 +1,9 @@
 import execute from './execute.js'
-import RootBranch from './rootBranch.js'
 import planner from '../planner.js'
 import { treeContexts } from './context.js'
 import { Leaves, updateLeaf } from './leaves.js'
 import { BranchStorage } from './branches.js'
-import { createManager } from '../manager.js'
+import { createManager, attachDirectory } from '../manager.js'
 import { emptyPersistence } from '../../persistence/index.js'
 
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -23,8 +22,7 @@ export class Tree {
         this.#database = {
             config: {},
             leaves: new Map(),
-            tree: new Map(),
-            rootBranch: new Map()
+            tree: new Map()
         }
         this.uuid = undefined
         this.organizationId = undefined
@@ -65,8 +63,7 @@ export class Tree {
         this.#database = {
             config,
             leaves: new Map(),
-            tree: new Map(),
-            rootBranch: new Map()
+            tree: new Map()
         }
         this.#database.populateRootBranch = this.#populateRootBranch.bind(this)
         if (this.#persistence) this.#attachStorage()
@@ -89,7 +86,7 @@ export class Tree {
         treeContexts.set(this, {
             leaves: { get: this.#manager.getLeaf, has: this.#manager.hasLeaf },
             branches: this.#branches,
-            rootBranch: this.#getRootBranch.bind(this),
+            rootBranch: this.#populateRootBranch.bind(this),
             populateRootBranch: this.#populateRootBranch.bind(this),
             get canDrop() { return !tree.active && !tree.#manager.pendingIndex.size && !tree.#manager.indexError },
             get indexError() { return tree.#manager.indexError },
@@ -172,23 +169,10 @@ export class Tree {
         return { target, parent: { uuid: this.uuid }, missing: false, fields: this.#manager.getRootBranchRefs(includeBranches || this.planner !== planner) }
     }
 
-    /** One root directory per field/type index. */
-    #getRootBranch(key, type) {
-        let types = this.#database.rootBranch.get(key)
-        if (!types) this.#database.rootBranch.set(key, types = new Map())
-        let rootBranch = types.get(type)
-        if (!rootBranch) types.set(type, rootBranch = new RootBranch(this.#database.config.rootBranchSize ?? 5120))
-        return rootBranch
-    }
-
-    /** Experimental directory population from the existing terminal branches. */
     async #populateRootBranch(key, type) {
         const index = this.#database.tree.get(key)?.get(type)
         if (!index) return
-        if (index.directoryInitializing) await index.directoryInitializing
-        const directory = index.directory ?? this.#getRootBranch(key, type)
-        if (directory.source === index) return directory.reconcile()
-        return directory.attach(index, { independent: true })
+        return attachDirectory(index, this.#database.config.rootBranchSize ?? 5120)
     }
 
     /** Resolve a branch UUID across the configured field/type indexes. */
@@ -196,6 +180,7 @@ export class Tree {
         if (typeof uuid !== 'string' || !uuid) throw new TypeError('Branch UUID is required')
         for (const types of this.#database.tree.values()) {
             for (const index of types.values()) {
+                await attachDirectory(index, this.#database.config.rootBranchSize ?? 5120)
                 const branch = await index.findUuidDeep(uuid)
                 if (branch) return index.reference(branch)
             }
