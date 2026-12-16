@@ -1,0 +1,147 @@
+{
+  "status": "passed",
+  "trial": 2,
+  "mode": "normal",
+  "awaitIndex": false,
+  "validation": "unconfigured",
+  "records": 10000,
+  "concurrency": 4,
+  "treeSize": 64,
+  "node": "v26.15.0",
+  "utilsRevision": "d486049b5893b489d915c8200546ff1b4aea01b6",
+  "persistence": "local filesystem persistence; fresh temporary directory per trial",
+  "fixture": "createBenchmarkRecord from test/fixtures/lifecycle.mjs; DB-generated UUIDs",
+  "fixtureGenerationMs": 58.767278999999974,
+  "phases": [
+    {
+      "name": "create",
+      "recordsProcessed": 10000,
+      "durationMs": 1346.09183,
+      "durationSeconds": 1.34609183,
+      "operationsPerSecond": 7428.913672256669,
+      "averageLatencyMs": 0.5184922345999992,
+      "p50LatencyMs": 0.3177600000001348,
+      "p95LatencyMs": 0.9637399999999161,
+      "p99LatencyMs": 3.7168850000000475,
+      "verificationMs": 3.3355129999999917,
+      "totalDurationIncludingDrainMs": 19802.220804999997
+    },
+    {
+      "name": "uuidRead",
+      "recordsProcessed": 10000,
+      "durationMs": 367.0480770000031,
+      "durationSeconds": 0.3670480770000031,
+      "operationsPerSecond": 27244.38738852163,
+      "averageLatencyMs": 0.13108558699997921,
+      "p50LatencyMs": 0.10378299999865703,
+      "p95LatencyMs": 0.15805399999953806,
+      "p99LatencyMs": 1.1799460000002,
+      "verificationMs": 1.3104910000001837
+    },
+    {
+      "name": "indexedRead",
+      "recordsProcessed": 10000,
+      "durationMs": 1573.7271169999985,
+      "durationSeconds": 1.5737271169999985,
+      "operationsPerSecond": 6354.341799144337,
+      "averageLatencyMs": 0.6056524983999992,
+      "p50LatencyMs": 0.46603399999730755,
+      "p95LatencyMs": 0.8332660000014585,
+      "p99LatencyMs": 3.2738009999993665,
+      "verificationMs": 4.82288900000276
+    },
+    {
+      "name": "update",
+      "recordsProcessed": 10000,
+      "durationMs": 1343.5724289999998,
+      "durationSeconds": 1.3435724289999997,
+      "operationsPerSecond": 7442.84400614178,
+      "averageLatencyMs": 0.5197473684000281,
+      "p50LatencyMs": 0.4252729999971052,
+      "p95LatencyMs": 0.6370700000006764,
+      "p99LatencyMs": 3.4042550000012852,
+      "verificationMs": 1.9652609999975539,
+      "totalDurationIncludingDrainMs": 12497.663239000001
+    },
+    {
+      "name": "delete",
+      "recordsProcessed": 10000,
+      "durationMs": 472.2099339999986,
+      "durationSeconds": 0.4722099339999986,
+      "operationsPerSecond": 21177.021659184385,
+      "averageLatencyMs": 0.175010162200006,
+      "p50LatencyMs": 0.16059500000119442,
+      "p95LatencyMs": 0.21598700000322424,
+      "p99LatencyMs": 0.3638910000008764,
+      "verificationMs": 0.7496729999984382,
+      "totalDurationIncludingDrainMs": 9346.925620000002
+    }
+  ],
+  "drains": {
+    "create": {
+      "indexDrainMs": 7273.362433,
+      "persistenceDrainMs": 11182.766542
+    },
+    "update": {
+      "indexDrainMs": 2981.8912710000004,
+      "persistenceDrainMs": 8172.199539000001
+    },
+    "delete": {
+      "indexDrainMs": 5453.108187000005,
+      "persistenceDrainMs": 3421.607498999998
+    }
+  },
+  "memory": {
+    "afterCreate": {
+      "rss": 297992192,
+      "heapTotal": 193105920,
+      "heapUsed": 134157296,
+      "external": 23152398,
+      "arrayBuffers": 18581849
+    },
+    "afterUuidRead": {
+      "rss": 303497216,
+      "heapTotal": 197107712,
+      "heapUsed": 139197544,
+      "external": 23152438,
+      "arrayBuffers": 18581849
+    },
+    "afterIndexedRead": {
+      "rss": 344342528,
+      "heapTotal": 237477888,
+      "heapUsed": 176445080,
+      "external": 23152438,
+      "arrayBuffers": 18581849
+    },
+    "afterUpdate": {
+      "rss": 322990080,
+      "heapTotal": 215486464,
+      "heapUsed": 116591520,
+      "external": 6497395,
+      "arrayBuffers": 1926806
+    },
+    "afterDelete": {
+      "rss": 328503296,
+      "heapTotal": 219824128,
+      "heapUsed": 139585936,
+      "external": 6661882,
+      "arrayBuffers": 2091293
+    }
+  },
+  "visibilityChecks": {},
+  "crudLifecycleMs": 43587.584858,
+  "crudLifecycleSeconds": 43.587584858,
+  "wallThroughVerificationMs": 43919.308856,
+  "peakRssBytes": 360177664,
+  "correctness": {
+    "createCount": 10000,
+    "uuidReadCount": 10000,
+    "indexedReadCount": 10000,
+    "indexedRankQuery": "passed",
+    "rankIndexRegistration": "passed",
+    "updatedRevisionCount": 10000,
+    "deletedCount": 10000,
+    "remainingCount": 0,
+    "persistedDrain": "passed"
+  }
+}

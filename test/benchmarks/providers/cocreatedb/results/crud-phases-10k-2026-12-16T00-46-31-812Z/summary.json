@@ -1,0 +1,97 @@
+{
+  "status": "passed",
+  "benchmark": "cocreatedb-independent-crud-phases",
+  "mode": "normal",
+  "awaitIndex": false,
+  "validation": "unconfigured",
+  "records": 10000,
+  "concurrency": 4,
+  "treeSize": 64,
+  "trials": 3,
+  "node": "v26.15.0",
+  "utilsRevision": "d486049b5893b489d915c8200546ff1b4aea01b6",
+  "fixture": "test/fixtures/lifecycle.mjs createBenchmarkRecord; DB-generated UUIDs",
+  "persistence": "local filesystem persistence; fresh database per trial",
+  "operationMedians": {
+    "create": {
+      "recordsProcessed": 10000,
+      "durationSeconds": 1.356481846,
+      "operationsPerSecond": 7372.011670843989,
+      "averageLatencyMs": 0.5220266341999997,
+      "p50LatencyMs": 0.3271500000000742,
+      "p95LatencyMs": 0.9637399999999161,
+      "p99LatencyMs": 3.7168850000000475,
+      "totalDurationIncludingDrainSeconds": 19.802220804999997
+    },
+    "uuidRead": {
+      "recordsProcessed": 10000,
+      "durationSeconds": 0.3670480770000031,
+      "operationsPerSecond": 27244.38738852163,
+      "averageLatencyMs": 0.13093452169999145,
+      "p50LatencyMs": 0.10378299999865703,
+      "p95LatencyMs": 0.1540449999993143,
+      "p99LatencyMs": 0.3227100000003702,
+      "totalDurationIncludingDrainSeconds": 0.3670480770000031
+    },
+    "indexedRead": {
+      "recordsProcessed": 10000,
+      "durationSeconds": 1.6408800500000034,
+      "operationsPerSecond": 6094.29068261265,
+      "averageLatencyMs": 0.6347103204000101,
+      "p50LatencyMs": 0.48632500000167056,
+      "p95LatencyMs": 1.2681790000024193,
+      "p99LatencyMs": 3.2738009999993665,
+      "totalDurationIncludingDrainSeconds": 1.6408800500000034
+    },
+    "update": {
+      "recordsProcessed": 10000,
+      "durationSeconds": 1.3435724289999997,
+      "operationsPerSecond": 7442.84400614178,
+      "averageLatencyMs": 0.5197473684000281,
+      "p50LatencyMs": 0.42396300000109477,
+      "p95LatencyMs": 0.6370700000006764,
+      "p99LatencyMs": 2.832836999998108,
+      "totalDurationIncludingDrainSeconds": 12.435708016000001
+    },
+    "delete": {
+      "recordsProcessed": 10000,
+      "durationSeconds": 0.5955400940000036,
+      "operationsPerSecond": 16791.48070927352,
+      "averageLatencyMs": 0.2220034273000296,
+      "p50LatencyMs": 0.16577500000130385,
+      "p95LatencyMs": 0.2587280000007013,
+      "p99LatencyMs": 2.2732600000017555,
+      "totalDurationIncludingDrainSeconds": 9.346925620000002
+    }
+  },
+  "drainMedians": {
+    "create": {
+      "indexingSeconds": 6.803795351999999,
+      "persistenceSeconds": 11.182766542
+    },
+    "update": {
+      "indexingSeconds": 2.887740297,
+      "persistenceSeconds": 8.172199539000001
+    },
+    "delete": {
+      "indexingSeconds": 5.453108187000005,
+      "persistenceSeconds": 3.0665707640000037
+    }
+  },
+  "phaseMemoryRssBytes": {
+    "create": 297992192,
+    "uuidRead": 305455104,
+    "indexedRead": 345829376,
+    "update": 322990080,
+    "delete": 328503296
+  },
+  "crudLifecycleSeconds": 42.688969432,
+  "peakRssBytes": 362090496,
+  "trialResults": [
+    "trial-1.json",
+    "trial-2.json",
+    "trial-3.json"
+  ],
+  "correctness": "passed",
+  "startedAt": "2026-12-16T00-46-31-812Z"
+}

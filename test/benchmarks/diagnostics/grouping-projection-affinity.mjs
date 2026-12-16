@@ -174,6 +174,13 @@ async function runAffinityFixture() {
         for await (const row of context.range('_tree', 'string', { min: 'object', max: 'object' }))
             traversedIndexEntries.push(row.uuid)
         assert.equal(traversedIndexEntries.length, 10_000, 'primary root index cardinality')
+        const countIndexEntries = async (key, type) => {
+            let count = 0
+            for await (const _entry of context.range(key, type)) count++
+            return count
+        }
+        const sortIndexEntries = await countIndexEntries('load', 'number')
+        const groupIndexEntries = await countIndexEntries('cluster', 'string')
         const expectedUuids = new Set(storedRecords.map(record => record.uuid))
         const originalGet = Map.prototype.get
         let documentsHydrated = 0
@@ -187,7 +194,7 @@ async function runAffinityFixture() {
                 async next() {
                     const started = performance.now()
                     const result = await iterator.next()
-                    iteratorMs += performance.now() - started
+                    if (queryMetrics.active) iteratorMs += performance.now() - started
                     if (!result.done && queryMetrics.active) returnedDocuments++
                     return result
                 },
@@ -229,10 +236,18 @@ async function runAffinityFixture() {
         }
         const queryDurationMs = result.totalRequestDurationMs
         const samplesPerMode = result.requests
+        const completeDocumentsHydratedPerRequest = documentsHydrated / samplesPerMode
+        const groupIndexUsed = completeDocumentsHydratedPerRequest < traversedIndexEntries.length
         result.instrumentation = {
-            indexEntriesTraversed: traversedIndexEntries.length,
+            indexEntriesTraversedPerRequest: traversedIndexEntries.length + sortIndexEntries +
+                (groupIndexUsed ? groupIndexEntries : 0),
+            indexEntryScansPerRequest: {
+                root: traversedIndexEntries.length,
+                sort: sortIndexEntries,
+                group: groupIndexUsed ? groupIndexEntries : 0
+            },
             candidateUuidsSelected: traversedIndexEntries.length,
-            completeDocumentsHydratedPerRequest: documentsHydrated / samplesPerMode,
+            completeDocumentsHydratedPerRequest,
             resultDocumentsPerRequest: returnedDocuments / samplesPerMode,
             sortingMsPerRequest: queryMetrics.sortMs / samplesPerMode,
             groupingMsPerRequest: queryMetrics.groupMs / samplesPerMode,
@@ -250,8 +265,10 @@ async function runAffinityFixture() {
 }
 
 const results = []
-results.push(await runQueryFixture('grouping', createGroupingFixture(), 'cluster.id', projectGroup))
-results.push(await runQueryFixture('projection', createProjectionFixture(), 'location.cluster', projectProjection))
+if (process.env.COCREATE_AFFINITY_ONLY !== '1') {
+    results.push(await runQueryFixture('grouping', createGroupingFixture(), 'cluster.id', projectGroup))
+    results.push(await runQueryFixture('projection', createProjectionFixture(), 'location.cluster', projectProjection))
+}
 results.push(await runAffinityFixture())
 console.log(JSON.stringify({ node: process.version, persistence: 'disabled; hot in-memory query measurement', results,
     peakRssMiB: process.resourceUsage().maxRSS / 1024 }, null, 2))

@@ -1,0 +1,160 @@
+{
+  "node": "v26.15.0",
+  "persistence": "disabled; hot in-memory query measurement",
+  "results": [
+    {
+      "fixture": "grouping",
+      "records": 10000,
+      "concurrency": 4,
+      "samplesPerMode": 40,
+      "results": [
+        {
+          "label": "grouping:ordinary",
+          "requests": 40,
+          "durationMs": 2225.9152400000003,
+          "totalRequestDurationMs": 8891.861423999999,
+          "operationsPerSecond": 17.970136185419168,
+          "averageLatencyMs": 222.29653559999997,
+          "p50LatencyMs": 213.29714599999988,
+          "p95LatencyMs": 350.7743599999999,
+          "p99LatencyMs": 350.95616500000006,
+          "rssMiB": 219.578125,
+          "heapUsedMiB": 99.545166015625
+        },
+        {
+          "label": "grouping:group",
+          "requests": 40,
+          "durationMs": 2382.2145980000005,
+          "totalRequestDurationMs": 9521.715878999996,
+          "operationsPerSecond": 16.791098515466317,
+          "averageLatencyMs": 238.0428969749999,
+          "p50LatencyMs": 214.22278499999993,
+          "p95LatencyMs": 340.0745080000006,
+          "p99LatencyMs": 340.2600539999994,
+          "rssMiB": 228.80078125,
+          "heapUsedMiB": 95.8893051147461
+        },
+        {
+          "label": "grouping:projection",
+          "requests": 40,
+          "durationMs": 1670.6184570000005,
+          "totalRequestDurationMs": 6645.670916000001,
+          "operationsPerSecond": 23.943228827861557,
+          "averageLatencyMs": 166.14177290000003,
+          "p50LatencyMs": 165.25799600000028,
+          "p95LatencyMs": 175.1900339999993,
+          "p99LatencyMs": 175.6537180000014,
+          "rssMiB": 252.05078125,
+          "heapUsedMiB": 138.52838897705078
+        },
+        {
+          "label": "grouping:group+projection",
+          "requests": 40,
+          "durationMs": 2093.537671,
+          "totalRequestDurationMs": 8347.121405000009,
+          "operationsPerSecond": 19.10641521004663,
+          "averageLatencyMs": 208.67803512500024,
+          "p50LatencyMs": 209.64423200000056,
+          "p95LatencyMs": 219.7788449999989,
+          "p99LatencyMs": 220.06754400000136,
+          "rssMiB": 293.67578125,
+          "heapUsedMiB": 173.62812042236328
+        }
+      ]
+    },
+    {
+      "fixture": "projection",
+      "records": 10000,
+      "concurrency": 4,
+      "samplesPerMode": 40,
+      "results": [
+        {
+          "label": "projection:ordinary",
+          "requests": 40,
+          "durationMs": 2071.6483590000007,
+          "totalRequestDurationMs": 8279.694523,
+          "operationsPerSecond": 19.308296133475224,
+          "averageLatencyMs": 206.99236307500001,
+          "p50LatencyMs": 201.386625000001,
+          "p95LatencyMs": 272.34912500000064,
+          "p99LatencyMs": 272.3971569999994,
+          "rssMiB": 314.0625,
+          "heapUsedMiB": 119.8205337524414
+        },
+        {
+          "label": "projection:group",
+          "requests": 40,
+          "durationMs": 2091.9665800000002,
+          "totalRequestDurationMs": 8363.247403999996,
+          "operationsPerSecond": 19.120764347965824,
+          "averageLatencyMs": 209.0811850999999,
+          "p50LatencyMs": 205.78110099999685,
+          "p95LatencyMs": 226.5809559999998,
+          "p99LatencyMs": 226.60306599999967,
+          "rssMiB": 330.9375,
+          "heapUsedMiB": 168.28487396240234
+        },
+        {
+          "label": "projection:projection",
+          "requests": 40,
+          "durationMs": 1714.4647639999966,
+          "totalRequestDurationMs": 6830.852876000001,
+          "operationsPerSecond": 23.33089652229218,
+          "averageLatencyMs": 170.77132190000003,
+          "p50LatencyMs": 167.2114049999982,
+          "p95LatencyMs": 208.3492499999993,
+          "p99LatencyMs": 208.7191219999986,
+          "rssMiB": 345.0625,
+          "heapUsedMiB": 205.68392181396484
+        },
+        {
+          "label": "projection:group+projection",
+          "requests": 40,
+          "durationMs": 2462.1011670000007,
+          "totalRequestDurationMs": 9828.089497000004,
+          "operationsPerSecond": 16.2462861137176,
+          "averageLatencyMs": 245.7022374250001,
+          "p50LatencyMs": 222.50590899999952,
+          "p95LatencyMs": 443.496102000001,
+          "p99LatencyMs": 443.99875800000154,
+          "rssMiB": 362.3125,
+          "heapUsedMiB": 223.7351531982422
+        }
+      ]
+    },
+    {
+      "fixture": "server-affinity",
+      "records": 10000,
+      "clusters": 100,
+      "concurrency": 4,
+      "samplesPerMode": 40,
+      "result": {
+        "label": "server-affinity:least-load-per-cluster",
+        "requests": 40,
+        "durationMs": 2636.2029159999984,
+        "totalRequestDurationMs": 10530.278045,
+        "operationsPerSecond": 15.173338803787297,
+        "averageLatencyMs": 263.256951125,
+        "p50LatencyMs": 249.6651120000024,
+        "p95LatencyMs": 338.8725080000004,
+        "p99LatencyMs": 339.0605340000002,
+        "rssMiB": 279.72265625,
+        "heapUsedMiB": 122.57621765136719,
+        "instrumentation": {
+          "indexEntriesTraversed": 10000,
+          "candidateUuidsSelected": 10000,
+          "completeDocumentsHydratedPerRequest": 10000,
+          "resultDocumentsPerRequest": 100,
+          "sortingMsPerRequest": 8.974949549999655,
+          "groupingMsPerRequest": 3.497401700014689,
+          "projectionMsPerRequest": 0.273665650003295,
+          "responseConstructionAndDispatchMsPerRequest": 1.198623975000737,
+          "queryIteratorMsPerRequest": 262.05832714999923,
+          "samples": 40,
+          "queryDurationMs": 10530.278045
+        }
+      }
+    }
+  ],
+  "peakRssMiB": 379.69921875
+}
