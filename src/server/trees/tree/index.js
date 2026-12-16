@@ -68,6 +68,7 @@ export class Tree {
             tree: new Map(),
             rootBranch: new Map()
         }
+        this.#database.populateRootBranch = this.#populateRootBranch.bind(this)
         if (this.#persistence) this.#attachStorage()
         this.#manager = await createManager({
             db: this.#database,
