@@ -61,7 +61,6 @@ function createStorage(access, {
             const length = 9 + metaLength + dataLength
             if (start + length > size) throw new Error('Incomplete oplog tail')
             const request = JSON.parse((await range(log, start + 9, metaLength)).toString())
-            normalizeRecoveredRequest(request)
             delete request.persistenceGeneration
             delete request.revision
             request.recovered = true
@@ -78,22 +77,10 @@ function createStorage(access, {
     }
     async function getLog(directory) {
         let state = logs.get(directory)
-        if (state) return await state
+        if (state) return state
         state = (async () => {
             const workerDirectory = join(directory, String(workerId))
             await mkdir(workerDirectory, { recursive: true })
-            // Recover this worker's legacy files when opening an unscanned scope.
-            for (const [legacy, name] of [[workerId + '.process.log', 'process'], [workerId + '.log', 'incoming']]) {
-                const source = join(directory, legacy)
-                const destination = join(workerDirectory, name)
-                try { await stat(source) }
-                catch (error) { if (isMissingDiskError(error)) continue; throw error }
-                try {
-                    await stat(destination)
-                    throw new Error('Conflicting legacy oplog: ' + source)
-                } catch (error) { if (!isMissingDiskError(error)) throw error }
-                await rename(source, destination)
-            }
             const value = { directory, incoming: empty(join(workerDirectory, 'incoming')),
                 processing: empty(join(workerDirectory, 'process')),
                 stage: empty(join(workerDirectory, 'stage')),
@@ -289,13 +276,13 @@ function createStorage(access, {
         if (clearing) await clearing
         if (request.operation === 'list') return access(request, path)
         const state = await getLog(scope(request))
-        if (request.operation === 'invalidate') return await serial(state, async () => {
+        if (request.operation === 'invalidate') return serial(state, async () => {
             const record = state.latest.get(path)
             await invalidate(record)
             if (state.latest.get(path) === record) state.latest.delete(path)
             return { invalidated: !!record, inFlight: !!record?.inFlight }
         })
-        if (request.operation === 'read' || request.operation === 'has') return await serial(state, async () => {
+        if (request.operation === 'read' || request.operation === 'has') return serial(state, async () => {
             const record = state.latest.get(path)
             if (!record) {
                 try { return await access(request, path) }
@@ -314,7 +301,7 @@ function createStorage(access, {
         const { data: supplied, onlyIfMissing, localOnly, ...resource } = request
         const value = request.operation === 'write' ? supplied : ''
         if (value === undefined) throw new Error('Missing resource: ' + path)
-        return await serial(state, async () => {
+        return serial(state, async () => {
             if (request.onlyIfMissing) {
                 const current = state.latest.get(path)
                 if (current) return current.request.operation === 'delete'
@@ -355,7 +342,6 @@ function createStorage(access, {
                 if (end > size) throw new Error('Incomplete oplog tail: ' + filename)
                 if (!header[0]) {
                     const request = JSON.parse((await range(log, start + 9, metaLength)).toString())
-                    normalizeRecoveredRequest(request)
                     delete request.persistenceGeneration
                     delete request.revision
                     request.recovered = true
@@ -372,16 +358,6 @@ function createStorage(access, {
     async function recoverDirectory(directory) {
         try {
             // A worker must never replay another active worker's files.
-            for (const pattern of [/^\d+\.process\.log$/, /^\d+\.log$/]) {
-                for await (const entry of await opendir(directory)) {
-                    if (entry.isFile() && pattern.test(entry.name) &&
-                        (workerId === 0 || entry.name === workerId + '.process.log' || entry.name === workerId + '.log')) {
-                        const filename = join(directory, entry.name)
-                        await replay(filename)
-                        await unlink(filename)
-                    }
-                }
-            }
             for await (const entry of await opendir(directory)) {
                 if (!entry.isDirectory() || !/^\d+$/.test(entry.name) ||
                     (workerId !== 0 && entry.name !== String(workerId))) continue
@@ -396,15 +372,6 @@ function createStorage(access, {
 
 const fileKinds = new Set(['file', 'leaf', 'branch', 'root', 'seed', 'seeds'])
 const operations = new Set(['read', 'write', 'delete', 'has', 'list', 'clear', 'invalidate'])
-
-function normalizeRecoveredRequest(request) {
-    request.seed ??= request.root ?? request.primary
-    delete request.root
-    delete request.primary
-    if (request.kind === 'roots') request.kind = 'seeds'
-    else if (request.kind === 'rootBranch') request.kind = 'root'
-    else if (request.kind === 'root' && request.uuid === request.seed) request.kind = 'seed'
-}
 
 function validateShape({ operation, kind, uuid } = {}) {
     if (!operations.has(operation)) throw new Error(`Unsupported disk operation: ${operation}`)
