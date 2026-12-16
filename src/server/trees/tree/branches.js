@@ -218,7 +218,10 @@ export class Branches {
     }
     async locate(entry, node) {
         if (!this.initialized) await this.initialize()
-        if (!node && this.directory) node = await this.directory.locate(entry)
+        if (!node && this.directory) {
+            node = await this.directory.locate(entry)
+            if (!node && this.directory.independent) node = new Branch(null, this)
+        }
         node ??= this.rootBranch
         if (node.onDisk) node = await node.toMemory()
         while (node.branches) {
@@ -234,6 +237,7 @@ export class Branches {
         return lookupEntry(resident?.entries ? resident : await this.locate(entry), value, uuid)
     }
     lookupResident(value, uuid) {
+        if (this.directory?.independent) return undefined
         const node = this.locateResident({ value, uuid })
         return node?.entries ? lookupEntry(node, value, uuid) : undefined
     }
@@ -344,6 +348,11 @@ export class Branches {
         await this.onBranchesChanged?.()
     }
     async move(entry,value,write){
+        if (this.directory?.independent) {
+            await this.remove(entry)
+            await write()
+            return this.insert(entry)
+        }
         let start=entry.index;const target={value,uuid:entry.uuid}
         await start.toMemory()
         while(start.parent&&(order(target,firstOf(start))<0||order(target,lastOf(start))>0))start=start.parent
@@ -352,6 +361,13 @@ export class Branches {
     }
     async *scan(min, max, node) {
         if (!this.initialized) await this.initialize()
+        if (!node && this.directory?.independent) {
+            for await (const reference of this.directory.select(min, max)) {
+                const terminal = this.directory.terminals.get(reference.uuid)
+                if (terminal) yield* this.scan(min, max, terminal)
+            }
+            return
+        }
         node ??= this.rootBranch
         let stack
         while (node) {
