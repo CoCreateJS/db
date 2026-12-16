@@ -183,7 +183,10 @@ export class Branches {
         return node
     }
     async findUuid(id,node=this.rootBranch){
-        if (this.directory) return (this.local?.resident.get(id) ?? this.directory.terminals.get(id))?.toMemory()
+        if (this.directory) {
+            const resident = this.local?.resident.get(id) ?? this.directory.terminals.get(id)
+            return resident?.tree === this && !resident.onDisk ? resident : undefined
+        }
         if(node.uuid===id)return node
         await node.toMemory()
         if(!node.branches)return undefined
@@ -194,7 +197,10 @@ export class Branches {
         }
     }
     async findUuidDeep(id,node=this.rootBranch){
-        if (this.directory) return (this.local?.resident.get(id) ?? this.directory.terminals.get(id))?.toMemory()
+        if (this.directory) {
+            const resident = this.local?.resident.get(id) ?? this.directory.terminals.get(id)
+            return resident?.tree === this && !resident.onDisk ? resident : undefined
+        }
         if(node.uuid===id)return await node.toMemory()
         node=await node.toMemory()
         if(!node.branches)return undefined
