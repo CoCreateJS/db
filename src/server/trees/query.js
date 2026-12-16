@@ -91,7 +91,15 @@ export default async function* getLeaves(plan, operation) {
         for (const source of node.sources) {
             const index = this.readIndex(source.key, source.type)
             for (const [min, max] of missing ? [[undefined, undefined]] : ranges(node.condition, source.type)) {
-                for await (const entry of index.scan(min, max)) {
+                const directory = await this.populateRootBranch(source.key, source.type)
+                const entries = async function* () {
+                    if (!directory) return
+                    for await (const reference of directory.select(min, max)) {
+                        const branch = await index.loadUuid(reference.uuid)
+                        if (branch) yield* index.scan(min, max, branch)
+                    }
+                }
+                for await (const entry of entries()) {
                     present?.add(entry.uuid)
                     if (!Object.is(previous, entry.value)) { previous = entry.value; accepted = queryData({ value: entry.value }, condition) }
                     if (accepted) yield entry.uuid
