@@ -1,4 +1,4 @@
-import { applyUpdate, queryData, searchData, sortData, uuid } from '@cocreate/utils'
+import { applyUpdate, queryData, searchData, sortData, keyData, uuid } from '@cocreate/utils'
 import { rangeRead, updateBranches } from './branches.js'
 import { open, request, transact } from './store.js'
 
@@ -211,7 +211,13 @@ export async function init({ config, roots = { storage: {}, database: {}, array:
                 throw new TypeError('storage and database must be logical names')
             if (!root || !operations.has(operation) || extra !== undefined) throw new Error(`Unsupported client operation: ${execute}`)
             if (ingest && payload.success !== true) return payload
+            // Projected reads are partial views, not replica snapshots.
+            if (ingest && operation === 'read' && payload.filter?.isFilter !== false && payload.filter?.key != null) return payload
             const filter = !ingest && payload.filter?.isFilter !== false ? payload.filter : undefined
+            if (filter?.key != null) {
+                if (operation !== 'read') throw new Error('Key projection is only supported for reads')
+                keyData({}, filter.key)
+            }
             const replay = !ingest && operation === 'update' && Array.isArray(payload.$update)
             const input = replay ? payload.$update : payload[root]
             let values = (input === undefined ? [] : Array.isArray(input) ? input : [input]).map(value =>
@@ -238,6 +244,8 @@ export async function init({ config, roots = { storage: {}, database: {}, array:
                 ...(filter ? { filter: { ...filter, startingIndex: result.start,
                     index: result.start + result.leaves.length, limit: result.limit, count: result.count } } : {})
             }
+            if (!ingest && operation === 'read' && filter?.key != null)
+                response[root] = result.leaves.map(leaf => keyData(leaf, filter.key))
             if (operation === 'update' && !ingest)
                 response.$update = result.mutations ?? []
             return response
