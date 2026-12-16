@@ -52,7 +52,7 @@ async function createRuntime(server = {}, options = {}) {
     const memoryBaseline = options.memoryBaselineBytes === undefined ? await readAvailableMemory() :
         { total: undefined, available: options.memoryBaselineBytes }
     const config = options.config
-    if (!isRecord(config.roots)) throw new TypeError('roots must be an object')
+    if (!isRecord(config.seeds)) throw new TypeError('seeds must be an object')
     const path = config.persistencePath
     const configured = options.persistence ?? (config.persistence === false ? false : server.persistence)
     let db
@@ -98,7 +98,7 @@ async function init(server = {}, options = {}) {
     const sysConfig = await server.config?.get('db')
     if (sysConfig) dotNotationToObject(sysConfig, config)
     if (options.config) dotNotationToObject(options.config, config)
-    if (options.roots !== undefined) config.roots = options.roots
+    if (options.seeds !== undefined) config.seeds = options.seeds
     const runtime = await createRuntime(server, { ...options, config })
     const previousDb = server.db
     let db
@@ -189,7 +189,7 @@ class DB {
             const platform = this.#platformOrganizationUuid
             const record = platform ? await this.#readPlatformOrganization({ uuid }) : undefined
             const tenant = uuid !== platform ? await this.#readOrganizationRecord(entry, { uuid }) : undefined
-            return { ...record, ...tenant, uuid, roots: entry.organization.roots, db: entry.organization.db,
+            return { ...record, ...tenant, uuid, seeds: entry.organization.seeds, db: entry.organization.db,
                 ...(platform === uuid && !record?.host && this.#server.host ? { host: [this.#server.host] } : {}) }
         } })
     }
@@ -269,8 +269,8 @@ class DB {
 
     async #initializeOrganization(entry, record, platform) {
         const uuid = entry.uuid
-        const roots = record ? record.roots : this.config.roots
-        const organization = await this.trees.initializeOrganization(entry, { roots }, {
+        const seeds = record ? record.seeds : this.config.seeds
+        const organization = await this.trees.initializeOrganization(entry, { seeds }, {
             path: this.#treeOptions.path, treeOptions: this.#treeOptions,
             guard: operation => {
                 this.#checkCapacity()
@@ -278,21 +278,21 @@ class DB {
             }
         })
         if (record) for (const [key, value] of Object.entries(record)) {
-            if (['roots', 'persistence', 'organizationId', 'uuid'].includes(key) || key in organization) continue
+            if (['seeds', 'persistence', 'organizationId', 'uuid'].includes(key) || key in organization) continue
             organization[key] = structuredClone(value)
         }
         if (platform && this.#server.host && organization.host === undefined)
             organization.host = [this.#server.host]
         organization.persistence = Array.isArray(record?.persistence) ? structuredClone(record.persistence) : []
 
-        if (record && JSON.stringify(record.roots) !== JSON.stringify(organization.roots)) {
+        if (record && JSON.stringify(record.seeds) !== JSON.stringify(organization.seeds)) {
             const platformOrganization = await this.#getOrganization(this.#platformOrganizationUuid)
             const updated = await this.trees.executeRequest(platformOrganization, {
                 execute: 'object.update', organizationId: platformOrganization.uuid,
                 ...this.#platformScope(), array: 'organizations',
-                object: { uuid, roots: organization.roots }
+                object: { uuid, seeds: organization.seeds }
             })
-            if (!updated.success) throw new Error(updated.error?.join('; ') || `Unable to save resolved roots for organization ${uuid}`)
+            if (!updated.success) throw new Error(updated.error?.join('; ') || `Unable to save resolved seeds for organization ${uuid}`)
         }
         return organization
     }
