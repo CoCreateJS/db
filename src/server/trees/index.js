@@ -300,11 +300,11 @@ export class Trees {
                     tree.indexDefinitions = indexDefinitions
                     return await tree.execute(request)
                 }
-                case 'hasRoot': return await context.hasRoot(request)
-                case 'findRoot': return await context.findRoot(root, name)
-                case 'listRoots': return await context.listRoots(root)
+                case 'hasSeed': return await context.hasSeed(request)
+                case 'findSeed': return await context.findSeed(root, name)
+                case 'listSeeds': return await context.listSeeds(root)
                 case 'configure': {
-                    await context.configureRoots(roots)
+                    await context.configureSeeds(roots)
                     this.#treeLayouts.set(tree, layout)
                     return
                 }
@@ -405,7 +405,7 @@ export class Trees {
         for (const { primary, rootName, logicalSeeds } of entries) {
             const oldConfig = this.#treeConfiguration(entry, primary, rootName)
             if (!roots[rootName]) {
-                if (await this.#executeTree(entry, { operation: 'hasRoot', uuid: primary, logicalSeeds, config: oldConfig, request: rootName }))
+                if (await this.#executeTree(entry, { operation: 'hasSeed', uuid: primary, logicalSeeds, config: oldConfig, request: rootName }))
                     throw new Error('Cannot remove an occupied root')
                 continue
             }
@@ -418,7 +418,7 @@ export class Trees {
                 const changedLink = previousRoots[name]?.uuid !== roots[name]?.uuid ||
                     previousRoots[name]?.parent !== roots[name]?.parent
                 if ((sameStructure && !changedLink) ||
-                    !await this.#executeTree(entry, { operation: 'hasRoot', uuid: primary, logicalSeeds, config: oldConfig, request: name })) continue
+                    !await this.#executeTree(entry, { operation: 'hasSeed', uuid: primary, logicalSeeds, config: oldConfig, request: name })) continue
                 throw new Error('Cannot remove or change the structure of an occupied root')
             }
         }
@@ -504,7 +504,7 @@ export class Trees {
                 const resolve = leaf => ({ uuid: leaf.uuid, roots: { ...roots, [root]: leaf.name }, indexDefinitions: leaf.indexes })
                 let leaves = []
                 if (ref?.name) {
-                    const leaf = await this.#executeTree(entry, { operation: 'findRoot', uuid: primary, logicalSeeds: roots, root, name: ref.name })
+                    const leaf = await this.#executeTree(entry, { operation: 'findSeed', uuid: primary, logicalSeeds: roots, root, name: ref.name })
                     if (leaf) {
                         if (primaries.length === 1) {
                             primaries[0] = resolve(leaf)
@@ -519,7 +519,7 @@ export class Trees {
                     leaves = found[root]
                     if (leaves.length > 1) throw new Error(`Conflicting structural identity: ${root}/${ref.name}`)
                 } else if (!ref) {
-                    const resident = await this.#executeTree(entry, { operation: 'listRoots', uuid: primary, logicalSeeds: roots,
+                    const resident = await this.#executeTree(entry, { operation: 'listSeeds', uuid: primary, logicalSeeds: roots,
                         root })
                     const found = await this.#run(entry, { uuid: primary, roots, indexDefinitions }, { execute: `${root}.read`, filter: { query: {}, limit: 0 } })
                     if (!found.success) throw new Error(found.error.join(', '))
@@ -536,7 +536,7 @@ export class Trees {
                     if (!pending) {
                         pending = (async () => {
                             // Another request may have created this root after this request's first lookup.
-                            const existing = await this.#executeTree(entry, { operation: 'findRoot', uuid: primary,
+                            const existing = await this.#executeTree(entry, { operation: 'findSeed', uuid: primary,
                                 logicalSeeds: roots, root, name: ref.name })
                             if (existing) return [existing]
                             const result = await this.#run(entry, { uuid: primary, roots, indexDefinitions }, { execute: `${root}.create`, [root]: { name: ref.name }, serverId: payload.serverId, workerId: payload.workerId,
@@ -561,7 +561,7 @@ export class Trees {
         const entries = []
         const visit = async (rootName, primary, logicalSeeds = {}) => {
             entries.push({ rootName, primary, logicalSeeds })
-            const resident = await this.#executeTree(entry, { operation: 'listRoots', uuid: primary,
+            const resident = await this.#executeTree(entry, { operation: 'listSeeds', uuid: primary,
                 config: this.#treeConfiguration(entry, primary, rootName), root: rootName, logicalSeeds })
             const result = await this.#run(entry, { uuid: primary, roots: logicalSeeds }, { execute: `${rootName}.read`, filter: { query: {}, limit: 0 } })
             if (!result.success) throw new Error(result.error.join(', '))
