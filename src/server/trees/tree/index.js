@@ -185,46 +185,9 @@ export class Tree {
     async #populateRootBranch(key, type) {
         const index = this.#database.tree.get(key)?.get(type)
         if (!index) return
-        await index.initialize()
-        const existing = this.#database.rootBranch.get(key)?.get(type)
-        if (existing?.source === index) {
-            const changes = [...index.changedBranches]
-            for (const node of changes) index.changedBranches.delete(node)
-            for (const node of changes) {
-                const previous = existing.references.get(node.uuid)
-                if (previous) {
-                    await existing.remove(previous)
-                    existing.references.delete(node.uuid)
-                    existing.terminals.delete(node.uuid)
-                }
-                if (!node.branches && node.length && (node.parent || node === index.rootBranch)) {
-                    existing.references.set(node.uuid, await existing.addBranch(node))
-                    existing.terminals.set(node.uuid, node)
-                }
-            }
-            return existing
-        }
-        const directory = new RootBranch(this.#database.config.rootBranchSize ?? 5120)
-        directory.source = index
-        directory.changedBranches = undefined
-        directory.references = new Map()
-        directory.terminals = new Map()
-        index.changedBranches.clear()
-        const visit = async node => {
-            node = await node.toMemory()
-            if (node.branches) {
-                for (let i = 0; i < node.branches.length; i++)
-                    await visit(await index.resolveChild(node, i))
-            } else if (node.length) {
-                directory.references.set(node.uuid, await directory.addBranch(node))
-                directory.terminals.set(node.uuid, node)
-            }
-        }
-        await visit(index.rootBranch)
-        this.#getRootBranch(key, type)
-        this.#database.rootBranch.get(key).set(type, directory)
-        index.onBranchesChanged = () => this.#populateRootBranch(key, type)
-        return directory
+        const directory = this.#getRootBranch(key, type)
+        if (directory.source === index) return directory.reconcile()
+        return directory.attach(index)
     }
 
     /** Resolve a branch UUID across the configured field/type indexes. */
