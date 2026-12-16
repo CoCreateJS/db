@@ -27,7 +27,7 @@ function indexTree(tree, size, leafSize, entry, local, leaves, rootBranchRefs) {
     let index = types.get(valueType)
     if (!index) {
         const rootBranchRef = rootBranchRefs.find(ref => ref.key === entry.key && ref.type === valueType)
-        const rootDirectory = rootBranchRef?.kind === 'rootBranch'
+        const rootDirectory = rootBranchRef?.kind === 'root'
         index = new Branches(size, local, entry.key, leafSize,
             rootDirectory ? undefined : rootBranchRef?.uuid,
             { independent: !rootBranchRef || rootDirectory })
@@ -39,7 +39,7 @@ function indexTree(tree, size, leafSize, entry, local, leaves, rootBranchRefs) {
         if (!rootBranchRef) {
             const directory = new Root(index.rootDirectorySize ?? 5120, local).bindSource(index)
             index.rootBranchRef.uuid = directory.rootBranch.uuid
-            index.rootBranchRef.kind = 'rootBranch'
+            index.rootBranchRef.kind = 'root'
         }
     }
     return index
@@ -53,7 +53,7 @@ async function insertEntry(tree, size, leafSize, entry, local, leaves, rootBranc
 
 export async function attachDirectory(index, size = index.rootDirectorySize ?? 5120) {
     if (index.directory) return index.directory
-    index.directoryInitializing ??= index.rootBranchRef?.kind === 'rootBranch'
+    index.directoryInitializing ??= index.rootBranchRef?.kind === 'root'
         ? new Root(size, index.local, index.rootBranchRef.uuid).restoreSource(index, index.rootBranchRef)
         : new Root(size, index.local).attach(index)
     return index.directoryInitializing
@@ -113,7 +113,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         for (const uuid in branches) pending.push(submit({ kind: 'branch', ...branches[uuid], uuid }))
         if (config) {
             db.config.updated = { on: Date.now() }
-            pending.push(submit({ operation: 'write', kind: 'root', uuid: owner.uuid, revision: touchRevision(db.config), data: JSON.stringify(db.config) }))
+            pending.push(submit({ operation: 'write', kind: 'seed', uuid: owner.uuid, revision: touchRevision(db.config), data: JSON.stringify(db.config) }))
         }
         const results = await Promise.allSettled(pending)
         const failed = results.find(result => result.status === 'rejected')
@@ -121,7 +121,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
     }
     for (const rootBranchRef of db.config.indexes) {
         if (!rootBranchRef || typeof rootBranchRef.key !== 'string' || typeof rootBranchRef.type !== 'string' || typeof rootBranchRef.uuid !== 'string') throw Error('Invalid root branch reference')
-        const rootDirectory = rootBranchRef.kind === 'rootBranch'
+        const rootDirectory = rootBranchRef.kind === 'root'
         const tree = new Branches(size, db.local, rootBranchRef.key, leafSize,
             rootDirectory ? undefined : rootBranchRef.uuid, { independent: rootDirectory })
         tree.rootBranchRef = rootBranchRef
@@ -281,7 +281,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
             { count: root.length, min: root.firstValue, max: root.lastValue }
         if (ref.uuid !== root.uuid || ref.count !== metadata.count ||
             !Object.is(ref.min, metadata.min) || !Object.is(ref.max, metadata.max)) {
-            Object.assign(ref, { uuid: root.uuid, ...(tree.directory && { kind: 'rootBranch' }), ...metadata })
+            Object.assign(ref, { uuid: root.uuid, ...(tree.directory && { kind: 'root' }), ...metadata })
             configurationDirty = true
             touchRevision(db.config)
         }
