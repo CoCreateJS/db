@@ -282,6 +282,7 @@ export class Branches {
             if(count>capacity)await this.split(node)
             node=node.parent
         }
+        await this.onBranchesChanged?.()
     }
     async refresh(node){
         while (node) {
@@ -291,6 +292,7 @@ export class Branches {
             if (count > capacity) await this.split(node)
             node = node.parent
         }
+        await this.onBranchesChanged?.()
     }
     async split(node){
         const right=new Branch(node.parent,this)
@@ -320,6 +322,7 @@ export class Branches {
         while(p){p.refresh();const parent=p.parent;if(!p.length&&parent){parent.branches.splice(parent.branches.indexOf(p),1);await this.local?.discard(p);this.changedBranches.add(p);p.parent=null;p.parentUuid=null}p=parent}
         while(this.rootBranch.branches?.length===1){const old=this.rootBranch;this.rootBranch=await this.resolveChild(old,0);this.rootBranch.parent=null;this.rootBranch.parentUuid=null;this.rootBranch.refreshBounds();await this.local?.discard(old)}
         if(!this.rootBranch.length){await this.local?.discard(this.rootBranch);this.rootBranch=new Branch(null,this)}
+        await this.onBranchesChanged?.()
     }
     async move(entry,value,write){
         let start=entry.index;const target={value,uuid:entry.uuid}
