@@ -147,7 +147,7 @@ const prototype=Object.create(Object.prototype)
 Object.defineProperties(prototype,{
     getUuid:{value(){return this.uuid}},
     setBytes:{value:function(bytes){this[BYTES]=bytes}},
-    getData:{value:async function(){const object=await this.toMemory();if(object!==this)return await object.getData();return {object:Object.fromEntries(Object.entries(this)),bytes:this[BYTES]}}},
+    getData:{value:function(){return {object:this,bytes:this[BYTES]}}},
     toMemory:{value:async function(){
         const reference = this[LEAF_REFERENCE]
         return reference?.object === this ? await reference.leaves.hydrate(reference) : this
