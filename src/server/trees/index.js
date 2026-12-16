@@ -1,4 +1,3 @@
-import { byteLength } from './bytes.js'
 import { touchRevision } from './revision.js'
 import { uuid, sortData } from '@cocreate/utils'
 import { emptyPersistence } from '../persistence/index.js'
@@ -339,9 +338,9 @@ export class Trees {
         else {
             seeds = normalizeSeeds(config.seeds)
             entry.created = { on: Date.now() }
-            const request = { operation: 'write', kind: 'seeds', organizationId: entry.uuid, seed: entry.uuid, uuid: entry.uuid, path, data: JSON.stringify({ created: entry.created, seeds }) }
-            entry.bytes = byteLength(request.data)
-            await persistence.execute(request)
+            entry.seeds = seeds
+            entry.path = path
+            await this.#save(entry)
         }
         Object.assign(entry, {
             path, treeOptions, seeds, schema: seedSchema(seeds),
@@ -370,8 +369,7 @@ export class Trees {
 
     async #save(entry, origin) {
         const persistence = this.options.persistence ?? emptyPersistence
-        const request = { operation: 'write', kind: 'seeds', organizationId: entry.uuid, seed: entry.uuid, uuid: entry.uuid, path: entry.path, data: JSON.stringify({ created: entry.created, updated: entry.updated, bytes: entry.bytes, seeds: entry.seeds }), ...origin }
-        entry.bytes = byteLength(request.data)
+        const request = { operation: 'write', kind: 'seeds', organizationId: entry.uuid, seed: entry.uuid, uuid: entry.uuid, path: entry.path, data: entry, ...origin }
         await persistence.execute(request)
     }
 
