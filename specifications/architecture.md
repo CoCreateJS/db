@@ -50,7 +50,7 @@ A standalone engine remains directly composable:
 ```js
 const tree = new Tree()
 tree.persistence = persistence
-await tree.init({ uuid: primaryUuid, parent: primaryUuid, seeds: { object: {} }, size: 64 })
+await tree.init({ uuid: primaryUuid, parent: primaryUuid, seeds: { object: {} }, branch: { length: 64, bytes: 0 } })
 await tree.execute({ execute: 'object.create', object: { value: 1 } })
 ```
 
