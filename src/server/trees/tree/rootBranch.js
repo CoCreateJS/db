@@ -15,7 +15,11 @@ export default class RootBranch extends Branches {
         return entry
     }
     initializeSource(index) {
-        this.independent = true
+        return this.bindSource(index, true)
+    }
+
+    bindSource(index, independent) {
+        this.independent = independent
         this.source = index
         index.changedBranches.clear()
         index.onBranchesChanged = () => this.reconcile()
@@ -34,20 +38,17 @@ export default class RootBranch extends Branches {
                 for (let i = 0; i < node.branches.length; i++)
                     await visit(await index.resolveChild(node, i))
             } else if (node.length) {
-                node.directoryEntry = await this.addBranch(node)
-                this.terminals.set(node.uuid, node)
+                await this.updateTerminal(node)
             }
         }
-        await visit(index.rootBranch)
+        if (index.rootBranch) await visit(index.rootBranch)
         if (this.independent) {
             for (const branch of this.terminals.values()) {
                 branch.parent = null
                 branch.parentUuid = null
             }
         }
-        index.onBranchesChanged = () => this.reconcile()
-        index.directory = this
-        return this
+        return this.bindSource(index, independent)
     }
 
     async updateTerminal(branch, active = true) {
