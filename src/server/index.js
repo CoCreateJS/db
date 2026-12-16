@@ -53,8 +53,8 @@ async function createRuntime(server = {}, options = {}) {
         { total: undefined, available: options.memoryBaselineBytes }
     const config = options.config
     if (!isRecord(config.seeds)) throw new TypeError('seeds must be an object')
-    const path = config.persistencePath
-    const configured = options.persistence ?? (config.persistence === false ? false : server.persistence)
+    const path = config.persistence.path
+    const configured = options.persistence ?? (config.persistence.enabled === false ? false : server.persistence)
     let db
     let persistence = configured === false ? undefined : configured
     if (!persistence && configured !== false) {
@@ -159,7 +159,7 @@ class DB {
         this.#server = server
         this.persistence = persistence
         this.#platformOrganizationUuid = server.organizationId ?? config.organizationId
-        this.#treeOptions = { ...options.treeOptions, path: config.persistencePath,
+        this.#treeOptions = { ...options.treeOptions, path: config.persistence.path,
             size: options.treeOptions?.size ?? options.size ?? config.size,
             leafSize: options.treeOptions?.leafSize ?? options.leafSize ?? config.leafSize,
             rootSize: options.treeOptions?.rootSize ?? options.rootSize ?? config.rootSize }
