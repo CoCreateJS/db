@@ -111,6 +111,17 @@ export async function init(options = {}) {
         }
         return data ?? (operation === 'has' ? false : operation === 'list' ? [] : undefined)
     }
+    async function read(request) {
+        const source = await execute({ ...request, operation: 'read' })
+        if (source == null) return undefined
+        if (typeof source !== 'string' && !ArrayBuffer.isView(source) && !(source instanceof ArrayBuffer))
+            return source
+        const data = typeof source === 'string' ? source : Buffer.from(source).toString()
+        if (!data.trim()) return undefined
+        const resource = JSON.parse(data)
+        if (resource != null) resource.bytes = typeof source === 'string' ? Buffer.byteLength(source) : source.byteLength
+        return resource ?? undefined
+    }
     async function idle() {
         for (;;) {
             await disk.idle()
@@ -122,7 +133,7 @@ export async function init(options = {}) {
     }
     await disk.recover()
     await disk.idle()
-    return { execute, idle }
+    return { execute, read, idle }
 }
 export const emptyPersistence = Object.freeze({
     execute(request) {
@@ -131,5 +142,6 @@ export const emptyPersistence = Object.freeze({
         if (request.operation === 'list') return []
         return request
     },
+    async read() { return undefined },
     async idle() {}
 })
