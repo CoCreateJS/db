@@ -488,7 +488,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         return leaves
     }
     return { create, createMany, getLeaf, hasLeaf, awaitIndex,
-        findRoot: async (root, name) => {
+        findSeed: async (root, name) => {
             const identity = JSON.stringify([root, name])
             const id = names.get(identity)
             if (id !== undefined) {
@@ -504,7 +504,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
                 if (leaf?._tree === root && leaf.name === name) return leaf
             }
         },
-        listRoots: async root => {
+        listSeeds: async root => {
             const result = []
             for (const [key, id] of names) if (JSON.parse(key)[0] === root) {
                 const leaf = await getLeaf(id)
@@ -514,7 +514,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         },
         matchesRoot: (target, leaf) => belongs(leaf) && leaf._tree === target,
         visitRange, visitRanges, visitLeaves, getLeaves: getLeaves.bind(db), remove,
-        async hasRoot(root) {
+        async hasSeed(root) {
             for (const leaf of Map.prototype.values.call(db.leaves)) if (leaf._tree === root) return true
             const index = readIndex('_tree', 'string')
             if (index) {
@@ -523,7 +523,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
             }
             return false
         },
-        async configureRoots(roots) {
+        async configureSeeds(roots) {
             const activity = beginOperation()
             try {
                 db.config.roots = structuredClone(roots)
