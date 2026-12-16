@@ -132,13 +132,17 @@ export default class Root extends Branches {
         }
     }
 
-    async resolveTerminal(reference) {
+    resolveTerminal(reference) {
         if (!reference) return
-        const branch = await this.source.loadUuid(reference.uuid)
-        if (!branch) throw Error(`Missing terminal branch ${reference.uuid}`)
-        branch.directoryEntry = reference
-        if (!this.local) this.terminals.set(branch.uuid, branch)
-        return branch
+        const bind = branch => {
+            if (!branch) throw Error(`Missing terminal branch ${reference.uuid}`)
+            branch.directoryEntry = reference
+            if (!this.local) this.terminals.set(branch.uuid, branch)
+            return branch
+        }
+        const resident = this.source.local?.resident.get(reference.uuid) ?? this.terminals.get(reference.uuid)
+        if (resident?.tree === this.source && !resident.onDisk) return bind(resident)
+        return this.source.loadUuid(reference.uuid).then(bind)
     }
 
     async findTerminal(uuid, min, max) {
