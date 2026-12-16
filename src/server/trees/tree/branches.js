@@ -322,9 +322,9 @@ export class Branches {
         const j=lower(group[1],entry.uuid,compareEntryUuid);if(group[1][j]!==entry)throw Error('missing index entry')
         group[1].splice(j,1);if(!group[1].length)node.entries.splice(i,1);entry.index=null
         let p=node
-        while(p){p.refresh();const parent=p.parent;if(!p.length&&parent){parent.branches.splice(parent.branches.indexOf(p),1);await this.local?.discard(p);this.changedBranches.add(p);p.parent=null;p.parentUuid=null}p=parent}
+        while(p){p.refresh();const parent=p.parent;if(!p.length&&parent){parent.branches.splice(parent.branches.indexOf(p),1);await this.local?.discard(p);this.changedBranches.add(p);if(!p.branches&&this.directory)await this.directory.removeTerminal(p);p.parent=null;p.parentUuid=null}p=parent}
         while(this.rootBranch.branches?.length===1){const old=this.rootBranch;this.rootBranch=await this.resolveChild(old,0);this.rootBranch.parent=null;this.rootBranch.parentUuid=null;this.rootBranch.refreshBounds();await this.local?.discard(old)}
-        if(!this.rootBranch.length){await this.local?.discard(this.rootBranch);this.rootBranch=new Branch(null,this)}
+        if(!this.rootBranch.length){if(this.directory)await this.directory.removeTerminal(this.rootBranch);await this.local?.discard(this.rootBranch);this.rootBranch=new Branch(null,this)}
         await this.onBranchesChanged?.()
     }
     async move(entry,value,write){
