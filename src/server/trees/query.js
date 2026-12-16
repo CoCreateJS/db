@@ -1,4 +1,4 @@
-import { compileQuery, queryData, searchData, sortData, groupData, dotNotationToObject } from '@cocreate/utils'
+import { compileQuery, queryData, searchData, sortData, compileGroup, dotNotationToObject } from '@cocreate/utils'
 
 const path = key => key.replace(/\[(\d+)\]/g, '.$1').split('.').filter(Boolean).join('.')
 const scalar = value => value === null || ['string', 'number', 'boolean'].includes(typeof value)
@@ -54,16 +54,7 @@ export function boundedResults(sort, capacity) {
 /** Execute index algebra, ordering and pagination before fetching payloads. */
 export default async function* getLeaves(plan, operation) {
     if (plan?.kind !== 'query') throw new TypeError('Tree.getLeaves requires a query plan')
-    if (plan.group != null) {
-        groupData([], plan.group)
-        const unpaged = { ...plan, group: undefined, start: 0, limit: Infinity, countMatches: true }
-        const rows = []
-        for await (const leaf of getLeaves.call(this, unpaged, operation)) rows.push(leaf)
-        const selected = groupData(rows, plan.group)
-        plan.matched = plan.count = selected.length
-        yield* selected.slice(plan.start, plan.start + plan.limit)
-        return
-    }
+    const group = plan.group == null ? undefined : compileGroup(plan.group)
     const ownOperation = !operation
     operation ??= this.operation()
     const roots = plan.fields.filter(field => field.key === '_tree' && field.type === 'string')
@@ -196,7 +187,7 @@ export default async function* getLeaves(plan, operation) {
         const catalog = roots.length === 1 ? roots[0] : undefined
         const rootCount = catalog?.count
         // A catalog can index several root types. Its total applies when all entries have the requested type.
-        if (plan.countMatches && !plan.mutating && plan.expression.kind === 'all' &&
+        if (!group && plan.countMatches && !plan.mutating && plan.expression.kind === 'all' &&
             plan.search === undefined && (rootCount === 0 || catalog?.min === plan.target && catalog?.max === plan.target) &&
             !this.pendingIndex.size &&
             !this.deleted.size && Number.isSafeInteger(rootCount)) {
@@ -218,15 +209,26 @@ export default async function* getLeaves(plan, operation) {
         plan.matched = 0
         if (plan.sort.length && (!sortCovered || residual)) {
             // Unsupported predicates/container sort keys require document values.
-            const results = boundedResults([...plan.sort, { key: 'uuid', direction: 'asc' }], plan.start + plan.limit)
+            const results = boundedResults([...plan.sort, { key: 'uuid', direction: 'asc' }], group ? Infinity : plan.start + plan.limit)
             for (const uuid of ids) {
                 const member = inScope(uuid)
                 if (member !== true && !(await member)) continue
                 const leaf = await this.getLeaf(uuid)
                 if (leaf && !this.deleted.has(uuid) && (matches ?? (leaf => queryData(leaf, plan.query)))(leaf) && searchData(leaf, plan.search)) results.add(leaf)
             }
-            plan.matched = results.count
-            yield* results.finish().slice(plan.start, plan.start + plan.limit)
+            const rows = results.finish()
+            if (group) {
+                let returned = 0
+                for (const leaf of rows) {
+                    if (!group(leaf)) continue
+                    if (++plan.matched <= plan.start || returned >= plan.limit) continue
+                    returned++
+                    yield leaf
+                }
+            } else {
+                plan.matched = results.count
+                yield* rows.slice(plan.start, plan.start + plan.limit)
+            }
             return
         }
         let ordered = cursor
@@ -262,6 +264,10 @@ export default async function* getLeaves(plan, operation) {
             if (residual || pending) {
                 leaf = await this.getLeaf(uuid)
                 if (!leaf || this.deleted.has(uuid) || !(matches ?? (leaf => queryData(leaf, plan.query)))(leaf) || !searchData(leaf, plan.search)) continue
+            }
+            if (group) {
+                leaf ??= await this.getLeaf(uuid)
+                if (!leaf || this.deleted.has(uuid) || !group(leaf)) continue
             }
             plan.matched++
             if (plan.matched <= plan.start || returned >= plan.limit) continue
