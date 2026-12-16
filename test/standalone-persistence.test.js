@@ -110,3 +110,43 @@ test('origin identifiers retain local and external persistence ownership', async
     await persistence.idle()
     assert.deepEqual(external.filter(request => request.operation === 'write').map(request => request.uuid), ['leaf'])
 })
+
+
+test('structured resource writes measure encoded bytes and preserve raw reads', async t => {
+    const { persistence } = await fixture(t)
+    for (const kind of ['seeds', 'seed', 'root', 'branch', 'leaf']) {
+        const request = { organizationId: 'org', seed: 'tree', uuid: kind, kind }
+        const resource = {
+            bytes: 0,
+            getData() { return { text: 'é🌎', bytes: this.bytes } }
+        }
+        await persistence.execute({ ...request, operation: 'write', data: resource })
+        const raw = await persistence.execute({ ...request, operation: 'read' })
+        assert.equal(resource.bytes, Buffer.byteLength(raw))
+        assert.deepEqual(JSON.parse(raw), { text: 'é🌎', bytes: 0 })
+        const parsed = await persistence.execute({ ...request, operation: 'read', structured: true })
+        assert.deepEqual(parsed, { text: 'é🌎', bytes: resource.bytes })
+        await persistence.idle()
+        assert.deepEqual(await persistence.execute({ ...request, operation: 'read', structured: true }), parsed)
+    }
+})
+
+test('queued resource serialization observes live state and assigns metadata directly', async t => {
+    const { persistence } = await fixture(t)
+    let release, entered
+    const gate = new Promise(resolve => { release = resolve })
+    const started = new Promise(resolve => { entered = resolve })
+    const first = { async getData() { entered(); await gate; return { first: true } } }
+    const pending = persistence.execute(leaf('write', first))
+    await started
+    let observedBytes
+    const second = { text: 'before', getData() { return { text: this.text } }, setBytes(bytes) { observedBytes = bytes } }
+    const queued = persistence.execute(leaf('write', second))
+    second.text = 'after'
+    release()
+    await Promise.all([pending, queued])
+    const raw = await persistence.execute(leaf('read'))
+    assert.deepEqual(JSON.parse(raw), { text: 'after' })
+    assert.equal(observedBytes, Buffer.byteLength(raw))
+    assert.equal(Object.hasOwn(second, 'bytes'), false)
+})
