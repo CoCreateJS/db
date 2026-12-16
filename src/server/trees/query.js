@@ -1,4 +1,4 @@
-import { compileQuery, queryData, searchData, sortData, dotNotationToObject } from '@cocreate/utils'
+import { compileQuery, queryData, searchData, sortData, groupData, dotNotationToObject } from '@cocreate/utils'
 
 const path = key => key.replace(/\[(\d+)\]/g, '.$1').split('.').filter(Boolean).join('.')
 const scalar = value => value === null || ['string', 'number', 'boolean'].includes(typeof value)
@@ -54,6 +54,16 @@ export function boundedResults(sort, capacity) {
 /** Execute index algebra, ordering and pagination before fetching payloads. */
 export default async function* getLeaves(plan, operation) {
     if (plan?.kind !== 'query') throw new TypeError('Tree.getLeaves requires a query plan')
+    if (plan.group != null) {
+        groupData([], plan.group)
+        const unpaged = { ...plan, group: undefined, start: 0, limit: Infinity, countMatches: true }
+        const rows = []
+        for await (const leaf of getLeaves.call(this, unpaged, operation)) rows.push(leaf)
+        const selected = groupData(rows, plan.group)
+        plan.matched = plan.count = selected.length
+        yield* selected.slice(plan.start, plan.start + plan.limit)
+        return
+    }
     const ownOperation = !operation
     operation ??= this.operation()
     const roots = plan.fields.filter(field => field.key === '_tree' && field.type === 'string')
