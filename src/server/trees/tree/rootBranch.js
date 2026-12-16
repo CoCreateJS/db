@@ -86,6 +86,21 @@ export default class RootBranch extends Branches {
         return this
     }
 
+    residentReferences() {
+        const references = []
+        const visit = node => {
+            if (!node || node.onDisk) return
+            if (node.branches) {
+                for (const child of node.branches) visit(child)
+            } else if (node.entries) {
+                for (const [, entries] of node.entries)
+                    for (const entry of entries) references.push(this.serializeEntry(entry))
+            }
+        }
+        visit(this.rootBranch)
+        return references
+    }
+
     metadata() {
         let node = this.rootBranch
         while (node?.branches) node = node.branches.at(-1)
