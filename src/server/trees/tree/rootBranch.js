@@ -76,6 +76,16 @@ export default class RootBranch extends Branches {
         this.changedBranches.clear()
     }
 
+    metadata() {
+        let count = 0, min, max
+        for (const ref of this.references.values()) {
+            if (!count || ref.firstValue < min) min = ref.firstValue
+            if (!count || ref.lastValue > max) max = ref.lastValue
+            count += ref.length
+        }
+        return { count, min, max }
+    }
+
     async locate(entry) {
         let last
         for await (const reference of this.select(entry.value, undefined)) {
