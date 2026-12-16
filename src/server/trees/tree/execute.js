@@ -1,4 +1,4 @@
-import { applyUpdate, createUpdate, queryData, searchData, sortData } from '@cocreate/utils'
+import { applyUpdate, createUpdate, queryData, searchData, sortData, keyData } from '@cocreate/utils'
 import { updateLeaf } from './leaves.js'
 import { treeContexts } from './context.js'
 import validateIndexes from '../validators.js'
@@ -103,6 +103,8 @@ export default async function execute(request = {}) {
             limit: pagination.limit,
             count: pagination.count
         }
+        if (success && operation === 'read' && request.filter?.isFilter !== false && request.filter?.key != null)
+            response[root] = output.map(leaf => keyData(leaf, request.filter.key))
         response.awareness = [...awareness]
         response.success = success
         if (error) response.error = error.validationErrors ?? [error.message]
@@ -112,6 +114,10 @@ export default async function execute(request = {}) {
     try {
         if (!root || !methods.has(operation)) throw new Error(`Unsupported CRUD operation: ${request.execute}`)
         const filter = request.filter?.isFilter === false ? undefined : request.filter
+        if (filter?.key != null) {
+            if (operation !== 'read') throw new Error('Key projection is only supported for reads')
+            keyData({}, filter.key)
+        }
         const replay = operation === 'update' && Array.isArray(request.$update)
         const input = replay ? request.$update : request[root]
         const global = replay ? undefined : request.$update
