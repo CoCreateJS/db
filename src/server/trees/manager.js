@@ -49,7 +49,7 @@ async function insertEntry(tree, size, leafSize, entry, local, leaves, rootBranc
 
 export async function attachDirectory(index, size = index.rootDirectorySize ?? 5120) {
     if (index.directory) return index.directory
-    index.directoryInitializing ??= new RootBranch(size).attach(index, { independent: true })
+    index.directoryInitializing ??= new RootBranch(size).attach(index)
     return index.directoryInitializing
 }
 
@@ -268,8 +268,8 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
     }
     function syncRootBranchRef(tree) {
         const ref = tree.rootBranchRef
-        const root = tree.directory?.independent ? tree.directory.rootBranch : tree.rootBranch
-        const metadata = tree.directory?.independent ? tree.directory.metadata() :
+        const root = tree.directory ? tree.directory.rootBranch : tree.rootBranch
+        const metadata = tree.directory ? tree.directory.metadata() :
             { count: root.length, min: root.firstValue, max: root.lastValue }
         if (ref.uuid !== root.uuid || ref.count !== metadata.count ||
             !Object.is(ref.min, metadata.min) || !Object.is(ref.max, metadata.max)) {
@@ -320,7 +320,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         return db.config.indexes.map(rootBranchRef => {
             const index = db.tree.get(rootBranchRef.key)?.get(rootBranchRef.type)
             const rootBranch = index?.initialized ? index.rootBranch : undefined
-            if (index?.directory?.independent) return { ...rootBranchRef, primary: owner.uuid,
+            if (index?.directory) return { ...rootBranchRef, primary: owner.uuid,
                 ...index.directory.metadata(),
                 ...(includeBranches && { branches: [...index.directory.terminals.values()].map(branch => branch.directoryEntry).map(({uuid,length,firstValue,lastValue,firstUuid,lastUuid}) => ({uuid,length,firstValue,lastValue,firstUuid,lastUuid})) }) }
             return { ...rootBranchRef, primary: owner.uuid,
