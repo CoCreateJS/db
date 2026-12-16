@@ -4,7 +4,6 @@ import { Branches, lower } from './branches.js'
 export default class RootBranch extends Branches {
     constructor(size = 5120) {
         super(size, null, 'firstValue', size)
-        this.references = new Map()
         this.terminals = new Map()
     }
 
@@ -35,7 +34,7 @@ export default class RootBranch extends Branches {
                 for (let i = 0; i < node.branches.length; i++)
                     await visit(await index.resolveChild(node, i))
             } else if (node.length) {
-                this.references.set(node.uuid, await this.addBranch(node))
+                node.directoryEntry = await this.addBranch(node)
                 this.terminals.set(node.uuid, node)
             }
         }
@@ -52,12 +51,12 @@ export default class RootBranch extends Branches {
     }
 
     async updateTerminal(branch, active = true) {
-        const previous = this.references.get(branch.uuid)
+        const previous = branch.directoryEntry
         if (previous) await this.remove(previous)
-        this.references.delete(branch.uuid)
+        branch.directoryEntry = undefined
         this.terminals.delete(branch.uuid)
         if (active && !branch.branches && branch.length) {
-            this.references.set(branch.uuid, await this.addBranch(branch))
+            branch.directoryEntry = await this.addBranch(branch)
             this.terminals.set(branch.uuid, branch)
         }
     }
@@ -88,7 +87,8 @@ export default class RootBranch extends Branches {
 
     metadata() {
         let count = 0, min, max
-        for (const ref of this.references.values()) {
+        for (const branch of this.terminals.values()) {
+            const ref = branch.directoryEntry
             if (!count || ref.firstValue < min) min = ref.firstValue
             if (!count || ref.lastValue > max) max = ref.lastValue
             count += ref.length
