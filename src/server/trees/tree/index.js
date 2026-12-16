@@ -180,7 +180,7 @@ export class Tree {
     async #populateRoot(key, type) {
         const index = this.#database.tree.get(key)?.get(type)
         if (!index) return
-        return attachDirectory(index, this.#database.config.rootSize ?? 5120)
+        return attachDirectory(index)
     }
 
     /** Resolve a branch UUID across the configured field/type indexes. */
@@ -188,7 +188,7 @@ export class Tree {
         if (typeof uuid !== 'string' || !uuid) throw new TypeError('Branch UUID is required')
         for (const types of this.#database.tree.values()) {
             for (const index of types.values()) {
-                await attachDirectory(index, this.#database.config.rootSize ?? 5120)
+                await attachDirectory(index)
                 for (const reference of await index.directory.references())
                     if (reference.uuid === uuid) return reference
             }
