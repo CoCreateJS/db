@@ -1,6 +1,6 @@
 import { byteLength } from './bytes.js'
 import { uuid, getValueFromObject } from '@cocreate/utils'
-import { createLeaf, initializeLeaf, bindIndexRestore, hasIndexEntry, attachIndexEntry, indexValues, type, deferLeaf, reconcileLeaf, removeIndexedEntry } from './tree/leaves.js'
+import { serializeLeaf, createLeaf, initializeLeaf, bindIndexRestore, hasIndexEntry, attachIndexEntry, indexValues, type, deferLeaf, reconcileLeaf, removeIndexedEntry } from './tree/leaves.js'
 import getLeaves from './query.js'
 import { Branches } from './tree/branches.js'
 import Root from './tree/root.js'
@@ -234,7 +234,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, r
                     continue
                 }
                 leaves[leaf.uuid] = { operation: record.operation, revision: record.revision, ...record.origin,
-                    ...(record.operation === 'write' ? { data: JSON.stringify({ object: leaf }) } : {}) }
+                    ...(record.operation === 'write' ? { data: serializeLeaf(leaf) } : {}) }
             }
             await storeChanges(leaves, db.local?.takeChanges(), configurationChanged())
             indexed = true
