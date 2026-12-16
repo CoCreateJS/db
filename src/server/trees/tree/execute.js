@@ -1,4 +1,4 @@
-import { applyUpdate, createUpdate, queryData, searchData, sortData, groupData, keyData } from '@cocreate/utils'
+import { applyUpdate, createUpdate, queryData, searchData, sortData, groupData, compileKey } from '@cocreate/utils'
 import { updateLeaf } from './leaves.js'
 import { treeContexts } from './context.js'
 import validateIndexes from '../validators.js'
@@ -86,7 +86,7 @@ export default async function execute(request = {}) {
     const definitions = this.indexDefinitions
     const origin = { serverId: request.serverId, workerId: request.workerId,
         by: request.by ?? request.userId ?? request.clientId ?? request.serverId }
-    let pagination
+    let pagination, project
     const response = { ...request }
     delete response.awareness
     const awareness = new Set()
@@ -103,8 +103,6 @@ export default async function execute(request = {}) {
             limit: pagination.limit,
             count: pagination.count
         }
-        if (success && operation === 'read' && request.filter?.isFilter !== false && request.filter?.key != null)
-            response[root] = output.map(leaf => keyData(leaf, request.filter.key))
         response.awareness = [...awareness]
         response.success = success
         if (error) response.error = error.validationErrors ?? [error.message]
@@ -116,7 +114,7 @@ export default async function execute(request = {}) {
         const filter = request.filter?.isFilter === false ? undefined : request.filter
         if (filter?.key != null) {
             if (operation !== 'read') throw new Error('Key projection is only supported for reads')
-            keyData({}, filter.key)
+            project = compileKey(filter.key)
         }
         if (filter?.group != null) groupData([], filter.group)
         const replay = operation === 'update' && Array.isArray(request.$update)
@@ -127,7 +125,7 @@ export default async function execute(request = {}) {
         if (operation === 'read' && !filter && isRecord(input) && typeof input.uuid === 'string' && input.uuid) {
             const leaf = await tree.leaves.get(input.uuid)
             if (leaf && tree.matchesRoot(root, leaf)) {
-                output.push(leaf)
+                output.push(project ? project(leaf) : leaf)
                 addAwareness(leaf, awareness, true)
             }
             return result(true)
@@ -210,7 +208,7 @@ export default async function execute(request = {}) {
 
             switch (operation) {
                 case 'read':
-                    output.push(leaf)
+                    output.push(project ? project(leaf) : leaf)
                     break
                 case 'update': {
                     const updated = definitions
