@@ -48,9 +48,6 @@ export class Tree {
     async #initialize(options) {
         if (!isRecord(options) || !isRecord(options.seeds))
             throw new TypeError('Tree.init requires a configuration with seeds')
-        const size = options.size ?? 1024
-        this.#size = size
-        this.#leafSize = options.leafSize ?? size
         this.uuid = options.uuid
         this.path = options.path ?? options.basePath ?? options.directory
         if (typeof this.uuid !== 'string' || !this.uuid) throw new TypeError('Tree.init requires a Seed UUID')
@@ -59,6 +56,18 @@ export class Tree {
         if (!isRecord(config) || !isRecord(config.seeds) || config.uuid !== this.uuid)
             throw new Error(`Invalid persisted tree configuration: ${this.uuid}`)
         if (stored === undefined) config.created ??= { on: Date.now() }
+        for (const [key, fallback] of [['size', 1024], ['leafSize', undefined], ['rootSize', 5120]]) {
+            const value = config[key] ?? options[key] ?? fallback ?? config.size
+            if (!Number.isSafeInteger(value) || value < 2) throw new TypeError(`${key} must be an integer of at least two`)
+            config[key] = value
+        }
+        for (const key of ['sizeBytes', 'leafSizeBytes', 'rootSizeBytes']) {
+            const value = config[key] ?? (stored === undefined ? options[key] : undefined) ?? 0
+            if (!Number.isSafeInteger(value) || value < 0) throw new TypeError(`${key} must be a nonnegative integer`)
+            config[key] = value
+        }
+        this.#size = config.size
+        this.#leafSize = config.leafSize
         config.indexes ??= []
         this.#database = {
             config,
