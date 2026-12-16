@@ -77,6 +77,9 @@ export default class RootBranch extends Branches {
             this.entryCount += branch.directoryEntry.length
         }
         this.source.changedBranches.delete(branch)
+        let node = await this.rootBranch.toMemory()
+        while (node.branches) node = await this.resolveChild(node, node.branches.length - 1)
+        this.maximum = node.entries.at(-1)?.[1].at(-1)?.lastValue
     }
 
     async reconcile() {
@@ -84,6 +87,12 @@ export default class RootBranch extends Branches {
         for (const node of index.changedBranches)
             await this.updateTerminal(node)
         return this
+    }
+
+    async references() {
+        const references = []
+        for await (const entry of this.select()) references.push(this.serializeEntry(entry))
+        return references
     }
 
     residentReferences() {
