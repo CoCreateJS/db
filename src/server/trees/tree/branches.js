@@ -181,6 +181,7 @@ export class Branches {
         return node
     }
     async findUuid(id,node=this.rootBranch){
+        if (this.directory?.independent) return this.directory.terminals.get(id)?.toMemory()
         if(node.uuid===id)return node
         await node.toMemory()
         if(!node.branches)return undefined
@@ -191,6 +192,7 @@ export class Branches {
         }
     }
     async findUuidDeep(id,node=this.rootBranch){
+        if (this.directory?.independent) return this.directory.terminals.get(id)?.toMemory()
         if(node.uuid===id)return await node.toMemory()
         node=await node.toMemory()
         if(!node.branches)return undefined
@@ -233,6 +235,11 @@ export class Branches {
     }
     async lookup(value, uuid) {
         const entry = { value, uuid }
+        if (this.directory?.independent) {
+            for await (const candidate of this.scan(value, value))
+                if (candidate.uuid === uuid) return candidate
+            return undefined
+        }
         const resident = this.locateResident(entry)
         return lookupEntry(resident?.entries ? resident : await this.locate(entry), value, uuid)
     }
