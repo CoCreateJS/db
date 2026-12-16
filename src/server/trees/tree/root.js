@@ -51,13 +51,25 @@ export default class Root extends Branches {
         return this.bindSource(index)
     }
 
+    hasTerminalReference(reference) {
+        const entries = reference.index?.entries
+        if (!entries) return false
+        const at = lower(entries, reference.value, (group, value) =>
+            group[0] < value ? -1 : group[0] > value ? 1 : 0)
+        const group = entries[at]
+        if (!group || order({ value: group[0], sortUuid: reference.sortUuid }, reference) !== 0)
+            return false
+        const position = lower(group[1], reference, order)
+        return group[1][position] === reference
+    }
+
     async updateTerminal(branch, active = true) {
         const previous = branch.directoryEntry
         if (previous && active && !branch.branches && branch.length &&
             Object.is(previous.firstValue, branch.firstValue) &&
             previous.firstUuid === branch.firstUuid &&
             previous.index && !previous.index.onDisk &&
-            previous.index.entries?.some(([, entries]) => entries.includes(previous))) {
+            this.hasTerminalReference(previous)) {
             const reference = branch.reference()
             const delta = reference.length - previous.length
             if (delta || !Object.is(previous.lastValue, reference.lastValue) ||
