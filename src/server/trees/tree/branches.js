@@ -313,7 +313,14 @@ export class Branches {
             for(const [,entries] of right.entries)for(const entry of entries)entry.index=right
         }
         node.refresh();right.refresh()
-        if (!node.branches && this.directory) await this.directory.splitTerminal(node, right)
+        if (!node.branches && this.directory) {
+            await this.directory.splitTerminal(node, right)
+            if (this.directory.independent) {
+                node.parent = right.parent = null
+                node.parentUuid = right.parentUuid = null
+                return
+            }
+        }
         if(!node.parent){const rootBranch=new Branch(null,this);delete rootBranch.entries;rootBranch.branches=[node,right];rootBranch.length=node.length+right.length;node.parent=right.parent=rootBranch;node.parentUuid=right.parentUuid=rootBranch.uuid;node.refreshBounds();right.refreshBounds();rootBranch.refreshBounds();this.rootBranch=rootBranch}
         else {right.parent.branches.splice(right.parent.branches.indexOf(node)+1,0,right);right.parentUuid=right.parent.uuid}
     }
@@ -321,6 +328,15 @@ export class Branches {
         const node=await entry.index.toMemory();const i=lower(node.entries,entry.value,compareGroupValue),group=node.entries[i]
         const j=lower(group[1],entry.uuid,compareEntryUuid);if(group[1][j]!==entry)throw Error('missing index entry')
         group[1].splice(j,1);if(!group[1].length)node.entries.splice(i,1);entry.index=null
+        if (this.directory?.independent) {
+            node.refresh()
+            if (!node.length) {
+                await this.directory.removeTerminal(node)
+                await this.local?.discard(node)
+            }
+            await this.onBranchesChanged?.()
+            return
+        }
         let p=node
         while(p){p.refresh();const parent=p.parent;if(!p.length&&parent){parent.branches.splice(parent.branches.indexOf(p),1);await this.local?.discard(p);this.changedBranches.add(p);if(!p.branches&&this.directory)await this.directory.removeTerminal(p);p.parent=null;p.parentUuid=null}p=parent}
         while(this.rootBranch.branches?.length===1){const old=this.rootBranch;this.rootBranch=await this.resolveChild(old,0);this.rootBranch.parent=null;this.rootBranch.parentUuid=null;this.rootBranch.refreshBounds();await this.local?.discard(old)}
