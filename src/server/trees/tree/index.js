@@ -15,8 +15,6 @@ export class Tree {
     #database
     #manager
     #branches
-    #size = 1024
-    #leafSize = 1024
     #onIndexed
     constructor() {
         this.#database = {
@@ -56,13 +54,11 @@ export class Tree {
         if (!isRecord(config) || !isRecord(config.seeds) || config.uuid !== this.uuid)
             throw new Error(`Invalid persisted tree configuration: ${this.uuid}`)
         if (stored === undefined) config.created ??= { on: Date.now() }
-        for (const [key, fallback] of [['size', 1024], ['leafSize', undefined], ['rootSize', 5120]]) {
-            const value = config[key] ?? options[key] ?? fallback ?? config.size
-            if (!Number.isSafeInteger(value) || value < 2) throw new TypeError(`${key} must be an integer of at least two`)
-            config[key] = value
+        for (const [key, length] of [['branch', 1024], ['root', 5120]]) {
+            const policy = { length, bytes: 0, ...config[key], ...options[key] }
+            if (!Number.isSafeInteger(policy.length) || (policy.length !== 0 && policy.length < 2) || !Number.isSafeInteger(policy.bytes) || policy.bytes < 0 || (!policy.length && !policy.bytes)) throw new TypeError(`Invalid ${key} capacity`)
+            config[key] = policy
         }
-        this.#size = config.size
-        this.#leafSize = config.leafSize
         config.indexes ??= []
         this.#database = {
             config,
@@ -74,8 +70,6 @@ export class Tree {
         this.#manager = await createManager({
             db: this.#database,
             owner: this,
-            size: this.#size,
-            leafSize: this.#leafSize,
             onIdle: error => this.#onIndexed?.(error)
         })
         this.leaves = Object.freeze({
@@ -162,7 +156,7 @@ export class Tree {
         return this.#diskFirst
     }
 
-    get config() { return structuredClone({ ...this.#database.config, size: this.#size, leafSize: this.#leafSize, diskFirst: this.#diskFirst }) }
+    get config() { return structuredClone({ ...this.#database.config, diskFirst: this.#diskFirst }) }
 
     /** Resolve the index-bearing branch for the configured seed in a CRUD payload. */
     #getPrimaryBranch(payload = {}, includeBranches = true) {
