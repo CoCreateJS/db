@@ -183,7 +183,7 @@ export class Branches {
         return node
     }
     async findUuid(id,node=this.rootBranch){
-        if (this.directory) return this.directory.terminals.get(id)?.toMemory()
+        if (this.directory) return (this.local?.resident.get(id) ?? this.directory.terminals.get(id))?.toMemory()
         if(node.uuid===id)return node
         await node.toMemory()
         if(!node.branches)return undefined
@@ -194,7 +194,7 @@ export class Branches {
         }
     }
     async findUuidDeep(id,node=this.rootBranch){
-        if (this.directory) return this.directory.terminals.get(id)?.toMemory()
+        if (this.directory) return (this.local?.resident.get(id) ?? this.directory.terminals.get(id))?.toMemory()
         if(node.uuid===id)return await node.toMemory()
         node=await node.toMemory()
         if(!node.branches)return undefined
@@ -382,7 +382,7 @@ export class Branches {
         if (!this.initialized) await this.initialize()
         if (!node && this.directory) {
             for await (const reference of this.directory.select(min, max)) {
-                const terminal = this.directory.terminals.get(reference.uuid)
+                const terminal = await this.directory.resolveTerminal(reference)
                 if (terminal) yield* this.scan(min, max, terminal)
             }
             return
