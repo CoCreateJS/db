@@ -1,4 +1,5 @@
 import execute from './execute.js'
+import RootBranch from './rootBranch.js'
 import planner from '../planner.js'
 import { treeContexts } from './context.js'
 import { Leaves, updateLeaf } from './leaves.js'
@@ -22,7 +23,8 @@ export class Tree {
         this.#database = {
             config: {},
             leaves: new Map(),
-            tree: new Map()
+            tree: new Map(),
+            rootBranch: new Map()
         }
         this.uuid = undefined
         this.organizationId = undefined
@@ -63,7 +65,8 @@ export class Tree {
         this.#database = {
             config,
             leaves: new Map(),
-            tree: new Map()
+            tree: new Map(),
+            rootBranch: new Map()
         }
         if (this.#persistence) this.#attachStorage()
         this.#manager = await createManager({
@@ -85,6 +88,7 @@ export class Tree {
         treeContexts.set(this, {
             leaves: { get: this.#manager.getLeaf, has: this.#manager.hasLeaf },
             branches: this.#branches,
+            rootBranch: this.#getRootBranch.bind(this),
             get canDrop() { return !tree.active && !tree.#manager.pendingIndex.size && !tree.#manager.indexError },
             get indexError() { return tree.#manager.indexError },
             get diskFirst() { return tree.#diskFirst },
@@ -164,6 +168,15 @@ export class Tree {
         if (!target) throw new Error('A CRUD execute operation is required to resolve the primary branch')
         if (!Object.hasOwn(this.#database.config.roots, target)) throw new Error(`Root is not configured: ${target}`)
         return { target, parent: { uuid: this.uuid }, missing: false, fields: this.#manager.getRootBranchRefs(includeBranches || this.planner !== planner) }
+    }
+
+    /** One root directory per field/type index. */
+    #getRootBranch(key, type) {
+        let types = this.#database.rootBranch.get(key)
+        if (!types) this.#database.rootBranch.set(key, types = new Map())
+        let rootBranch = types.get(type)
+        if (!rootBranch) types.set(type, rootBranch = new RootBranch(this.#database.config.rootBranchSize ?? 5120))
+        return rootBranch
     }
 
     /** Resolve a branch UUID across the configured field/type indexes. */
