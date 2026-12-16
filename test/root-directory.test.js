@@ -131,3 +131,23 @@ test('randomized inserts and concurrent updates preserve directory metadata', as
             refs[i - 1].firstValue === refs[i].firstValue && refs[i - 1].firstUuid < refs[i].firstUuid)
     }
 })
+
+test('observed byte capacity splits terminal pages independently of length', async () => {
+    const index = new Branches(Infinity)
+    index.capacity.bytes = 100
+    await index.insert(entry(1))
+    index.topBranch.bytes = 100
+    await index.insert(entry(2))
+    assert.ok(index.topBranch.branches)
+    assert.deepEqual(await collect(index), [1, 2])
+    assert.equal(index.topBranch.branches[0].bytes, undefined)
+})
+
+test('root byte capacity uses the shared split policy', async () => {
+    const root = new Root({ length: 0, bytes: 100 })
+    await root.insert(entry(1))
+    root.topBranch.bytes = 100
+    await root.insert(entry(2))
+    assert.ok(root.topBranch.branches)
+    assert.deepEqual(await collect(root), [1, 2])
+})
