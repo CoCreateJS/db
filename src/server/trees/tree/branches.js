@@ -1,11 +1,9 @@
+import { byteLength } from '../bytes.js'
 import { uuid } from '@cocreate/utils'
 import { revision, touchRevision } from '../revision.js'
 import { restoreIndexEntry } from './leaves.js'
 
 const UUID = Symbol('indexUuid')
-const byteLength = content => typeof globalThis.Buffer?.byteLength === 'function'
-    ? globalThis.Buffer.byteLength(content, 'utf8')
-    : new TextEncoder().encode(content).byteLength
 function missingBranch(id, key) {
     return Object.assign(new Error(`Missing persisted index branch ${id} for "${key}"`), {
         code: 'DB_INDEX_BRANCH_MISSING'
