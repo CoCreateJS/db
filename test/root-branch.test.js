@@ -38,7 +38,7 @@ test('duplicate values, lookup, movement and empty index recreation', async () =
     assert.deepEqual(root.metadata(), { count: 0, min: undefined, max: undefined })
     assert.equal(root.rootBranch.branches, undefined)
     assert.equal(root.rootBranch.length, 0)
-    assert.equal(root.references.size, 0)
+    assert.equal(root.terminals.size, 0)
     assert.equal(root.terminals.size, 0)
     assert.deepEqual(await collect(index), [])
     await index.insert(entry(42))
@@ -53,8 +53,8 @@ test('duplicate UUID order and direct terminal references survive root pages', a
     for await (const item of index.scan(5, 5)) result.push(item.uuid)
     assert.deepEqual(result, entries.map(item => item.uuid))
     assert.ok(root.rootBranch.branches)
-    assert.equal(root.references.size, root.terminals.size)
-    for (const [uuid, reference] of root.references) {
+    for (const [uuid, terminal] of root.terminals) {
+        const reference = terminal.directoryEntry
         assert.equal(reference.uuid, uuid)
         assert.equal(root.terminals.get(uuid).uuid, uuid)
         assert.equal(await index.findUuid(uuid), root.terminals.get(uuid))
