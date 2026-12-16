@@ -317,7 +317,7 @@ export class Trees {
 
     async initializeOrganization(entry, config, { path, treeOptions, guard } = {}) {
         const persistence = this.options.persistence ?? emptyPersistence
-        const stored = await persistence.execute({ operation: 'read', kind: 'roots', organizationId: entry.uuid, root: entry.uuid, uuid: entry.uuid, path })
+        const stored = await persistence.execute({ operation: 'read', kind: 'seeds', organizationId: entry.uuid, root: entry.uuid, uuid: entry.uuid, path })
         const restore = data => {
             const stored = JSON.parse(data)
             const value = isRecord(stored?.seeds) && typeof stored.seeds.uuid !== 'string' && (Object.hasOwn(stored, 'created') || Object.hasOwn(stored, 'updated')) ? stored.seeds : stored
@@ -337,7 +337,7 @@ export class Trees {
         else {
             seeds = normalizeSeeds(config.seeds)
             entry.created = { on: Date.now() }
-            const request = { operation: 'write', kind: 'roots', organizationId: entry.uuid, root: entry.uuid, uuid: entry.uuid, path, data: JSON.stringify({ created: entry.created, seeds }) }
+            const request = { operation: 'write', kind: 'seeds', organizationId: entry.uuid, root: entry.uuid, uuid: entry.uuid, path, data: JSON.stringify({ created: entry.created, seeds }) }
             await persistence.execute(request)
         }
         Object.assign(entry, {
@@ -367,7 +367,7 @@ export class Trees {
 
     async #save(entry, origin) {
         const persistence = this.options.persistence ?? emptyPersistence
-        const request = { operation: 'write', kind: 'roots', organizationId: entry.uuid, root: entry.uuid, uuid: entry.uuid, path: entry.path, data: JSON.stringify({ created: entry.created, updated: entry.updated, seeds: entry.seeds }), ...origin }
+        const request = { operation: 'write', kind: 'seeds', organizationId: entry.uuid, root: entry.uuid, uuid: entry.uuid, path: entry.path, data: JSON.stringify({ created: entry.created, updated: entry.updated, seeds: entry.seeds }), ...origin }
         await persistence.execute(request)
     }
 
