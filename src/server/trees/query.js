@@ -231,10 +231,23 @@ export default async function* getLeaves(plan, operation) {
             }
             return
         }
+        const groups = plan.group == null ? [] : Array.isArray(plan.group) ? plan.group : [plan.group]
+        const groupKeys = groups.filter(({ limit = 1 }) => limit !== 0).map(({ key }) => key)
+        // Only reconstruct scalar, top-level grouping keys from settled indexes.
+        // Container and nested keys retain the document-based fallback.
+        const groupCovered = groupKeys.length > 0 && !plan.mutating && !residual &&
+            !this.pendingIndex.size && groupKeys.every(key =>
+                key === 'uuid' || (!/[.\[\]]/.test(key) &&
+                    plan.fields.some(field => field.key === key) &&
+                    !plan.fields.some(field => path(field.key).startsWith(key + '.') ||
+                        field.key === key && !['string', 'number', 'boolean', 'null'].includes(field.type))))
         let ordered = cursor
+        let rows
         if (plan.sort.length) {
-            const rows = new Map([...ids].map(uuid => [uuid, { uuid }]))
-            for (const { key } of plan.sort) {
+            rows = new Map([...ids].map(uuid => [uuid, { uuid }]))
+            const keys = new Set(plan.sort.map(({ key }) => key))
+            if (groupCovered) for (const key of groupKeys) keys.add(key)
+            for (const key of keys) {
                 if (key === 'uuid') continue
                 const sortPath = path(key)
                 for (const source of plan.fields) {
@@ -266,8 +279,12 @@ export default async function* getLeaves(plan, operation) {
                 if (!leaf || this.deleted.has(uuid) || !(matches ?? (leaf => queryData(leaf, plan.query)))(leaf) || !searchData(leaf, plan.search)) continue
             }
             if (group) {
-                leaf ??= await this.getLeaf(uuid)
-                if (!leaf || this.deleted.has(uuid) || !group(leaf)) continue
+                if (groupCovered && rows && !pending && !leaf) {
+                    if (!group(rows.get(uuid))) continue
+                } else {
+                    leaf ??= await this.getLeaf(uuid)
+                    if (!leaf || this.deleted.has(uuid) || !group(leaf)) continue
+                }
             }
             plan.matched++
             if (plan.matched <= plan.start || returned >= plan.limit) continue
