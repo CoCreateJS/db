@@ -125,7 +125,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, r
         tree.resolveLeaf = async id => await db.leaves.get(id)
         if (rootRef.key !== '_tree') {
             tree.recoverRoot = () => recoverIndex(rootRef)
-            tree.persistRoot = async () => {
+            tree.persistRoot = () => {
                 syncRootRef(tree)
                 storeChanges(undefined, db.local.takeChanges(tree), configurationChanged())
             }
