@@ -397,14 +397,14 @@ class DB {
                     throw new TypeError('organizationId UUID is required')
                 const resource = { operation, organizationId, kind, root, uuid, path: this.#treeOptions.path, localOnly: true }
                 if (operation === 'list') {
-                    if (!['root', 'branch', 'leaf'].includes(kind)) throw new Error('Unsupported persistence list kind')
-                } else if (!['roots', 'root', 'branch', 'leaf'].includes(kind)) {
+                    if (!['seed', 'branch', 'leaf'].includes(kind)) throw new Error('Unsupported persistence list kind')
+                } else if (!['seeds', 'seed', 'branch', 'leaf'].includes(kind)) {
                     throw new Error('Unsupported persistence resource kind')
                 }
-                if (kind === 'roots') {
+                if (kind === 'seeds') {
                     resource.root = organizationId
                     resource.uuid = organizationId
-                } else if (kind === 'root') {
+                } else if (kind === 'seed') {
                     resource.uuid = uuid ?? root
                 }
                 if (operation === 'write') {
