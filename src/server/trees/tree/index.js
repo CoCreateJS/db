@@ -195,9 +195,11 @@ export class Tree {
                 if (previous) {
                     await existing.remove(previous)
                     existing.references.delete(node.uuid)
+                    existing.terminals.delete(node.uuid)
                 }
                 if (!node.branches && node.length && (node.parent || node === index.rootBranch)) {
                     existing.references.set(node.uuid, await existing.addBranch(node))
+                    existing.terminals.set(node.uuid, node)
                 }
             }
             return existing
@@ -206,6 +208,7 @@ export class Tree {
         directory.source = index
         directory.changedBranches = undefined
         directory.references = new Map()
+        directory.terminals = new Map()
         index.changedBranches.clear()
         const visit = async node => {
             node = await node.toMemory()
@@ -214,6 +217,7 @@ export class Tree {
                     await visit(await index.resolveChild(node, i))
             } else if (node.length) {
                 directory.references.set(node.uuid, await directory.addBranch(node))
+                directory.terminals.set(node.uuid, node)
             }
         }
         await visit(index.rootBranch)
