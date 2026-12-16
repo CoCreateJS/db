@@ -4,7 +4,7 @@
 
 Each primary branch owns field/type index trees. Each Tree's `indexes` configuration stores Root directory references with the field key, value type, UUID, count and bounds for planning. Its primary UUID is already fixed by the owning Tree. Looking up a Root directory reference does not hydrate the branch. UUIDs identify leaves directly. Flattened scalar paths, including explicit array positions, are indexed. Empty arrays and objects have separate type buckets so they remain distinct from absent fields for predicates and ordering.
 
-Stored terminal branches contain indexed values and leaf UUIDs. Routing branches contain child UUIDs, bounds and counts. Reading a branch reconstructs index entries without loading its document payloads. The default routing and terminal capacities are 1,024; `size` and `leafSize` can override them. Splits and removals maintain routing references; configuration preserves the current top Branch UUIDs for hydration.
+Stored terminal branches contain indexed values and leaf UUIDs. Routing branches contain child UUIDs, bounds and counts. Reading a branch reconstructs index entries without loading its document payloads. Branch capacity defaults to `branch: { length: 1024, bytes: 0 }`; Root capacity defaults to `root: { length: 5120, bytes: 0 }`. Zero disables the corresponding threshold. At least one threshold must be enabled. Either enabled threshold can trigger the same midpoint split during reconciliation. Byte capacity uses the last observed serialized size, not a strict file-size limit. Splits and removals maintain routing references; configuration preserves the current top Branch UUIDs for hydration.
 
 ## Planning and selection
 
