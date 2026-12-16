@@ -89,6 +89,7 @@ export class Tree {
             leaves: { get: this.#manager.getLeaf, has: this.#manager.hasLeaf },
             branches: this.#branches,
             rootBranch: this.#getRootBranch.bind(this),
+            populateRootBranch: this.#populateRootBranch.bind(this),
             get canDrop() { return !tree.active && !tree.#manager.pendingIndex.size && !tree.#manager.indexError },
             get indexError() { return tree.#manager.indexError },
             get diskFirst() { return tree.#diskFirst },
@@ -177,6 +178,27 @@ export class Tree {
         let rootBranch = types.get(type)
         if (!rootBranch) types.set(type, rootBranch = new RootBranch(this.#database.config.rootBranchSize ?? 5120))
         return rootBranch
+    }
+
+    /** Experimental directory population from the existing terminal branches. */
+    async #populateRootBranch(key, type) {
+        const index = this.#database.tree.get(key)?.get(type)
+        if (!index) return
+        await index.initialize()
+        const directory = new RootBranch(this.#database.config.rootBranchSize ?? 5120)
+        const visit = async node => {
+            node = await node.toMemory()
+            if (node.branches) {
+                for (let i = 0; i < node.branches.length; i++)
+                    await visit(await index.resolveChild(node, i))
+            } else if (node.length) {
+                await directory.addBranch(node)
+            }
+        }
+        await visit(index.rootBranch)
+        this.#getRootBranch(key, type)
+        this.#database.rootBranch.get(key).set(type, directory)
+        return directory
     }
 
     /** Resolve a branch UUID across the configured field/type indexes. */
