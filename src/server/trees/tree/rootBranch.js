@@ -2,10 +2,19 @@ import { Branches, lower, order } from './branches.js'
 
 // Root directory entries reference terminal index branches, not document leaves.
 export default class RootBranch extends Branches {
-    constructor(size = 5120) {
-        super(size, null, 'firstValue', size)
+    constructor(size = 5120, local = null, rootUuid) {
+        super(size, local, 'firstValue', size, rootUuid)
+        this.kind = 'rootBranch'
         this.terminals = new Map()
         this.entryCount = 0
+    }
+
+    serializeEntry({ uuid, length, firstValue, lastValue, firstUuid, lastUuid }) {
+        return { uuid, length, firstValue, lastValue, firstUuid, lastUuid }
+    }
+
+    restoreEntry(reference, node, value) {
+        return { ...reference, value, sortUuid: reference.firstUuid, index: node, tree: this }
     }
 
     async addBranch(branch) {
