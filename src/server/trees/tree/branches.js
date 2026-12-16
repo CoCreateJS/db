@@ -289,6 +289,11 @@ export class Branches {
         return this.insertNow(entry,start)
     }
     insertNow(entry,start){
+        if (!start && this.directory && this.initialized) {
+            const terminal = this.directory.locateTerminal(entry)
+            const insert = node => this.insertAt(node ?? new Branch(null, this), entry)
+            return terminal?.then ? terminal.then(insert) : insert(terminal)
+        }
         if (!start && this.directory) return this.locate(entry).then(node => this.insertAt(node, entry))
         const node=this.locateResident(entry,start??this.topBranch)
         if(node)return this.insertAt(node,entry)
