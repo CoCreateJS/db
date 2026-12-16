@@ -35,6 +35,15 @@ const capacityError = (usedPercent, thresholdPercent) => Object.assign(new Error
     capacity: { usedPercent, thresholdPercent }
 })
 
+function mergeConfiguration(config, source) {
+    if (!source) return
+    const values = { ...source }
+    for (const key of ['harvest', 'capacity', 'persistence', 'branch', 'root']) {
+        if (isRecord(values[key])) values[key] = { ...config[key], ...values[key] }
+    }
+    dotNotationToObject(values, config)
+}
+
 function validatePolicies(config) {
     const { harvest, capacity } = config
     if (!isRecord(harvest) || typeof harvest.enabled !== 'boolean' ||
@@ -96,8 +105,8 @@ async function createRuntime(server = {}, options = {}) {
 async function init(server = {}, options = {}) {
     const config = defaultConfiguration()
     const sysConfig = await server.config?.get('db')
-    if (sysConfig) dotNotationToObject(sysConfig, config)
-    if (options.config) dotNotationToObject(options.config, config)
+    mergeConfiguration(config, sysConfig)
+    mergeConfiguration(config, options.config)
     if (options.seeds !== undefined) config.seeds = options.seeds
     const runtime = await createRuntime(server, { ...options, config })
     const previousDb = server.db
@@ -121,7 +130,7 @@ async function init(server = {}, options = {}) {
         if (server.organizationId && server.config?.query) {
             server.db = db
             const dbConfig = await server.config.query('db')
-            if (dbConfig) dotNotationToObject(dbConfig, config)
+            mergeConfiguration(config, dbConfig)
             validatePolicies(config)
         }
         runtime.listen()
