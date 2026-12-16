@@ -329,8 +329,14 @@ function createStorage(access, {
             if (typeof value === 'string' || ArrayBuffer.isView(value) || value instanceof ArrayBuffer)
                 data = Buffer.from(value)
             else if (value && ['seeds', 'seed', 'root', 'branch', 'leaf'].includes(resource.kind)) {
-                data = Buffer.from(JSON.stringify(typeof value.getData === 'function' ? value.getData() : value))
-                value.bytes = data.length
+                if (resource.kind === 'leaf') {
+                    const key = Symbol.for('cocreate.db.leaf.bytes')
+                    data = Buffer.from(JSON.stringify({ object: value, bytes: value[key] }))
+                    value[key] = data.length
+                } else {
+                    data = Buffer.from(JSON.stringify(typeof value.getData === 'function' ? value.getData() : value))
+                    value.bytes = data.length
+                }
             } else data = Buffer.from(await new Response(value).arrayBuffer())
             const result = await append(state, resource, path, data)
             return onlyIfMissing && result.accepted ? { cached: true } : result
