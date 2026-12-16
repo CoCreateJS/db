@@ -33,6 +33,7 @@ function indexTree(tree, size, leafSize, entry, local, leaves, rootBranchRefs) {
         if (!rootBranchRef) rootBranchRefs.push(index.rootBranchRef)
         index.valueType = valueType
         index.resolveLeaf = async id => await leaves.get(id)
+        if (!rootBranchRef) new RootBranch(index.rootDirectorySize ?? 5120).initializeSource(index)
     }
     return index
 }
