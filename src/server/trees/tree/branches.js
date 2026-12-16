@@ -301,12 +301,15 @@ export class Branches {
         }
         return entries.length
     }
+    exceedsCapacity(node, count, capacity) {
+        return count > capacity || (count > 2 && this.byteLimit > 0 && node.bytes >= this.byteLimit)
+    }
     async refreshInserted(node){
         while(node){
             node.refreshBounds()
             const count=node.branches?.length??node.length
             const capacity=node.branches?this.size:this.leafSize
-            if(count>capacity)await this.split(node)
+            if(this.exceedsCapacity(node,count,capacity))await this.split(node)
             node=node.parent
         }
         await this.onBranchesChanged?.()
@@ -316,7 +319,7 @@ export class Branches {
             node.refresh()
             const count = node.branches?.length ?? node.length
             const capacity = node.branches ? this.size : this.leafSize
-            if (count > capacity) await this.split(node)
+            if (this.exceedsCapacity(node, count, capacity)) await this.split(node)
             node = node.parent
         }
         await this.onBranchesChanged?.()
@@ -337,6 +340,7 @@ export class Branches {
             if(offset<group[1].length)right.entries.unshift([group[0],group[1].splice(offset)])
             for(const [,entries] of right.entries)for(const entry of entries)entry.index=right
         }
+        node.bytes = undefined
         node.refresh();right.refresh()
         if (!node.branches && this.directory) {
             await this.directory.updateTerminal(node)
