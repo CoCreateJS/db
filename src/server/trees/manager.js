@@ -1,3 +1,4 @@
+import { byteLength } from './bytes.js'
 import { uuid, getValueFromObject } from '@cocreate/utils'
 import { createLeaf, initializeLeaf, bindIndexRestore, hasIndexEntry, attachIndexEntry, indexValues, type, deferLeaf, reconcileLeaf, removeIndexedEntry } from './tree/leaves.js'
 import getLeaves from './query.js'
@@ -114,7 +115,9 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, r
         for (const uuid in branches) pending.push(submit({ kind: 'branch', ...branches[uuid], uuid }))
         if (config) {
             db.config.updated = { on: Date.now() }
-            pending.push(submit({ operation: 'write', kind: 'seed', uuid: owner.uuid, revision: touchRevision(db.config), data: JSON.stringify(db.config) }))
+            const data = JSON.stringify(db.config)
+            db.config.bytes = byteLength(data)
+            pending.push(submit({ operation: 'write', kind: 'seed', uuid: owner.uuid, revision: touchRevision(db.config), data }))
         }
         const results = await Promise.allSettled(pending)
         const failed = results.find(result => result.status === 'rejected')
