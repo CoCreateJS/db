@@ -59,15 +59,25 @@ export default async function* getLeaves(plan, operation) {
     operation ??= this.operation()
     const roots = plan.fields.filter(field => field.key === '_tree' && field.type === 'string')
     const rootIndex = roots.length ? this.readIndex('_tree', 'string') : undefined
+    const scan = async function* (key, type, min, max) {
+        const index = this.readIndex(key, type)
+        if (!index) return
+        const directory = await this.populateRootBranch(key, type)
+        if (!directory) return
+        for await (const reference of directory.select(min, max)) {
+            const branch = directory.terminals.get(reference.uuid)
+            if (branch) yield* index.scan(min, max, branch)
+        }
+    }.bind(this)
     const rootEntries = async function* () {
-        if (rootIndex) for await (const entry of rootIndex.scan(plan.target, plan.target)) yield entry.uuid
+        if (rootIndex) for await (const entry of scan('_tree', 'string', plan.target, plan.target)) yield entry.uuid
     }
     let universe
     const all = async () => {
         if (universe) return universe
         universe = new Set()
         if (rootIndex) {
-            for await (const entry of rootIndex.scan(plan.target, plan.target)) universe.add(entry.uuid)
+            for await (const entry of scan('_tree', 'string', plan.target, plan.target)) universe.add(entry.uuid)
         }
         return universe
     }
@@ -89,17 +99,8 @@ export default async function* getLeaves(plan, operation) {
         const present = missing ? new Set() : undefined
         let previous = Symbol(), accepted = false
         for (const source of node.sources) {
-            const index = this.readIndex(source.key, source.type)
             for (const [min, max] of missing ? [[undefined, undefined]] : ranges(node.condition, source.type)) {
-                const directory = await this.populateRootBranch(source.key, source.type)
-                const entries = async function* () {
-                    if (!directory) return
-                    for await (const reference of directory.select(min, max)) {
-                        const branch = directory.terminals.get(reference.uuid)
-                        if (branch) yield* index.scan(min, max, branch)
-                    }
-                }
-                for await (const entry of entries()) {
+                for await (const entry of scan(source.key, source.type, min, max)) {
                     present?.add(entry.uuid)
                     if (!Object.is(previous, entry.value)) { previous = entry.value; accepted = queryData({ value: entry.value }, condition) }
                     if (accepted) yield entry.uuid
@@ -159,8 +160,7 @@ export default async function* getLeaves(plan, operation) {
         if (equal?.every(scalar)) {
             for (const value of equal) for (const source of node.sources) {
                 if (source.type !== type(value)) continue
-                const index = this.readIndex(source.key, source.type)
-                const entry = index.lookupResident(value, uuid) ?? await index.lookup(value, uuid)
+                    const entry = index.lookupResident(value, uuid) ?? await index.lookup(value, uuid)
                 if (entry && queryData({ value: entry.value }, { value: node.condition })) return true
             }
             return false
@@ -260,8 +260,7 @@ export default async function* getLeaves(plan, operation) {
                 const sortPath = path(key)
                 for (const source of plan.fields) {
                     if (path(source.key) !== sortPath) continue
-                    const index = this.readIndex(source.key, source.type)
-                    for await (const entry of index.scan()) {
+                            for await (const entry of scan(source.key, source.type)) {
                         const row = rows.get(entry.uuid)
                         if (row) dotNotationToObject({ [key]: entry.value }, row)
                     }
