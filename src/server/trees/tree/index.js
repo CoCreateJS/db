@@ -61,11 +61,6 @@ export class Tree {
             if (!Number.isSafeInteger(value) || value < 2) throw new TypeError(`${key} must be an integer of at least two`)
             config[key] = value
         }
-        for (const key of ['sizeBytes', 'leafSizeBytes', 'rootSizeBytes']) {
-            const value = config[key] ?? (stored === undefined ? options[key] : undefined) ?? 0
-            if (!Number.isSafeInteger(value) || value < 0) throw new TypeError(`${key} must be a nonnegative integer`)
-            config[key] = value
-        }
         this.#size = config.size
         this.#leafSize = config.leafSize
         config.indexes ??= []
