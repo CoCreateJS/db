@@ -14,12 +14,12 @@ export async function importResources(request, { list, read, execute }) {
     for (const organizationId of organizations) {
         if (typeof organizationId !== 'string' || !organizationId)
             throw new TypeError('Import requires organizationId')
-        await transfer({ organizationId, kind: 'roots', root: organizationId, uuid: organizationId })
-        const roots = root === undefined ? await list({ organizationId, kind: 'root', operation: 'list' }) :
+        await transfer({ organizationId, kind: 'seeds', root: organizationId, uuid: organizationId })
+        const roots = root === undefined ? await list({ organizationId, kind: 'seed', operation: 'list' }) :
             Array.isArray(root) ? root : [root]
         for await (const root of roots) {
-            await transfer({ organizationId, root, kind: 'root', uuid: root })
-            for (const kind of ['branch', 'rootBranch', 'leaf']) {
+            await transfer({ organizationId, root, kind: 'seed', uuid: root })
+            for (const kind of ['branch', 'root', 'leaf']) {
                 for await (const uuid of await list({ organizationId, root, kind, operation: 'list' }))
                     await transfer({ organizationId, root, kind, uuid })
             }
