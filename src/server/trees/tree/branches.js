@@ -294,12 +294,15 @@ export class Branches {
         if(node)return this.insertAt(node,entry)
         return this.locate(entry,start).then(node=>this.insertAt(node,entry))
     }
-    async insertMany(entries){
-        for(const entry of entries){
-            const result=this.insert(entry)
-            if(result?.then)await result
+    insertMany(entries){
+        const insert = async () => {
+            for(const entry of entries){
+                const result=this.insertNow(entry)
+                if(result?.then)await result
+            }
+            return entries.length
         }
-        return entries.length
+        return this.directory ? this.enqueueMutation(insert) : insert()
     }
     exceedsCapacity(node, count, capacity) {
         return count > capacity || (count > (node.branches ? 2 : 1) && this.capacity.bytes > 0 && node.bytes >= this.capacity.bytes)
