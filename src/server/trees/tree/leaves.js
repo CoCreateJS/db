@@ -148,7 +148,6 @@ Object.defineProperties(prototype,{
     getUuid:{value(){return this.uuid}},
     setBytes:{value:function(bytes){this[BYTES]=bytes}},
     getData:{value:async function(){const object=await this.toMemory();if(object!==this)return await object.getData();return {object:Object.fromEntries(Object.entries(this)),bytes:this[BYTES]}}},
-    getFile:{value:async function(){const object=await this.toMemory();return {uuid:object.getUuid(),content:JSON.stringify(await object.getData())}}},
     toMemory:{value:async function(){
         const reference = this[LEAF_REFERENCE]
         return reference?.object === this ? await reference.leaves.hydrate(reference) : this
@@ -182,7 +181,7 @@ Object.defineProperties(prototype,{
 })
 export function createLeaf(object, structural = false){
     if(Object.getPrototypeOf(object)!==Object.prototype)throw Error('plain object required')
-    for(const key of ['getValue','setValue','getIndex','delete','toMemory','getUuid','getData','getFile','setBytes'])if(Object.hasOwn(object,key))throw Error('reserved key')
+    for(const key of ['getValue','setValue','getIndex','delete','toMemory','getUuid','getData','setBytes'])if(Object.hasOwn(object,key))throw Error('reserved key')
     object.uuid??=uuid();if(typeof object.uuid!=='string'||!object.uuid)throw Error('invalid uuid')
     Object.defineProperty(object,'uuid',{writable:false,configurable:false,enumerable:true,value:object.uuid})
     for(const key of structural?['parent','_tree','name']:['parent','_tree'])if(Object.hasOwn(object,key))Object.defineProperty(object,key,{writable:false,configurable:false,enumerable:true,value:object[key]})
