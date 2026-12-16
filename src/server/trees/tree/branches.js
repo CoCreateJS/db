@@ -238,9 +238,10 @@ export class Branches {
     async lookup(value, uuid) {
         const entry = { value, uuid }
         if (this.directory?.independent) {
-            for await (const candidate of this.scan(value, value))
-                if (candidate.uuid === uuid) return candidate
-            return undefined
+            const terminal = await this.directory.locateTerminal(entry)
+            if (!terminal) return
+            const node = await terminal.toMemory()
+            return lookupEntry(node, value, uuid)
         }
         const resident = this.locateResident(entry)
         return lookupEntry(resident?.entries ? resident : await this.locate(entry), value, uuid)
