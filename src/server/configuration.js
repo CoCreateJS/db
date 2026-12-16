@@ -1,7 +1,7 @@
 export function defaultConfiguration() {
     return {
         version: '1.0.0',
-        roots: {
+        seeds: {
             storage: {},
             database: { parent: 'storage' },
             array: { parent: 'database' },
