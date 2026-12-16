@@ -65,7 +65,7 @@ export class Tree {
             leaves: new Map(),
             tree: new Map()
         }
-        this.#database.populateRootBranch = this.#populateRootBranch.bind(this)
+        this.#database.populateRoot = this.#populateRoot.bind(this)
         if (this.#persistence) this.#attachStorage()
         this.#manager = await createManager({
             db: this.#database,
@@ -86,8 +86,8 @@ export class Tree {
         treeContexts.set(this, {
             leaves: { get: this.#manager.getLeaf, has: this.#manager.hasLeaf },
             branches: this.#branches,
-            rootBranch: this.#populateRootBranch.bind(this),
-            populateRootBranch: this.#populateRootBranch.bind(this),
+            root: this.#populateRoot.bind(this),
+            populateRoot: this.#populateRoot.bind(this),
             get canDrop() { return !tree.active && !tree.#manager.pendingIndex.size && !tree.#manager.indexError },
             get indexError() { return tree.#manager.indexError },
             get diskFirst() { return tree.#diskFirst },
@@ -166,13 +166,13 @@ export class Tree {
         const target = String(payload.execute ?? '').split('.')[0]
         if (!target) throw new Error('A CRUD execute operation is required to resolve the primary branch')
         if (!Object.hasOwn(this.#database.config.seeds, target)) throw new Error(`Root is not configured: ${target}`)
-        return { target, parent: { uuid: this.uuid }, missing: false, fields: this.#manager.getRootBranchRefs(includeBranches || this.planner !== planner) }
+        return { target, parent: { uuid: this.uuid }, missing: false, fields: this.#manager.getRootRefs(includeBranches || this.planner !== planner) }
     }
 
-    async #populateRootBranch(key, type) {
+    async #populateRoot(key, type) {
         const index = this.#database.tree.get(key)?.get(type)
         if (!index) return
-        return attachDirectory(index, this.#database.config.rootBranchSize ?? 5120)
+        return attachDirectory(index, this.#database.config.rootSize ?? 5120)
     }
 
     /** Resolve a branch UUID across the configured field/type indexes. */
@@ -180,7 +180,7 @@ export class Tree {
         if (typeof uuid !== 'string' || !uuid) throw new TypeError('Branch UUID is required')
         for (const types of this.#database.tree.values()) {
             for (const index of types.values()) {
-                await attachDirectory(index, this.#database.config.rootBranchSize ?? 5120)
+                await attachDirectory(index, this.#database.config.rootSize ?? 5120)
                 for (const reference of await index.directory.references())
                     if (reference.uuid === uuid) return reference
             }
@@ -192,7 +192,7 @@ export class Tree {
     async *#range(key, type, { min, max, branchUuid } = {}) {
         const index = this.#database.tree.get(key)?.get(type)
         if (!index) return
-        await this.#populateRootBranch(key, type)
+        await this.#populateRoot(key, type)
         const branch = branchUuid ? await index.directory.findTerminal(branchUuid, min, max) : undefined
         if (branchUuid && !branch) return
         yield* index.scan(min, max, branch)
