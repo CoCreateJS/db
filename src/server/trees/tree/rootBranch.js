@@ -54,6 +54,16 @@ export default class RootBranch extends Branches {
         return this
     }
 
+    async splitTerminal(left, right) {
+        for (const branch of [left, right]) {
+            const previous = this.references.get(branch.uuid)
+            if (previous) await this.remove(previous)
+            this.references.set(branch.uuid, await this.addBranch(branch))
+            this.terminals.set(branch.uuid, branch)
+        }
+        this.changedBranches.clear()
+    }
+
     async locate(entry) {
         let last
         for await (const reference of this.select(entry.value, undefined)) {
