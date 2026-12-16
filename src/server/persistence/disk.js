@@ -334,7 +334,9 @@ function createStorage(access, {
                     data = Buffer.from(JSON.stringify({ object: value, bytes: value[key] }))
                     value[key] = data.length
                 } else {
-                    data = Buffer.from(JSON.stringify(typeof value.getData === 'function' ? value.getData() : value))
+                    data = Buffer.from(JSON.stringify(resource.kind === 'seeds'
+                        ? { created: value.created, updated: value.updated, bytes: value.bytes, seeds: value.seeds }
+                        : typeof value.getData === 'function' ? value.getData() : value))
                     value.bytes = data.length
                 }
             } else data = Buffer.from(await new Response(value).arrayBuffer())
