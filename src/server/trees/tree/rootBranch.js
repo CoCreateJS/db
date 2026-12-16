@@ -4,6 +4,8 @@ import { Branches, lower } from './branches.js'
 export default class RootBranch extends Branches {
     constructor(size = 5120) {
         super(size, null, 'firstValue', size)
+        this.references = new Map()
+        this.terminals = new Map()
     }
 
     async addBranch(branch) {
@@ -12,6 +14,45 @@ export default class RootBranch extends Branches {
         await this.insert(entry)
         return entry
     }
+    async attach(index) {
+        this.source = index
+        await index.initialize()
+        index.changedBranches.clear()
+        const visit = async node => {
+            node = await node.toMemory()
+            if (node.branches) {
+                for (let i = 0; i < node.branches.length; i++)
+                    await visit(await index.resolveChild(node, i))
+            } else if (node.length) {
+                this.references.set(node.uuid, await this.addBranch(node))
+                this.terminals.set(node.uuid, node)
+            }
+        }
+        await visit(index.rootBranch)
+        index.onBranchesChanged = () => this.reconcile()
+        return this
+    }
+
+    async reconcile() {
+        const index = this.source
+        const changes = [...index.changedBranches]
+        for (const node of changes) index.changedBranches.delete(node)
+        for (const node of changes) {
+            const previous = this.references.get(node.uuid)
+            if (previous) {
+                await this.remove(previous)
+                this.references.delete(node.uuid)
+                this.terminals.delete(node.uuid)
+            }
+            if (!node.branches && node.length && (node.parent || node === index.rootBranch)) {
+                this.references.set(node.uuid, await this.addBranch(node))
+                this.terminals.set(node.uuid, node)
+            }
+        }
+        this.changedBranches.clear()
+        return this
+    }
+
     async *select(min, max) {
         // Terminal branches partition the ordered source index.
         // The preceding start-value group can overlap the lower bound.
