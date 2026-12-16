@@ -72,6 +72,11 @@ export async function init(options = {}) {
     }
     let clearing
     async function execute(request) {
+        const { structured, ...resource } = request
+        const source = await executeRaw(resource)
+        return structured && resource.operation === 'read' ? parseResource(source) : source
+    }
+    async function executeRaw(request) {
         const { operation } = request
         if (operation === 'clear') {
             if (clearing) await clearing
@@ -111,12 +116,11 @@ export async function init(options = {}) {
         }
         return data ?? (operation === 'has' ? false : operation === 'list' ? [] : undefined)
     }
-    async function read(request) {
-        const source = await execute({ ...request, operation: 'read' })
+    function parseResource(source) {
         if (source == null) return undefined
         if (typeof source !== 'string' && !ArrayBuffer.isView(source) && !(source instanceof ArrayBuffer))
             return source
-        const data = typeof source === 'string' ? source : Buffer.from(source).toString()
+        const data = typeof source === 'string' ? source : (Buffer.isBuffer(source) ? source : Buffer.from(source)).toString()
         if (!data.trim()) return undefined
         const resource = JSON.parse(data)
         if (resource != null) resource.bytes = typeof source === 'string' ? Buffer.byteLength(source) : source.byteLength
@@ -133,7 +137,7 @@ export async function init(options = {}) {
     }
     await disk.recover()
     await disk.idle()
-    return { execute, read, idle }
+    return { execute, idle }
 }
 export const emptyPersistence = Object.freeze({
     execute(request) {
@@ -142,6 +146,5 @@ export const emptyPersistence = Object.freeze({
         if (request.operation === 'list') return []
         return request
     },
-    async read() { return undefined },
     async idle() {}
 })
