@@ -62,7 +62,7 @@ export default async function* getLeaves(plan, operation) {
     const scan = async function* (key, type, min, max) {
         const index = this.readIndex(key, type)
         if (!index) return
-        await this.populateRootBranch(key, type)
+        await this.populateRoot(key, type)
         yield* index.scan(min, max)
     }.bind(this)
     const rootEntries = async function* () {
@@ -81,7 +81,7 @@ export default async function* getLeaves(plan, operation) {
         if (universe) return universe.has(uuid)
         if (!rootIndex) return false
         if (rootIndex.lookupResident(plan.target, uuid)) return true
-        await this.populateRootBranch('_tree', 'string')
+        await this.populateRoot('_tree', 'string')
         return rootIndex.lookup(plan.target, uuid)
     }
     const fieldEntries = async function* (node) {
@@ -157,7 +157,7 @@ export default async function* getLeaves(plan, operation) {
         if (equal?.every(scalar)) {
             for (const value of equal) for (const source of node.sources) {
                 if (source.type !== type(value)) continue
-                await this.populateRootBranch(source.key, source.type)
+                await this.populateRoot(source.key, source.type)
                 const index = this.readIndex(source.key, source.type)
                 const entry = index.lookupResident(value, uuid) ?? await index.lookup(value, uuid)
                 if (entry && queryData({ value: entry.value }, { value: node.condition })) return true
