@@ -221,7 +221,7 @@ export class Branches {
     async locate(entry, node) {
         if (!this.initialized) await this.initialize()
         if (!node && this.directory) {
-            node = await this.directory.locate(entry)
+            node = await this.directory.locateTerminal(entry)
             if (!node && this.directory.independent) node = new Branch(null, this)
         }
         node ??= this.rootBranch
