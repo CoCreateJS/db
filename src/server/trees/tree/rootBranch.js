@@ -37,7 +37,6 @@ export default class RootBranch extends Branches {
     }
 
     async attach(index) {
-        this.independent = independent
         this.source = index
         await index.initialize()
         index.changedBranches.clear()
@@ -55,7 +54,7 @@ export default class RootBranch extends Branches {
             branch.parent = null
             branch.parentUuid = null
         }
-        return this.bindSource(index, independent)
+        return this.bindSource(index)
     }
 
     async updateTerminal(branch, active = true) {
@@ -92,8 +91,17 @@ export default class RootBranch extends Branches {
         }
     }
 
+    async resolveTerminal(reference) {
+        if (!reference) return
+        const branch = await this.source.loadUuid(reference.uuid)
+        if (!branch) throw Error(`Missing terminal branch ${reference.uuid}`)
+        branch.directoryEntry = reference
+        this.terminals.set(branch.uuid, branch)
+        return branch
+    }
+
     async locateTerminal(entry) {
-        const node = this.locateResident(entry)
+        const node = this.locateResident(entry) ?? await this.locate(entry)
         if (!node) return
         const at = lower(node.entries, entry.value, (group, value) =>
             group[0] < value ? -1 : group[0] > value ? 1 : 0)
@@ -110,7 +118,7 @@ export default class RootBranch extends Branches {
             reference = previous?.entries.at(-1)?.[1].at(-1)
         }
         reference ??= node.entries[0]?.[1][0]
-        return reference && this.terminals.get(reference.uuid)
+        return this.resolveTerminal(reference)
     }
 
     async *select(min, max) {
@@ -118,14 +126,14 @@ export default class RootBranch extends Branches {
         // The preceding start-value group can overlap the lower bound.
         let start = min
         if (min !== undefined) {
-            let node = this.rootBranch
+            let node = await this.rootBranch.toMemory()
             let predecessor
             while (node.branches) {
                 const at = lower(node.branches, min, (ref, value) =>
                     ref.lastValue < value ? -1 : ref.lastValue > value ? 1 : 0)
                 if (at > 0) predecessor = node.branches[at - 1].lastValue
                 if (at === node.branches.length) break
-                node = node.branches[at]
+                node = await this.resolveChild(node, at)
             }
             if (node.entries) {
                 const at = lower(node.entries, min, (group, value) =>
