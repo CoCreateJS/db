@@ -187,7 +187,7 @@ export class Tree {
         if (!index) return
         const directory = this.#getRootBranch(key, type)
         if (directory.source === index) return directory.reconcile()
-        return directory.attach(index)
+        return directory.attach(index, { independent: true })
     }
 
     /** Resolve a branch UUID across the configured field/type indexes. */
