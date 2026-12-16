@@ -535,6 +535,10 @@ export class Trees {
                     let pending = entry.resolving.get(key)
                     if (!pending) {
                         pending = (async () => {
+                            // Another request may have created this root after this request's first lookup.
+                            const existing = await this.#executeTree(entry, { operation: 'findRoot', uuid: primary,
+                                logicalRoots: roots, root, name: ref.name })
+                            if (existing) return [existing]
                             const result = await this.#run(entry, { uuid: primary, roots, indexDefinitions }, { execute: `${root}.create`, [root]: { name: ref.name }, serverId: payload.serverId, workerId: payload.workerId,
                                 by: payload.by, userId: payload.userId, clientId: payload.clientId })
                             if (!result.success) throw new Error(result.error.join(', '))

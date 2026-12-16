@@ -489,8 +489,13 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
     }
     return { create, createMany, getLeaf, hasLeaf, awaitIndex,
         findRoot: async (root, name) => {
-            const id = names.get(JSON.stringify([root, name]))
-            if (id !== undefined) return await getLeaf(id)
+            const identity = JSON.stringify([root, name])
+            const id = names.get(identity)
+            if (id !== undefined) {
+                const leaf = await getLeaf(id)
+                if (leaf?._tree === root && leaf.name === name) return leaf
+                if (names.get(identity) === id) names.delete(identity)
+            }
             const index = readIndex('name', 'string')
             if (!index) return
             await attachDirectory(index)
