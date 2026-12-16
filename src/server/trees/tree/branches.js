@@ -110,6 +110,7 @@ class Branch {
         this.lastValue=this.branches ? last?.lastValue : this.entries.at(-1)?.[0]
         this.firstUuid=this.branches ? first?.firstUuid : this.entries[0]?.[1][0].uuid
         this.lastUuid=this.branches ? last?.lastUuid : this.entries.at(-1)?.[1].at(-1).uuid
+        this.tree?.changedBranches?.add(this)
     }
     refresh(creating = false){
         this.length=this.branches ? this.branches.reduce((n,p)=>n+p.length,0) : this.entries.reduce((n,g)=>n+g[1].length,0)
@@ -129,7 +130,7 @@ function lookupEntry(node, value, uuid) {
 }
 const firstOf=p=>({value:p.firstValue,uuid:p.firstUuid})
 export class Branches {
-    constructor(size=1024,local=null,key=null,leafSize=size,rootBranchUuid){if(size<2||leafSize<2)throw Error('index size');this.size=size;this.leafSize=leafSize;this.local=local;this.key=key;this.rootBranchUuid=rootBranchUuid;this.rootBranch=new Branch(null,this,rootBranchUuid?{uuid:rootBranchUuid}:undefined);this.initialized=!rootBranchUuid}
+    constructor(size=1024,local=null,key=null,leafSize=size,rootBranchUuid){if(size<2||leafSize<2)throw Error('index size');this.size=size;this.leafSize=leafSize;this.local=local;this.key=key;this.rootBranchUuid=rootBranchUuid;this.rootBranch=new Branch(null,this,rootBranchUuid?{uuid:rootBranchUuid}:undefined);this.initialized=!rootBranchUuid;this.changedBranches=new Set()}
     async initialize() {
         if (this.initialized) return this
         this.initializing ??= (async () => {
@@ -316,7 +317,7 @@ export class Branches {
         const j=lower(group[1],entry.uuid,compareEntryUuid);if(group[1][j]!==entry)throw Error('missing index entry')
         group[1].splice(j,1);if(!group[1].length)node.entries.splice(i,1);entry.index=null
         let p=node
-        while(p){p.refresh();const parent=p.parent;if(!p.length&&parent){parent.branches.splice(parent.branches.indexOf(p),1);await this.local?.discard(p);p.parent=null;p.parentUuid=null}p=parent}
+        while(p){p.refresh();const parent=p.parent;if(!p.length&&parent){parent.branches.splice(parent.branches.indexOf(p),1);await this.local?.discard(p);this.changedBranches.add(p);p.parent=null;p.parentUuid=null}p=parent}
         while(this.rootBranch.branches?.length===1){const old=this.rootBranch;this.rootBranch=await this.resolveChild(old,0);this.rootBranch.parent=null;this.rootBranch.parentUuid=null;this.rootBranch.refreshBounds();await this.local?.discard(old)}
         if(!this.rootBranch.length){await this.local?.discard(this.rootBranch);this.rootBranch=new Branch(null,this)}
     }
