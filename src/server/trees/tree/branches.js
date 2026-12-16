@@ -97,7 +97,7 @@ class Branch {
     getData(){
         if(this.onDisk)throw Error('Index must be loaded before serialization');const data={created:this.created,updated:this.updated,parent:this.parent?.getUuid()??this.parentUuid??null,previous:this.neighborUuid(-1)??this.previousUuid??null,next:this.neighborUuid(1)??this.nextUuid??null,length:this.length,firstValue:this.firstValue,lastValue:this.lastValue,firstUuid:this.firstUuid,lastUuid:this.lastUuid}
         if(this.branches)data.branches=this.branches.map(p=>this.tree.reference(p))
-        else data.entries=this.entries.map(([value,entries])=>[value,entries.map(entry=>entry.uuid)])
+        else data.entries=this.entries.map(([value,entries])=>[value,entries.map(entry=>this.tree.local?.serialize(entry) ?? entry.uuid)])
         return data
     }
     reference(){return {uuid:this.getUuid(),length:this.length,firstValue:this.firstValue,lastValue:this.lastValue,firstUuid:this.firstUuid,lastUuid:this.lastUuid}}
@@ -427,9 +427,11 @@ export class Branches {
 }
 
 export class BranchStorage {
-    constructor(persistence, resolve, { resolveLeaf, referenceLeaf, kind = 'branch' } = {}) {
+    constructor(persistence, resolve, { resolveLeaf, referenceLeaf, kind = 'branch', serializeEntry, restoreEntry } = {}) {
         this.persistence = persistence
         this.kind = kind
+        this.serializeEntry = serializeEntry
+        this.restoreEntry = restoreEntry
         this.resolve = resolve
         this.referenceLeaf = referenceLeaf
         this.resolveLeaf = resolveLeaf
@@ -442,7 +444,10 @@ export class BranchStorage {
     add(index) { this.pendingDiscards.delete(index.uuid); this.resident.set(index.uuid, index) }
     remove(index) { if (this.resident.get(index.uuid) === index) this.resident.delete(index.uuid) }
 
+    serialize(entry) { return this.serializeEntry ? this.serializeEntry(entry) : entry.uuid }
+
     restore(id, index, value) {
+        if (this.restoreEntry) return this.restoreEntry(id, index, value)
         if (this.resolveLeaf) return restoreIndexEntry(this.referenceLeaf(id), index, value, id)
         return this.resolve(id, index.tree.key)
     }
