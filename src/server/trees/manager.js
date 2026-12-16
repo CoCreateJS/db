@@ -2,7 +2,7 @@ import { uuid, getValueFromObject } from '@cocreate/utils'
 import { createLeaf, initializeLeaf, bindIndexRestore, hasIndexEntry, attachIndexEntry, indexValues, type, deferLeaf, reconcileLeaf, removeIndexedEntry } from './tree/leaves.js'
 import getLeaves from './query.js'
 import { Branches } from './tree/branches.js'
-import RootBranch from './tree/rootBranch.js'
+import Root from './tree/rootBranch.js'
 import { revision, touchRevision } from './revision.js'
 
 const uuidValue = () => uuid().replaceAll('-', '')
@@ -37,7 +37,7 @@ function indexTree(tree, size, leafSize, entry, local, leaves, rootBranchRefs) {
         index.valueType = valueType
         index.resolveLeaf = async id => await leaves.get(id)
         if (!rootBranchRef) {
-            const directory = new RootBranch(index.rootDirectorySize ?? 5120, local).bindSource(index)
+            const directory = new Root(index.rootDirectorySize ?? 5120, local).bindSource(index)
             index.rootBranchRef.uuid = directory.rootBranch.uuid
             index.rootBranchRef.kind = 'rootBranch'
         }
@@ -54,8 +54,8 @@ async function insertEntry(tree, size, leafSize, entry, local, leaves, rootBranc
 export async function attachDirectory(index, size = index.rootDirectorySize ?? 5120) {
     if (index.directory) return index.directory
     index.directoryInitializing ??= index.rootBranchRef?.kind === 'rootBranch'
-        ? new RootBranch(size, index.local, index.rootBranchRef.uuid).restoreSource(index, index.rootBranchRef)
-        : new RootBranch(size, index.local).attach(index)
+        ? new Root(size, index.local, index.rootBranchRef.uuid).restoreSource(index, index.rootBranchRef)
+        : new Root(size, index.local).attach(index)
     return index.directoryInitializing
 }
 
