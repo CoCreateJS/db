@@ -17,7 +17,7 @@ function isSharedHierarchyRead({ operation, roots, kind }) {
     return operation === 'read' && (kind === 'roots' || (roots && Object.keys(roots).length === 0))
 }
 
-export async function mirrorAwareness(execute, server, request) {
+export async function dbAwareness(execute, server, request) {
     if (typeof execute !== 'function' || server?.id == null || !request.organizationId) return
     const { operation, kind, uuid, root, organizationId, path } = request
     if (!['read', 'write', 'delete'].includes(operation)) return
@@ -87,7 +87,7 @@ export function initAwareness(options) {
         if (typeof awarenessContext.awarenessExecute !== 'function') return
         if (isAwarenessResource(request) || isSharedHierarchyRead(request)) return
         let pending
-        pending = Promise.resolve().then(() => mirrorAwareness(awarenessContext.awarenessExecute, awarenessContext.awarenessServer, request))
+        pending = Promise.resolve().then(() => dbAwareness(awarenessContext.awarenessExecute, awarenessContext.awarenessServer, request))
             .catch(options.onError ?? console.error).finally(() => notifications.delete(pending))
         notifications.add(pending)
     }
