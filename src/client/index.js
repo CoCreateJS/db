@@ -1,4 +1,4 @@
-import { applyUpdate, queryData, searchData, sortData, keyData, uuid } from '@cocreate/utils'
+import { applyUpdate, queryData, searchData, sortData, groupData, keyData, uuid } from '@cocreate/utils'
 import { rangeRead, updateBranches } from './branches.js'
 import { open, request, transact } from './store.js'
 
@@ -84,7 +84,7 @@ async function executeTree(db, root, operation, values, payload, filter, ingest,
     if (filter && (!Number.isSafeInteger(start) || start < 0 || !Number.isSafeInteger(limit) || limit < 0))
         throw new Error('invalid pagination')
 
-    if (read && filter && !values.length) {
+    if (read && filter && filter.group == null && !values.length) {
         const indexed = await rangeRead(db, filter)
         if (indexed) return indexed
     }
@@ -153,7 +153,9 @@ async function executeTree(db, root, operation, values, payload, filter, ingest,
         }
 
         const mutations = []
-        const page = [...scoped.values()].slice(filter ? start : 0, filter && limit ? start + limit : undefined)
+        const selected = filter?.group == null ? [...scoped.values()] :
+            groupData([...scoped.values()].map(item => item.leaf), filter.group).map(leaf => scoped.get(leaf.uuid))
+        const page = selected.slice(filter ? start : 0, filter && limit ? start + limit : undefined)
         for (const { leaf, value } of page) {
             if (operation === 'update') {
                 const { uuid, _tree: ignoredTree, parent, $update, ...fields } = value ?? {}
@@ -172,7 +174,7 @@ async function executeTree(db, root, operation, values, payload, filter, ingest,
             if (operation === 'delete') save(leaf, undefined)
             result.push(leaf)
         }
-        return { leaves: result, start, limit, count: scoped.size, mutations }
+        return { leaves: result, start, limit, count: selected.length, mutations }
     })
 }
 
@@ -218,6 +220,7 @@ export async function init({ config, roots = { storage: {}, database: {}, array:
                 if (operation !== 'read') throw new Error('Key projection is only supported for reads')
                 keyData({}, filter.key)
             }
+            if (filter?.group != null) groupData([], filter.group)
             const replay = !ingest && operation === 'update' && Array.isArray(payload.$update)
             const input = replay ? payload.$update : payload[root]
             let values = (input === undefined ? [] : Array.isArray(input) ? input : [input]).map(value =>
