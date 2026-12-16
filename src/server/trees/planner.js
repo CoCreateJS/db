@@ -157,6 +157,6 @@ export default function planner(branch, query = {}, filter = { limit: 0 }) {
     return {
         kind: 'query', target: branch?.target, primary: branch?.parent?.uuid, fields,
         expression: !branch || branch.missing ? { kind: 'none' } : expression(query, fieldLookup(fields)),
-        query, sort, start, limit: limit || Infinity, search: filter.search
+        query, sort, start, limit: limit || Infinity, search: filter.search, group: filter.group
     }
 }
