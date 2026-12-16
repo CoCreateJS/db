@@ -1,4 +1,3 @@
-import { byteLength } from '../bytes.js'
 import execute from './execute.js'
 import planner from '../planner.js'
 import { treeContexts } from './context.js'
@@ -52,11 +51,10 @@ export class Tree {
         this.uuid = options.uuid
         this.path = options.path ?? options.basePath ?? options.directory
         if (typeof this.uuid !== 'string' || !this.uuid) throw new TypeError('Tree.init requires a Seed UUID')
-        const stored = this.#persistence ? await this.persistence.execute({ operation: 'read', kind: 'seed', organizationId: this.organizationId ?? this.uuid, seed: this.uuid, uuid: this.uuid, seeds: this.seeds, path: this.path }) : undefined
-        const config = stored === undefined ? structuredClone(options) : JSON.parse(stored)
+        const stored = this.#persistence ? await this.persistence.read({ kind: 'seed', organizationId: this.organizationId ?? this.uuid, seed: this.uuid, uuid: this.uuid, seeds: this.seeds, path: this.path }) : undefined
+        const config = stored === undefined ? structuredClone(options) : stored
         if (!isRecord(config) || !isRecord(config.seeds) || config.uuid !== this.uuid)
             throw new Error(`Invalid persisted tree configuration: ${this.uuid}`)
-        if (stored !== undefined) config.bytes = byteLength(stored)
         if (stored === undefined) config.created ??= { on: Date.now() }
         for (const [key, fallback] of [['size', 1024], ['leafSize', undefined], ['rootSize', 5120]]) {
             const value = config[key] ?? options[key] ?? fallback ?? config.size
@@ -143,7 +141,7 @@ export class Tree {
     }
 
     #attachStorage() {
-        const local = new BranchStorage(request => this.persistence.execute({ organizationId: this.organizationId ?? this.uuid, seed: this.uuid, uuid: this.uuid, seeds: this.seeds, path: this.path, ...request }), undefined, {
+        const local = new BranchStorage(request => this.persistence[request.operation === 'read' ? 'read' : 'execute']({ organizationId: this.organizationId ?? this.uuid, seed: this.uuid, uuid: this.uuid, seeds: this.seeds, path: this.path, ...request }), undefined, {
             referenceLeaf: id => this.#database.leaves.reference(id) ?? this.#database.deleted?.get(id),
             resolveLeaf: async id => await this.#database.leaves.get(id) ?? this.#database.deleted?.get(id)
         })
