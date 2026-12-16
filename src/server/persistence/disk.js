@@ -311,12 +311,9 @@ function createStorage(access, {
         }).finally(() => release(state))
         if (request.operation !== 'write' && request.operation !== 'delete')
             throw new Error('Unsupported oplog operation: ' + request.operation)
-        // Snapshot before yielding so eviction cannot discard the source.
         const { data: supplied, onlyIfMissing, localOnly, ...resource } = request
         const value = request.operation === 'write' ? supplied : ''
         if (value === undefined) throw new Error('Missing resource: ' + path)
-        const data = typeof value === 'string' || ArrayBuffer.isView(value) || value instanceof ArrayBuffer
-            ? Buffer.from(value) : Buffer.from(await new Response(value).arrayBuffer())
         return await serial(state, async () => {
             if (request.onlyIfMissing) {
                 const current = state.latest.get(path)
@@ -328,6 +325,8 @@ function createStorage(access, {
                     if (stored !== undefined) return { cached: false, data: stored }
                 } catch (error) { if (!isMissingDiskError(error)) throw error }
             }
+            const data = typeof value === 'string' || ArrayBuffer.isView(value) || value instanceof ArrayBuffer
+                ? Buffer.from(value) : Buffer.from(await new Response(value).arrayBuffer())
             const result = await append(state, resource, path, data)
             return onlyIfMissing && result.accepted ? { cached: true } : result
         })
