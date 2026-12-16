@@ -1,3 +1,4 @@
+import { byteLength } from '../bytes.js'
 import execute from './execute.js'
 import planner from '../planner.js'
 import { treeContexts } from './context.js'
@@ -55,6 +56,7 @@ export class Tree {
         const config = stored === undefined ? structuredClone(options) : JSON.parse(stored)
         if (!isRecord(config) || !isRecord(config.seeds) || config.uuid !== this.uuid)
             throw new Error(`Invalid persisted tree configuration: ${this.uuid}`)
+        if (stored !== undefined) config.bytes = byteLength(stored)
         if (stored === undefined) config.created ??= { on: Date.now() }
         for (const [key, fallback] of [['size', 1024], ['leafSize', undefined], ['rootSize', 5120]]) {
             const value = config[key] ?? options[key] ?? fallback ?? config.size
