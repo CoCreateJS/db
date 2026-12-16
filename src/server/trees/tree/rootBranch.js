@@ -16,11 +16,10 @@ export default class RootBranch extends Branches {
         return entry
     }
     initializeSource(index) {
-        return this.bindSource(index, true)
+        return this.bindSource(index)
     }
 
-    bindSource(index, independent) {
-        this.independent = independent
+    bindSource(index) {
         this.source = index
         index.changedBranches.clear()
         index.onBranchesChanged = () => this.reconcile()
@@ -28,7 +27,7 @@ export default class RootBranch extends Branches {
         return this
     }
 
-    async attach(index, { independent = false } = {}) {
+    async attach(index) {
         this.independent = independent
         this.source = index
         await index.initialize()
@@ -43,11 +42,9 @@ export default class RootBranch extends Branches {
             }
         }
         if (index.rootBranch) await visit(index.rootBranch)
-        if (this.independent) {
-            for (const branch of this.terminals.values()) {
-                branch.parent = null
-                branch.parentUuid = null
-            }
+        for (const branch of this.terminals.values()) {
+            branch.parent = null
+            branch.parentUuid = null
         }
         return this.bindSource(index, independent)
     }
@@ -71,7 +68,7 @@ export default class RootBranch extends Branches {
     async reconcile() {
         const index = this.source
         for (const node of index.changedBranches)
-            await this.updateTerminal(node, Boolean(this.independent || node.parent || node === index.rootBranch))
+            await this.updateTerminal(node)
         return this
     }
 
