@@ -19,16 +19,16 @@ function isSharedHierarchyRead({ operation, seeds, kind }) {
 
 export async function dbAwareness(execute, server, request) {
     if (typeof execute !== 'function' || server?.id == null || !request.organizationId) return
-    const { operation, kind, uuid, root, organizationId, path } = request
+    const { operation, kind, uuid, seed, organizationId, path } = request
     if (!['read', 'write', 'delete'].includes(operation)) return
     const array = awarenessArray(request)
     if (!array) return
     if (isSharedHierarchyRead(request) || isAwarenessResource(request)) return
     const serverId = String(server.id)
     const workerId = server.workerId ?? 1
-    const identity = awarenessUuid(serverId, root, kind, uuid)
+    const identity = awarenessUuid(serverId, seed, kind, uuid)
     const object = operation === 'delete' ? { uuid: identity } : {
-        uuid: identity, resourceId: uuid, root, kind, path, serverId,
+        uuid: identity, resourceId: uuid, seed, kind, path, serverId,
         $addToSet: { workers: workerId },
         ...(server.clusterId == null ? {} : { clusterId: server.clusterId })
     }
@@ -47,16 +47,16 @@ export async function dbAwareness(execute, server, request) {
 async function acquireAwareness(context, request) {
     const execute = context.awarenessExecute
     const server = context.awarenessServer
-    const { organizationId, kind, root, uuid } = request
+    const { organizationId, kind, seed, uuid } = request
     const array = awarenessArray(request)
     if (!array || typeof server?.send !== 'function') return
-    const payload = { execute: 'db.persistence.read', organizationId, kind, root, uuid, localOnly: true }
+    const payload = { execute: 'db.persistence.read', organizationId, kind, seed, uuid, localOnly: true }
     if (!isSharedHierarchyRead(request) && !isAwarenessResource(request) && typeof execute === 'function' && server.id != null) {
         try {
             const result = await execute({
                 execute: 'db.object.read', organizationId, ...awarenessAddress,
                 array: { name: array },
-                        filter: { query: { root, resourceId: uuid, kind }, limit: 0 }
+                        filter: { query: { seed, resourceId: uuid, kind }, limit: 0 }
             })
             for (const location of result?.success ? result.object ?? [] : []) {
                 if (location.serverId == null || String(location.serverId) === String(server.id)) continue

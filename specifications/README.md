@@ -3,7 +3,7 @@
 These documents describe the staged engine contract and external integration requirements. **Current** means implemented in this checkpoint; **planned** means a requirement, not a shipped capability. Illustrative code does not establish additional APIs.
 
 - [Architecture](architecture.md): engine and integration boundaries.
-- [Roots](roots.md): generic hierarchy, configuration and structural identity.
+- [Seeds](seeds.md): logical hierarchy configuration and structural identity.
 - [Data](data.md): living leaves and identity.
 - [Indexes](indexes.md): runtime trees and selection.
 - [CRUD](crud.md): envelopes and operations.

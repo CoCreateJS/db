@@ -32,9 +32,9 @@ if (configPath) {
     const configModule = await import(`${pathToFileURL(resolve(configPath)).href}?benchmark=${Date.now()}`)
     const source = configModule.default ?? configModule.config ?? configModule
     bootstrapConfig = { organizationId: source.uuid ?? source.organizationId,
-        path: source.db?.path, roots: source.db?.roots }
-    if (!bootstrapConfig.organizationId || !bootstrapConfig.path || !bootstrapConfig.roots)
-        throw Error('--config-path must export uuid/organizationId and db.path and db.roots')
+        path: source.db?.path, seeds: source.db?.seeds }
+    if (!bootstrapConfig.organizationId || !bootstrapConfig.path || !bootstrapConfig.seeds)
+        throw Error('--config-path must export uuid/organizationId and db.path and db.seeds')
 }
 const idMode = process.argv.find(value => value.startsWith('--id-mode='))?.slice(10) ?? process.env.BENCH_ID_MODE ?? 'generated'
 if (!['supplied', 'generated'].includes(idMode)) throw Error('--id-mode must be supplied or generated')
@@ -252,7 +252,7 @@ function startWorker(assignment) {
             BENCH_WORKER_ID: String(assignment.workerId),
             BENCH_ORGANIZATION_ID: assignment.organizationId,
             BENCH_PLATFORM_ORGANIZATION_ID: bootstrapConfig?.organizationId ?? '',
-            BENCH_ROOTS_JSON: bootstrapConfig ? JSON.stringify(bootstrapConfig.roots) : '',
+            BENCH_SEEDS_JSON: bootstrapConfig ? JSON.stringify(bootstrapConfig.seeds) : '',
             BENCH_ARRAY_NAME: configuredArrayName,
             BENCH_RECORDS_PER_WORKER: String(assignment.records),
             BENCH_PERSISTENCE: persistenceMode,

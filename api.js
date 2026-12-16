@@ -11,7 +11,7 @@ export async function example(server = {}, options = {}) {
     // A standalone Tree composes a separate engine and storage resource.
     const tree = new Tree()
     tree.organizationId = 'temporary'
-    await tree.init({ uuid: 'temporary-primary', parent: 'temporary-primary', roots: { object: {} }, size: 64, leafSize: 64 })
+    await tree.init({ uuid: 'temporary-primary', parent: 'temporary-primary', seeds: { object: {} }, size: 64, leafSize: 64 })
     const created = await tree.execute({ execute: 'object.create', object: { name: 'Temporary' } })
     await tree.leaves.get(created.object[0].uuid)
     await tree.leaves.has(created.object[0].uuid)

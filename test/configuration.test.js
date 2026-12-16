@@ -12,7 +12,7 @@ test('configuration sources merge by precedence into the live DB configuration o
     let liveConfig
     server.config = {
         async get() { return { 'harvest.startAt': 70, 'capacity.rejectAt': 90,
-            roots: { object: {}, ignored: { parent: 'object' } } } },
+            seeds: { object: {}, ignored: { parent: 'object' } } } },
         async query() {
             liveConfig = server.db.config
             assert.equal(server.db.config, liveConfig)
@@ -22,7 +22,7 @@ test('configuration sources merge by precedence into the live DB configuration o
     }
     const db = await DB.init(server, { persistence: false,
         config: { harvest: { enabled: false, startAt: 68, stopAt: 45 }, capacity: { enabled: true, rejectAt: 89, resumeAt: 81 } },
-        roots: { object: {} } })
+        seeds: { object: {} } })
     try {
         assert.equal(db.config, liveConfig)
         assert.equal(db.config.harvest.enabled, false)
@@ -30,7 +30,7 @@ test('configuration sources merge by precedence into the live DB configuration o
         assert.equal(db.config.harvest.stopAt, 45)
         assert.equal(db.config.capacity.rejectAt, 88)
         assert.equal(db.config.capacity.resumeAt, 81)
-        assert.deepEqual(Object.keys(db.config.roots), ['object'])
+        assert.deepEqual(Object.keys(db.config.seeds), ['object'])
         assert.equal(databaseRuntimes.get(db).trees.options.config(), liveConfig)
         assert.equal(server.listenerCount('telemetry'), 1)
     } finally { await db.trees.close(); await db.persistence?.idle() }
@@ -40,7 +40,7 @@ test('disk-first waits for the local leaf write and persistence drains after tre
     const persistence = new MemoryDisk()
     let idleCount = 0
     persistence.idle = async () => { idleCount++ }
-    const db = await DB.init({}, { persistence, mode: 'disk-first', roots: { object: {} } })
+    const db = await DB.init({}, { persistence, mode: 'disk-first', seeds: { object: {} } })
     const response = await db.execute({ organizationId: 'disk-first-org', storage: 'test', database: 'app',
         array: 'items', execute: 'object.create', object: { value: 1 } })
     assert.equal(response.success, true)

@@ -1,4 +1,4 @@
-const keyOf = request => [request.organizationId ?? '', request.root ?? request.primary ?? '', request.kind, request.uuid ?? ''].join('/')
+const keyOf = request => [request.organizationId ?? '', request.seed ?? '', request.kind, request.uuid ?? ''].join('/')
 
 export const leafPath = (uuid, organizationId, primary) => `${organizationId ?? ''}/${primary ?? ''}/leaf/${uuid}`
 
@@ -7,7 +7,7 @@ export class MemoryDisk {
     constructor(config) {
         this.files = new Map()
         this.events = []
-        if (config !== undefined) this.files.set('roots/', structuredClone(config.roots ?? config))
+        if (config !== undefined) this.files.set('seeds/', structuredClone(config.seeds ?? config))
     }
 
     async execute(request) { return this.access(request) }
@@ -20,11 +20,11 @@ export class MemoryDisk {
             return [...this.files.keys()].filter(key => key.startsWith(prefix)).map(key => key.slice(prefix.length)).filter(Boolean)
         }
         const key = keyOf(request)
-        const root = request.root ?? request.primary
-        request.path ??= kind === 'leaf' ? leafPath(request.uuid, request.organizationId, root) :
-            kind === 'branch' ? `${request.organizationId ?? ''}/${root ?? ''}/branch/${request.uuid}` :
-            kind === 'root' ? `${request.organizationId ?? ''}/${root ?? ''}/root.json` :
-            kind === 'roots' ? `${request.organizationId ?? ''}/roots.json` : undefined
+        const seed = request.seed
+        request.path ??= kind === 'leaf' ? leafPath(request.uuid, request.organizationId, seed) :
+            kind === 'branch' || kind === 'root' ? `${request.organizationId ?? ''}/${seed ?? ''}/${kind}/${request.uuid}` :
+            kind === 'seed' ? `${request.organizationId ?? ''}/${seed ?? ''}/seed.json` :
+            kind === 'seeds' ? `${request.organizationId ?? ''}/seeds.json` : undefined
         this.events.push(`${kind}-${operation}`)
         if (operation === 'read') return this.files.get(key)
         if (operation === 'has') return this.files.has(key)

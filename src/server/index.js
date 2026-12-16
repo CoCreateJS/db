@@ -386,26 +386,26 @@ class DB {
                     throw new Error('Unsupported persistence operation: ' + operation)
                 if (!this.persistence) throw new Error('Persistence is disabled')
                 if (operation === 'import' || operation === 'export' || operation === 'sync') {
-                    const { organizationId, root, storage, server } = request
+                    const { organizationId, seed, storage, server } = request
                     const value = await this.persistence.execute({
-                        operation, organizationId, root, storage, server, path: this.#treeOptions.path
+                        operation, organizationId, seed, storage, server, path: this.#treeOptions.path
                     })
                     return outgoing = { ...request, success: true, data: value }
                 }
-                const { organizationId, kind, root, uuid, data } = request
+                const { organizationId, kind, seed, uuid, data } = request
                 if (typeof organizationId !== 'string' || !organizationId)
                     throw new TypeError('organizationId UUID is required')
-                const resource = { operation, organizationId, kind, root, uuid, path: this.#treeOptions.path, localOnly: true }
+                const resource = { operation, organizationId, kind, seed, uuid, path: this.#treeOptions.path, localOnly: true }
                 if (operation === 'list') {
                     if (!['seed', 'branch', 'leaf'].includes(kind)) throw new Error('Unsupported persistence list kind')
                 } else if (!['seeds', 'seed', 'branch', 'leaf'].includes(kind)) {
                     throw new Error('Unsupported persistence resource kind')
                 }
                 if (kind === 'seeds') {
-                    resource.root = organizationId
+                    resource.seed = organizationId
                     resource.uuid = organizationId
                 } else if (kind === 'seed') {
-                    resource.uuid = uuid ?? root
+                    resource.uuid = uuid ?? seed
                 }
                 if (operation === 'write') {
                     if (typeof data !== 'string') throw new TypeError('Persistence write requires string data')
@@ -443,23 +443,23 @@ class DB {
             const entry = await this.#getOrganization(organizationId)
             request.organizationId = entry.uuid
             const organization = host ? await this.organizations.get({ organizationId: entry.uuid }) : undefined
-            // A read of the database root selects its parent storage. Its
+            // A read of the database seed selects its parent storage. Its
             // database field, if supplied, is the metadata record selector.
-            const readDatabaseRoot = execute === 'database.read' || execute === 'db.database.read'
+            const readDatabaseSeed = execute === 'database.read' || execute === 'db.database.read'
             if (request?.host && Array.isArray(organization?.host)) {
                 const mapping = organization.host.find(entry => matchesHostname(entry?.name, request.host))
                 if (mapping) {
                     request.storage ??= mapping.storage
-                    if (!readDatabaseRoot) request.database ??= mapping.database
+                    if (!readDatabaseSeed) request.database ??= mapping.database
                 }
             }
             if (entry.uuid === this.#platformOrganizationUuid) {
                 const { storage, database } = this.#platformScope()
                 request.storage ??= storage
-                if (!readDatabaseRoot) request.database ??= database
+                if (!readDatabaseSeed) request.database ??= database
             }
             if (typeof request.storage !== 'string' || !request.storage.trim() ||
-                (!readDatabaseRoot && (typeof request.database !== 'string' || !request.database.trim()))) {
+                (!readDatabaseSeed && (typeof request.database !== 'string' || !request.database.trim()))) {
                 const target = host ? ` for host "${host}"` : ''
                 throw new Error(`Unable to resolve storage and database${target}; provide them explicitly or configure the organization host mapping`)
             }

@@ -11,20 +11,20 @@ The host initializes DB in worker processes; DB does not inspect process roles,
 forward requests, assign workers or coordinate other instances. Network affinity
 and distributed delivery belong to the host.
 
-`db.organizations.get(id)` returns a fresh merged organization document, resolving tenant records through the platform organization. `db.execute(payload)` uses the payload organization ID to select that context. DB startup roots bootstrap the platform organization; tenant roots and documents are resolved from the platform and tenant organization records. Memory thresholds and other engine policy remain DB-wide.
+`db.organizations.get(id)` returns a fresh merged organization document, resolving tenant records through the platform organization. `db.execute(payload)` uses the payload organization ID to select that context. DB startup Seeds bootstrap the platform organization; tenant Seeds and documents are resolved from the platform and tenant organization records. Memory thresholds and other engine policy remain DB-wide.
 
 Runtime configuration can set `db.storage` and `db.database` for platform organization lookups and for requests that omit their scope. These default to `production` and `app`. An explicit request scope or a resolved tenant host mapping takes precedence for ordinary requests.
-The Trees registry keeps one partition per organization UUID. Each partition keeps its resolved roots and resident Trees together. The organization document returned by DB keeps its UUID, `roots` and organization metadata at the top level; it has no nested organization `config` or persistence runtime state. `organization.db`
-groups root management and organization-scoped payload execution. The physical
+The Trees registry keeps one partition per organization UUID. Each partition keeps its resolved Seeds and resident Trees together. The organization document returned by DB keeps its UUID, `seeds` and organization metadata at the top level; it has no nested organization `config` or persistence runtime state. `organization.db`
+groups Seed management and organization-scoped payload execution. The physical
 persistence resource and resolved path remain DB/Tree dependencies, separate from
 organization configuration.
-The context resolves a request's primary branch UUID from config.roots and executes against the corresponding local Tree.
+The context resolves a request's primary branch UUID from config.seeds and executes against the corresponding local Tree.
 Create/upsert can establish missing named ancestors; concurrent discovery shares
 pending creation. Each primary branch has an independent Tree, with its own
 leaves, indexes, index queue, execution and its indexing and persistence handoff. Nested
 tables remain separate Trees. Primary here identifies a branch, not a process.
 
-The organization-scoped `db.execute(payload)` resolves roots locally. Tree
+The organization-scoped `db.execute(payload)` resolves Seeds locally. Tree
 configuration, dispatch, harvesting and closing remain internal DB lifecycle
 operations.
 
@@ -50,7 +50,7 @@ A standalone engine remains directly composable:
 ```js
 const tree = new Tree()
 tree.persistence = persistence
-await tree.init({ uuid: primaryUuid, parent: primaryUuid, roots: { object: {} }, size: 64 })
+await tree.init({ uuid: primaryUuid, parent: primaryUuid, seeds: { object: {} }, size: 64 })
 await tree.execute({ execute: 'object.create', object: { value: 1 } })
 ```
 
@@ -108,19 +108,20 @@ engine at the next access or indexing/operation boundary. JavaScript GC reclaims
 
 Successful mutations acknowledge the owning instance's in-memory change without
 waiting for filesystem materialization. Indexing reconciles batched changes and
-hands serialized leaf, branch and root requests to Persistence through
+hands serialized Leaf, Branch and Root requests to Persistence through
 `execute(payload)`. Persistence snapshots supplied bytes and owns its operation
 logs and materialization. DB does not retain storage queues or completion
 callbacks. Memory acknowledgement is not a crash-durability guarantee.
 
-Organization `roots` and engine `root`/`branch`/`leaf` writes are owned by the
+Organization `seeds` and engine `seed`, `root`, `branch` and `leaf` writes are owned by the
 local DB instance. Disk namespace selection remains the adapter/composer
 responsibility; shared-disk coordination is outside this change. The UUID layout under an encoded organization is:
 
-- `roots.json` (`roots`): organization root definitions, stored directly.
-- `<primary UUID>/root.json` (`root`): the primary Tree definitions and index branch references.
-- `<primary UUID>/branch/<index UUID>.json` (`branch`): index pages.
-- `leaf/<hex encoded leaf UUID>.json`: payloads.
+- `seeds.json` (`seeds`): organization Seed definitions, stored directly.
+- `<seed UUID>/seed.json` (`seed`): Tree metadata and index references.
+- `<seed UUID>/root/<uuid>.json` (`root`): field/type index Root directories.
+- `<seed UUID>/branch/<index UUID>.json` (`branch`): index pages.
+- `<seed UUID>/leaf/<hex encoded leaf UUID>.json` (`leaf`): payloads.
 
 Disk constructs this layout from the configured scope, organization, kind and
 resource UUID. DB passes no persistence paths or extensions. All built-in providers use the same relative persistence path. Other providers can
@@ -140,7 +141,7 @@ replication. DB does not spawn production workers, open connections or promise
 transactional snapshots/atomic multi-object batches. Traffic backoff and broader
 emergency protection stay outside DB; the composer only supplies the telemetry
 admission check described above. See [indexes](indexes.md),
-[roots](roots.md), [CRUD](crud.md) and [persistence](persistence.md).
+[Seeds](seeds.md), [CRUD](crud.md) and [persistence](persistence.md).
 
 DB initializes its internal persistence subsystem by default. `basePath` maps to its storage directory
 setting and file layout. `persistence: false` disables storage; an injected resource is fixed for that DB instance. Reads and handoffs use this single resource. See [persistence](persistence.md) for precedence and provider details.

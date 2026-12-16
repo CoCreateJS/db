@@ -46,12 +46,12 @@ test('new CRUD performs full-query matching and mutations through the Tree visit
     assert.equal(created.object.length, 40)
 
     await waitForIndex(tree)
-    const rootBranch = await tree.getPrimaryBranch({ ...path, execute: 'object.read' })
-    const plan = planQuery(rootBranch, { group: 'all', rank: { $gte: 10, $lt: 30 } })
+    const primaryBranch = await tree.getPrimaryBranch({ ...path, execute: 'object.read' })
+    const plan = planQuery(primaryBranch, { group: 'all', rank: { $gte: 10, $lt: 30 } })
     assert.equal(plan.kind, 'query')
     assert.equal(plan.expression.kind, 'and')
     assert.deepEqual(plan.expression.nodes.map(node => node.key), ['group', 'rank'])
-    const andPlan = planQuery(rootBranch, { $and: [{ group: 'all' }, { rank: { $gte: 10, $lt: 30 } }] })
+    const andPlan = planQuery(primaryBranch, { $and: [{ group: 'all' }, { rank: { $gte: 10, $lt: 30 } }] })
     assert.equal(andPlan.kind, 'query')
     assert.equal(andPlan.expression.nodes[0].kind, 'and')
 

@@ -8,7 +8,7 @@ export async function createTestTree(options = {}) {
     const { persistence, config, ...treeOptions } = options
     const store = new Trees({ persistence })
     const organizationConfig = { ...defaultConfiguration(), ...(config ?? {}),
-        roots: config?.roots ?? treeOptions.roots ?? defaultConfiguration().roots }
+        seeds: config?.seeds ?? treeOptions.seeds ?? defaultConfiguration().seeds }
     const organization = await createOrganization(store, undefined, organizationConfig, { treeOptions })
     stores.set(organization, store)
     return inspectOrganization(organization)
@@ -29,10 +29,10 @@ export function inspectOrganization(organization, store = stores.get(organizatio
         for (const tree of engines()) if (treeContexts.get(tree)?.referenceLeaf(id)) return tree
         for (const tree of engines()) if (await tree.leaves.get(id)) return tree
     }
-    const create = async (root, values, payload) => {
-        const result = await organization.db.execute({ ...payload, execute: `${root}.create`, [root]: values })
+    const create = async (seed, values, payload) => {
+        const result = await organization.db.execute({ ...payload, execute: `${seed}.create`, [seed]: values })
         if (!result.success) throw new Error(result.error.join('; '))
-        return result[root]
+        return result[seed]
     }
     const proxy = new Proxy(organization, {
         get(target, property) {
@@ -48,8 +48,8 @@ export function inspectOrganization(organization, store = stores.get(organizatio
             if (property === 'execute') return payload => organization.db.execute(payload)
             if (property === 'close') return () => store.close(organization.uuid)
             if (property === 'config') {
-                const config = { roots: organization.roots, version: organization.version }
-                config.indexes = engines().flatMap(tree => tree.config.indexes.map(index => ({ ...index, primary: tree.uuid })))
+                const config = { seeds: organization.seeds, version: organization.version }
+                config.indexes = engines().flatMap(tree => tree.config.indexes.map(index => ({ ...index, seed: tree.uuid })))
                 config.diskFirst = false
                 return config
             }
@@ -57,19 +57,19 @@ export function inspectOrganization(organization, store = stores.get(organizatio
                 get: async id => { const tree = await locate(id); return tree?.leaves.get(id) },
                 has: async id => !!await locate(id)
             }
-            if (property === 'createLeaf') return async (root, value, payload) => (await create(root, [value], payload))[0]
+            if (property === 'createLeaf') return async (seed, value, payload) => (await create(seed, [value], payload))[0]
             if (property === 'createLeaves') return create
             if (property === 'getLeaf') return async id => (await locate(id))?.leaves.get(id)
             if (property === 'updateLeaf' || property === 'removeLeaf') return async (id, patch) => treeContexts.get(await locate(id))[property](id, patch)
             if (property === 'getPrimaryBranch') return async payload => {
                 // Route a read without performing query I/O, then inspect its engine.
-                const root = payload.execute.split('.')[0]
-                const read = await organization.db.execute({ ...payload, execute: `${root}.read` })
+                const seed = payload.execute.split('.')[0]
+                const read = await organization.db.execute({ ...payload, execute: `${seed}.read` })
                 if (!read.success) throw Error(read.error.join('; '))
-                const candidates = engines().filter(tree => Object.hasOwn(tree.config.roots, root))
-                const matched = new Set(read[root].map(leaf => leaf.parent))
+                const candidates = engines().filter(tree => Object.hasOwn(tree.config.seeds, seed))
+                const matched = new Set(read[seed].map(leaf => leaf.parent))
                 const tree = candidates.find(candidate => matched.has(candidate.uuid)) ?? candidates[0]
-                if (!tree) throw new Error(`No resident Tree handles root ${root}`)
+                if (!tree) throw new Error(`No resident Tree handles Seed ${seed}`)
                 return await treeContexts.get(tree).getPrimaryBranch(payload)
             }
             if (property === 'getLeaves') return async function* (plan) {

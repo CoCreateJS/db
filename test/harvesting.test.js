@@ -7,7 +7,7 @@ function fixture() {
     const persistence = { async execute() {} }
     const store = new Trees({ persistence })
     return { store, persistence, async add(organizationId, uuid, weight) {
-        const tree = await store.get(organizationId, uuid, { uuid, roots: { object: {} } })
+        const tree = await store.get(organizationId, uuid, { uuid, seeds: { object: {} } })
         tree.weight = weight
         return tree
     } }

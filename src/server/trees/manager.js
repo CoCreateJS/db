@@ -37,7 +37,7 @@ function indexTree(tree, size, leafSize, entry, local, leaves, rootRefs) {
         index.valueType = valueType
         index.resolveLeaf = async id => await leaves.get(id)
         if (!rootRef) {
-            const directory = new Root(index.rootDirectorySize ?? 5120, local).bindSource(index)
+            const directory = new Root(index.rootSize ?? 5120, local).bindSource(index)
             index.rootRef.uuid = directory.topBranch.uuid
             index.rootRef.kind = 'root'
         }
@@ -51,7 +51,7 @@ async function insertEntry(tree, size, leafSize, entry, local, leaves, rootRefs)
     await entry.insert(index)
 }
 
-export async function attachDirectory(index, size = index.rootDirectorySize ?? 5120) {
+export async function attachDirectory(index, size = index.rootSize ?? 5120) {
     if (index.directory) return index.directory
     index.directoryInitializing ??= index.rootRef?.kind === 'root'
         ? new Root(size, index.local, index.rootRef.uuid).restoreSource(index, index.rootRef)
@@ -103,7 +103,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
     }
     async function submit(request) {
         const result = await owner.persistence.execute({ organizationId: owner.organizationId ?? owner.uuid,
-            root: owner.uuid, seeds: owner.seeds, path: owner.path, ...request })
+            seed: owner.uuid, seeds: owner.seeds, path: owner.path, ...request })
         if (result?.accepted === false || result?.success === false)
             throw Error('Persistence handoff failed: ' + request.uuid)
     }
@@ -276,12 +276,12 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
     }
     function syncRootRef(tree) {
         const ref = tree.rootRef
-        const root = tree.directory ? tree.directory.topBranch : tree.topBranch
+        const topBranch = tree.directory ? tree.directory.topBranch : tree.topBranch
         const metadata = tree.directory ? tree.directory.metadata() :
-            { count: root.length, min: root.firstValue, max: root.lastValue }
-        if (ref.uuid !== root.uuid || ref.count !== metadata.count ||
+            { count: topBranch.length, min: topBranch.firstValue, max: topBranch.lastValue }
+        if (ref.uuid !== topBranch.uuid || ref.count !== metadata.count ||
             !Object.is(ref.min, metadata.min) || !Object.is(ref.max, metadata.max)) {
-            Object.assign(ref, { uuid: root.uuid, ...(tree.directory && { kind: 'root' }), ...metadata })
+            Object.assign(ref, { uuid: topBranch.uuid, ...(tree.directory && { kind: 'root' }), ...metadata })
             configurationDirty = true
             touchRevision(db.config)
         }
@@ -328,10 +328,10 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         return db.config.indexes.map(rootRef => {
             const index = db.tree.get(rootRef.key)?.get(rootRef.type)
             const topBranch = index?.initialized ? index.topBranch : undefined
-            if (index?.directory) return { ...rootRef, primary: owner.uuid,
+            if (index?.directory) return { ...rootRef, seed: owner.uuid,
                 ...index.directory.metadata(),
                 ...(includeBranches && { branches: index.directory.residentReferences() }) }
-            return { ...rootRef, primary: owner.uuid,
+            return { ...rootRef, seed: owner.uuid,
                 count: topBranch?.length ?? rootRef.count,
                 min: topBranch ? topBranch.firstValue : rootRef.min,
                 max: topBranch ? topBranch.lastValue : rootRef.max,
@@ -402,29 +402,29 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
 
 
     const names = new Map()
-    const structural = root => Object.keys(db.config.seeds[root] ?? {}).length > 0
+    const structural = seed => Object.keys(db.config.seeds[seed] ?? {}).length > 0
     const treeOf = value => value._tree ?? value.root
     const belongs = value => value.parent === db.config.parent && Object.hasOwn(db.config.seeds, treeOf(value))
-    async function create(root, value, origin) {
-        if (!isRecord(value)) throw new TypeError(`${root} must contain an object`)
+    async function create(seed, value, origin) {
+        if (!isRecord(value)) throw new TypeError(`${seed} must contain an object`)
         const suppliedUuid = value.uuid != null
-        value._tree = root
+        value._tree = seed
         if (db.config.parent !== undefined) value.parent = db.config.parent
         else delete value.parent
         value.uuid ??= uuidValue()
-        const isRoot = structural(root)
-        if (isRoot && (typeof value.name !== 'string' || !value.name || names.has(JSON.stringify([root, value.name])))) throw Error('Invalid or duplicate root name')
+        const isSeed = structural(seed)
+        if (isSeed && (typeof value.name !== 'string' || !value.name || names.has(JSON.stringify([seed, value.name])))) throw Error('Invalid or duplicate seed name')
         // Reject collisions already known in this worker without hydrating persistence.
         if (deleted.has(value.uuid) || suppliedUuid && Map.prototype.has.call(db.leaves, value.uuid)) throw new Error(`Leaf UUID already exists: ${value.uuid}`)
         value.created ??= {}
         if (!isRecord(value.created)) throw new TypeError('created must contain an object')
         value.created.on ??= Date.now()
         if (origin?.by != null) value.created.by ??= origin.by
-        const leaf = createLeaf(value, isRoot)
+        const leaf = createLeaf(value, isSeed)
         db.leaves.set(leaf.uuid, leaf)
         bindLeaf(leaf)
         queueIndex(leaf, undefined, origin)
-        if (isRoot) names.set(JSON.stringify([root, leaf.name]), leaf.uuid)
+        if (isSeed) names.set(JSON.stringify([seed, leaf.name]), leaf.uuid)
         return leaf
     }
     function bindLeaf(leaf) {
@@ -481,19 +481,19 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         return true
     }
 
-    async function createMany(root, values, origin) {
-        if (!Object.hasOwn(db.config.seeds, root)) throw new Error(`Root is not configured: ${root}`)
+    async function createMany(seed, values, origin) {
+        if (!Object.hasOwn(db.config.seeds, seed)) throw new Error(`Seed is not configured: ${seed}`)
         const leaves = []
-        for (const value of values) leaves.push(await create(root, value, origin))
+        for (const value of values) leaves.push(await create(seed, value, origin))
         return leaves
     }
     return { create, createMany, getLeaf, hasLeaf, awaitIndex,
-        findSeed: async (root, name) => {
-            const identity = JSON.stringify([root, name])
+        findSeed: async (seed, name) => {
+            const identity = JSON.stringify([seed, name])
             const id = names.get(identity)
             if (id !== undefined) {
                 const leaf = await getLeaf(id)
-                if (leaf?._tree === root && leaf.name === name) return leaf
+                if (leaf?._tree === seed && leaf.name === name) return leaf
                 if (names.get(identity) === id) names.delete(identity)
             }
             const index = readIndex('name', 'string')
@@ -501,25 +501,25 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
             await attachDirectory(index)
             for await (const entry of index.scan(name, name)) {
                 const leaf = await getLeaf(entry.uuid)
-                if (leaf?._tree === root && leaf.name === name) return leaf
+                if (leaf?._tree === seed && leaf.name === name) return leaf
             }
         },
-        listSeeds: async root => {
+        listSeeds: async seed => {
             const result = []
-            for (const [key, id] of names) if (JSON.parse(key)[0] === root) {
+            for (const [key, id] of names) if (JSON.parse(key)[0] === seed) {
                 const leaf = await getLeaf(id)
                 if (leaf) result.push(leaf)
             }
             return result
         },
-        matchesRoot: (target, leaf) => belongs(leaf) && leaf._tree === target,
+        matchesSeed: (target, leaf) => belongs(leaf) && leaf._tree === target,
         visitRange, visitRanges, visitLeaves, getLeaves: getLeaves.bind(db), remove,
-        async hasSeed(root) {
-            for (const leaf of Map.prototype.values.call(db.leaves)) if (leaf._tree === root) return true
+        async hasSeed(seed) {
+            for (const leaf of Map.prototype.values.call(db.leaves)) if (leaf._tree === seed) return true
             const index = readIndex('_tree', 'string')
             if (index) {
                 await attachDirectory(index)
-                for await (const entry of index.scan(root, root)) if (!deleted.has(entry.uuid)) return true
+                for await (const entry of index.scan(seed, seed)) if (!deleted.has(entry.uuid)) return true
             }
             return false
         },

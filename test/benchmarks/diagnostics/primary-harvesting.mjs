@@ -32,8 +32,8 @@ for (const index of activeTrees) {
 }
 assert.equal(checkpointRemainder, 0)
 
-const roots = Object.fromEntries(Array.from({ length: primaryTreeCount }, (_, i) => [`primary_${String(i + 1).padStart(2, '0')}`, {}]))
-const rootNames = Object.keys(roots)
+const seeds = Object.fromEntries(Array.from({ length: primaryTreeCount }, (_, i) => [`primary_${String(i + 1).padStart(2, '0')}`, {}]))
+const rootNames = Object.keys(seeds)
 const runId = new Date().toISOString()
 const output = resolve(process.env.BENCH_OUTPUT_DIR ?? `test/benchmarks/providers/cocreatedb/results/primary-harvesting-${runId.replaceAll(':', '-')}`)
 const worktreeStatus = execFileSync('git', ['status', '--short', '--untracked-files=all'], { encoding: 'utf8' }).trimEnd().split('\n')
@@ -45,7 +45,7 @@ const result = {
     recordsPerPrimaryTree: recordsPerTree, totalRecords, coldTreeCount,
     phaseCheckpointRecords: checkpoint, batchSize: 1000,
     processModel: 'one organization, one Node DB process, independent top-level primary Trees, one shared persistence adapter',
-    rootConfiguration: roots,
+    rootConfiguration: seeds,
     schedule: [
         { name: 'cold-tree preload', records: coldTreeCount * recordsPerTree, trees: rootNames.slice(0, coldTreeCount) },
         { name: 'two-thirds checkpoint', records: checkpoint, trees: rootNames.slice(coldTreeCount) },
@@ -77,7 +77,7 @@ try {
     const server = new EventEmitter()
     server.id = 'primary-harvesting-benchmark'
     server.isPrimary = true
-    db = await createRuntime(server, { persistence, size: 64, roots })
+    db = await createRuntime(server, { persistence, size: 64, seeds })
     result.configuration.memory = { harvest: db.config.harvest, capacity: db.config.capacity }
     result.configuration.availableMemoryAtDatabaseStartBytes = db.memory.availableMemory
     organization = await db.organizations.get(organizationId)
@@ -210,7 +210,7 @@ try {
         row.uuidRead = 'passed'
         row.indexedRead = 'passed'
     }
-    result.primaryTreeCountObserved = Object.values(organization.roots)
+    result.primaryTreeCountObserved = Object.values(organization.seeds)
         .filter(root => root.parent === undefined).length
     result.livePrimaryTreesAfterValidation = residentPrimaryTreeCount()
     assert.equal(result.primaryTreeCountObserved, primaryTreeCount)

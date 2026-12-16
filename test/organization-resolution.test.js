@@ -4,31 +4,31 @@ import { createRuntime } from '../test-support/runtime.mjs'
 import { MemoryDisk } from '../test-support/memory-disk.mjs'
 import { waitForIndex } from './benchmarks/shared/wait-for-index.mjs'
 
-const roots = () => ({
+const seeds = () => ({
     storage: {}, database: { parent: 'storage' }, array: { parent: 'database' },
     object: { parent: 'array' }, index: { parent: 'array' }
 })
 
-test('DB resolves tenant roots from the platform organization using payload organizationId', async () => {
+test('DB resolves tenant seeds from the platform organization using payload organizationId', async () => {
     const persistence = new MemoryDisk()
     const platformId = 'platform'
     const tenantId = 'tenant-1'
     const db = await createRuntime({ organizationId: platformId }, { persistence })
     try {
         const platform = await db.organizations.get(platformId)
-        assert.ok(platform.roots.storage.uuid)
+        assert.ok(platform.seeds.storage.uuid)
         assert.equal('persistence' in platform, false)
         assert.equal('config' in platform, false)
         assert.equal('memory' in platform, false)
         assert.equal('path' in platform, false)
         assert.equal('persistenceResource' in platform, false)
         assert.equal(typeof platform.db.execute, 'function')
-        assert.equal(typeof platform.db.root.get, 'function')
+        assert.equal(typeof platform.db.seeds.get, 'function')
 
         const platformWrite = await db.execute({
             organizationId: platformId, storage: 'production', database: 'app', array: 'organizations',
             execute: 'object.create', object: { uuid: tenantId, _id: 'tenant-record', name: 'Tenant',
-                host: [{ name: 'tenant.example.com', storage: 'development', database: 'site' }], roots: roots() }
+                host: [{ name: 'tenant.example.com', storage: 'development', database: 'site' }], seeds: seeds() }
         })
         assert.equal(platformWrite.success, true, platformWrite.error?.join('; '))
         await waitForIndex(db)
@@ -43,15 +43,15 @@ test('DB resolves tenant roots from the platform organization using payload orga
         assert.notEqual(byHost, organization)
         assert.equal(byHost.uuid, organization.uuid)
         assert.equal(organization.uuid, tenantId)
-        assert.ok(organization.roots.storage.uuid)
-        assert.ok(organization.roots.object.uuid)
+        assert.ok(organization.seeds.storage.uuid)
+        assert.ok(organization.seeds.object.uuid)
         assert.equal('config' in organization, false)
         await waitForIndex(db)
         const platformRecord = await db.execute({
             organizationId: platformId, storage: 'production', database: 'app', array: 'organizations',
             execute: 'object.read', filter: { query: { uuid: tenantId }, limit: 1 }
         })
-        assert.ok(platformRecord.object[0]?.roots?.object?.uuid, 'resolved roots are saved to the platform organization record')
+        assert.ok(platformRecord.object[0]?.seeds?.object?.uuid, 'resolved seeds are saved to the platform organization record')
 
         const missing = await db.execute({
             organizationId: 'unknown-tenant', storage: 'production', database: 'app', array: 'products',
@@ -85,7 +85,7 @@ test('organization resolution returns fresh documents without discovering persis
     try {
         const created = await db.execute({
             organizationId: platformId, storage: 'production', database: 'app', array: 'organizations',
-            execute: 'object.create', object: { uuid: tenantId, roots: roots() }
+            execute: 'object.create', object: { uuid: tenantId, seeds: seeds() }
         })
         assert.equal(created.success, true, created.error?.join('; '))
         await waitForIndex(db)

@@ -7,7 +7,7 @@ const equal = (actual, expected) => {
         throw new Error(`Expected ${JSON.stringify(expected)}, received ${JSON.stringify(actual)}`)
 }
 const namespace = `DB.test.${crypto.randomUUID()}`
-const config = { roots: { object: {}, files: { uuid: 'files-root' } } }
+const config = { seeds: { object: {}, files: { uuid: 'files-root' } } }
 const prefix = encodeURIComponent(namespace)
 const scope = { organizationId: 'first', execute: 'db.object.read' }
 let db
@@ -39,9 +39,9 @@ async function run() {
         equal([...legendDb.objectStoreNames], ['config'])
         const saved = await transact(legendDb, ['config'], 'readonly', tx =>
             request(tx.objectStore('config').get('organization')))
-        treeUuid = saved.roots.object.uuid
+        treeUuid = saved.seeds.object.uuid
         equal(typeof treeUuid, 'string')
-        equal(saved.roots.files.uuid, 'files-root')
+        equal(saved.seeds.files.uuid, 'files-root')
     } finally { legendDb.close() }
 
     const treeKey = encodeURIComponent(JSON.stringify([treeUuid, 'production', 'app', null]))
@@ -129,7 +129,7 @@ async function run() {
 try {
     await run()
     output.dataset.result = 'pass'
-    output.textContent = 'PASS: roots, isolated organizations and Trees, CRUD, indexed range pagination, rollback, and reopen'
+    output.textContent = 'PASS: seeds, isolated organizations and Trees, CRUD, indexed range pagination, rollback, and reopen'
 } catch (error) {
     output.dataset.result = 'fail'
     output.textContent = error.stack ?? error.message

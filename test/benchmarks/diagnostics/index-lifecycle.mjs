@@ -27,7 +27,7 @@ function readCpuStat() {
 }
 
 const treeNames = Array.from({ length: primaryTreeCount }, (_, i) => `primary_${String(i + 1).padStart(2, '0')}`)
-const roots = Object.fromEntries(treeNames.map(name => [name, {}]))
+const seeds = Object.fromEntries(treeNames.map(name => [name, {}]))
 const fixtureHash = createHash('sha256')
 let fixtureHashStarted = false
 function hashRecord(record) {
@@ -62,7 +62,7 @@ async function childRun() {
 
     const { createRuntime } = await import('../../../test-support/runtime.mjs')
     const { EventEmitter } = await import('node:events')
-    const db = await createRuntime(Object.assign(new EventEmitter(), { id: 'index-lifecycle-benchmark', isPrimary: true }), { persistence, size: 64, roots })
+    const db = await createRuntime(Object.assign(new EventEmitter(), { id: 'index-lifecycle-benchmark', isPrimary: true }), { persistence, size: 64, seeds })
     const records = treeNames.map((_, treeIndex) => Array.from({ length: recordsPerTree }, (_, offset) => {
         const record = createBenchmarkRecord(treeIndex * recordsPerTree + offset, totalRecords, organizationId)
         hashRecord(record)

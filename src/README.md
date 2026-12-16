@@ -14,7 +14,7 @@ await db.trees.close()
 await db.persistence?.idle()
 
 const tree = new Tree()
-await tree.init({ uuid: primaryUuid, roots: { object: {} } })
+await tree.init({ uuid: primaryUuid, seeds: { object: {} } })
 await tree.execute(payload)
 await tree.close()
 ```

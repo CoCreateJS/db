@@ -20,15 +20,15 @@ function localScope(data, socket) {
     }
 }
 
-function rootDefinitions(roots) {
-    if (!isRecord(roots)) throw new TypeError('roots must be an object')
-    return Object.entries(roots).map(([name, root]) => {
+function seedDefinitions(seeds) {
+    if (!isRecord(seeds)) throw new TypeError('seeds must be an object')
+    return Object.entries(seeds).map(([name, seed]) => {
         if (!name || name.includes('.') || name.startsWith('$') || name === '__proto__' ||
-            !isRecord(root) || Object.keys(root).some(key => key !== 'uuid'))
-            throw new TypeError('The client prototype requires named roots without parents')
-        if (root.uuid !== undefined && (typeof root.uuid !== 'string' || !root.uuid))
-            throw new TypeError('Root UUID must be a nonempty string')
-        return [name, root.uuid]
+            !isRecord(seed) || Object.keys(seed).some(key => key !== 'uuid'))
+            throw new TypeError('The client prototype requires named seeds without parents')
+        if (seed.uuid !== undefined && (typeof seed.uuid !== 'string' || !seed.uuid))
+            throw new TypeError('Seed UUID must be a nonempty string')
+        return [name, seed.uuid]
     })
 }
 
@@ -38,22 +38,22 @@ async function initializeConfig(name, definitions) {
         return await transact(db, ['config'], 'readwrite', async tx => {
             const store = tx.objectStore('config')
             const saved = await request(store.get('organization'))
-            const roots = Object.assign(Object.create(null), saved?.roots)
-            const ids = new Set(Object.values(roots).map(root => root.uuid))
+            const seeds = Object.assign(Object.create(null), saved?.seeds)
+            const ids = new Set(Object.values(seeds).map(seed => seed.uuid))
             let changed = !saved
             for (const [name, supplied] of definitions) {
-                const existing = roots[name]?.uuid
+                const existing = seeds[name]?.uuid
                 if (existing) {
-                    if (supplied !== undefined && supplied !== existing) throw new Error(`Root UUID changed: ${name}`)
+                    if (supplied !== undefined && supplied !== existing) throw new Error(`Seed UUID changed: ${name}`)
                     continue
                 }
                 const uuid = supplied ?? newUuid()
-                if (ids.has(uuid)) throw new Error(`Duplicate root UUID: ${uuid}`)
+                if (ids.has(uuid)) throw new Error(`Duplicate seed UUID: ${uuid}`)
                 ids.add(uuid)
-                roots[name] = { uuid }
+                seeds[name] = { uuid }
                 changed = true
             }
-            const config = { ...saved, roots }
+            const config = { ...saved, seeds }
             if (changed) store.put(config, 'organization')
             return config
         })
@@ -78,7 +78,7 @@ function stamp(leaf) {
     return Date.parse(leaf?.updated?.on ?? leaf?.created?.on)
 }
 
-async function executeTree(db, root, operation, values, payload, filter, ingest, roots) {
+async function executeTree(db, seed, operation, values, payload, filter, ingest, seeds) {
     const read = operation === 'read' && !ingest
     const { startingIndex: start = filter?.index ?? 0, limit = 50 } = filter ?? {}
     if (filter && (!Number.isSafeInteger(start) || start < 0 || !Number.isSafeInteger(limit) || limit < 0))
@@ -105,7 +105,7 @@ async function executeTree(db, root, operation, values, payload, filter, ingest,
             for (const value of values) {
                 if (ingest) {
                     if (!value.uuid) continue
-                    if (value._tree === undefined && Object.hasOwn(roots, value.root)) {
+                    if (value._tree === undefined && Object.hasOwn(seeds, value.root)) {
                         value._tree = value.root
                         delete value.root
                     }
@@ -118,7 +118,7 @@ async function executeTree(db, root, operation, values, payload, filter, ingest,
                     save(previous, value)
                     result.push(value)
                 } else {
-                    const leaf = { ...value, uuid: value.uuid ?? newUuid(), _tree: root }
+                    const leaf = { ...value, uuid: value.uuid ?? newUuid(), _tree: seed }
                     leaves.add(leaf, leaf.uuid)
                     updateBranches(branches, undefined, leaf)
                     result.push(leaf)
@@ -141,14 +141,14 @@ async function executeTree(db, root, operation, values, payload, filter, ingest,
                 if (leaf) scoped.set(leaf.uuid, { leaf, value })
                 else if (operation === 'update' && payload.upsert && values.length === 1 && !Array.isArray(payload.$update)) {
                     const { uuid, $update, ...fields } = value
-                    const created = { uuid: uuid ?? newUuid(), _tree: root }
+                    const created = { uuid: uuid ?? newUuid(), _tree: seed }
                     const id = created.uuid
                     await applyUpdate(created, { ...fields, ...payload.$update, ...$update })
-                    if (created.uuid !== id || created._tree !== root || created.parent !== undefined)
+                    if (created.uuid !== id || created._tree !== seed || created.parent !== undefined)
                         throw new Error('immutable identity')
                     save(undefined, created)
                     result.push(created)
-                } else if (operation === 'update') throw new Error(`${root} not found`)
+                } else if (operation === 'update') throw new Error(`${seed} not found`)
             }
         }
 
@@ -187,10 +187,10 @@ function failure(payload, error) {
     return { ...payload, awareness: [], success: false, error: [error.message] }
 }
 
-/** Browser replica. config.roots selects a Tree within each logical scope. */
-export async function init({ config, roots = { storage: {}, database: {}, array: {}, index: {}, object: {} }, namespace = 'DB.client', socket: transport } = {}) {
+/** Browser replica. config.seeds selects a Tree within each logical scope. */
+export async function init({ config, seeds = { storage: {}, database: {}, array: {}, index: {}, object: {} }, namespace = 'DB.client', socket: transport } = {}) {
     if (typeof namespace !== 'string' || !namespace) throw new TypeError('namespace must be a nonempty string')
-    const definitions = rootDefinitions(config?.roots === undefined ? roots : config.roots)
+    const definitions = seedDefinitions(config?.seeds === undefined ? seeds : config.seeds)
     const hasLocalStorage = Boolean(globalThis.indexedDB)
     const organizations = new Map()
     const pending = new Set()
@@ -212,11 +212,11 @@ export async function init({ config, roots = { storage: {}, database: {}, array:
         if (closing) return failure(payload, new Error('DB is closing'))
         const task = (async () => {
             const { organizationId, execute, storage, database, array } = payload
-            const [root, operation, extra] = String(execute ?? '').replace(/^db\./, '').split('.')
+            const [seed, operation, extra] = String(execute ?? '').replace(/^db\./, '').split('.')
             if (typeof organizationId !== 'string' || !organizationId) throw new TypeError('organizationId is required')
             if ([storage, database].some(name => name != null && (typeof name !== 'string' || !name.trim())))
                 throw new TypeError('storage and database must be logical names')
-            if (!root || !operations.has(operation) || extra !== undefined) throw new Error(`Unsupported client operation: ${execute}`)
+            if (!seed || !operations.has(operation) || extra !== undefined) throw new Error(`Unsupported client operation: ${execute}`)
             if (ingest && payload.success !== true) return payload
             // Projected reads are partial views, not replica snapshots.
             if (ingest && operation === 'read' && payload.filter?.isFilter !== false && payload.filter?.key != null) return payload
@@ -228,33 +228,33 @@ export async function init({ config, roots = { storage: {}, database: {}, array:
             }
             if (filter?.group != null) compileGroup(filter.group)
             const replay = !ingest && operation === 'update' && Array.isArray(payload.$update)
-            const input = replay ? payload.$update : payload[root]
+            const input = replay ? payload.$update : payload[seed]
             let values = (input === undefined ? [] : Array.isArray(input) ? input : [input]).map(value =>
-                typeof value === 'string' && root !== 'object' && !ingest ? { name: value } : value)
-            if (root === 'object' && !replay) values = values.filter(value => typeof value !== 'string')
+                typeof value === 'string' && seed !== 'object' && !ingest ? { name: value } : value)
+            if (seed === 'object' && !replay) values = values.filter(value => typeof value !== 'string')
             if (filter !== undefined && (!isRecord(filter) || operation === 'create'))
                 throw new Error('Invalid filter')
             if (replay && (filter || payload.upsert || values.some(value => !isRecord(value) || typeof value.uuid !== 'string' || !value.uuid)))
                 throw new Error('Mutation replay requires UUIDs without filters or upsert')
-            if (operation === 'update' && !ingest && !replay && !values.length && !filter && payload[root] === undefined)
-                throw new Error(`${root}.update requires an identity or filter`)
-            if (values.some(value => !isRecord(value))) throw new TypeError(`${root} must contain objects`)
+            if (operation === 'update' && !ingest && !replay && !values.length && !filter && payload[seed] === undefined)
+                throw new Error(`${seed}.update requires an identity or filter`)
+            if (values.some(value => !isRecord(value))) throw new TypeError(`${seed} must contain objects`)
             const partition = await organization(organizationId)
-            const treeUuid = partition.config.roots[root]?.uuid
-            if (!treeUuid) throw new Error(`Root is not configured: ${root}`)
-            const scope = root === 'storage' ? [] : root === 'database' ? [storage] :
-                root === 'array' ? [storage, database] : [storage, database, array]
+            const treeUuid = partition.config.seeds[seed]?.uuid
+            if (!treeUuid) throw new Error(`Seed is not configured: ${seed}`)
+            const scope = seed === 'storage' ? [] : seed === 'database' ? [storage] :
+                seed === 'array' ? [storage, database] : [storage, database, array]
             const key = scope.some(value => value !== undefined)
                 ? JSON.stringify([treeUuid, ...scope]) : treeUuid
             const db = await openTree(partition, key)
-            const result = await executeTree(db, root, operation, values, payload, filter, ingest, partition.config.roots)
+            const result = await executeTree(db, seed, operation, values, payload, filter, ingest, partition.config.seeds)
             const response = {
-                ...payload, [root]: result.leaves, awareness: [...new Set(result.leaves.map(leaf => leaf.uuid))], success: true,
+                ...payload, [seed]: result.leaves, awareness: [...new Set(result.leaves.map(leaf => leaf.uuid))], success: true,
                 ...(filter ? { filter: { ...filter, startingIndex: result.start,
                     index: result.start + result.leaves.length, limit: result.limit, count: result.count } } : {})
             }
             if (!ingest && operation === 'read' && filter?.key != null)
-                response[root] = result.leaves.map(project)
+                response[seed] = result.leaves.map(project)
             if (operation === 'update' && !ingest)
                 response.$update = result.mutations ?? []
             return response
@@ -291,14 +291,14 @@ export async function init({ config, roots = { storage: {}, database: {}, array:
         requestPayload.userId ||= await socket?.userId
         if (!requestPayload.database && options.database) requestPayload.database = options.database
 
-        const [, root, operation] = dbMethod.exec(requestPayload.execute) ?? []
-        const isDatabaseOperation = Boolean(root && operations.has(operation))
-        if (hasLocalStorage && isDatabaseOperation && operation === 'create' && requestPayload[root] !== undefined) {
+        const [, seed, operation] = dbMethod.exec(requestPayload.execute) ?? []
+        const isDatabaseOperation = Boolean(seed && operations.has(operation))
+        if (hasLocalStorage && isDatabaseOperation && operation === 'create' && requestPayload[seed] !== undefined) {
             const identify = value => value && typeof value === 'object'
                 ? { ...value, uuid: value.uuid ?? newUuid() }
                 : value
-            requestPayload[root] = Array.isArray(requestPayload[root])
-                ? requestPayload[root].map(identify) : identify(requestPayload[root])
+            requestPayload[seed] = Array.isArray(requestPayload[seed])
+                ? requestPayload[seed].map(identify) : identify(requestPayload[seed])
         }
 
         const local = hasLocalStorage && isDatabaseOperation &&

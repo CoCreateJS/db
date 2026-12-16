@@ -168,7 +168,7 @@ async function runOne(size, runIndex, outputFile, { samples, warmups, sustainMs,
         benchmarkVersion: 1, fixture: 'shared lifecycle fixture v3', fixtureVersion: '3.0.0',
         runIndex, datasetSize: size, sampleCount: samples, warmupCount: warmups,
         sustainedDurationMs: sustainMs, concurrencyLevels: concurrency,
-        environment, configuration: { roots: 'default', indexSize: 64, chunkSize: 1000, indexing: 'queued and batched', mode: 'adaptive', acknowledgement: 'memory', memory: memoryPolicy, telemetry: 'host memory max converted against the DB startup available-memory baseline' },
+        environment, configuration: { seeds: 'default', indexSize: 64, chunkSize: 1000, indexing: 'queued and batched', mode: 'adaptive', acknowledgement: 'memory', memory: memoryPolicy, telemetry: 'host memory max converted against the DB startup available-memory baseline' },
         startedAt: new Date().toISOString()
     }
     const cpuStart = process.cpuUsage()
@@ -185,7 +185,7 @@ async function runOne(size, runIndex, outputFile, { samples, warmups, sustainMs,
         server.isWorker = true
         server.organizationId = root.organizationId
         db = await DB.init(server, { prompt: false, persistence,
-            config: { roots: defaultConfiguration().roots, ...memoryPolicy }, size: 64 })
+            config: { seeds: defaultConfiguration().seeds, ...memoryPolicy }, size: 64 })
         assert.deepEqual(Object.keys(db).sort(), ['availableMemory', 'config', 'execute', 'getOrganization', 'getOrganizationId', 'organizations', 'persistence', 'trees'])
         runtime = databaseRuntimes.get(db) // Observation and process cleanup only; requests use the public API.
         result.configuration.entryPoint = 'DB.init -> db.execute -> tree.execute'

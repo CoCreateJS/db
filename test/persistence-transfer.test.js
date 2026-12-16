@@ -5,9 +5,9 @@ import { importResources } from '../src/server/persistence/import.js'
 
 const request = { organizationId: 'org' }
 async function* list({ kind }) {
-    yield { root: 'r', branch: 'b', leaf: 'l' }[kind]
+    yield { seeds: 'org', seed: 'tree', root: 'directory', branch: 'b', leaf: 'l' }[kind]
 }
-const expected = ['roots', 'root', 'branch', 'leaf']
+const expected = ['seeds', 'seed', 'branch', 'root', 'leaf']
 
 test('export enumerates and transfers resources sequentially', async () => {
     const writes = []
@@ -17,7 +17,7 @@ test('export enumerates and transfers resources sequentially', async () => {
         write: async resource => { writes.push(resource) }
     })
     assert.deepEqual(writes.map(resource => resource.kind), expected)
-    assert.equal(result.count, 4)
+    assert.equal(result.count, 5)
     assert.ok(writes.every(resource => resource.operation === 'write'))
 })
 
@@ -28,7 +28,7 @@ test('import uses the same resource identities and stops on rejected writes', as
         read: async resource => JSON.stringify(resource.uuid),
         execute: async resource => { writes.push(resource); return { accepted: true } }
     }
-    assert.equal((await importResources(request, adapters)).count, 4)
+    assert.equal((await importResources(request, adapters)).count, 5)
     assert.deepEqual(writes.map(resource => resource.kind), expected)
     await assert.rejects(importResources(request, {
         ...adapters, execute: async () => ({ accepted: false })

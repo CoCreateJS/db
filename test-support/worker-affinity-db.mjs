@@ -18,7 +18,7 @@ const organizationId = process.env.BENCH_ORGANIZATION_ID
 const recordCount = Number(process.env.BENCH_RECORDS_PER_WORKER)
 const idMode = process.env.BENCH_ID_MODE ?? 'supplied'
 const platformOrganizationId = process.env.BENCH_PLATFORM_ORGANIZATION_ID || undefined
-const bootstrapRoots = process.env.BENCH_ROOTS_JSON ? JSON.parse(process.env.BENCH_ROOTS_JSON) : undefined
+const bootstrapSeeds = process.env.BENCH_SEEDS_JSON ? JSON.parse(process.env.BENCH_SEEDS_JSON) : undefined
 const arrayName = process.env.BENCH_ARRAY_NAME ?? 'records'
 const uuidInputs = { supplied: 0, generated: 0 }
 const identityInputs = { uuidSupplied: 0, uuidGenerated: 0 }
@@ -29,7 +29,7 @@ const persistenceDirectory = configuredPersistenceRoot ? resolve(configuredPersi
     await mkdtemp(join(tmpdir(), `cocreate-db-worker-affinity-${workerId}-`))
 const filesystemStats = {}
 const fileKind = path => /\/leaves\.log(?:\.|$)/.test(path) ? 'log' :
-    path.endsWith('/roots.json') ? 'roots' : path.endsWith('/root.json') ? 'root' :
+    path.endsWith('/seeds.json') ? 'seeds' : path.endsWith('/seed.json') ? 'seed' : path.includes('/root/') ? 'root' :
     path.includes('/branch/') ? 'branch' : path.includes('/leaf/') ? 'leaf' : 'other'
 const fileMethods = ['writeFile', 'rename', 'access', 'readFile', 'unlink', 'mkdir', 'open']
 const nativeFileMethods = Object.fromEntries(fileMethods.map(method => [method, fs[method]]))
@@ -138,7 +138,7 @@ host.isPrimary = false
 host.isWorker = true
 const db = await DB.init(host, { prompt: false, persistence: persistence ?? false, size: 64,
     config: {
-        ...(bootstrapRoots ? { roots: bootstrapRoots } : {}),
+        ...(bootstrapSeeds ? { seeds: bootstrapSeeds } : {}),
         ...(configuredPersistenceRoot ? { path: persistenceDirectory } : {}), memory: {
         rejectAt: Number(process.env.BENCH_MEMORY_REJECT_AT ?? 85),
         resumeAt: Number(process.env.BENCH_MEMORY_RESUME_AT ?? 80)
@@ -177,7 +177,7 @@ const organization = await db.organizations.get(organizationId)
 for (const key of Object.keys(filesystemStats)) delete filesystemStats[key]
 resetPersistenceStats()
 process.send({ event: 'ready', workerId, organizationId, pid: process.pid, memory: process.memoryUsage(), persistenceDirectory,
-    roots: organization.roots, arrayName,
+    seeds: organization.seeds, arrayName,
     temporaryPersistence: !configuredPersistenceRoot,
     memoryBaseline: { availableMemory: db.availableMemory, totalMemory: runtime.memory.totalMemory },
     memoryPolicy: { harvest: db.config.harvest, capacity: db.config.capacity } })

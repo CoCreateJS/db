@@ -89,11 +89,11 @@ Routine memory/CPU sampling and five-second checkpoints now read O(primary-count
 Each run ends after acknowledgement/index and CRUD validation, without waiting for storage to drain. Filesystem API counts are after coalescing, not EBS IOPS or fsync durability. Faster indexing may leave a larger disk backlog because the writer had less wall-clock time to run. This experiment makes no durable-ingest throughput claim.
 
 ## Remaining awaited persistence paths\n
-- Organization roots and Tree catalogs are read on first hydration, not once per new object.
+- Organization seeds and Tree catalogs are read on first hydration, not once per new object.
 - Cold UUID/query reads await the requested data; resident reads do not perform persistence acquisition.
 - A restored Tree resolves document identity only through UUID.
 - Cold updates/deletes may need old index positions hydrated to apply correct deltas. Repeated resident-leaf lookups do not imply repeated disk reads.
-- Post-index roots/root/branch/leaf writes and deletes remain fire-and-forget. No storage completion wait was added to CRUD or indexing.
+- Post-index seeds/root/branch/leaf writes and deletes remain fire-and-forget. No storage completion wait was added to CRUD or indexing.
 
 Regression tests cover generated and null UUIDs, overlapping UUID upserts and ordinary mutable/queryable `_id` data with duplicate values.
 

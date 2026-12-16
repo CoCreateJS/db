@@ -1,6 +1,6 @@
 # CoCreateDB
 
-**A client-server database engine for building distributed databases, built around living leaves, automatic indexing and configurable roots.**
+**A client-server database engine for building distributed databases, built around living leaves, automatic indexing and configurable Seeds.**
 
 The Node.js engine keeps its working set in memory and uses a replaceable filesystem persistence resource for storage, recovery and pressure relief. The browser client stores documents and indexes directly in IndexedDB. Objects retain their identity as they are queried and updated, while index entries reference the objects directly. The engine provides a common CRUD interface for data and structural leaves without requiring an external database provider or network connection.
 
@@ -15,11 +15,11 @@ CoCreateDB runs as a local database in both browser clients and Node.js servers.
 - Adaptive Hot-memory and Warm-local-disk residency with direct UUID lookup.
 - Automatic indexing of scalar values, including nested keys using dot notation.
 - Living leaves and index entries that reference the original object.
-- Configurable root hierarchies with dynamic request-driven root names.
-- Shared create, read, update and delete operations across configured roots.
+- Configurable Seed hierarchies with dynamic request-driven Seed names.
+- Shared create, read, update and delete operations across configured Seeds.
 - Indexed equality/range queries, AND/OR/NOR selection, multi-field sorting and pagination.
 - Update operators through `@cocreate/utils`.
-- Transferable structural configuration that preserves root identities.
+- Transferable Seed configuration that preserves identities.
 - Independent local DB instances in standalone applications and worker processes.
 - Replaceable persistence and distributed communication through external capabilities.
 
@@ -33,7 +33,7 @@ Application code imports the same `@cocreate/db` entry in both environments. The
 | Node server | Built-in persistence using the filesystem by default | Adaptive by default; existing disk-first and disk-cache settings use persistence |
 | Node worker | Owns its DB instance and local Trees | Executes CRUD, planning, indexing, writes and harvesting directly |
 
-The DB engine supplies local CRUD, UUID identity, roots, indexes and residency. Client-server transport, awareness, recipient selection, synchronization and remote acquisition belong to the surrounding CoCreate CRUD, Socket, IPC, Mesh and Workflow layers. They can use the DB instances to build a distributed database, but importing this package alone does not establish connections or replicate changes automatically. See [runtime integration](#runtime-integration) and [the architecture specification](specifications/architecture.md).
+The DB engine supplies local CRUD, UUID identity, Seeds, indexes and residency. Client-server transport, awareness, recipient selection, synchronization and remote acquisition belong to the surrounding CoCreate CRUD, Socket, IPC, Mesh and Workflow layers. They can use the DB instances to build a distributed database, but importing this package alone does not establish connections or replicate changes automatically. See [runtime integration](#runtime-integration) and [the architecture specification](specifications/architecture.md).
 
 ## Getting started
 
@@ -82,7 +82,7 @@ const result = await database.send({
 })
 ```
 
-`send()` returns the CRUD envelope with a `success` flag and an array under the requested root name. The input may be a single object or an array of objects. Check `success` before using the result; failures include an `error` array.
+`send()` returns the CRUD envelope with a `success` flag and an array under the requested Seed name. The input may be a single object or an array of objects. Check `success` before using the result; failures include an `error` array.
 
 ## CRUD operations
 
@@ -104,7 +104,7 @@ const result = await database.send({
 })
 ```
 
-A UUID identifies a leaf directly. Supplied root constraints are still checked. Filters support dot-notation keys such as `profile.name`. A filter limit of `0` requests all local matches. Results describe the local database, not necessarily the complete contents of an external storage provider or cluster.
+A UUID identifies a leaf directly. Supplied Seed constraints are still checked. Filters support dot-notation keys such as `profile.name`. A filter limit of `0` requests all local matches. Results describe the local database, not necessarily the complete contents of an external storage provider or cluster.
 
 ### Update
 
@@ -130,11 +130,11 @@ const result = await database.send({
 
 The response contains the leaves actually deleted. Structural leaves with children cannot be deleted until those children are removed.
 
-## Leaves and roots
+## Leaves and Seeds
 
-A **leaf** is a data or structural object with a UUID. A **root** defines its category within the organization’s flat root map. `parent` identifies the parent root by UUID after resolution. Roots are not separate storage engines.
+A **leaf** is a data or structural object with a UUID. A **Seed** defines a logical hierarchy entry in the organization’s flat Seed map. `parent` identifies its parent Seed by UUID after resolution. Seeds are definitions, not separate storage engines.
 
-An unresolved organization root definition can omit UUIDs and name parents directly:
+An unresolved organization Seed definition can omit UUIDs and name parents directly:
 
 ```js
 const organizationConfig = {
@@ -148,7 +148,7 @@ const organizationConfig = {
 }
 ```
 
-Before executing CRUD, DB assigns UUIDs to roots, resolves parent names to parent UUIDs, and writes the resolved map back to the caller’s organization config. A root without a parent is a primary root. The DB composer uses each request's `organizationId` to select or create an organization context. Organization is not a configured root; the Tree carries `tree.organizationId`, and its Disk paths are rooted under that ID.
+Before executing CRUD, DB assigns UUIDs to Seeds, resolves parent names to parent UUIDs, and writes the resolved Seed map back to the caller’s organization config. A Seed without a parent is an independent entry point. The DB composer uses each request's `organizationId` to select or create an organization context. Organization is not a configured Seed; the Tree carries `tree.organizationId`, and its Disk paths are rooted under that ID.
 
 ```js
 const database = await DB.init({}, {
@@ -162,20 +162,20 @@ const database = await DB.init({}, {
 })
 ```
 
-Create and upsert can establish missing structural ancestors; reads do not create them. Root names in the payload resolve directly through the flat root map, and DB follows parent references through the Trees to reach the requested data. The resolved root map is a top-level property of the internal organization context:
+Create and upsert can establish missing structural ancestors; reads do not create them. Seed names in the payload resolve directly through the flat Seed map, and DB follows parent references through the Trees to reach the requested data. The resolved Seed map is a top-level property of the internal organization context:
 
 ```js
 const organization = await database.organizations.get(context.organizationId)
 const seeds = organization.seeds
 ```
 
-Each organization owns its root definitions. DB resolves missing UUIDs and stores the resolved definitions with the organization record. Ordinary objects remain in their Trees and persistence resource.
+Each organization owns its Seed definitions. DB resolves missing UUIDs and stores the resolved definitions with the organization record. Ordinary objects remain in their Trees and persistence resource.
 
 ## Living leaves and automatic indexing
 
-Each primary Tree maintains its own UUID-keyed leaf Map, field/type indexes, queue and weight. Trees do not share leaves or reference other Trees. Index entries reference their original object rather than storing a second complete copy. Each tree has a root branch and index branches that organize scalar values and support ordered range traversal. Query planning selects an available candidate index and verifies matching objects against the query.
+Each primary Tree maintains its own UUID-keyed leaf Map, field/type indexes, queue and weight. Trees do not share leaves or reference other Trees. Index entries reference their original object rather than storing a second complete copy. Each tree has a top Branch and index branches that organize scalar values and support ordered range traversal. Query planning selects an available candidate index and verifies matching objects against the query.
 
-A live leaf internally exposes `getValue`, `setValue`, `getIndex` and `delete` methods through its prototype. Use `tree.execute(payload)` or `db.execute(payload)` for supported mutations; direct property assignment bypasses index maintenance. UUID, root and parent are immutable through updates; structural names are also protected.
+A live leaf internally exposes `getValue`, `setValue`, `getIndex` and `delete` methods through its prototype. Use `tree.execute(payload)` or `db.execute(payload)` for supported mutations; direct property assignment bypasses index maintenance. UUID, Seed ownership and parent are immutable through updates; structural names are also protected.
 
 The index primitives are independently usable from the source modules. Their low-level interfaces are not yet a stable package-level contract. The stateless Tree execution function applies updates through Utils. Ordinary updates mutate live leaves directly; timestamp reconciliation uses cloning only when required by its merge semantics.
 
@@ -190,7 +190,7 @@ The result exposes `config`, `organizations`, `getOrganizationId`,
 `availableMemory` is the fixed number of host available-memory bytes captured
 when that DB instance starts. `getOrganization()` returns a fresh merged
 organization document; it does not discover persistence API records. DB startup
-roots initialize the platform context and tenant records are resolved through
+Seeds initialize the platform context and tenant records are resolved through
 that context. Each primary Tree owns execution and planning; Persistence owns
 its independent operation logs and filesystem lifecycle.
 
@@ -202,8 +202,8 @@ Trees. The persistence resource continues accepting those final writes.
 ```js
 const organization = await db.organizations.get(context.organizationId)
 organization.uuid                // tenant identity
-organization.seeds               // resolved root entry map
-organization.db.root.get()       // root configuration API
+organization.seeds               // resolved Seed entry map
+organization.db.seeds.get()       // Seed configuration API
 await organization.db.execute(payload) // organization-scoped payload dispatch
 ```
 
@@ -263,14 +263,15 @@ Import the standalone constructor with `import { Tree } from '@cocreate/db'`; co
 standalone Trees directly with `Tree.init()` options. Organization Tree configuration
 is an internal routing detail.
 DB sends logical resource identities and the configured storage scope; the
-adapter owns physical paths. The built-in filesystem backend stores organization root definitions in
-`<organization>/seeds.json`, root records and index branches in
-`<organization>/<root>/root.json` and
-`<organization>/<root>/branch/<uuid>.json`, and documents in
-`<organization>/<root>/leaf/<hex-encoded-uuid>.json`. Cold leaf reads resolve
-the primary before accessing storage; UUID-only requests without a full root path
+adapter owns physical paths. The built-in filesystem backend stores organization Seed definitions in
+`<organization>/seeds.json`, Tree metadata in
+`<organization>/<seed>/seed.json`, index Root directories in
+`<organization>/<seed>/root/<uuid>.json`, Branches in
+`<organization>/<seed>/branch/<uuid>.json`, and Leaves in
+`<organization>/<seed>/leaf/<hex-encoded-uuid>.json`. Cold leaf reads resolve
+the primary before accessing storage; UUID-only requests without the owning Seed
 may check multiple candidate primaries. There is no separate `trees/`
-directory. Existing files in the earlier layout are not automatically migrated.
+directory. Existing canonical files from earlier layouts are not automatically migrated. Oplog recovery translates legacy queued records only; external providers must update their owner field, resource kinds and paths.
 
 Each DB instance manages its own Trees and queues on its process's JavaScript thread. Separate worker processes provide parallelism across instances; DB adds no IPC execution layer. The host controls worker initialization and organization affinity. Physical filesystem layout and shared-disk strategies are handled by the persistence backend.
 
@@ -282,7 +283,7 @@ The browser DB client uses the existing `window.CoCreate.socket` service when av
 
 ### Persistence and awareness
 
-Public resource operations use `db.execute({ execute: 'db.persistence.read', organizationId, root, kind, uuid })`. The same namespace supports `write`, `delete`, `has`, `list`, `import`, `export` and `sync`. Explicit sync reconciles the union of local and destination resources within selected roots using `updated.on` or falling back to `created.on`. Leaves merge fields; structural resources retain the complete newer representation. Sync does not replicate automatically, propagate deletions, rebuild indexes or guarantee a consistent snapshot of independently modified roots. Callers coordinate indexing and persistence drainage and resident state. See the persistence specification for transfer limitations and recovery behavior.
+Public resource operations use `db.execute({ execute: 'db.persistence.read', organizationId, seed, kind, uuid })`. The same namespace supports `write`, `delete`, `has`, `list`, `import`, `export` and `sync`. Explicit sync reconciles the union of local and destination resources within selected Seeds using `updated.on` or falling back to `created.on`. Leaves merge fields; structural resources retain the complete newer representation. Sync does not replicate automatically, propagate deletions, rebuild indexes or guarantee a consistent snapshot of independently modified Seeds. Callers coordinate indexing and persistence drainage and resident state. See the persistence specification for transfer limitations and recovery behavior.
 
 The native resource kinds are `seeds`, `seed`, `root`, `branch` and `leaf`. Awareness uses `seeds`, `seed`, `branch` and `leaf` under `system/awareness`. A seed is a logical hierarchy or Tree metadata record; a root is the field/type index directory and is excluded from Awareness.
 
@@ -335,7 +336,7 @@ src/
 ├── runtime.js        Server composition, organization selection and node memory policy
 ├── persistence/     Standalone Node oplog and filesystem engine
 └── trees/
-    ├── index.js     Organization roots, Tree collections and lifecycle
+    ├── index.js     Organization Seeds, Tree collections and lifecycle
     ├── manager.js    Own leaves, indexing, queue maintenance and hydration
     ├── planner.js    Stateless query planning
     ├── query.js      Index algebra, ordering and selection
@@ -349,7 +350,7 @@ src/
 
 ## Current limitations
 
-Broader data-type support, atomic batches, production authorization, distributed storage coordination and external workflow integration require further development. Document-dependent predicates and container sorting can require payload evaluation; covered queries use indexes before page hydration. Root constraints are not a substitute for authorization. DB initializes its internal persistence subsystem by default; an injected persistence resource owns its own directory and initialization. Memory acknowledgement does not establish local durability; other backing stores and archival policies require external integration. Detached persistence requires external error handling, ordering and shutdown policies.
+Broader data-type support, atomic batches, production authorization, distributed storage coordination and external workflow integration require further development. Document-dependent predicates and container sorting can require payload evaluation; covered queries use indexes before page hydration. Seed constraints are not a substitute for authorization. DB initializes its internal persistence subsystem by default; an injected persistence resource owns its own directory and initialization. Memory acknowledgement does not establish local durability; other backing stores and archival policies require external integration. Detached persistence requires external error handling, ordering and shutdown policies.
 
 ## CoCreateJS
 
@@ -383,7 +384,7 @@ filters use conservative ranges from existing numeric coordinate indexes when
 available, then always apply the exact shared predicate. Polygon filtering and
 unsupported coordinate layouts use residual document evaluation.
 
-The standalone Node persistence engine keeps per-root, per-worker incoming, process and stage
+The standalone Node persistence engine keeps per-Seed, per-worker incoming, process and stage
 operation logs. It snapshots accepted bytes before acknowledging handoff and
 materializes files independently of Tree residency. Reads consult pending logs
 before disk. Tree eviction hands final index operations to persistence. `db.persistence.idle()`

@@ -67,7 +67,7 @@ test('DB.init is the only DB constructor and returns the thin public interface',
         assert.match(missing.error, /organizationId UUID is required/)
         assert.equal(Object.getPrototypeOf(tree), Object.prototype)
         assert.equal(typeof tree.db.execute, 'function')
-        assert.equal(typeof tree.db.root.get, 'function')
+        assert.equal(typeof tree.db.seeds.get, 'function')
         for (const key of ['execute', 'harvest', 'close', 'treeConfiguration', 'dispatch', 'path', 'persistenceResource'])
             assert.equal(key in tree, false, `${key} belongs to DB internals or the organization DB namespace`)
         assert.equal('prune' in tree, false)
@@ -99,7 +99,7 @@ test('each primary Tree owns replaceable stateless execute and planner functions
         assert.equal(tree.planner, other.planner)
         for (const key of ['getLeaf', 'createLeaf', 'updateLeaf', 'removeLeaf', 'getPrimaryBranch', 'getLeaves', 'range', 'branches', 'pendingIndexCount'])
             assert.equal(key in tree, false, `${key} is internal or belongs to Organization`)
-        assert.deepEqual(tree.roots, { storage: 'test', database: 'app', array: 'items' })
+        assert.deepEqual(tree.seeds, { storage: 'test', database: 'app', array: 'items' })
         const execute = tree.execute
         let calls = 0
         tree.execute = async function(request) { calls++; return execute.call(this, request) }
@@ -118,7 +118,7 @@ test('each primary Tree owns replaceable stateless execute and planner functions
 test('standalone Tree executes CRUD and exposes configuration flags', async () => {
     const tree = new Tree()
     tree.persistence = new MemoryDisk()
-    await tree.init({ uuid: 'standalone', roots: { object: {} }, size: 8, leafSize: 4, diskFirst: true })
+    await tree.init({ uuid: 'standalone', seeds: { object: {} }, size: 8, leafSize: 4, diskFirst: true })
     try {
         assert.equal(tree.config.size, 8)
         assert.equal(tree.config.leafSize, 4)
@@ -187,7 +187,7 @@ test('concurrent organization lookups reuse one partition and closing releases i
 
 test('Tree read ports and standalone close work as detached function references', async () => {
     const tree = new Tree()
-    await tree.init({ uuid: 'standalone', roots: { object: {} } })
+    await tree.init({ uuid: 'standalone', seeds: { object: {} } })
     const close = tree.close
     try {
         assert.throws(() => { tree.persistence = {} }, /must expose execute/)
@@ -197,7 +197,7 @@ test('Tree read ports and standalone close work as detached function references'
         const has = tree.leaves.has
         assert.equal((await get(created.object[0].uuid)).value, 'direct')
         assert.equal(await has(created.object[0].uuid), true)
-        assert.deepEqual(tree.config.roots, { object: {} })
+        assert.deepEqual(tree.config.seeds, { object: {} })
     } finally { await close() }
 })
 

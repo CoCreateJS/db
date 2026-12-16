@@ -12,7 +12,17 @@ async function fixture(t, options = {}) {
     return { directory, persistence }
 }
 
-const leaf = (operation, data) => ({ operation, kind: 'leaf', organizationId: 'org', root: 'root', uuid: 'leaf', ...(data === undefined ? {} : { data }) })
+const leaf = (operation, data) => ({ operation, kind: 'leaf', organizationId: 'org', seed: 'tree', uuid: 'leaf', ...(data === undefined ? {} : { data }) })
+
+test('native Seed and Root resources use distinct canonical paths', () => {
+    const path = (kind, uuid, seed = 'tree') => persistencePath({ operation: 'write', kind,
+        organizationId: 'org', seed, uuid })
+    assert.equal(path('seeds', 'org', 'org'), 'org/seeds.json')
+    assert.equal(path('seed', 'tree'), 'org/tree/seed.json')
+    assert.equal(path('root', 'directory'), 'org/tree/root/directory.json')
+    assert.equal(path('branch', 'branch'), 'org/tree/branch/branch.json')
+    assert.equal(path('leaf', '01234567-89ab-cdef-0123-456789abcdef'), 'org/tree/leaf/30313233343536372d383961622d636465662d303132332d343536373839616263646566.json')
+})
 
 test('standalone persistence exposes only execute and idle and drains latest CRUD state', async t => {
     const { persistence } = await fixture(t)
@@ -61,21 +71,28 @@ test('stale external reads cannot overwrite a newer local mutation', async t => 
 test('startup recovers an unmaterialized incoming log record', async t => {
     const directory = await mkdtemp(join(tmpdir(), 'cocreate-persistence-recovery-'))
     t.after(() => rm(directory, { recursive: true, force: true }))
-    const request = leaf('write', '{"recovered":true}')
+    const request = { ...leaf('write', '{"recovered":true}'), seed: undefined, root: 'tree' }
     const logDirectory = join(directory, request.organizationId, request.root, 'log')
     await mkdir(logDirectory, { recursive: true })
-    const metadata = Buffer.from(JSON.stringify({ ...request, data: undefined }).replace(/,"data":undefined/, ''))
-    const data = Buffer.from(request.data)
-    const header = Buffer.alloc(9)
-    header.writeUInt32LE(metadata.length, 1)
-    header.writeUInt32LE(data.length, 5)
-    await writeFile(join(logDirectory, '0.log'), Buffer.concat([header, metadata, data]))
+    const legacySeed = { ...request, kind: 'root', uuid: 'tree', data: '{"indexes":[]}' }
+    const records = []
+    for (const item of [request, legacySeed]) {
+        const metadata = Buffer.from(JSON.stringify({ ...item, data: undefined }).replace(/,"data":undefined/, ''))
+        const data = Buffer.from(item.data)
+        const header = Buffer.alloc(9)
+        header.writeUInt32LE(metadata.length, 1)
+        header.writeUInt32LE(data.length, 5)
+        records.push(header, metadata, data)
+    }
+    await writeFile(join(logDirectory, '0.log'), Buffer.concat(records))
 
     const persistence = await init({ directory, onError: error => { throw error } })
     assert.equal(await persistence.execute(leaf('read')), request.data)
+    assert.equal(await persistence.execute({ operation: 'read', kind: 'seed', organizationId: 'org', seed: 'tree', uuid: 'tree' }), '{"indexes":[]}')
     await persistence.idle()
-    const stored = await readFile(join(directory, persistencePath(request)), 'utf8')
+    const stored = await readFile(join(directory, persistencePath(leaf('read'))), 'utf8')
     assert.equal(stored, request.data)
+    assert.equal(await readFile(join(directory, persistencePath({ operation: 'read', kind: 'seed', organizationId: 'org', seed: 'tree', uuid: 'tree' })), 'utf8'), '{"indexes":[]}')
 })
 
 test('origin identifiers retain local and external persistence ownership', async t => {

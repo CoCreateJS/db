@@ -12,7 +12,7 @@ async function fixture({ persistence = new MemoryDisk(), config, background = fa
     const server = new EventEmitter()
     server.id = 'capacity-node'
     const totalMemory = 1000, availableMemoryAtStart = 800
-    const db = await DB.init(server, { prompt: false, persistence, config, roots: { object: {} },
+    const db = await DB.init(server, { prompt: false, persistence, config, seeds: { object: {} },
         memoryBaselineBytes: availableMemoryAtStart })
     const runtime = databaseRuntimes.get(db)
     // Isolate per-request admission from the separately tested background cycles.

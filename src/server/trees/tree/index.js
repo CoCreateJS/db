@@ -53,8 +53,8 @@ export class Tree {
         this.#leafSize = options.leafSize ?? size
         this.uuid = options.uuid
         this.path = options.path ?? options.basePath ?? options.directory
-        if (typeof this.uuid !== 'string' || !this.uuid) throw new TypeError('Tree.init requires a primary branch UUID')
-        const stored = this.#persistence ? await this.persistence.execute({ operation: 'read', kind: 'seed', organizationId: this.organizationId ?? this.uuid, root: this.uuid, uuid: this.uuid, seeds: this.seeds, path: this.path }) : undefined
+        if (typeof this.uuid !== 'string' || !this.uuid) throw new TypeError('Tree.init requires a Seed UUID')
+        const stored = this.#persistence ? await this.persistence.execute({ operation: 'read', kind: 'seed', organizationId: this.organizationId ?? this.uuid, seed: this.uuid, uuid: this.uuid, seeds: this.seeds, path: this.path }) : undefined
         const config = stored === undefined ? structuredClone(options) : JSON.parse(stored)
         if (!isRecord(config) || !isRecord(config.seeds) || config.uuid !== this.uuid)
             throw new Error(`Invalid persisted tree configuration: ${this.uuid}`)
@@ -86,7 +86,6 @@ export class Tree {
         treeContexts.set(this, {
             leaves: { get: this.#manager.getLeaf, has: this.#manager.hasLeaf },
             branches: this.#branches,
-            root: this.#populateRoot.bind(this),
             populateRoot: this.#populateRoot.bind(this),
             get canDrop() { return !tree.active && !tree.#manager.pendingIndex.size && !tree.#manager.indexError },
             get indexError() { return tree.#manager.indexError },
@@ -113,7 +112,7 @@ export class Tree {
             listSeeds: this.#manager.listSeeds,
             createLeaf: this.#manager.create,
             createLeaves: this.#manager.createMany,
-            matchesRoot: this.#manager.matchesRoot,
+            matchesSeed: this.#manager.matchesSeed,
             updateLeaf: this.#updateLeaf.bind(this),
             removeLeaf: this.#removeLeaf.bind(this),
         })
@@ -133,7 +132,7 @@ export class Tree {
     }
 
     #attachStorage() {
-        const local = new BranchStorage(request => this.persistence.execute({ organizationId: this.organizationId ?? this.uuid, root: this.uuid, uuid: this.uuid, seeds: this.seeds, path: this.path, ...request }), undefined, {
+        const local = new BranchStorage(request => this.persistence.execute({ organizationId: this.organizationId ?? this.uuid, seed: this.uuid, uuid: this.uuid, seeds: this.seeds, path: this.path, ...request }), undefined, {
             referenceLeaf: id => this.#database.leaves.reference(id) ?? this.#database.deleted?.get(id),
             resolveLeaf: async id => await this.#database.leaves.get(id) ?? this.#database.deleted?.get(id)
         })
@@ -161,11 +160,11 @@ export class Tree {
 
     get config() { return structuredClone({ ...this.#database.config, size: this.#size, leafSize: this.#leafSize, diskFirst: this.#diskFirst }) }
 
-    /** Resolve the index-bearing branch for the configured root in a CRUD payload. */
+    /** Resolve the index-bearing branch for the configured seed in a CRUD payload. */
     #getPrimaryBranch(payload = {}, includeBranches = true) {
         const target = String(payload.execute ?? '').split('.')[0]
         if (!target) throw new Error('A CRUD execute operation is required to resolve the primary branch')
-        if (!Object.hasOwn(this.#database.config.seeds, target)) throw new Error(`Root is not configured: ${target}`)
+        if (!Object.hasOwn(this.#database.config.seeds, target)) throw new Error(`Seed is not configured: ${target}`)
         return { target, parent: { uuid: this.uuid }, missing: false, fields: this.#manager.getRootRefs(includeBranches || this.planner !== planner) }
     }
 

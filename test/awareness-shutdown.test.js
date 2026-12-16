@@ -50,7 +50,7 @@ test('Awareness idle does not disable subsequent notifications', async () => {
     const awareness = initAwareness({ server: { id: 'test-server' },
         awarenessExecute: async () => { attempts++; throw new Error('test notification') },
         onError: error => errors.push(error) })
-    const request = { operation: 'write', kind: 'leaf', organizationId: 'test-org', root: 'root', uuid: 'leaf' }
+    const request = { operation: 'write', kind: 'leaf', organizationId: 'test-org', seed: 'tree', uuid: 'leaf' }
     awareness.notify({ ...request, seeds: { storage: 'system', database: 'awareness' } })
     assert.equal(await awareness.idle(), false)
     assert.equal(attempts, 0)
@@ -69,7 +69,7 @@ test('Awareness excludes its logical hierarchy and shared top-level reads', asyn
     let attempts = 0
     const awareness = initAwareness({ server: { id: 'test-server' },
         awarenessExecute: async () => { attempts++; throw new Error('unexpected discovery') } })
-    const request = { organizationId: 'test-org', kind: 'branch', root: 'root', uuid: 'branch' }
+    const request = { organizationId: 'test-org', kind: 'branch', seed: 'tree', uuid: 'branch' }
     awareness.notify({ ...request, operation: 'write', seeds: { storage: 'system', database: 'awareness', array: 'leaf' } })
     awareness.notify({ ...request, operation: 'read', seeds: { storage: 'system' } })
     awareness.notify({ ...request, operation: 'read', seeds: {} })
@@ -77,10 +77,10 @@ test('Awareness excludes its logical hierarchy and shared top-level reads', asyn
     assert.equal(attempts, 0)
 })
 
-test('Root persistence writes do not create Awareness records', async () => {
+test('Root directory persistence writes do not create Awareness records', async () => {
     let attempts = 0
     const result = await dbAwareness(async () => { attempts++; return { success: true } }, { id: 'test-server' }, {
-        operation: 'write', kind: 'root', organizationId: 'test-org', root: 'root', uuid: 'directory'
+        operation: 'write', kind: 'root', organizationId: 'test-org', seed: 'tree', uuid: 'directory'
     })
     assert.equal(result, undefined)
     assert.equal(attempts, 0)

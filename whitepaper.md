@@ -10,7 +10,7 @@ CoCreateDB is a JavaScript-native client-server database engine built around liv
 
 The client and server use the same database contract with runtime-specific local storage: browser clients use OPFS with disk-first processing, while Node servers use the filesystem and adaptive Hot/Warm residency by default. Each runtime can perform its own local CRUD. CoCreate CRUD, Socket, IPC, Mesh and Workflow layers connect instances, route authorized operations and coordinate synchronization or acquisition. These layers can compose the instances into a distributed database without making the DB package itself own network connections or peer discovery.
 
-This architecture aims to reduce duplicated traversal, memory residency and application orchestration while allowing data to remain portable across providers and compute environments. The current engine implements adaptive Hot memory, Warm local-disk storage and runtime indexing, plus a direct Tree resource boundary for optional Cool Persistence. Complete external durability, root/index persistence, Cold archival storage, distributed acquisition, reconciliation and cryptographic policies remain integration designs or research directions, not claims of completed functionality or certification.
+This architecture aims to reduce duplicated traversal, memory residency and application orchestration while allowing data to remain portable across providers and compute environments. The current engine implements adaptive Hot memory, Warm local-disk storage and runtime indexing, plus a direct Tree resource boundary for optional Cool Persistence. Complete external durability, Seed metadata, Root directory and index persistence, Cold archival storage, distributed acquisition, reconciliation and cryptographic policies remain integration designs or research directions, not claims of completed functionality or certification.
 
 **Your data is not trapped inside a database. Your data is the database.**
 
@@ -22,7 +22,7 @@ This separation permits clients, primary servers, workers and geographically dis
 
 ### Client and server runtimes
 
-The package's `browser` entry selects the client adapter automatically. It stores local state in OPFS under the origin-private `CoCreateDB/` directory by default and processes requests disk-first without retaining the DB's adaptive Hot working set. The Node `main` entry selects the server adapter, stores state under `~/.cocreate/db` by default and uses adaptive Hot/Warm residency. Both adapters keep the same logical configuration, roots, branches and leaves.
+The package's `browser` entry selects the client adapter automatically. It stores local state in OPFS under the origin-private `CoCreateDB/` directory by default and processes requests disk-first without retaining the DB's adaptive Hot working set. The Node `main` entry selects the server adapter, stores state under `~/.cocreate/db` by default and uses adaptive Hot/Warm residency. Both adapters keep the same logical configuration, Seeds, Root directories, Branches and Leaves.
 
 A browser client is a database participant with its own local state; it is not merely a view over a server database. A server is another database participant with its own local state. The surrounding CoCreate CRUD and communication stack decides which instance receives a request, who receives changes and how missing data is acquired. The DB package does not automatically connect these runtimes, broadcast changes, discover peers or guarantee distributed consistency. Those behaviors depend on the host's transport, awareness, persistence and reconciliation policies.
 
@@ -34,38 +34,38 @@ Application identity remains distinct from leaf identity. `_id`, `name`, or anot
 
 UUIDv7, standardized in [RFC 9562](https://www.rfc-editor.org/rfc/rfc9562.html#section-5.7), supplies time-ordered identifiers with a 48-bit millisecond timestamp and remaining version, variant and randomness/monotonicity fields. It is useful for ordering by encoded generation time, not a guarantee of global event ordering or conflict precedence. Generation and collision handling follow the shared utility contract; existing UUIDs must remain stable.
 
-A Hot resident UUID resolves through an expected constant-time Map lookup, subject to request validation and supplied root constraints. If it is not Hot, the DB can hydrate it from Warm local disk; a local miss may then be handled by an external acquisition workflow. Authorization must precede each path.
+A Hot resident UUID resolves through an expected constant-time Map lookup, subject to request validation and supplied Seed constraints. If it is not Hot, the DB can hydrate it from Warm local disk; a local miss may then be handled by an external acquisition workflow. Authorization must precede each path.
 
 ## 3. Configurable logical structure
 
-Roots define leaf categories, not physical directories. A default hierarchy is `$organizationId → storage → database → array → object/index`. The hierarchy is configurable; any `$`-prefixed root obtains its name from the corresponding request property. No particular tenant model is hardcoded into the engine.
+Seeds define leaf categories, not physical directories. A default hierarchy is `$organizationId → storage → database → array → object/index`. The hierarchy is configurable; any `$`-prefixed Seed obtains its name from the corresponding request property. No particular tenant model is hardcoded into the engine.
 
-Each structural leaf records its root, name and immediate parent UUID. Configuration preserves these structural identities:
+Each structural Leaf records its Seed, name and immediate parent UUID. Configuration preserves these structural identities:
 
 ```js
 {
     version: '1.0.0',
-    roots: {
+    seeds: {
         $organizationId: {
             storage: { database: { array: { object: {}, index: {} } } }
         }
     },
     leaves: {
-        uuid1: { root: '$organizationId', name: 'organization-a' },
-        uuid2: { root: 'storage', parent: 'uuid1', name: 'production' }
+        uuid1: { _tree: '$organizationId', name: 'organization-a' },
+        uuid2: { _tree: 'storage', parent: 'uuid1', name: 'production' }
     }
 }
 ```
 
-The UUID strings above are illustrative. Configuration transfer restores root definitions and structural leaf identities. It is not a complete data backup or a persisted index-branch catalog. Consistent provisioning across nodes requires coordination when multiple nodes can independently create the same named structure. Full hydration remains an integration requirement.
+The UUID strings above are illustrative. Configuration transfer restores Seed definitions and structural leaf identities. It is not a complete data backup or a persisted index-branch catalog. Consistent provisioning across nodes requires coordination when multiple nodes can independently create the same named structure. Full hydration remains an integration requirement.
 
 ## 4. Independent indexing
 
 Indexing is a first-class primitive that can be used independently of higher-level CRUD and network behavior. Indexed keys are represented as flat paths; nested scalar fields use the same index access mechanism as top-level keys. The current implementation uses a type-specific tree per indexed key. A unified mixed-type tree remains an optimization/research direction.
 
-Runtime trees begin at a root branch and contain child branches with ordered value boundaries and counts. Terminal branches group equal values and reference data leaves. Inserts split oversized branches and removals prune empty branches. Entries reference their owning leaves and branches, avoiding a separate durable segment lookup.
+Runtime indexes begin at a top Branch and contain child branches with ordered value boundaries and counts. Terminal branches group equal values and reference data leaves. Inserts split oversized branches and removals prune empty branches. Entries reference their owning leaves and branches, avoiding a separate durable segment lookup.
 
-**Index branches are separate from data leaves.** Branches organize references and ranges; leaves hold the complete records. The runtime root/parent branch catalog is not yet restored after restart.
+**Index branches are separate from data leaves.** Branches organize references and ranges; leaves hold the complete records. The runtime Root/parent Branch catalog is not yet restored after restart.
 
 ### Query routing
 
@@ -90,7 +90,7 @@ The target architecture preserves supported JavaScript values and binary content
 
 ## 6. Unified operation lifecycle
 
-The public operation interface is `db.execute(request)`. A method such as `object.read` or `object.update` selects the configured root and operation. Requests carry addressing, predicates and mutation instructions. Responses preserve the logical envelope and contain success or error information and the target root result.
+The public operation interface is `db.execute(request)`. A method such as `object.read` or `object.update` selects the configured Seed and operation. Requests carry addressing, predicates and mutation instructions. Responses preserve the logical envelope and contain success or error information and the target Seed result.
 
 Updates return applied changes and, for existing targets, resulting snapshots under `updated`. Persistence can consume the complete resulting object while communication uses the accepted operation. Create returns created objects; delete returns removed objects. See [CRUD](specifications/crud.md) for exact current semantics and exceptions.
 
@@ -110,7 +110,7 @@ The current engine uses Hot memory and can use Warm local disk. Adaptive mode is
 
 Warm local files are part of the DB's own working and recovery path. Tree sends accepted leaf writes and deletes to its attached Persistence resource. The resource owns any grouping, snapshots, provider mapping and drain policy; `db.persist()` delegates to its optional `persist()` method. Tree does not retain an external persistence journal. Root and index-branch persistence, a separate Persistence Tree, and Cold archival storage are not implemented. UUID identity is independent of filename, directory layout, provider or encoding. No provider-specific paths are mandated.
 
-The default memory acknowledgement returns when the local Hot mutation is available while Warm writes continue separately. The attached Persistence resource receives leaf operations during mutation processing and chooses whether to complete or stage them. This boundary does not establish complete database durability, and persistence acknowledgement mode remains unavailable until roots and index branches are included. Read acquisition does not create a write merely because a leaf was served.
+The default memory acknowledgement returns when the local Hot mutation is available while Warm writes continue separately. The attached Persistence resource receives leaf operations during mutation processing and chooses whether to complete or stage them. This boundary does not establish complete database durability, and persistence acknowledgement mode remains unavailable until Seed metadata, Root directories and Branches are included. Read acquisition does not create a write merely because a leaf was served.
 
 Portable exports require configuration, complete objects, necessary reconciliation metadata and a compatible codec. Moving durable bytes between providers does not itself ensure a consistent snapshot. Restoration must reconstruct the working set and runtime indexes while preserving UUIDs. See [persistence](specifications/persistence.md).
 
@@ -120,7 +120,7 @@ Storage independence creates opportunities to separate data custody from encrypt
 
 Granular protection may use object-specific keys or grouped security boundaries. A key-management service can enforce independent access rules. Portable keys must be transferred through authenticated, protected mechanisms; portability does not imply unrestricted export of secrets. Indexes, metadata, traffic patterns and identifiers may leak information even when persisted object contents are encrypted.
 
-NIST-aligned control mapping, encrypted querying, hardware-backed key management and multi-party recovery are research and deployment objectives, not certification or engine features. Authorization belongs before database access; dynamic roots and UUIDs are not security boundaries on their own.
+NIST-aligned control mapping, encrypted querying, hardware-backed key management and multi-party recovery are research and deployment objectives, not certification or engine features. Authorization belongs before database access; dynamic Seeds and UUIDs are not security boundaries on their own.
 
 ## 9. Demand-driven distribution and acquisition
 

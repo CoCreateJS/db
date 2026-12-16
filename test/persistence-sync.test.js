@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { reconcile, syncResources } from '../src/server/persistence/sync.js'
 
-const resource = { organizationId: 'org', root: 'tree', kind: 'leaf', uuid: 'item' }
+const resource = { organizationId: 'org', seed: 'tree', kind: 'leaf', uuid: 'item' }
 const data = (on, fields = {}) => JSON.stringify({ object: { uuid: 'item', updated: { on }, ...fields } })
 function assertChanges(actual, expected) {
     const parse = changes => Object.fromEntries(Object.entries(changes).map(([side, value]) => [side, JSON.parse(value)]))
@@ -54,10 +54,10 @@ test('sync traverses the union of selected local and destination resources', asy
     const b = data(newer, { name: 'new', remote: true })
     const remoteOnly = JSON.stringify({ object: { uuid: 'remote-only', updated: { on: newer }, name: 'remote' } })
     const localWrites = [], externalWrites = [], reads = []
-    const result = await syncResources({ organizationId: 'org', root: 'tree' }, {
+    const result = await syncResources({ organizationId: 'org', seed: 'tree' }, {
         async *list(request) {
             assert.equal(request.organizationId, 'org')
-            assert.equal(request.root, 'tree')
+            assert.equal(request.seed, 'tree')
             if (request.kind === 'leaf') yield 'item'
         },
         async listExternal(request) {
@@ -101,7 +101,7 @@ test('sync selects complete structural resources by timestamp in either directio
     const log = t.mock.method(console, 'error', () => {})
     const a = JSON.stringify({ created: { on: 100 }, length: 1, entries: [[1, ['a']]] })
     const b = JSON.stringify({ created: { on: 100 }, updated: { on: 200 }, length: 2, branches: [{ uuid: 'b' }] })
-    for (const kind of ['roots', 'root', 'branch']) {
+    for (const kind of ['seeds', 'seed', 'root', 'branch']) {
         const target = { ...resource, kind }
         assertChanges(reconcile(a, b, target), { local: b })
         assertChanges(reconcile(b, a, target), { external: b })

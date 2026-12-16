@@ -50,7 +50,7 @@ test('the configured server hostname applies stored platform host routing metada
             array: 'organizations',
             object: {
                 uuid: organizationId,
-                roots: platform.roots,
+                seeds: platform.seeds,
                 host: [{ name: host, storage: 'dev', database: 'app' }]
             }
         })

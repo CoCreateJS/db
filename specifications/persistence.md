@@ -1,6 +1,6 @@
 # Persistence
 
-DB owns CRUD, query planning, indexes, root/branch generation, memory weights and
+DB owns CRUD, query planning, indexes, Root/Branch generation, memory weights and
 Tree eviction. Persistence owns operation logs, local files, invalidation,
 materialization, awareness discovery and optional external targets. Their resource
 boundary is one call:
@@ -8,9 +8,9 @@ boundary is one call:
 ```js
 await persistence.execute({
     operation: 'write', // read, write, delete, has, list, clear, invalidate
-    kind: 'leaf',       // roots, root, branch, leaf; directory for clear
+    kind: 'leaf',       // seeds, seed, root, branch, leaf; directory for clear
     organizationId,
-    root,
+    seed,               // owning Seed UUID for Tree resources
     uuid,
     path,               // configured storage scope
     data                // serialized contents for write
@@ -25,7 +25,7 @@ disable later operations.
 
 ## Operation logs and recovery
 
-Each root and worker has incoming, process and stage logs. Writes and
+Each Seed and worker has incoming, process and stage logs. Writes and
 deletes snapshot their payload into the incoming log before `execute` acknowledges
 the handoff. When a primary is idle, incoming rotates to processing. New requests
 append to the new incoming log while processing continues. The processing log is
@@ -43,7 +43,7 @@ acknowledgement is not a durability guarantee.
 
 ## Memory independence
 
-Indexing serializes leaf, branch and root changes into `execute` requests. The
+Indexing serializes leaf, branch and Root changes into `execute` requests. The
 persistence engine snapshots write bytes at handoff, so DB can evict a Tree while
 the request is being appended, awaiting processing, materialized or already on
 disk. Cold reads use the log before the filesystem and hydrate only the needed
@@ -51,14 +51,15 @@ Tree resources. DB eviction does not inspect persistence state or wait for I/O.
 
 The filesystem layout is derived from logical identities and configured scope:
 
-- `<organization>/roots.json` stores organization root definitions.
-- `<organization>/<root>/root.json` stores a primary Tree's root references.
-- `<organization>/<root>/branch/<uuid>.json` stores index branches.
-- `<organization>/<root>/leaf/<hex-uuid>.json` stores leaf documents.
-- `<organization>/<root>/log/<worker>/incoming`, `process` and `stage` hold pending operations.
-- `<organization>/<root>/log/error` archives failed records. Organization roots configuration has its own organization-level log directory.
+- `<organization>/seeds.json` stores organization Seed definitions.
+- `<organization>/<seed>/seed.json` stores Tree metadata and index references.
+- `<organization>/<seed>/root/<uuid>.json` stores field/type index Root directories.
+- `<organization>/<seed>/branch/<uuid>.json` stores index branches.
+- `<organization>/<seed>/leaf/<hex-uuid>.json` stores Leaf documents.
+- `<organization>/<seed>/log/<worker>/incoming`, `process` and `stage` hold pending operations.
+- `<organization>/<seed>/log/error` archives failed records. Organization Seeds configuration has its own organization-level log directory.
 
-Existing files in older layouts are not migrated automatically.
+Canonical files from the former `roots.json`, `<tree>/root.json` and `rootBranch` layout are not migrated automatically. Oplog recovery translates legacy queued owner fields and resource kinds, but it does not move or rewrite existing files. External persistence providers must adopt the `seed` owner field, the five native kinds, and the current resource paths.
 
 ## Mutation ownership
 
@@ -111,17 +112,17 @@ filesystem imports.
 ## Explicit resource transfers
 
 ```js
-await db.execute({ execute: 'db.persistence.export', organizationId, root, storage, server })
-await db.execute({ execute: 'db.persistence.import', organizationId, root, server })
-await db.execute({ execute: 'db.persistence.sync', organizationId, root, storage, server })
+await db.execute({ execute: 'db.persistence.export', organizationId, seed, storage, server })
+await db.execute({ execute: 'db.persistence.import', organizationId, seed, server })
+await db.execute({ execute: 'db.persistence.sync', organizationId, seed, storage, server })
 ```
 
-Organization and root selectors accept strings or arrays. Omitting root enumerates materialized roots. Organization selection is currently required. Transfers iterate roots configuration, root metadata, branches and leaves; logs are excluded. Export reads and writes one resource at a time; import lists and reads the source and submits local writes. Remote servers receive ordinary persistence list/read/write requests. No transfer is automatically invoked. The count measures transferred or accepted resources, not crash durability. Global enumeration, selector resolution, authorization, snapshot consistency, multi-source conflicts and resident state reconciliation require integration verification.
+Organization and Seed selectors accept strings or arrays. Omitting `seed` enumerates materialized Seeds. Organization selection is currently required. Transfers iterate organization Seeds, Tree metadata, Root directories, branches and leaves; logs are excluded. Export reads and writes one resource at a time; import lists and reads the source and submits local writes. Remote servers receive ordinary persistence list/read/write requests. No transfer is automatically invoked. The count measures transferred or accepted resources, not crash durability. Global enumeration, selector resolution, authorization, snapshot consistency, multi-source conflicts and resident state reconciliation require integration verification.
 
 Terminal oplog failures are reported and disable automatic harvesting through the live harvest.enabled policy. Capacity remains independent. Error archive recovery is not automatic. Fault-injection verification is pending.
 
 ### Explicit synchronization
 
-The smallest selectable transfer unit is a complete root: its configuration, branches and leaves. Omitting the root selector selects all roots in the organization; a UUID or array of UUIDs selects complete roots. The organization roots configuration is also transferred. Sync uses the shared physical-resource traversal with the union of local and destination resource identifiers and the existing transfer destination selectors. Resources missing on either side are copied to that side; identical resources require no writes. Differing leaf JSON objects are recursively merged, with newer effective timestamps (valid `updated.on`, otherwise valid `created.on`) taking precedence for conflicting fields and arrays replaced rather than combined. A valid timestamp takes precedence over a missing timestamp; equal or both missing timestamps favor local content. Absence of both valid timestamps on an existing resource is reported with organization ID, UUID, resource kind and affected sides. Only changed sides are written. Native roots, root and branch resources use the same timestamp precedence but select the complete newer serialized resource rather than merging fields. New structural resources establish created.on and native structural mutations establish updated.on; hydration preserves stored metadata. Organization roots are serialized as { created, updated, roots }, with root definitions nested under roots. Sync does not rebuild indexes or guarantee a consistent root snapshot when independently modified copies diverge. Validate root integrity before using reconciled data.
+The smallest selectable transfer unit is a complete Seed: its configuration, Tree metadata, Root directories, branches and leaves. Omitting the Seed selector selects all Seeds in the organization; a UUID or array of UUIDs selects complete Seeds. The organization Seeds configuration is also transferred. Sync uses the shared physical-resource traversal with the union of local and destination resource identifiers and the existing transfer destination selectors. Resources missing on either side are copied to that side; identical resources require no writes. Differing leaf JSON objects are recursively merged, with newer effective timestamps (valid `updated.on`, otherwise valid `created.on`) taking precedence for conflicting fields and arrays replaced rather than combined. A valid timestamp takes precedence over a missing timestamp; equal or both missing timestamps favor local content. Absence of both valid timestamps on an existing resource is reported with organization ID, UUID, resource kind and affected sides. Only changed sides are written. Native seeds, seed metadata, Root and branch resources use the same timestamp precedence but select the complete newer serialized resource rather than merging fields. New structural resources establish created.on and native structural mutations establish updated.on; hydration preserves stored metadata. Organization Seeds are serialized as { created, updated, seeds }, with definitions nested under `seeds`. Sync does not rebuild indexes or guarantee a consistent Seed snapshot when independently modified copies diverge. Validate Root directory integrity before using reconciled data.
 
-Sync does not propagate deletions or run automatically. A previously deleted resource may be recreated if it exists on either side. The returned count measures existing resources visited per destination, not the number of writes or their durability. Local writes use the existing cache-write path. Structural resource consistency, timestamp coverage, resident state visibility and multi-destination reconciliation remain subject to integration verification. Sync is not a transactional snapshot or a replacement for replication. Callers must coordinate quiescence on both sides, drain deferred indexing and persistence before enumeration, await persistence after writes, and ensure resident trees do not retain stale state. Partial root selection still transfers the organization-wide roots configuration; unrelated definitions and independently modified indexes require validation before use. Multiple destinations are processed sequentially, not as a single convergent transaction.
+Sync does not propagate deletions or run automatically. A previously deleted resource may be recreated if it exists on either side. The returned count measures existing resources visited per destination, not the number of writes or their durability. Local writes use the existing cache-write path. Structural resource consistency, timestamp coverage, resident state visibility and multi-destination reconciliation remain subject to integration verification. Sync is not a transactional snapshot or a replacement for replication. Callers must coordinate quiescence on both sides, drain deferred indexing and persistence before enumeration, await persistence after writes, and ensure resident trees do not retain stale state. Partial Seed selection still transfers the organization-wide Seeds configuration; unrelated definitions and independently modified indexes require validation before use. Multiple destinations are processed sequentially, not as a single convergent transaction.

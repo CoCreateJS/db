@@ -12,7 +12,7 @@ Update applies shared createUpdate to the live leaf, validates UUID and values, 
 {
     execute: 'object.update',
     object: [{ uuid: 'uuid8', '$inc.quantity': 5 }],
-    updated: [{ uuid: 'uuid8', root: 'object', quantity: 15 }],
+    updated: [{ uuid: 'uuid8', _tree: 'object', quantity: 15 }],
     success: true
 }
 ```

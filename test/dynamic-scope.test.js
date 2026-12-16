@@ -41,7 +41,7 @@ test('organization data uses separate trees and persistence directories', async 
     assert.equal(result.success, true, result.error?.join('; '))
     await waitForIndex(db)
     const config = JSON.parse(JSON.stringify(db.config))
-    assert.equal(Object.hasOwn(config.roots, '$organizationId'), false)
+    assert.equal(Object.hasOwn(config.seeds, '$organizationId'), false)
     assert.equal(Object.hasOwn(config, 'leaves'), false)
     assert.equal((await db.execute({ ...platform, execute: 'object.read', object: { uuid: id } })).object[0].name, 'Acme')
     assert.equal((await db.execute({ ...context, execute: 'object.read', object: { uuid: id } })).object.length, 0)
@@ -50,7 +50,7 @@ test('organization data uses separate trees and persistence directories', async 
     assert.notEqual(platformTree, organizationTree)
     assert.equal(Object.hasOwn(result.object[0], 'organizationId'), false)
     assert.equal(Object.hasOwn(platformTree, 'config'), false)
-    assert.ok(Object.hasOwn(organizationTree.roots, 'storage'))
+    assert.ok(Object.hasOwn(organizationTree.seeds, 'storage'))
     await waitForIndex(db)
     assert.ok([...persistence.files.keys()].some(key => key.startsWith('platform/')))
     assert.ok([...persistence.files.keys()].some(key => key.startsWith(`${id}/`)))
@@ -61,8 +61,8 @@ test('organization data uses separate trees and persistence directories', async 
     assert.equal((await reopened.execute({ ...platform, execute: 'object.read', object: { uuid: 'product' } })).object.length, 0)
 })
 
-test('arbitrary dynamic root names resolve generically at multiple depths', async () => {
-    const db = await DB({}, { roots: {
+test('arbitrary dynamic Seed names resolve generically at multiple depths', async () => {
+    const db = await DB({}, { seeds: {
         $tenant_id: {},
         $project_id: { parent: '$tenant_id' },
         object: { parent: '$project_id' }
@@ -72,7 +72,7 @@ test('arbitrary dynamic root names resolve generically at multiple depths', asyn
     assert.equal(creation.success, true, creation.error?.join('; '))
     await waitForIndex(db)
     const organization = await db.organizations.get('organization')
-    assert.equal(organization.roots.$project_id.parent, organization.roots.$tenant_id.uuid)
+    assert.equal(organization.seeds.$project_id.parent, organization.seeds.$tenant_id.uuid)
     assert.equal((await db.execute({ ...context, execute: 'object.read', object: { uuid: 'item' } })).object.length, 1)
     assert.equal((await db.execute({ ...context, tenant_id: 'other', execute: 'object.read', object: { uuid: 'item' } })).object.length, 0)
     assert.equal((await db.execute({ ...context, project_id: 'other', execute: 'object.read', object: { uuid: 'item' } })).object.length, 0)

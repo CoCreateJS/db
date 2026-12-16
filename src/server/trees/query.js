@@ -57,32 +57,32 @@ export default async function* getLeaves(plan, operation) {
     const group = plan.group == null ? undefined : compileGroup(plan.group)
     const ownOperation = !operation
     operation ??= this.operation()
-    const roots = plan.fields.filter(field => field.key === '_tree' && field.type === 'string')
-    const rootIndex = roots.length ? this.readIndex('_tree', 'string') : undefined
+    const rootRefs = plan.fields.filter(field => field.key === '_tree' && field.type === 'string')
+    const seedIndex = rootRefs.length ? this.readIndex('_tree', 'string') : undefined
     const scan = async function* (key, type, min, max) {
         const index = this.readIndex(key, type)
         if (!index) return
         await this.populateRoot(key, type)
         yield* index.scan(min, max)
     }.bind(this)
-    const rootEntries = async function* () {
-        if (rootIndex) for await (const entry of scan('_tree', 'string', plan.target, plan.target)) yield entry.uuid
+    const seedEntries = async function* () {
+        if (seedIndex) for await (const entry of scan('_tree', 'string', plan.target, plan.target)) yield entry.uuid
     }
     let universe
     const all = async () => {
         if (universe) return universe
         universe = new Set()
-        if (rootIndex) {
+        if (seedIndex) {
             for await (const entry of scan('_tree', 'string', plan.target, plan.target)) universe.add(entry.uuid)
         }
         return universe
     }
     const inScope = async uuid => {
         if (universe) return universe.has(uuid)
-        if (!rootIndex) return false
-        if (rootIndex.lookupResident(plan.target, uuid)) return true
+        if (!seedIndex) return false
+        if (seedIndex.lookupResident(plan.target, uuid)) return true
         await this.populateRoot('_tree', 'string')
-        return rootIndex.lookup(plan.target, uuid)
+        return seedIndex.lookup(plan.target, uuid)
     }
     const fieldEntries = async function* (node) {
         const condition = { value: node.condition }
@@ -173,16 +173,16 @@ export default async function* getLeaves(plan, operation) {
         // A field cursor can be consumed without forwarding each UUID through them.
         while ((node.kind === 'and' || node.kind === 'or') && node.nodes.length === 1) node = node.nodes[0]
         if (node.kind === 'field') return fieldEntries(node)
-        if (node.kind === 'all') return rootEntries()
+        if (node.kind === 'all') return seedEntries()
         return compoundStream(node)
     }
     const compoundStream = async function* (node) {
         if (node.kind === 'none') return
         if (node.kind === 'or') { for (const child of node.nodes) yield* stream(child) }
-        else if (node.kind === 'not') { for await (const uuid of rootEntries()) if (!await contains(node.node, uuid)) yield uuid }
+        else if (node.kind === 'not') { for await (const uuid of seedEntries()) if (!await contains(node.node, uuid)) yield uuid }
         else {
             const nodes = [...node.nodes].sort((a, b) => (a.estimate ?? Infinity) - (b.estimate ?? Infinity))
-            if (!nodes.length) { yield* rootEntries(); return }
+            if (!nodes.length) { yield* seedEntries(); return }
             for await (const uuid of stream(nodes[0])) {
                 let matches = true
                 for (let i = 1; i < nodes.length; i++) if (!await contains(nodes[i], uuid)) { matches = false; break }
@@ -191,7 +191,7 @@ export default async function* getLeaves(plan, operation) {
         }
     }
     try {
-        const catalog = roots.length === 1 ? roots[0] : undefined
+        const catalog = rootRefs.length === 1 ? rootRefs[0] : undefined
         const rootCount = catalog?.count
         // A catalog can index several root types. Its total applies when all entries have the requested type.
         if (!group && plan.countMatches && !plan.mutating && plan.expression.kind === 'all' &&

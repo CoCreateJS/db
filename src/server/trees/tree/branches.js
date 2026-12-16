@@ -144,7 +144,7 @@ export class Branches {
             }
             const entries = await this.recoverRoot?.()
             if (entries === undefined) throw missingBranch(this.topBranchUuid, this.key)
-            const missingRoot = this.topBranch
+            const missingTopBranch = this.topBranch
             this.topBranch = new Branch(null, this)
             this.local.remove(missingRoot)
             try {
@@ -160,8 +160,8 @@ export class Branches {
                     this.local.remove(branch)
                     this.local.dirty.delete(branch)
                 }
-                this.topBranch = missingRoot
-                this.local.add(missingRoot)
+                this.topBranch = missingTopBranch
+                this.local.add(missingTopBranch)
                 throw error
             }
             this.initialized = true

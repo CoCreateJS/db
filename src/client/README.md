@@ -20,7 +20,7 @@ await db.close()
 
 Pass `{ localOnly: true }` as the second argument to return the IndexedDB result without sending the request through Socket. The result reflects records currently cached in this browser replica.
 
-Each organization has a root legend. Named ancestors from `storage`, `database` and `array` select separate local Trees as applicable to the target root. Each Tree keeps UUID-keyed leaves and index branches in the same IndexedDB database. A write commits the leaf and its branch changes together.
+Each organization has a Seed map. Named ancestors from `storage`, `database` and `array` select separate local Trees as applicable to the target Seed. Each Tree keeps UUID-keyed leaves and index branches in the same IndexedDB database. A write commits the leaf and its branch changes together.
 
 The default IndexedDB namespace is `DB.client`. Each organization gets separate config and Tree databases under that prefix. Pass `namespace` to `ClientDB.init()` to isolate another browser replica.
 

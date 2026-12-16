@@ -58,21 +58,21 @@ async function update(object, input, global = {}, origin, definitions, context) 
     return result
 }
 
-function inputs(value, root) {
+function inputs(value, seed) {
     if (value === undefined) return []
     const result = Array.isArray(value) ? value : [value]
-    if (root === 'object') {
+    if (seed === 'object') {
         const records = result.filter(item => typeof item !== 'string')
-        if (records.some(item => !isRecord(item))) throw new TypeError(`${root} must contain objects`)
+        if (records.some(item => !isRecord(item))) throw new TypeError(`${seed} must contain objects`)
         return records
     }
-    if (result.some(item => !isRecord(item))) throw new TypeError(`${root} must contain objects`)
+    if (result.some(item => !isRecord(item))) throw new TypeError(`${seed} must contain objects`)
     return result
 }
 
-function identity(root, value) {
+function identity(seed, value) {
     if (typeof value.uuid === 'string' && value.uuid) return { uuid: value.uuid }
-    if (root !== 'object' && typeof value.name === 'string' && value.name) return { query: { name: value.name } }
+    if (seed !== 'object' && typeof value.name === 'string' && value.name) return { query: { name: value.name } }
 }
 
 function addAwareness(leaf, awareness, parent = false) {
@@ -90,10 +90,10 @@ export default async function execute(request = {}) {
     const response = { ...request }
     delete response.awareness
     const awareness = new Set()
-    const [root, operation] = String(request.execute ?? '').split('.')
+    const [seed, operation] = String(request.execute ?? '').split('.')
     const activity = tree.operation()
     const output = []
-    if (root) response[root] = output
+    if (seed) response[seed] = output
     if (operation === 'update') response.$update = []
     const result = (success, error) => {
         if (pagination) response.filter = {
@@ -110,7 +110,7 @@ export default async function execute(request = {}) {
     }
 
     try {
-        if (!root || !methods.has(operation)) throw new Error(`Unsupported CRUD operation: ${request.execute}`)
+        if (!seed || !methods.has(operation)) throw new Error(`Unsupported CRUD operation: ${request.execute}`)
         const filter = request.filter?.isFilter === false ? undefined : request.filter
         if (filter?.key != null) {
             if (operation !== 'read') throw new Error('Key projection is only supported for reads')
@@ -118,21 +118,21 @@ export default async function execute(request = {}) {
         }
         if (filter?.group != null) groupData([], filter.group)
         const replay = operation === 'update' && Array.isArray(request.$update)
-        const input = replay ? request.$update : request[root]
+        const input = replay ? request.$update : request[seed]
         const global = replay ? undefined : request.$update
         if (replay && (filter || request.upsert || input.some(value => !isRecord(value) || typeof value.uuid !== 'string' || !value.uuid)))
             throw new Error('Mutation replay requires UUIDs without filters or upsert')
         if (operation === 'read' && !filter && isRecord(input) && typeof input.uuid === 'string' && input.uuid) {
             const leaf = await tree.leaves.get(input.uuid)
-            if (leaf && tree.matchesRoot(root, leaf)) {
+            if (leaf && tree.matchesSeed(seed, leaf)) {
                 output.push(project ? project(leaf) : leaf)
                 addAwareness(leaf, awareness, true)
             }
             return result(true)
         }
-        const values = inputs(input, root)
+        const values = inputs(input, seed)
         if (operation === 'create' && filter) throw new Error('Filters are not supported for create')
-        if (root === 'object' && operation === 'update' && !values.length && !global)
+        if (seed === 'object' && operation === 'update' && !values.length && !global)
             return result(true)
 
         if (operation === 'create') {
@@ -153,7 +153,7 @@ export default async function execute(request = {}) {
                     errors.push(...await validateIndexes(value, definitions, { tree: this, request, operation }))
                 rejectValidation(errors)
             }
-            for (const leaf of await tree.createLeaves(root, values, origin)) {
+            for (const leaf of await tree.createLeaves(seed, values, origin)) {
                 output.push(leaf)
                 awareness.add(leaf.parent ?? this.uuid)
             }
@@ -161,13 +161,13 @@ export default async function execute(request = {}) {
         }
 
         if (!filter && !values.length) {
-            if (operation === 'update' && !request.upsert && request[root] === undefined)
-                throw new Error(`${root}.update requires identity or filter`)
+            if (operation === 'update' && !request.upsert && request[seed] === undefined)
+                throw new Error(`${seed}.update requires identity or filter`)
             return result(true)
         }
         const refs = []
         for (const value of values) {
-            const ref = identity(root, value)
+            const ref = identity(seed, value)
             if (ref) refs.push({ value, ref })
         }
         const directUuidOnly = refs.length > 0 && refs.every(item => Boolean(item.ref.uuid))
@@ -234,7 +234,7 @@ export default async function execute(request = {}) {
             const candidates = new Map()
             for (const { ref, value } of refs) {
                 await find(tree, {
-                    root, request, scope, uuid: ref.uuid, query: filterQuery, activity,
+                    seed, request, scope, uuid: ref.uuid, query: filterQuery, activity,
                     predicates: [...(ref.query ? [ref.query] : []), filterQuery],
                     filter: { ...filter, index: 0, startingIndex: 0, limit: 0, sort: [], group: undefined },
                     visit: leaf => { if (!candidates.has(leaf.uuid)) candidates.set(leaf.uuid, { leaf, input: value }) }
@@ -247,7 +247,7 @@ export default async function execute(request = {}) {
         } else if (refs.length) {
             for (const { ref, value } of refs) {
                 await find(tree, {
-                    root, request, scope, uuid: ref.uuid, query: filterQuery, activity,
+                    seed, request, scope, uuid: ref.uuid, query: filterQuery, activity,
                     predicates: [...(ref.query ? [ref.query] : []), ...(filter ? [filterQuery] : [])],
                     filter: { ...filter, index: 0, startingIndex: 0, limit: 0 },
                     visit: leaf => operate(leaf, value), stop: () => stopped && !filter
@@ -256,7 +256,7 @@ export default async function execute(request = {}) {
             }
         } else if (filter) {
             const found = await find(tree, {
-                root, request, scope, query: filterQuery, filter, activity,
+                seed, request, scope, query: filterQuery, filter, activity,
                 visit: leaf => operate(leaf, values[0] ?? {}, true), countMatches: true
             })
             matched = Math.max(matched, found)
@@ -267,7 +267,7 @@ export default async function execute(request = {}) {
             const value = values[0]
             const existing = value.uuid && tree.referenceLeaf(value.uuid)
             if (existing) {
-                if (!tree.matchesRoot(root, existing) || filter) throw new Error('Leaf UUID already exists')
+                if (!tree.matchesSeed(seed, existing) || filter) throw new Error('Leaf UUID already exists')
                 await operate(existing, value)
             } else {
                 const { uuid, $update, ...fields } = value
@@ -276,12 +276,12 @@ export default async function execute(request = {}) {
                     throw new Error('Invalid update')
                 if (uuid !== undefined) candidate.uuid = uuid
                 if (definitions) await validate(candidate, definitions, { tree: this, request, operation: 'create' })
-                const created = await tree.createLeaf(root, candidate, origin)
+                const created = await tree.createLeaf(seed, candidate, origin)
                 output.push(created)
                 awareness.add(created.parent ?? this.uuid)
             }
         } else if (operation === 'update' && matched === 0 && !filter) {
-            throw new Error(refs.length ? `${root} not found` : `${root}.update requires identity or filter`)
+            throw new Error(refs.length ? `${seed} not found` : `${seed}.update requires identity or filter`)
         }
         return result(true)
     } catch (error) {
@@ -300,10 +300,10 @@ export default async function execute(request = {}) {
 }
 
 /** UUID requests stay direct; planned queries arrive fully selected and paginated. */
-async function find(tree, { root, request, scope, uuid, query = {}, predicates, filter = { limit: 0 }, activity, visit, stop = () => false, countMatches = false }) {
+async function find(tree, { seed, request, scope, uuid, query = {}, predicates, filter = { limit: 0 }, activity, visit, stop = () => false, countMatches = false }) {
     if (uuid) {
         const leaf = await tree.leaves.get(uuid)
-        if (!leaf || !tree.matchesRoot(root, leaf)) return 0
+        if (!leaf || !tree.matchesSeed(seed, leaf)) return 0
         for (const predicate of predicates ?? [query]) if (!queryData(leaf, predicate)) return 0
         if (!searchData(leaf, filter.search)) return 0
         await visit(leaf)

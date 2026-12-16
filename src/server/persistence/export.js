@@ -1,6 +1,6 @@
 // Export materialized resources individually, without buffering a dataset.
 export async function exportResources(request, { list, execute, write }) {
-    const { organizationId, root } = request
+    const { organizationId, seed } = request
     const organizations = Array.isArray(organizationId) ? organizationId : [organizationId]
     let count = 0
     async function transfer(resource) {
@@ -12,14 +12,14 @@ export async function exportResources(request, { list, execute, write }) {
     for (const organizationId of organizations) {
         if (typeof organizationId !== 'string' || !organizationId)
             throw new TypeError('Export requires organizationId')
-        await transfer({ organizationId, kind: 'seeds', root: organizationId, uuid: organizationId })
-        const roots = root === undefined ? list({ organizationId, kind: 'seed' }) :
-            Array.isArray(root) ? root : [root]
-        for await (const root of roots) {
-            await transfer({ organizationId, root, kind: 'seed', uuid: root })
+        await transfer({ organizationId, kind: 'seeds', seed: organizationId, uuid: organizationId })
+        const seedUuids = seed === undefined ? list({ organizationId, kind: 'seed' }) :
+            Array.isArray(seed) ? seed : [seed]
+        for await (const seedUuid of seedUuids) {
+            await transfer({ organizationId, seed: seedUuid, kind: 'seed', uuid: seedUuid })
             for (const kind of ['branch', 'root', 'leaf']) {
-                for await (const uuid of list({ organizationId, root, kind }))
-                    await transfer({ organizationId, root, kind, uuid })
+                for await (const uuid of list({ organizationId, seed: seedUuid, kind }))
+                    await transfer({ organizationId, seed: seedUuid, kind, uuid })
             }
         }
     }

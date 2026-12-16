@@ -117,7 +117,7 @@ if (process.argv[2] === '--crud-child') {
     }
     const init = persistenceModule.init
     const directory = await mkdtemp(join(tmpdir(),'cocreate-oplog-iteration-')); roots.add(directory)
-    const scope = { organizationId:'bench-org', primary:'bench-root', kind:'leaf' }
+    const scope = { organizationId:'bench-org', seed:'bench-seed', kind:'leaf' }
     const request = i => ({ ...scope, operation:'write', uuid:`leaf-${i}`, data:JSON.stringify({i,value:'x'.repeat(48)}) })
     const latencies=[]
     let releaseMaterialization, materializationBlockedResolve
@@ -137,7 +137,7 @@ if (process.argv[2] === '--crud-child') {
     try {
         let persistence, started, records=count, submissionsMs
         if (mode === 'materialize-only') {
-            const logDir=join(directory,scope.organizationId,scope.primary,'log')
+            const logDir=join(directory,scope.organizationId,scope.seed,'log')
             await mkdir(logDir,{recursive:true})
             const chunks=[]
             for(let i=0;i<count;i++) {

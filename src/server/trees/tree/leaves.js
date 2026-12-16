@@ -279,7 +279,7 @@ async function updateScalarLeaf(object,patch,targets,origin,reconciliation){
     for(const path of targets){
         const first=path.split(/[.[]/,1)[0]
         if(['uuid','parent','_tree'].includes(first))throw Error('immutable identity')
-        if(object[STRUCTURAL]&&first==='name')throw Error('Root rename not supported yet')
+        if(object[STRUCTURAL]&&first==='name')throw Error('Seed rename not supported yet')
     }
     targets = [...new Set([...targets, 'updated'])]
     if (object[RESTORE]) await object[RESTORE]([...valuesAtTargets(object, targets).keys()])
@@ -290,7 +290,7 @@ async function updateScalarLeaf(object,patch,targets,origin,reconciliation){
     }
     const current = valuesAtTargets(object, targets)
     if(createUpdate(object,patch)===false)throw Error('Invalid update')
-    if(object[STRUCTURAL]&&object.name!==identity.name)throw Error('Root rename not supported yet')
+    if(object[STRUCTURAL]&&object.name!==identity.name)throw Error('Seed rename not supported yet')
     if(object.uuid!==identity.uuid||object.parent!==identity.parent||object._tree!==identity._tree)throw Error('immutable identity')
     const after=valuesAtTargets(object,targets),candidates=new Set([...before.keys(),...after.keys()]),changed=[]
     if (sameValues(current, after)) return object
@@ -331,12 +331,12 @@ export async function updateLeaf(object,patch,origin,reconciliation){
         for (const path of paths) {
             const first=path.replace(/\[(\d+)\]/g,'.$1').split('.')[0]
             if(['uuid','parent','_tree'].includes(first))throw Error('immutable identity')
-            if(object[STRUCTURAL]&&first==='name')throw Error('Root rename not supported yet')
+            if(object[STRUCTURAL]&&first==='name')throw Error('Seed rename not supported yet')
         }
     }
     const current = paths(object)
     if(createUpdate(object,patch)===false)throw Error('Invalid update')
-    if(object[STRUCTURAL]&&object.name!==identity.name)throw Error("Root rename not supported yet")
+    if(object[STRUCTURAL]&&object.name!==identity.name)throw Error("Seed rename not supported yet")
     if(object.uuid!==identity.uuid||object.parent!==identity.parent||object._tree!==identity._tree)throw Error('immutable identity')
     pruneUndefined(object);const after=paths(object),index=object[INDEX],changed=[],before=new Map()
     for(const key of Object.keys(index)){

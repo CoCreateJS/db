@@ -179,7 +179,7 @@ test('cold indexed query hydrates only the requested page and never writes or re
         assert.equal(accessed.filter(request => request.operation === 'read' && paths.has(request.path)).length, 3)
         assert.equal(accessed.some(request => request.operation === 'write' || request.operation === 'delete'), false)
         assert.equal(tree.pendingIndexCount, 0)
-        const unused = tree.config.indexes.filter(route => route.primary === primary && ['profile.city', 'optional', 'tags[0]', 'mixed'].includes(route.key))
+        const unused = tree.config.indexes.filter(route => route.seed === primary && ['profile.city', 'optional', 'tags[0]', 'mixed'].includes(route.key))
         assert.ok(unused.every(route => !accessed.some(request => request.path === `branch/${route.uuid}.json`)))
     } finally { await tree.close() }
 })
@@ -238,7 +238,7 @@ test('active reads protect their primary Tree, concurrent counts release indepen
     } finally { release(); await slow; await tree.close() }
 })
 
-test('partially scoped plans retain root constraints and OR deduplicates before pagination', async () => {
+test('partially scoped plans retain Seed constraints and OR deduplicates before pagination', async () => {
     const { tree, values } = await fixture(12)
     try {
         await tree.execute({ ...scope, storage: 'other', execute: 'object.create', object: { rank: 0, team: 'blue' } })
@@ -382,7 +382,7 @@ test('filtered mutations retain their UUID selection while background indexing m
     } finally { await tree.close() }
 })
 
-test('unwrapped index cursors keep mixed-root scope and exact counts hot and cold', async () => {
+test('unwrapped index cursors keep mixed-Seed scope and exact counts hot and cold', async () => {
     const persistence = new MemoryDisk()
     const tree = await createTestTree({ persistence, size: 4, leafSize: 4 })
     const object = Array.from({ length: 24 }, (_, i) => ({ uuid: `scoped-${i}`, team: 'same', rank: i }))
