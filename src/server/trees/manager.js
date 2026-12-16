@@ -20,7 +20,7 @@ const cancelDefer = deferred => {
     else globalThis.clearTimeout(deferred.handle)
 }
 
-function indexTree(tree, size, leafSize, entry, local, leaves, rootRefs) {
+function indexTree(tree, size, leafSize, rootSize, entry, local, leaves, rootRefs) {
     const valueType = type(entry.value)
     let types = tree.get(entry.key)
     if (!types) tree.set(entry.key, types = new Map())
@@ -31,13 +31,14 @@ function indexTree(tree, size, leafSize, entry, local, leaves, rootRefs) {
         index = new Branches(size, local, entry.key, leafSize,
             rootDirectory ? undefined : rootRef?.uuid,
             { independent: !rootRef || rootDirectory })
+        index.rootSize = rootSize
         types.set(valueType, index)
         index.rootRef = rootRef ?? { key: entry.key, type: valueType, uuid: index.topBranch?.uuid }
         if (!rootRef) rootRefs.push(index.rootRef)
         index.valueType = valueType
         index.resolveLeaf = async id => await leaves.get(id)
         if (!rootRef) {
-            const directory = new Root(index.rootSize ?? 5120, local).bindSource(index)
+            const directory = new Root(rootSize, local).bindSource(index)
             index.rootRef.uuid = directory.topBranch.uuid
             index.rootRef.kind = 'root'
         }
@@ -45,21 +46,21 @@ function indexTree(tree, size, leafSize, entry, local, leaves, rootRefs) {
     return index
 }
 
-async function insertEntry(tree, size, leafSize, entry, local, leaves, rootRefs) {
-    const index = indexTree(tree, size, leafSize, entry, local, leaves, rootRefs)
+async function insertEntry(tree, size, leafSize, rootSize, entry, local, leaves, rootRefs) {
+    const index = indexTree(tree, size, leafSize, rootSize, entry, local, leaves, rootRefs)
     await attachDirectory(index)
     await entry.insert(index)
 }
 
-export async function attachDirectory(index, size = index.rootSize ?? 5120) {
+export async function attachDirectory(index) {
     if (index.directory) return index.directory
     index.directoryInitializing ??= index.rootRef?.kind === 'root'
-        ? new Root(size, index.local, index.rootRef.uuid).restoreSource(index, index.rootRef)
-        : new Root(size, index.local).attach(index)
+        ? new Root(index.rootSize, index.local, index.rootRef.uuid).restoreSource(index, index.rootRef)
+        : new Root(index.rootSize, index.local).attach(index)
     return index.directoryInitializing
 }
 
-export async function createManager({ db, owner, size = 1024, leafSize = size, onIdle = () => {} }) {
+export async function createManager({ db, owner, size = 1024, leafSize = size, rootSize = db.config.rootSize, onIdle = () => {} }) {
     const pendingChanges = Object.create(null)
     const inFlight = Object.create(null)
     let queuedCount = 0
@@ -124,6 +125,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         const rootDirectory = rootRef.kind === 'root'
         const tree = new Branches(size, db.local, rootRef.key, leafSize,
             rootDirectory ? undefined : rootRef.uuid, { independent: rootDirectory })
+        tree.rootSize = rootSize
         tree.rootRef = rootRef
         tree.valueType = rootRef.type
         tree.resolveLeaf = async id => await db.leaves.get(id)
@@ -139,11 +141,11 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         if (!types) fields.set(rootRef.key, types = new Map())
         types.set(rootRef.type,tree)
     }
-    const insert = entry => insertEntry(db.tree, size, leafSize, entry, db.local, db.leaves, db.config.indexes)
+    const insert = entry => insertEntry(db.tree, size, leafSize, rootSize, entry, db.local, db.leaves, db.config.indexes)
     async function insertEntries(entries) {
         const batches = new Map()
         for (const entry of entries) {
-            const index = indexTree(db.tree, size, leafSize, entry, db.local, db.leaves, db.config.indexes)
+            const index = indexTree(db.tree, size, leafSize, rootSize, entry, db.local, db.leaves, db.config.indexes)
             let batch = batches.get(index)
             if (!batch) batches.set(index, batch = [])
             batch.push(entry)
