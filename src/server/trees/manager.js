@@ -102,23 +102,17 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, r
         indexCount = db.config.indexes.length
         return changed
     }
-    async function submit(request) {
-        const result = await owner.persistence.execute({ organizationId: owner.organizationId ?? owner.uuid,
+    function submit(request) {
+        owner.persistence.execute({ organizationId: owner.organizationId ?? owner.uuid,
             seed: owner.uuid, seeds: owner.seeds, path: owner.path, ...request })
-        if (result?.accepted === false || result?.success === false)
-            throw Error('Persistence handoff failed: ' + request.uuid)
     }
-    async function storeChanges(leaves, branches, config) {
-        const pending = []
-        for (const uuid in leaves) pending.push(submit({ ...leaves[uuid], kind: 'leaf', uuid }))
-        for (const uuid in branches) pending.push(submit({ kind: 'branch', ...branches[uuid], uuid }))
+    function storeChanges(leaves, branches, config) {
+        for (const uuid in leaves) submit({ ...leaves[uuid], kind: 'leaf', uuid })
+        for (const uuid in branches) submit({ kind: 'branch', ...branches[uuid], uuid })
         if (config) {
             db.config.updated = { on: Date.now() }
-            pending.push(submit({ operation: 'write', kind: 'seed', uuid: owner.uuid, revision: touchRevision(db.config), data: db.config }))
+            submit({ operation: 'write', kind: 'seed', uuid: owner.uuid, revision: touchRevision(db.config), data: db.config })
         }
-        const results = await Promise.allSettled(pending)
-        const failed = results.find(result => result.status === 'rejected')
-        if (failed) throw failed.reason
     }
     for (const rootRef of db.config.indexes) {
         if (!rootRef || typeof rootRef.key !== 'string' || typeof rootRef.type !== 'string' || typeof rootRef.uuid !== 'string') throw Error('Invalid root reference')
@@ -133,7 +127,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, r
             tree.recoverRoot = () => recoverIndex(rootRef)
             tree.persistRoot = async () => {
                 syncRootRef(tree)
-                await storeChanges(undefined, db.local.takeChanges(tree), configurationChanged())
+                storeChanges(undefined, db.local.takeChanges(tree), configurationChanged())
             }
         }
         const fields = db.tree
@@ -233,7 +227,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, r
                 leaves[leaf.uuid] = { operation: record.operation, revision: record.revision, ...record.origin,
                     ...(record.operation === 'write' ? { data: leaf } : {}) }
             }
-            await storeChanges(leaves, db.local?.takeChanges(), configurationChanged())
+            storeChanges(leaves, db.local?.takeChanges(), configurationChanged())
             indexed = true
         } catch (error) {
             for (const {leaf,record} of batch) enqueue(leaf, record, true)
@@ -363,7 +357,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, r
         syncRootRefs()
         const branches = db.local?.takeChanges()
         const config = configurationChanged()
-        await storeChanges(undefined, branches, config)
+        storeChanges(undefined, branches, config)
     }
 
     async function visitRange(key, valueType, { min, max, branchUuid } = {}, visit) {
@@ -531,7 +525,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, r
                 db.config.seeds = structuredClone(seeds)
                 configurationDirty = true
                 touchRevision(db.config)
-                await storeChanges(undefined, undefined, configurationChanged())
+                storeChanges(undefined, undefined, configurationChanged())
             } finally { await activity.release() }
         },
         restoreLeaf, close, pendingIndex, get indexError() { return indexError }, operation: beginOperation, readIndex, getRootRefs }
