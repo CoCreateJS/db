@@ -322,7 +322,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
             const rootBranch = index?.initialized ? index.rootBranch : undefined
             if (index?.directory?.independent) return { ...rootBranchRef, primary: owner.uuid,
                 ...index.directory.metadata(),
-                ...(includeBranches && { branches: [...index.directory.references.values()].map(({uuid,length,firstValue,lastValue,firstUuid,lastUuid}) => ({uuid,length,firstValue,lastValue,firstUuid,lastUuid})) }) }
+                ...(includeBranches && { branches: [...index.directory.terminals.values()].map(branch => branch.directoryEntry).map(({uuid,length,firstValue,lastValue,firstUuid,lastUuid}) => ({uuid,length,firstValue,lastValue,firstUuid,lastUuid})) }) }
             return { ...rootBranchRef, primary: owner.uuid,
                 count: rootBranch?.length ?? rootBranchRef.count,
                 min: rootBranch ? rootBranch.firstValue : rootBranchRef.min,
