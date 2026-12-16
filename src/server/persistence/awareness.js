@@ -1,20 +1,20 @@
 import { createHash } from 'node:crypto'
 
-const awarenessArrays = ['roots', 'root', 'branch', 'leaf']
+const awarenessArrays = ['seeds', 'seed', 'branch', 'leaf']
 const awarenessArray = ({ kind }) => awarenessArrays.includes(kind) ? kind : undefined
 const awarenessUuid = (...identity) => 'awareness-' + createHash('sha256')
     .update(JSON.stringify(identity)).digest('hex').slice(0, 32)
 
 const awarenessAddress = Object.freeze({ storage: 'system', database: 'awareness' })
 
-function isAwarenessResource({ roots }) {
-    return roots?.storage === awarenessAddress.storage &&
-        (roots.database === undefined || roots.database === awarenessAddress.database)
+function isAwarenessResource({ seeds }) {
+    return seeds?.storage === awarenessAddress.storage &&
+        (seeds.database === undefined || seeds.database === awarenessAddress.database)
 }
 
 // Resolving awareness itself traverses the shared top-level hierarchy.
-function isSharedHierarchyRead({ operation, roots, kind }) {
-    return operation === 'read' && (kind === 'roots' || (roots && Object.keys(roots).length === 0))
+function isSharedHierarchyRead({ operation, seeds, kind }) {
+    return operation === 'read' && (kind === 'seeds' || (seeds && Object.keys(seeds).length === 0))
 }
 
 export async function dbAwareness(execute, server, request) {
