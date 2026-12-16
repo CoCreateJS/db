@@ -51,6 +51,25 @@ export default class Root extends Branches {
 
     async updateTerminal(branch, active = true) {
         const previous = branch.directoryEntry
+        if (previous && active && !branch.branches && branch.length &&
+            Object.is(previous.firstValue, branch.firstValue) &&
+            previous.firstUuid === branch.firstUuid &&
+            previous.index && !previous.index.onDisk &&
+            previous.index.entries?.some(([, entries]) => entries.includes(previous))) {
+            const reference = branch.reference()
+            const delta = reference.length - previous.length
+            if (delta || !Object.is(previous.lastValue, reference.lastValue) ||
+                previous.lastUuid !== reference.lastUuid) {
+                Object.assign(previous, reference)
+                this.entryCount += delta
+                previous.index.refreshBounds()
+            }
+            this.source.changedBranches.delete(branch)
+            let node = await this.topBranch.toMemory()
+            while (node.branches) node = await this.resolveChild(node, node.branches.length - 1)
+            this.maximum = node.entries.at(-1)?.[1].at(-1)?.lastValue
+            return
+        }
         if (previous) {
             await this.remove(previous)
             this.entryCount -= previous.length
