@@ -111,7 +111,7 @@ class Branch {
         this.lastValue=this.branches ? last?.lastValue : this.entries.at(-1)?.[0]
         this.firstUuid=this.branches ? first?.firstUuid : entryUuid(this.entries[0]?.[1][0] ?? {})
         this.lastUuid=this.branches ? last?.lastUuid : entryUuid(this.entries.at(-1)?.[1].at(-1) ?? {})
-        this.tree?.changedBranches?.add(this)
+        if (this.tree?.directory) this.tree.changedBranches.add(this)
     }
     refresh(creating = false){
         this.length=this.branches ? this.branches.reduce((n,p)=>n+p.length,0) : this.entries.reduce((n,g)=>n+g[1].length,0)
@@ -361,7 +361,7 @@ export class Branches {
             return
         }
         let p=node
-        while(p){p.refresh();const parent=p.parent;if(!p.length&&parent){parent.branches.splice(parent.branches.indexOf(p),1);await this.local?.discard(p);this.changedBranches.add(p);if(!p.branches&&this.directory)await this.directory.updateTerminal(p, false);p.parent=null;p.parentUuid=null}p=parent}
+        while(p){p.refresh();const parent=p.parent;if(!p.length&&parent){parent.branches.splice(parent.branches.indexOf(p),1);await this.local?.discard(p);if(this.directory)this.changedBranches.add(p);if(!p.branches&&this.directory)await this.directory.updateTerminal(p, false);p.parent=null;p.parentUuid=null}p=parent}
         while(this.rootBranch.branches?.length===1){const old=this.rootBranch;this.rootBranch=await this.resolveChild(old,0);this.rootBranch.parent=null;this.rootBranch.parentUuid=null;this.rootBranch.refreshBounds();await this.local?.discard(old)}
         if(!this.rootBranch.length){if(this.directory)await this.directory.updateTerminal(this.rootBranch, false);await this.local?.discard(this.rootBranch);this.rootBranch=new Branch(null,this)}
         await this.onBranchesChanged?.()
