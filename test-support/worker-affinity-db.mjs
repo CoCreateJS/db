@@ -9,6 +9,7 @@ import { join, resolve } from 'node:path'
 import { init as initPersistence } from '../src/server/persistence/index.js'
 import DB from '../src/server/index.js'
 import { databaseRuntimes } from '../src/server/context.js'
+import { treeContexts } from '../src/server/trees/tree/context.js'
 import { IdempotentOperationLedger } from './idempotent-operation-ledger.mjs'
 import { nodeMemory } from '../test/benchmarks/shared/node-memory.mjs'
 import { waitForIndex } from '../test/benchmarks/shared/wait-for-index.mjs'
@@ -86,7 +87,8 @@ const persistence = adapter ? { async idle() { await adapter.idle?.() }, execute
         persistenceStats.outstandingRequestsByKind[key] = (persistenceStats.outstandingRequestsByKind[key] ?? 0) + 1
         persistenceStats.submittedRequestsByKind[key] = (persistenceStats.submittedRequestsByKind[key] ?? 0) + 1
         if (request.operation === 'write') {
-            const bytes = Buffer.byteLength(typeof request.data === 'string' ? request.data : JSON.stringify(request.data ?? null))
+            const data = request.data && typeof request.data.getData === 'function' ? request.data.getData() : request.data
+            const bytes = Buffer.byteLength(typeof data === 'string' ? data : JSON.stringify(data ?? null))
             persistenceStats.submittedWriteBytes += bytes
             persistenceStats.submittedWriteBytesByKind[key] = (persistenceStats.submittedWriteBytesByKind[key] ?? 0) + bytes
         }
@@ -136,14 +138,28 @@ if (platformOrganizationId) host.organizationId = platformOrganizationId
 host.workerId = workerId
 host.isPrimary = false
 host.isWorker = true
-const db = await DB.init(host, { prompt: false, persistence: persistence ?? false, size: 64,
+const indexingErrors = []
+const db = await DB.init(host, { prompt: false, persistence: persistence ?? false,
+    onError: error => indexingErrors.push(error),
     config: {
         ...(bootstrapSeeds ? { seeds: bootstrapSeeds } : {}),
-        ...(configuredPersistenceRoot ? { path: persistenceDirectory } : {}), memory: {
+        ...(configuredPersistenceRoot ? { persistence: { path: persistenceDirectory } } : {}),
+        root: { length: 64 }, capacity: {
         rejectAt: Number(process.env.BENCH_MEMORY_REJECT_AT ?? 85),
         resumeAt: Number(process.env.BENCH_MEMORY_RESUME_AT ?? 80)
     } } })
 const runtime = databaseRuntimes.get(db)
+const indexRuntime = {
+    get pendingIndexCount() { return runtime.pendingIndexCount },
+    get indexError() {
+        if (indexingErrors.length) return indexingErrors[0]
+        for (const organization of runtime.trees.organizations.values())
+            for (const tree of organization.trees.values()) {
+                const error = treeContexts.get(tree)?.indexError
+                if (error) return error
+            }
+    }
+}
 const sendEnvelope = request => {
     if (request?.organizationId !== organizationId)
         throw new Error(`Worker ${workerId} must send organizationId ${organizationId} on every DB envelope`)
@@ -161,12 +177,17 @@ const fail = (message, error) => process.send?.({ requestId: message.requestId, 
     error: { message: error.message || String(error), stack: error.stack,
         code: error.errorCode ?? error.code ?? 'WORKER_OPERATION_FAILED', retryable: error.retryable === true,
         capacity: error.capacity, operationId: message.operationId } })
-const snapshot = (queueDetails = true) => ({ workerId, organizationId, records: recordCount, pid: process.pid,
+const snapshot = (queueDetails = true) => {
+    const indexError = indexRuntime.indexError
+    const errors = indexError && !indexingErrors.includes(indexError) ? [...indexingErrors, indexError] : indexingErrors
+    return { workerId, organizationId, records: recordCount, pid: process.pid,
     acknowledgedRecords,
     pendingIndexCount: runtime.pendingIndexCount, pendingPersistenceCount: persistenceStats.outstandingRequests,
+    indexingErrors: errors.map(error => ({ message: error.message, stack: error.stack })),
     memory: process.memoryUsage(), peakRssBytes: process.resourceUsage().maxRSS * (process.platform === 'darwin' ? 1 : 1024),
     gc: { ...gc }, cpuUsage: process.cpuUsage(cpuStart), dbMemory: { ...runtime.memory }, persistenceRequests: persistenceSnapshot(queueDetails), uuidInputs: { ...uuidInputs },
-    identityInputs: { ...identityInputs }, filesystem: structuredClone(filesystemStats) })
+    identityInputs: { ...identityInputs }, filesystem: structuredClone(filesystemStats) }
+}
 
 const telemetry = setInterval(() => host.emit('telemetry', {
     data: { serverId: host.id, workerId, timestamp: Date.now(), memory: nodeMemory() }
@@ -242,15 +263,17 @@ process.on('message', async message => {
                 pendingIndexCount: runtime.pendingIndexCount, pendingPersistenceCount: persistenceStats.outstandingRequests })
         }
         if (message.type === 'drainIndex') {
+            if (indexingErrors.length) throw indexingErrors[0]
             const pendingBefore = runtime.pendingIndexCount
             const started = performance.now()
-            await waitForIndex(runtime, { timeoutMs: Number(process.env.BENCH_INDEX_TIMEOUT_MS ?? 1200000), progressMs: 0 })
+            await waitForIndex(indexRuntime, { timeoutMs: Number(process.env.BENCH_INDEX_TIMEOUT_MS ?? 1200000), progressMs: 0 })
+            if (indexingErrors.length) throw indexingErrors[0]
             return send(message, { ...snapshot(), pendingBefore, drainMs: performance.now() - started })
         }
         if (message.type === 'drainPersistence') {
             const pendingBefore = persistenceStats.outstandingRequests
             const started = performance.now()
-            await waitForIndex(runtime, { timeoutMs: Number(process.env.BENCH_PERSISTENCE_DRAIN_TIMEOUT_MS ?? 3600000) })
+            await waitForIndex(indexRuntime, { timeoutMs: Number(process.env.BENCH_PERSISTENCE_DRAIN_TIMEOUT_MS ?? 3600000) })
             await adapter?.idle?.()
             return send(message, { ...snapshot(), pendingBefore, drainMs: performance.now() - started })
         }

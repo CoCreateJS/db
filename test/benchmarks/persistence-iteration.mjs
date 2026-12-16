@@ -35,7 +35,7 @@ if (process.argv[2] === '--crud-child') {
     ])
     const directory = await mkdtemp(join(tmpdir(), 'cocreate-iteration-crud-'))
     const scope = { ...lifecycleRoot(count), storage: 'bench', database: 'app', array: 'records' }
-    let db = await DB.init({}, { prompt: false, config: { persistencePath: directory }, size: 64 })
+    let db = await DB.init({}, { prompt: false, config: { persistence: { path: directory }, root: { length: 64 } } })
     const latencies = [], ids = Array.from({ length: 100 }, (_, i) => benchmarkUuid(i))
     const request = (execute, object) => db.execute({ ...scope, execute, object })
     const valid = response => { assert.equal(response?.success, true, response?.error?.join('; ')); return response }
@@ -48,7 +48,7 @@ if (process.argv[2] === '--crud-child') {
             while (runtime.pendingIndexCount) await new Promise(resolve => setTimeout(resolve, 1))
             await closeForBenchmark(db)
             // Use a fresh instance to ensure the measured requests use fully initialized resident data.
-            const reopened = await DB.init({}, { prompt: false, config: { persistencePath: directory }, size: 64 })
+            const reopened = await DB.init({}, { prompt: false, config: { persistence: { path: directory }, root: { length: 64 } } })
             db = reopened
         }
         const invoke = async i => {

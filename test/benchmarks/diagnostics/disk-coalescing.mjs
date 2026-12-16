@@ -73,7 +73,7 @@ async function child() {
         else metric.completed++
         return result
     } }
-    const db = await createRuntime({}, { persistence, size: 64 })
+    const db = await createRuntime({}, { persistence, config: { root: { length: 64 } } })
     const scope = lifecycleRoot(records), phases = []
     const send = async request => {
         const result = await db.execute({ ...scope, ...request })

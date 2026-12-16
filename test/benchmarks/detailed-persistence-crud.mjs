@@ -169,7 +169,7 @@ async function loadDatabase(repo, directory, organizationId, persistenceMode = '
     const contextSource = pathToFileURL(join(repo, 'src/server/context.js')).href
     const [{ default: DB }, { databaseRuntimes }] = await Promise.all([import(source), import(contextSource)])
     let persistence, trace
-    const config = { persistencePath: directory, ...(persistenceMode === 'disabled' ? { persistence: false } : {}) }
+    const config = { persistence: { path: directory, ...(persistenceMode === 'disabled' ? { enabled: false } : {}) } }
     if (persistenceMode !== 'disabled') {
         let persistenceSource
         try {
@@ -205,7 +205,7 @@ async function loadDatabase(repo, directory, organizationId, persistenceMode = '
             if (error.code !== 'ENOENT') throw error
         }
     }
-    const db = await DB.init({}, { prompt: false, config, ...(persistenceMode === 'disabled' ? {} : { persistence }), size: 64 })
+    const db = await DB.init({}, { prompt: false, config: { ...config, root: { length: 64 } }, ...(persistenceMode === 'disabled' ? {} : { persistence }) })
     const runtime = databaseRuntimes.get(db)
     if (trace) runtime.persistenceTrace = trace
     return { db, runtime, organizationId, persistenceTrace: trace }

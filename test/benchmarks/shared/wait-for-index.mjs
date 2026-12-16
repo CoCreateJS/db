@@ -2,7 +2,9 @@
 export async function waitForIndex(resource, { timeoutMs = Number(process.env.BENCH_INDEX_TIMEOUT_MS ?? 30_000), progressMs = Number(process.env.BENCH_INDEX_PROGRESS_MS ?? 0) } = {}) {
     const started = Date.now()
     let lastProgress = started
-    while (resource?.pendingIndexCount) {
+    while (true) {
+        if (resource?.indexError) throw resource.indexError
+        if (!resource?.pendingIndexCount) return
         const now = Date.now()
         const pending = resource.pendingIndexCount
         if (timeoutMs > 0 && now - started >= timeoutMs)

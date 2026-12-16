@@ -99,8 +99,8 @@ async function measuredQuery(runtime, base, { label, filter, expectedCount, expe
 
 async function runQueryFixture(name, records, groupKey, expectedProjection) {
     const runtime = await createRuntime(undefined, {
-        persistence: false, mode: 'adaptive', size: 64,
-        config: { persistence: false }
+        persistence: false, mode: 'adaptive',
+        config: { persistence: { enabled: false }, root: { length: 64 } }
     })
     const base = { ...scope, array: name }
     try {
@@ -154,8 +154,8 @@ async function runAffinityFixture() {
     const records = createServerAffinityFixture()
     const expected = leastLoadedServers(records)
     const runtime = await createRuntime(undefined, {
-        persistence: false, mode: 'adaptive', size: 64,
-        config: { persistence: false }
+        persistence: false, mode: 'adaptive',
+        config: { persistence: { enabled: false }, root: { length: 64 } }
     })
     const base = { ...scope, array: 'servers' }
     try {

@@ -66,7 +66,7 @@ async function openDb(counter) {
     const persistence = await initPersistence({ directory: dataDir, workerId: 0 })
     const tracked = counter.track(persistence)
     const db = await createRuntime(undefined, { persistence: tracked, seeds: seedConfig,
-        size: 64, leafSize: 64, mode: 'adaptive' })
+        config: { branch: { length: 64 }, root: { length: 64 } }, mode: 'adaptive' })
     return { db, runtime: db, persistence }
 }
 

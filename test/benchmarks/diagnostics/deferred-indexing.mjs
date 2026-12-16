@@ -21,7 +21,7 @@ const outputDir = resolve(process.env.BENCH_OUTPUT_DIR ?? join(here, 'results'))
 const outputFile = join(outputDir, `deferred-indexing-${runId}.json`)
 const directory = join(tmpdir(), `cocreatedb-deferred-${process.pid}-${Date.now()}`)
 const root = lifecycleRoot(size)
-const db = await createRuntime({}, { config: { persistencePath: directory }, mode: 'adaptive', size: 64 })
+const db = await createRuntime({}, { config: { persistence: { path: directory }, root: { length: 64 } }, mode: 'adaptive' })
 const send = (method, extra) => db.execute({ ...root, execute: `object.${method}`, ...extra })
 const percentile = (values, ratio) => {
     const sorted = [...values].sort((a, b) => a - b)

@@ -55,7 +55,7 @@ async function runOne(size, runIndex, outputFile, uuidMode) {
     try {
         const persistence = await Disk.init({ directory })
         db = await createRuntime(undefined, {
-            prompt: false, persistence, size: 64
+            prompt: false, persistence, config: { root: { length: 64 } }
         })
         const send = request => db.execute(request)
 

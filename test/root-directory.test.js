@@ -1,7 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Branches } from '../src/server/trees/tree/branches.js'
+import { Branches, BranchStorage } from '../src/server/trees/tree/branches.js'
 import Root from '../src/server/trees/tree/root.js'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { init as initPersistence } from '../src/server/persistence/index.js'
 
 function fixture() {
     const index = new Branches(8, null, 'value', 4, undefined, { independent: true })
@@ -9,6 +13,22 @@ function fixture() {
     return { index, root }
 }
 const entry = (value, id = value) => ({ value, uuid: String(id).padStart(8, '0') })
+const persistenceIdentity = { organizationId: 'root-test-org', seed: 'root-test-seed' }
+function persistedBranches(persistence) {
+    return new BranchStorage(request => persistence.execute({ ...persistenceIdentity, ...request,
+        ...(request.operation === 'read' ? { structured: true } : {}) }),
+        () => undefined, {
+            serializeEntry: entry => ({ uuid: entry.uuid }),
+            restoreEntry: (reference, index, value) => ({ uuid: reference.uuid ?? reference, value, index, tree: index.tree })
+        })
+}
+async function persistBranches(persistence, local, indexes) {
+    const changes = Object.create(null)
+    for (const index of indexes) Object.assign(changes, local.takeChanges(index))
+    for (const [uuid, request] of Object.entries(changes))
+        await persistence.execute({ ...persistenceIdentity, ...request, uuid })
+    await persistence.idle()
+}
 async function collect(index, min, max) {
     const result = []
     for await (const item of index.scan(min, max)) result.push(item.value)
@@ -150,4 +170,80 @@ test('root byte capacity uses the shared split policy', async () => {
     await root.insert(entry(2))
     assert.ok(root.topBranch.branches)
     assert.deepEqual(await collect(root), [1, 2])
+})
+
+test('persisted byte metadata triggers natural Branch and Root splits and keeps oversized singletons intact', async t => {
+    const directory = await mkdtemp(join(tmpdir(), 'cocreate-root-bytes-'))
+    t.after(() => rm(directory, { recursive: true, force: true }))
+    const persistence = await initPersistence({ directory, onError: error => { throw error } })
+    const local = persistedBranches(persistence)
+    const index = new Branches(100, local, 'value', 100, undefined, { independent: true })
+    index.capacity.bytes = 1
+    const root = new Root({ length: 100, bytes: 1 }, local).bindSource(index)
+
+    await index.insert(entry(5, 'a'))
+    await persistBranches(persistence, local, [index, root])
+    const terminal = [...local.resident.values()].find(branch => branch.tree === index && !branch.branches)
+    assert.ok(terminal?.bytes > 1, 'the persistence serializer recorded actual Branch bytes')
+    assert.ok(root.topBranch.bytes > 1, 'the persistence serializer recorded actual Root bytes')
+    assert.equal(terminal.branches, undefined, 'one oversized entry remains a singleton')
+    assert.equal(root.topBranch.branches, undefined, 'one oversized directory reference remains a singleton')
+
+    await index.insert(entry(5, 'b'))
+    assert.equal((await root.references()).length, 2, 'the observed Branch byte size triggers splitting on the next insertion')
+    assert.ok(root.topBranch.branches, 'the observed Root byte size triggers splitting on the next reconciliation')
+    assert.deepEqual(await collect(index, 5, 5), [5, 5])
+    assert.ok((await root.references()).every(reference => reference.length >= 1), 'splitting preserves minimum page cardinality')
+    await persistBranches(persistence, local, [index, root])
+})
+
+test('combined length and byte limits split on the first reached threshold', async t => {
+    const directory = await mkdtemp(join(tmpdir(), 'cocreate-root-combined-capacity-'))
+    t.after(() => rm(directory, { recursive: true, force: true }))
+    const persistence = await initPersistence({ directory, onError: error => { throw error } })
+
+    const byteLocal = persistedBranches(persistence)
+    const byteFirst = new Branches(100, byteLocal, 'byte-first', 100, undefined, { independent: true })
+    byteFirst.capacity.bytes = 1
+    const byteRoot = new Root({ length: 100, bytes: 0 }, byteLocal).bindSource(byteFirst)
+    await byteFirst.insert(entry(1, 'a'))
+    await persistBranches(persistence, byteLocal, [byteFirst, byteRoot])
+    await byteFirst.insert(entry(2, 'b'))
+    assert.equal((await byteRoot.references()).length, 2, 'byte capacity is reached before the length capacity')
+
+    const lengthLocal = persistedBranches(persistence)
+    const lengthFirst = new Branches(100, lengthLocal, 'length-first', 2, undefined, { independent: true })
+    lengthFirst.capacity.bytes = 1_000_000
+    const lengthRoot = new Root({ length: 100, bytes: 0 }, lengthLocal).bindSource(lengthFirst)
+    await lengthFirst.insert(entry(1, 'a'))
+    await persistBranches(persistence, lengthLocal, [lengthFirst, lengthRoot])
+    await lengthFirst.insert(entry(2, 'b'))
+    assert.equal((await lengthRoot.references()).length, 1, 'the byte capacity alone has not split the Branch')
+    await lengthFirst.insert(entry(3, 'c'))
+    assert.equal((await lengthRoot.references()).length, 2, 'length capacity is reached first when byte capacity is high')
+})
+
+test('cold Root pages preserve duplicate boundary ordering and exact UUID lookup', async t => {
+    const directory = await mkdtemp(join(tmpdir(), 'cocreate-root-cold-duplicates-'))
+    t.after(() => rm(directory, { recursive: true, force: true }))
+    const persistence = await initPersistence({ directory, onError: error => { throw error } })
+    const local = persistedBranches(persistence)
+    const index = new Branches(3, local, 'value', 3)
+    const root = new Root(3, local).bindSource(index)
+    const entries = Array.from({ length: 60 }, (_, i) => entry(5, `id-${String(i).padStart(3, '0')}`))
+    for (const item of entries) {
+        await index.insert(item)
+        await persistBranches(persistence, local, [index, root])
+    }
+
+    const coldLocal = persistedBranches(persistence)
+    const coldIndex = new Branches(3, coldLocal, 'value', 3, index.topBranch.uuid)
+    await coldIndex.initialize()
+    const coldRoot = new Root(3, coldLocal, root.topBranch.uuid)
+    await coldRoot.restoreSource(coldIndex, { uuid: root.topBranch.uuid, count: root.entryCount, max: root.maximum })
+    const found = []
+    for await (const item of coldIndex.scan(5, 5)) found.push(item.uuid)
+    assert.deepEqual(found, entries.map(item => item.uuid))
+    assert.equal((await coldIndex.lookup(5, entries[30].uuid))?.uuid, entries[30].uuid)
+    assert.equal(await coldIndex.lookup(5, 'missing'), undefined)
 })

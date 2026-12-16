@@ -37,7 +37,7 @@ try {
     server.id = 'parallel-organizations-benchmark'
     server.isPrimary = true
     server.isWorker = true
-    db = await createRuntime(server, { persistence, size: 64 })
+    db = await createRuntime(server, { persistence, config: { root: { length: 64 } } })
     result.configuration.memory = { harvest: db.config.harvest, capacity: db.config.capacity }
     result.configuration.availableMemoryAtDatabaseStartBytes = db.memory.availableMemory
     const sample = () => server.emit('telemetry', { data: {

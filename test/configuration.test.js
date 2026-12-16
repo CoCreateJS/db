@@ -4,6 +4,7 @@ import { EventEmitter } from 'node:events'
 import DB from '../src/server/index.js'
 import { databaseRuntimes } from '../src/server/context.js'
 import { MemoryDisk } from '../test-support/memory-disk.mjs'
+import { waitForIndex } from './benchmarks/shared/wait-for-index.mjs'
 
 test('configuration sources merge by precedence into the live DB configuration object', async () => {
     const server = new EventEmitter()
@@ -34,6 +35,26 @@ test('configuration sources merge by precedence into the live DB configuration o
         assert.equal(databaseRuntimes.get(db).trees.options.config(), liveConfig)
         assert.equal(server.listenerCount('telemetry'), 1)
     } finally { await db.trees.close(); await db.persistence?.idle() }
+})
+
+test('partial nested persistence and capacity policies retain default sibling values', async () => {
+    const db = await DB.init({}, { persistence: false, seeds: { object: {} }, config: {
+        persistence: { path: 'custom/data' }, branch: { bytes: 4096 }, root: { length: 256 }
+    } })
+    try {
+        assert.deepEqual(db.config.persistence, { enabled: true, path: 'custom/data' })
+        assert.deepEqual(db.config.branch, { length: 1024, bytes: 4096 })
+        assert.deepEqual(db.config.root, { length: 256, bytes: 0 })
+        const created = await db.execute({ organizationId: 'partial-policy-org', storage: 'test', database: 'app',
+            array: 'items', execute: 'object.create', object: { value: 1 } })
+        assert.equal(created.success, true, created.error?.join('; '))
+        await waitForIndex(databaseRuntimes.get(db))
+        const organization = await db.organizations.get('partial-policy-org')
+        const tree = [...databaseRuntimes.get(db).trees.organizations.get('partial-policy-org').trees.values()][0]
+        assert.deepEqual(tree.config.branch, db.config.branch)
+        assert.deepEqual(tree.config.root, db.config.root)
+        assert.equal(organization.uuid, 'partial-policy-org')
+    } finally { await db.trees.close() }
 })
 
 test('disk-first waits for the local leaf write and persistence drains after tree eviction', async () => {

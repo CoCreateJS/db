@@ -36,7 +36,7 @@ test('dotted updates create worker objects and remove obsolete parent index entr
 })
 
 test('new CRUD performs full-query matching and mutations through the Tree visitor', async () => {
-    const tree = await createTestTree({ size: 4, leafSize: 4 })
+    const tree = await createTestTree({ config: { branch: { length: 4 }, root: { length: 4 } } })
     const created = await tree.execute({
         ...path,
         execute: 'object.create',
@@ -87,7 +87,7 @@ test('new CRUD performs full-query matching and mutations through the Tree visit
 })
 
 test('new CRUD handles UUID finds, route constraints, uniqueness, and unindexed fallbacks', async () => {
-    const tree = await createTestTree({ size: 4, leafSize: 4 })
+    const tree = await createTestTree({ config: { branch: { length: 4 }, root: { length: 4 } } })
     const created = await tree.execute({ ...path, execute: 'object.create', object: { uuid: 'stable-leaf', value: 'first' } })
     assert.equal(created.success, true, created.error?.join('; '))
     assert.equal((await tree.execute({ execute: 'object.read', object: { uuid: 'stable-leaf' } })).object.length, 1)

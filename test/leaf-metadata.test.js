@@ -7,7 +7,7 @@ import { waitForIndex } from './benchmarks/shared/wait-for-index.mjs'
 const scope = { storage: 'bench', database: 'app', array: 'items' }
 
 test('native leaf metadata follows creation, mutation and hydration', async () => {
-    const tree = await createTestTree({ persistence: new MemoryDisk(), size: 8, leafSize: 8 })
+    const tree = await createTestTree({ persistence: new MemoryDisk(), config: { branch: { length: 8 }, root: { length: 8 } } })
     const execute = async (operation, object, context = {}) => {
         const result = await tree.execute({ ...scope, execute: 'object.' + operation, object, ...context })
         assert.equal(result.success, true, result.error?.join('; '))

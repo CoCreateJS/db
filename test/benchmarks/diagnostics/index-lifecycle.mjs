@@ -62,7 +62,7 @@ async function childRun() {
 
     const { createRuntime } = await import('../../../test-support/runtime.mjs')
     const { EventEmitter } = await import('node:events')
-    const db = await createRuntime(Object.assign(new EventEmitter(), { id: 'index-lifecycle-benchmark', isPrimary: true }), { persistence, size: 64, seeds })
+    const db = await createRuntime(Object.assign(new EventEmitter(), { id: 'index-lifecycle-benchmark', isPrimary: true }), { persistence, config: { seeds, root: { length: 64 } } })
     const records = treeNames.map((_, treeIndex) => Array.from({ length: recordsPerTree }, (_, offset) => {
         const record = createBenchmarkRecord(treeIndex * recordsPerTree + offset, totalRecords, organizationId)
         hashRecord(record)

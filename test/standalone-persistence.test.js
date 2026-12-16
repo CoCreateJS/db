@@ -68,23 +68,24 @@ test('stale external reads cannot overwrite a newer local mutation', async t => 
     assert.equal(await persistence.execute(leaf('read')), 'new-local')
 })
 
-test('startup recovers an unmaterialized incoming log record', async t => {
+test('startup recovers current-format unmaterialized incoming log records', async t => {
     const directory = await mkdtemp(join(tmpdir(), 'cocreate-persistence-recovery-'))
     t.after(() => rm(directory, { recursive: true, force: true }))
-    const request = { ...leaf('write', '{"recovered":true}'), seed: undefined, root: 'tree' }
-    const logDirectory = join(directory, request.organizationId, request.root, 'log')
+    const request = leaf('write', '{"recovered":true}')
+    const logDirectory = join(directory, request.organizationId, request.seed, 'log', '0')
     await mkdir(logDirectory, { recursive: true })
-    const legacySeed = { ...request, kind: 'root', uuid: 'tree', data: '{"indexes":[]}' }
+    const seed = { ...request, kind: 'seed', uuid: 'tree', data: '{"indexes":[]}'}
     const records = []
-    for (const item of [request, legacySeed]) {
-        const metadata = Buffer.from(JSON.stringify({ ...item, data: undefined }).replace(/,"data":undefined/, ''))
-        const data = Buffer.from(item.data)
+    for (const item of [request, seed]) {
+        const { data: payload, ...metadataValue } = item
+        const metadata = Buffer.from(JSON.stringify(metadataValue))
+        const data = Buffer.from(payload)
         const header = Buffer.alloc(9)
         header.writeUInt32LE(metadata.length, 1)
         header.writeUInt32LE(data.length, 5)
         records.push(header, metadata, data)
     }
-    await writeFile(join(logDirectory, '0.log'), Buffer.concat(records))
+    await writeFile(join(logDirectory, 'incoming'), Buffer.concat(records))
 
     const persistence = await init({ directory, onError: error => { throw error } })
     assert.equal(await persistence.execute(leaf('read')), request.data)
@@ -115,7 +116,7 @@ test('origin identifiers retain local and external persistence ownership', async
 test('structured resource writes measure encoded bytes and preserve raw reads', async t => {
     const { persistence } = await fixture(t)
     for (const kind of ['seeds', 'seed', 'root', 'branch', 'leaf']) {
-        const request = { organizationId: 'org', seed: 'tree', uuid: kind, kind }
+        const request = { organizationId: 'org', seed: 'tree', uuid: kind === 'seed' ? 'tree' : kind, kind }
         const resource = {
             bytes: 0,
             getData() { return { text: 'é🌎', bytes: this.bytes } }

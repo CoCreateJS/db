@@ -185,7 +185,7 @@ async function runOne(size, runIndex, outputFile, { samples, warmups, sustainMs,
         server.isWorker = true
         server.organizationId = root.organizationId
         db = await DB.init(server, { prompt: false, persistence,
-            config: { seeds: defaultConfiguration().seeds, ...memoryPolicy }, size: 64 })
+            config: { seeds: defaultConfiguration().seeds, ...memoryPolicy, root: { length: 64 } } })
         assert.deepEqual(Object.keys(db).sort(), ['availableMemory', 'config', 'execute', 'getOrganization', 'getOrganizationId', 'organizations', 'persistence', 'trees'])
         runtime = databaseRuntimes.get(db) // Observation and process cleanup only; requests use the public API.
         result.configuration.entryPoint = 'DB.init -> db.execute -> tree.execute'

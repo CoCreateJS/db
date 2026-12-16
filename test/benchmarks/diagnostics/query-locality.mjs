@@ -12,7 +12,7 @@ const { values } = parseArgs({ options: {
     records: { type: 'string', default: '100000' },
     requests: { type: 'string', default: '12000' },
     'batch-size': { type: 'string', default: '64' },
-    'leaf-size': { type: 'string', default: '1024' },
+    'branch-length': { type: 'string', default: '1024' },
     'gc-every': { type: 'string', default: '0' },
     'idle-ms': { type: 'string', default: '60000' },
     'final-idle-ms': { type: 'string', default: '180000' },
@@ -25,7 +25,7 @@ const { mode } = values
 const records = Number(values.records), requests = Number(values.requests)
 const fieldCount = Number(values.fields), focusedCount = Number(values['focused-fields'])
 const batchSize = Number(values['batch-size'])
-const branchSize = 1024, leafSize = Number(values['leaf-size'])
+const rootLength = 1024, branchLength = Number(values['branch-length'])
 const gcEvery = Number(values['gc-every'])
 const idleMs = Number(values['idle-ms']), finalIdleMs = Number(values['final-idle-ms'])
 const rssLimitMiB = Number(process.env.BENCH_RSS_LIMIT_MIB ?? 4600)
@@ -41,7 +41,7 @@ assert.ok(Number.isSafeInteger(batchSize) && batchSize > 0, '--batch-size must b
 assert.ok(Number.isSafeInteger(idleMs) && idleMs >= 0, '--idle-ms must be nonnegative')
 assert.ok(Number.isSafeInteger(finalIdleMs) && finalIdleMs >= 0, '--final-idle-ms must be nonnegative')
 assert.ok(Number.isSafeInteger(gcEvery) && gcEvery >= 0, '--gc-every must be zero or a positive record count')
-assert.ok(Number.isSafeInteger(leafSize) && leafSize >= 2, '--leaf-size must be at least 2')
+assert.ok(Number.isSafeInteger(branchLength) && branchLength >= 2, '--branch-length must be at least 2')
 assert.ok(memory > 0 && memory <= 100, '--memory must be between 0 and 100')
 assert.ok(Number.isFinite(rssLimitMiB) && rssLimitMiB > 0, 'BENCH_RSS_LIMIT_MIB must be positive')
 assert.ok(['adaptive', 'disk-first', 'disk-cache'].includes(databaseMode), '--database-mode must be adaptive, persistence-first, or persistence-cache')
@@ -55,13 +55,13 @@ await mkdir(output, { recursive: true })
 const directory = await mkdtemp(join(output, 'locality-data-'))
 const resultFile = join(output, 'query-locality-' + mode + '-' + Date.now() + '.json')
 const root = { organizationId: 'locality', storage: 'benchmark', database: 'local', array: 'records' }
-const db = await createRuntime({}, { config: { persistencePath: directory }, size: branchSize, leafSize, mode: databaseMode, acknowledgement })
+const db = await createRuntime({}, { config: { persistence: { path: directory }, branch: { length: branchLength }, root: { length: rootLength } }, mode: databaseMode, acknowledgement })
 const uuid = rank => rank.toString(16).padStart(32, '0')
 const value = (rank, fieldIndex) => rank + fieldIndex * records
 const revisions = new Uint32Array(records)
 const deleted = new Uint8Array(records)
 const result = {
-    status: 'running', mode, databaseMode, acknowledgement, records, requests, fieldCount, selectedFields, batchSize, branchSize, leafSize, memoryPolicy: 'node-wide thresholds',
+    status: 'running', mode, databaseMode, acknowledgement, records, requests, fieldCount, selectedFields, batchSize, branchLength, rootLength, memoryPolicy: 'node-wide thresholds',
     systemMemoryBytes: totalmem(), node: process.version,
     engineRevision: execFileSync('git', ['rev-parse', 'HEAD'], {encoding: 'utf8'}).trim(),
     startedAt: new Date().toISOString(), checkpoints: [], gcSegments: [], idleWindows: []

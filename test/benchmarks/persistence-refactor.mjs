@@ -43,7 +43,7 @@ async function run(total) {
     const directory = await mkdtemp(join(tmpdir(), 'cocreate-crud-bench-'))
     roots.add(directory)
     const startingIo = { ...ioCounts }
-    const db = await DB.init({}, { prompt: false, config: { persistencePath: directory }, size: 64 })
+    const db = await DB.init({}, { prompt: false, config: { persistence: { path: directory }, root: { length: 64 } } })
     const latencies = []
     let completed = 0
     const started = performance.now(), concurrency = 4

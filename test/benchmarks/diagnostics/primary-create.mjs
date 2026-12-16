@@ -20,7 +20,7 @@ const persistence = { queue: adapter.queue, async execute(request) {
     try { return await adapter.execute(request) }
     finally { const row = io[key] ??= { calls: 0, elapsedMs: 0 }; row.calls++; row.elapsedMs += performance.now() - start }
 } }
-const db = await createRuntime({}, { persistence, size: 64 })
+const db = await createRuntime({}, { persistence, config: { root: { length: 64 } } })
 const envelope = lifecycleRoot(10000)
 const cpu = process.cpuUsage()
 const start = performance.now()

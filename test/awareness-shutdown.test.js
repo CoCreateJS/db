@@ -13,7 +13,8 @@ test('Persistence idle observes awareness work spawned by final local persistenc
     const server = new EventEmitter()
     server.id = 'awareness-close-server'
     server.organizationId = 'awareness-close-org'
-    let db = await DB.init(server, { prompt: false, config: { persistencePath: directory }, onError: error => errors.push(error) })
+    const options = { prompt: false, config: { persistence: { path: directory } }, onError: error => errors.push(error) }
+    let db = await DB.init(server, options)
     const createMany = async (database, prefix, count) => {
         const results = await Promise.all(Array.from({ length: count }, (_, i) => database.execute({
             organizationId: server.organizationId, storage: 'test', database: 'app', array: 'items',
@@ -31,7 +32,7 @@ test('Persistence idle observes awareness work spawned by final local persistenc
         await createMany(db, 'awareness-after-eviction', 4)
         await db.trees.close()
         await db.persistence?.idle()
-        db = await DB.init(server, { prompt: false, config: { persistencePath: directory }, onError: error => errors.push(error) })
+        db = await DB.init(server, options)
         await createMany(db, 'awareness-after-restart', 4)
         await db.trees.close()
         await db.persistence?.idle()

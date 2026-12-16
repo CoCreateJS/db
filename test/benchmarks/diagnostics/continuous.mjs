@@ -24,8 +24,7 @@ const outputFile = join(outputDir, `continuous-${runId}.json`)
 const directory = join(tmpdir(), `cocreatedb-continuous-${process.pid}-${Date.now()}`)
 const root = lifecycleRoot(target)
 const db = await createRuntime({}, {
-    size: 64,
-    config: { persistencePath: directory,
+    config: { persistence: { path: directory }, root: { length: 64 },
         harvest: { enabled: false, startAt: 75, stopAt: 50 },
         capacity: { enabled: false, rejectAt: 85, resumeAt: 80 } }
 })

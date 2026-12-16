@@ -77,7 +77,7 @@ try {
     const server = new EventEmitter()
     server.id = 'primary-harvesting-benchmark'
     server.isPrimary = true
-    db = await createRuntime(server, { persistence, size: 64, seeds })
+    db = await createRuntime(server, { persistence, config: { seeds, root: { length: 64 } } })
     result.configuration.memory = { harvest: db.config.harvest, capacity: db.config.capacity }
     result.configuration.availableMemoryAtDatabaseStartBytes = db.memory.availableMemory
     organization = await db.organizations.get(organizationId)

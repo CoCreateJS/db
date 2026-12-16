@@ -90,7 +90,7 @@ async function runTrial(trial) {
     let runtime
     try {
         runtime = await createRuntime(undefined, {
-            config: { persistencePath: persistenceDirectory }, size: treeSize
+            config: { persistence: { path: persistenceDirectory }, root: { length: treeSize } }
         })
         const organizationId = benchmarkOrganizationId(0)
         const root = { organizationId, storage: 'bench', database: 'app', array: 'records' }

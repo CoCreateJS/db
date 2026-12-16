@@ -118,10 +118,10 @@ test('each primary Tree owns replaceable stateless execute and planner functions
 test('standalone Tree executes CRUD and exposes configuration flags', async () => {
     const tree = new Tree()
     tree.persistence = new MemoryDisk()
-    await tree.init({ uuid: 'standalone', seeds: { object: {} }, size: 8, leafSize: 4, diskFirst: true })
+    await tree.init({ uuid: 'standalone', seeds: { object: {} }, branch: { length: 4 }, root: { length: 8 }, diskFirst: true })
     try {
-        assert.equal(tree.config.size, 8)
-        assert.equal(tree.config.leafSize, 4)
+        assert.deepEqual(tree.config.branch, { length: 4, bytes: 0 })
+        assert.deepEqual(tree.config.root, { length: 8, bytes: 0 })
         assert.equal(tree.config.diskFirst, true)
         tree.setDiskFirst(false)
         assert.equal(tree.config.diskFirst, false)

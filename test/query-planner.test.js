@@ -9,7 +9,7 @@ import { waitForIndex } from './benchmarks/shared/wait-for-index.mjs'
 const scope = { storage: 'bench', database: 'app', array: 'items' }
 async function fixture(count = 96, vector = false) {
     const persistence = new MemoryDisk()
-    const tree = await createTestTree({ persistence, size: 8, leafSize: 8 })
+    const tree = await createTestTree({ persistence, config: { branch: { length: 8 }, root: { length: 8 } } })
     const values = Array.from({ length: count }, (_, i) => ({
         uuid: `leaf-${String(i).padStart(4, '0')}`, rank: i, team: ['blue', 'red', 'green'][i % 3],
         score: i % 7, label: `name-${i % 11}`, active: i % 2 === 0,
@@ -89,7 +89,7 @@ test('membership filters scan scalar and indexed array-element values', async ()
 
 test('geospatial residuals compose with indexes and distance sorting paginates after ordering', async () => {
     const persistence = new MemoryDisk()
-    const tree = await createTestTree({ persistence, size: 8, leafSize: 8 })
+    const tree = await createTestTree({ persistence, config: { branch: { length: 8 }, root: { length: 8 } } })
     const values = [
         { uuid: 'geo-origin', enabled: true, point: [0, 0] },
         { uuid: 'geo-near', enabled: true, point: [0, 1] },
@@ -333,7 +333,7 @@ test('filtered update and delete use ordered pages and keep old indexed values o
 })
 
 test('empty containers remain distinct from missing fields for indexed predicates, sorting and cold mutations', async () => {
-    const persistence = new MemoryDisk(), tree = await createTestTree({ persistence, size: 4, leafSize: 4 })
+    const persistence = new MemoryDisk(), tree = await createTestTree({ persistence, config: { branch: { length: 4 }, root: { length: 4 } } })
     const values = [[], {}, undefined, null, 0, '', false].map((cell, rank) => ({ uuid: `empty-${rank}`, rank, ...(cell === undefined ? {} : { cell }) }))
     const created = await tree.execute({ ...scope, execute: 'object.create', object: values })
     assert.equal(created.success, true, created.error?.join('; '))
@@ -384,7 +384,7 @@ test('filtered mutations retain their UUID selection while background indexing m
 
 test('unwrapped index cursors keep mixed-Seed scope and exact counts hot and cold', async () => {
     const persistence = new MemoryDisk()
-    const tree = await createTestTree({ persistence, size: 4, leafSize: 4 })
+    const tree = await createTestTree({ persistence, config: { branch: { length: 4 }, root: { length: 4 } } })
     const object = Array.from({ length: 24 }, (_, i) => ({ uuid: `scoped-${i}`, team: 'same', rank: i }))
     try {
         const created = await tree.execute({ ...scope, execute: 'object.create', object })

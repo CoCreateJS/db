@@ -179,7 +179,8 @@ async function runInstance(instance, outputPath, totalRecords, instanceCount, pe
             onError(error) { process.stderr.write(`Bucket persistence error: ${error.status ?? error.code ?? error.name}\n`) } } } : {}) })
     const trackedPersistence = adapter ? createTrackedPersistence(adapter) : undefined
     const db = await createRuntime(undefined, { prompt: false,
-        persistence: trackedPersistence?.resource ?? false, mode: 'adaptive', size: 64 })
+        persistence: trackedPersistence?.resource ?? false, mode: 'adaptive',
+        config: { root: { length: 64 } } })
     const cpuStarted = process.cpuUsage()
     const memoryAtStart = process.memoryUsage()
     const started = performance.now()

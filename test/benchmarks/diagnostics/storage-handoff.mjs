@@ -31,8 +31,8 @@ adapter.access = async request => {
     if (request.operation === 'write' || request.operation === 'delete') await hold
     return await access(request)
 }
-const db = await createRuntime({}, { size: 64,
-    persistence: mode === 'blocked-persistence' ? adapter : false })
+const db = await createRuntime({}, { persistence: mode === 'blocked-persistence' ? adapter : false,
+    config: { root: { length: 64 } } })
 const scope = lifecycleRoot(records)
 const send = async request => { const result = await db.execute({ ...scope, ...request }); assert.equal(result.success, true, result.error?.join('; ')); return result }
 const queued = () => Object.values(adapter.queue).reduce((sum, group) => sum + group.size, 0)
