@@ -185,7 +185,8 @@ export class Tree {
     async #populateRootBranch(key, type) {
         const index = this.#database.tree.get(key)?.get(type)
         if (!index) return
-        const directory = this.#getRootBranch(key, type)
+        if (index.directoryInitializing) await index.directoryInitializing
+        const directory = index.directory ?? this.#getRootBranch(key, type)
         if (directory.source === index) return directory.reconcile()
         return directory.attach(index, { independent: true })
     }
