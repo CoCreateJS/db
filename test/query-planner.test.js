@@ -551,7 +551,7 @@ test('grouped queries support sequential limits and aggregate-ready projections'
 
 test('settled scalar grouping hydrates only the selected page, hot and cold', async () => {
     const { tree, values, primary } = await fixture(96)
-    const getLeaf = tree.getLeaf
+    const originalMapGet = Map.prototype.get
     try {
         for (const cold of [false, true]) {
             for (const key of ['team', 'optional', 'mixed', 'uuid']) {
@@ -564,16 +564,24 @@ test('settled scalar grouping hydrates only the selected page, hot and cold', as
                     grouped.push(value.uuid)
                 }
                 let reads = 0
-                tree.getLeaf = function (...args) {
-                    reads++
-                    return getLeaf.apply(this, args)
+                const uuids = new Set(values.map(value => value.uuid))
+                let tracking = true
+                Map.prototype.get = function (id) {
+                    const value = originalMapGet.call(this, id)
+                    if (tracking && uuids.has(id) && value?.uuid === id && value?._tree === 'object') reads++
+                    return value
                 }
-                const result = await read(tree, {
-                    sort: [{ key: 'rank', direction: 'desc' }],
-                    group: { key, limit: 1 }, startingIndex: 1, limit: 2,
-                    key: { uuid: 1 }
-                })
-                tree.getLeaf = getLeaf
+                let result
+                try {
+                    result = await read(tree, {
+                        sort: [{ key: 'rank', direction: 'desc' }],
+                        group: { key, limit: 1 }, startingIndex: 1, limit: 2,
+                        key: { uuid: 1 }
+                    })
+                } finally {
+                    tracking = false
+                    Map.prototype.get = originalMapGet
+                }
                 assert.equal(result.success, true, result.error?.join('; '))
                 assert.deepEqual(ids(result.object), grouped.slice(1, 3))
                 assert.equal(result.filter.count, grouped.length)
@@ -581,7 +589,7 @@ test('settled scalar grouping hydrates only the selected page, hot and cold', as
             }
         }
     } finally {
-        tree.getLeaf = getLeaf
+        Map.prototype.get = originalMapGet
         await tree.close()
     }
 })
