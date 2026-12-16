@@ -46,17 +46,17 @@ export class Tree {
     }
 
     async #initialize(options) {
-        if (!isRecord(options) || !isRecord(options.roots))
-            throw new TypeError('Tree.init requires a configuration with roots')
+        if (!isRecord(options) || !isRecord(options.seeds))
+            throw new TypeError('Tree.init requires a configuration with seeds')
         const size = options.size ?? 1024
         this.#size = size
         this.#leafSize = options.leafSize ?? size
         this.uuid = options.uuid
         this.path = options.path ?? options.basePath ?? options.directory
         if (typeof this.uuid !== 'string' || !this.uuid) throw new TypeError('Tree.init requires a primary branch UUID')
-        const stored = this.#persistence ? await this.persistence.execute({ operation: 'read', kind: 'root', organizationId: this.organizationId ?? this.uuid, root: this.uuid, uuid: this.uuid, roots: this.roots, path: this.path }) : undefined
+        const stored = this.#persistence ? await this.persistence.execute({ operation: 'read', kind: 'root', organizationId: this.organizationId ?? this.uuid, root: this.uuid, uuid: this.uuid, seeds: this.seeds, path: this.path }) : undefined
         const config = stored === undefined ? structuredClone(options) : JSON.parse(stored)
-        if (!isRecord(config) || !isRecord(config.roots) || config.uuid !== this.uuid)
+        if (!isRecord(config) || !isRecord(config.seeds) || config.uuid !== this.uuid)
             throw new Error(`Invalid persisted tree configuration: ${this.uuid}`)
         if (stored === undefined) config.created ??= { on: Date.now() }
         config.indexes ??= []
@@ -96,7 +96,7 @@ export class Tree {
             set onIndexed(callback) { tree.#onIndexed = callback },
             operation: this.#manager.operation,
             awaitIndex: this.#manager.awaitIndex,
-            matchesSeeds: roots => JSON.stringify(tree.#database.config.roots) === JSON.stringify(roots),
+            matchesSeeds: seeds => JSON.stringify(tree.#database.config.seeds) === JSON.stringify(seeds),
             configureSeeds: this.#manager.configureSeeds,
             hasSeed: this.#manager.hasSeed,
             get planner() { return tree.planner },
@@ -133,7 +133,7 @@ export class Tree {
     }
 
     #attachStorage() {
-        const local = new BranchStorage(request => this.persistence.execute({ organizationId: this.organizationId ?? this.uuid, root: this.uuid, uuid: this.uuid, roots: this.roots, path: this.path, ...request }), undefined, {
+        const local = new BranchStorage(request => this.persistence.execute({ organizationId: this.organizationId ?? this.uuid, root: this.uuid, uuid: this.uuid, seeds: this.seeds, path: this.path, ...request }), undefined, {
             referenceLeaf: id => this.#database.leaves.reference(id) ?? this.#database.deleted?.get(id),
             resolveLeaf: async id => await this.#database.leaves.get(id) ?? this.#database.deleted?.get(id)
         })
@@ -165,7 +165,7 @@ export class Tree {
     #getPrimaryBranch(payload = {}, includeBranches = true) {
         const target = String(payload.execute ?? '').split('.')[0]
         if (!target) throw new Error('A CRUD execute operation is required to resolve the primary branch')
-        if (!Object.hasOwn(this.#database.config.roots, target)) throw new Error(`Root is not configured: ${target}`)
+        if (!Object.hasOwn(this.#database.config.seeds, target)) throw new Error(`Root is not configured: ${target}`)
         return { target, parent: { uuid: this.uuid }, missing: false, fields: this.#manager.getRootBranchRefs(includeBranches || this.planner !== planner) }
     }
 
