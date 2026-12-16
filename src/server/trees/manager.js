@@ -34,8 +34,9 @@ function indexTree(tree, size, leafSize, entry, local, leaves, rootBranchRefs) {
         index.valueType = valueType
         index.resolveLeaf = async id => await leaves.get(id)
         if (!rootBranchRef) {
-            const directory = new RootBranch(index.rootDirectorySize ?? 5120).initializeSource(index)
+            const directory = new RootBranch(index.rootDirectorySize ?? 5120, local).initializeSource(index)
             index.rootBranchRef.uuid = directory.rootBranch.uuid
+            index.rootBranchRef.kind = 'rootBranch'
         }
     }
     return index
@@ -49,7 +50,9 @@ async function insertEntry(tree, size, leafSize, entry, local, leaves, rootBranc
 
 export async function attachDirectory(index, size = index.rootDirectorySize ?? 5120) {
     if (index.directory) return index.directory
-    index.directoryInitializing ??= new RootBranch(size).attach(index)
+    index.directoryInitializing ??= index.rootBranchRef?.kind === 'rootBranch'
+        ? new RootBranch(size, index.local, index.rootBranchRef.uuid).restoreSource(index, index.rootBranchRef)
+        : new RootBranch(size, index.local).attach(index)
     return index.directoryInitializing
 }
 
@@ -115,7 +118,9 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
     }
     for (const rootBranchRef of db.config.indexes) {
         if (!rootBranchRef || typeof rootBranchRef.key !== 'string' || typeof rootBranchRef.type !== 'string' || typeof rootBranchRef.uuid !== 'string') throw Error('Invalid root branch reference')
-        const tree = new Branches(size,db.local,rootBranchRef.key,leafSize,rootBranchRef.uuid)
+        const tree = new Branches(size, db.local, rootBranchRef.key, leafSize,
+            rootBranchRef.kind === 'rootBranch' ? undefined : rootBranchRef.uuid,
+            { independent: rootBranchRef.kind === 'rootBranch' })
         tree.rootBranchRef = rootBranchRef
         tree.valueType = rootBranchRef.type
         tree.resolveLeaf = async id => await db.leaves.get(id)
@@ -273,7 +278,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
             { count: root.length, min: root.firstValue, max: root.lastValue }
         if (ref.uuid !== root.uuid || ref.count !== metadata.count ||
             !Object.is(ref.min, metadata.min) || !Object.is(ref.max, metadata.max)) {
-            Object.assign(ref, { uuid: root.uuid, ...metadata })
+            Object.assign(ref, { uuid: root.uuid, ...(tree.directory && { kind: 'rootBranch' }), ...metadata })
             configurationDirty = true
             touchRevision(db.config)
         }
@@ -281,7 +286,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
 
     function syncRootBranchRefs() {
         for (const types of db.tree.values())
-            for (const tree of types.values()) if (tree.initialized) syncRootBranchRef(tree)
+            for (const tree of types.values()) if (tree.initialized && (tree.directory || tree.rootBranch)) syncRootBranchRef(tree)
     }
 
     async function recoverIndex(ref) {
