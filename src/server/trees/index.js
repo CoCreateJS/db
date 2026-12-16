@@ -320,13 +320,10 @@ export class Trees {
         const persistence = this.options.persistence ?? emptyPersistence
         const stored = await persistence.execute({ operation: 'read', structured: true, kind: 'seeds', organizationId: entry.uuid, seed: entry.uuid, uuid: entry.uuid, path })
         const restore = data => {
-            const stored = data
-            entry.bytes = stored.bytes
-            const value = isRecord(stored?.seeds) && typeof stored.seeds.uuid !== 'string' && (Object.hasOwn(stored, 'created') || Object.hasOwn(stored, 'updated')) ? stored.seeds : stored
-            if (value !== stored) {
-                entry.created = stored.created
-                entry.updated = stored.updated
-            }
+            const value = data.seeds
+            entry.bytes = data.bytes
+            entry.created = data.created
+            entry.updated = data.updated
             if (!isRecord(value) || Object.values(value).some(seed => !isRecord(seed) || typeof seed.uuid !== 'string' || !seed.uuid))
                 throw new Error(`Invalid persisted seeds for ${entry.uuid}`)
             const seeds = normalizeSeeds(value)
