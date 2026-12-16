@@ -99,6 +99,15 @@ async function run() {
     const selected = await ok({ ...contacts, execute: 'db.object.read', filter: query })
     equal([selected.object.map(leaf => leaf.uuid), selected.filter.index, selected.filter.count], [['replica'], 2, 2])
     equal((await ok({ ...contacts, array: 'files', filter: query })).object, [])
+    const grouped = await ok({ ...contacts, execute: 'db.object.read', filter: {
+        sort: [{ key: 'uuid', direction: 'asc' }], group: [{ key: 'team', limit: 1 }],
+        limit: 1, key: { uuid: 1 }
+    } })
+    equal(grouped.object, [{ uuid: 'numeric-string' }])
+    equal(grouped.filter.count, 2)
+    await db.ingest({ ...contacts, organizationId: 'first', execute: 'db.object.read',
+        success: true, filter: { key: { uuid: 1 } }, object: [{ uuid: 'replica' }] })
+    equal((await ok({ ...contacts, object: { uuid: 'replica' } })).object[0].score, 9)
     const updated = await ok({ ...contacts, execute: 'db.object.update', object: { uuid: 'replica', $inc: { score: 2 } } })
     equal(updated.object[0].score, 11)
     const committed = { ...scope, ...contacts, execute: 'db.object.update', success: true,
