@@ -146,7 +146,7 @@ export class Branches {
             if (entries === undefined) throw missingBranch(this.topBranchUuid, this.key)
             const missingTopBranch = this.topBranch
             this.topBranch = new Branch(null, this)
-            this.local.remove(missingRoot)
+            this.local.remove(missingTopBranch)
             try {
                 this.initialized = true
                 for (const [id, value] of entries) {
