@@ -67,9 +67,8 @@ export default class Root extends Branches {
                 previous.index.refreshBounds()
             }
             this.source.changedBranches.delete(branch)
-            let node = await this.topBranch.toMemory()
-            while (node.branches) node = await this.resolveChild(node, node.branches.length - 1)
-            this.maximum = node.entries.at(-1)?.[1].at(-1)?.lastValue
+            const result = this.refreshMaximum()
+            if (result?.then) await result
             return
         }
         if (previous) {
@@ -88,6 +87,22 @@ export default class Root extends Branches {
             this.entryCount += branch.directoryEntry.length
         }
         this.source.changedBranches.delete(branch)
+        const result = this.refreshMaximum()
+        if (result?.then) await result
+    }
+
+    refreshMaximum() {
+        let node = this.topBranch
+        while (node && !node.onDisk && node.branches)
+            node = node.branches.at(-1)
+        if (node && !node.onDisk && node.entries) {
+            this.maximum = node.entries.at(-1)?.[1].at(-1)?.lastValue
+            return
+        }
+        return this.loadMaximum()
+    }
+
+    async loadMaximum() {
         let node = await this.topBranch.toMemory()
         while (node.branches) node = await this.resolveChild(node, node.branches.length - 1)
         this.maximum = node.entries.at(-1)?.[1].at(-1)?.lastValue
