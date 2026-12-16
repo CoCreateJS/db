@@ -3,6 +3,9 @@ import { revision, touchRevision } from '../revision.js'
 import { restoreIndexEntry } from './leaves.js'
 
 const UUID = Symbol('indexUuid')
+const byteLength = content => typeof globalThis.Buffer?.byteLength === 'function'
+    ? globalThis.Buffer.byteLength(content, 'utf8')
+    : new TextEncoder().encode(content).byteLength
 function missingBranch(id, key) {
     return Object.assign(new Error(`Missing persisted index branch ${id} for "${key}"`), {
         code: 'DB_INDEX_BRANCH_MISSING'
@@ -27,6 +30,7 @@ class Branch {
         this.length=data?.length??0;this.firstValue=data?.firstValue;this.lastValue=data?.lastValue;this.firstUuid=data?.firstUuid;this.lastUuid=data?.lastUuid
         this.created = data ? data.created : { on: Date.now() }
         this.updated = data?.updated
+        this.bytes = data?.bytes
         touchRevision(this)
         if(!data)this.refresh(true)
         tree?.local?.add(this)
@@ -51,6 +55,7 @@ class Branch {
     restore(data) {
         this.created = data.created
         this.updated = data.updated
+        this.bytes = data.bytes
         this.parentUuid=this.parent?.uuid??data.parent??null;this.previousUuid=data.previous??null;this.nextUuid=data.next??null
         if(data.branches){this.branches=data.branches.map(ref=>({...ref}));delete this.entries}
         else this.entries=data.entries.map(([value,ids])=>[value,ids.map(id=>this.tree.local.restore(id,this,value))])
@@ -95,13 +100,13 @@ class Branch {
         return undefined
     }
     getData(){
-        if(this.onDisk)throw Error('Index must be loaded before serialization');const data={created:this.created,updated:this.updated,parent:this.parent?.getUuid()??this.parentUuid??null,previous:this.neighborUuid(-1)??this.previousUuid??null,next:this.neighborUuid(1)??this.nextUuid??null,length:this.length,firstValue:this.firstValue,lastValue:this.lastValue,firstUuid:this.firstUuid,lastUuid:this.lastUuid}
+        if(this.onDisk)throw Error('Index must be loaded before serialization');const data={created:this.created,updated:this.updated,bytes:this.bytes,parent:this.parent?.getUuid()??this.parentUuid??null,previous:this.neighborUuid(-1)??this.previousUuid??null,next:this.neighborUuid(1)??this.nextUuid??null,length:this.length,firstValue:this.firstValue,lastValue:this.lastValue,firstUuid:this.firstUuid,lastUuid:this.lastUuid}
         if(this.branches)data.branches=this.branches.map(p=>this.tree.reference(p))
         else data.entries=this.entries.map(([value,entries])=>[value,entries.map(entry=>this.tree.serializeEntry?.(entry) ?? this.tree.local?.serialize(entry) ?? entry.uuid)])
         return data
     }
     reference(){return {uuid:this.getUuid(),length:this.length,firstValue:this.firstValue,lastValue:this.lastValue,firstUuid:this.firstUuid,lastUuid:this.lastUuid}}
-    getFile(){return {uuid:this.getUuid(),content:JSON.stringify(this.getData())}}
+    getFile(){const content=JSON.stringify(this.getData());this.bytes=byteLength(content);return {uuid:this.getUuid(),content}}
     refreshBounds(creating = false){
         if (!creating) this.updated = { on: Date.now() }
         touchRevision(this)
@@ -481,7 +486,9 @@ export class BranchStorage {
         const content = await this.persistence({ operation: 'read', kind, uuid: id })
         this.reads++
         if (content == null || typeof content === 'string' && !content.trim()) return undefined
-        return JSON.parse(content) ?? undefined
+        const data = JSON.parse(content)
+        if (data != null) data.bytes = byteLength(content)
+        return data ?? undefined
     }
 
     discard(index) {
