@@ -1,4 +1,4 @@
-import { applyUpdate, createUpdate, queryData, searchData, sortData, keyData } from '@cocreate/utils'
+import { applyUpdate, createUpdate, queryData, searchData, sortData, groupData, keyData } from '@cocreate/utils'
 import { updateLeaf } from './leaves.js'
 import { treeContexts } from './context.js'
 import validateIndexes from '../validators.js'
@@ -118,6 +118,7 @@ export default async function execute(request = {}) {
             if (operation !== 'read') throw new Error('Key projection is only supported for reads')
             keyData({}, filter.key)
         }
+        if (filter?.group != null) groupData([], filter.group)
         const replay = operation === 'update' && Array.isArray(request.$update)
         const input = replay ? request.$update : request[root]
         const global = replay ? undefined : request.$update
@@ -231,17 +232,19 @@ export default async function execute(request = {}) {
             if (returned >= limit) stopped = true
         }
 
-        if (refs.length && filter?.sort?.length) {
+        if (refs.length && (filter?.sort?.length || filter?.group != null)) {
             const candidates = new Map()
             for (const { ref, value } of refs) {
                 await find(tree, {
                     root, request, scope, uuid: ref.uuid, query: filterQuery, activity,
                     predicates: [...(ref.query ? [ref.query] : []), filterQuery],
-                    filter: { ...filter, index: 0, startingIndex: 0, limit: 0, sort: [] },
+                    filter: { ...filter, index: 0, startingIndex: 0, limit: 0, sort: [], group: undefined },
                     visit: leaf => { if (!candidates.has(leaf.uuid)) candidates.set(leaf.uuid, { leaf, input: value }) }
                 })
             }
-            const leaves = sortData([...candidates.values()].map(item => item.leaf), [...filter.sort, { key: 'uuid', direction: 'asc' }])
+            let leaves = [...candidates.values()].map(item => item.leaf)
+            if (filter.sort?.length) sortData(leaves, [...filter.sort, { key: 'uuid', direction: 'asc' }])
+            if (filter.group != null) leaves = groupData(leaves, filter.group)
             for (const leaf of leaves) await operate(leaf, candidates.get(leaf.uuid).input)
         } else if (refs.length) {
             for (const { ref, value } of refs) {
