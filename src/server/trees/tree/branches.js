@@ -103,7 +103,6 @@ class Branch {
         return data
     }
     reference(){return {uuid:this.getUuid(),length:this.length,firstValue:this.firstValue,lastValue:this.lastValue,firstUuid:this.firstUuid,lastUuid:this.lastUuid}}
-    getFile(){return {uuid:this.getUuid(),content:JSON.stringify(this.getData())}}
     refreshBounds(creating = false){
         if (!creating) this.updated = { on: Date.now() }
         touchRevision(this)
