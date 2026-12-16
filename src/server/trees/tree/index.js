@@ -186,14 +186,33 @@ export class Tree {
         const index = this.#database.tree.get(key)?.get(type)
         if (!index) return
         await index.initialize()
+        const existing = this.#database.rootBranch.get(key)?.get(type)
+        if (existing?.source === index) {
+            const changes = [...index.changedBranches]
+            for (const node of changes) index.changedBranches.delete(node)
+            for (const node of changes) {
+                const previous = existing.references.get(node.uuid)
+                if (previous) {
+                    await existing.remove(previous)
+                    existing.references.delete(node.uuid)
+                }
+                if (!node.branches && node.length && (node.parent || node === index.rootBranch)) {
+                    existing.references.set(node.uuid, await existing.addBranch(node))
+                }
+            }
+            return existing
+        }
         const directory = new RootBranch(this.#database.config.rootBranchSize ?? 5120)
+        directory.source = index
+        directory.references = new Map()
+        index.changedBranches.clear()
         const visit = async node => {
             node = await node.toMemory()
             if (node.branches) {
                 for (let i = 0; i < node.branches.length; i++)
                     await visit(await index.resolveChild(node, i))
             } else if (node.length) {
-                await directory.addBranch(node)
+                directory.references.set(node.uuid, await directory.addBranch(node))
             }
         }
         await visit(index.rootBranch)
