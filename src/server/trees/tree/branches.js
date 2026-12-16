@@ -218,6 +218,7 @@ export class Branches {
     }
     async locate(entry, node) {
         if (!this.initialized) await this.initialize()
+        if (!node && this.directory) node = await this.directory.locate(entry)
         node ??= this.rootBranch
         if (node.onDisk) node = await node.toMemory()
         while (node.branches) {
