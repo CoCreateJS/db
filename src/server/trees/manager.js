@@ -2,6 +2,7 @@ import { uuid, getValueFromObject } from '@cocreate/utils'
 import { createLeaf, initializeLeaf, bindIndexRestore, hasIndexEntry, attachIndexEntry, indexValues, type, deferLeaf, reconcileLeaf, removeIndexedEntry } from './tree/leaves.js'
 import getLeaves from './query.js'
 import { Branches } from './tree/branches.js'
+import RootBranch from './tree/rootBranch.js'
 import { revision, touchRevision } from './revision.js'
 
 const uuidValue = () => uuid().replaceAll('-', '')
@@ -38,7 +39,14 @@ function indexTree(tree, size, leafSize, entry, local, leaves, rootBranchRefs) {
 
 async function insertEntry(tree, size, leafSize, entry, local, leaves, rootBranchRefs) {
     const index = indexTree(tree, size, leafSize, entry, local, leaves, rootBranchRefs)
+    await attachDirectory(index)
     await entry.insert(index)
+}
+
+async function attachDirectory(index) {
+    if (index.directory) return index.directory
+    index.directoryInitializing ??= new RootBranch(index.rootDirectorySize ?? 5120).attach(index, { independent: true })
+    return index.directoryInitializing
 }
 
 export async function createManager({ db, owner, size = 1024, leafSize = size, onIdle = () => {} }) {
@@ -128,7 +136,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
             if (!batch) batches.set(index, batch = [])
             batch.push(entry)
         }
-        for (const index of batches.keys()) if (!index.initialized) await index.initialize()
+        for (const index of batches.keys()) await attachDirectory(index)
         for (const [index, batch] of batches) await index.insertMany(batch)
     }
     async function flushLeaf(leaf, changedPaths, collectEntry) {
@@ -351,7 +359,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
         if (typeof visit !== 'function') throw new TypeError('visit must be a function')
         const index = db.tree.get(key)?.get(valueType)
         if (!index || !ranges?.length) return 0
-        if (!index.initialized) await index.initialize()
+        await attachDirectory(index)
         let count = 0
         for (const range of ranges) {
             const branch = range.branchUuid ? index.directory?.terminals.get(range.branchUuid) ?? await index.findUuid(range.branchUuid) : undefined
