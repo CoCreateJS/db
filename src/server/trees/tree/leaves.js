@@ -1,7 +1,7 @@
 import { byteLength } from '../bytes.js'
 import {getValueFromObject, uuid, createUpdate} from '@cocreate/utils'
 const LEAF_REFERENCE = Symbol('leafReference')
-const BYTES = Symbol('leafBytes')
+const BYTES = Symbol.for('cocreate.db.leaf.bytes')
 export function serializeLeaf(object) {
     const content = JSON.stringify({ object, bytes: object[BYTES] })
     object[BYTES] = byteLength(content)
