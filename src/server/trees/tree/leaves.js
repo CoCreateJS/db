@@ -439,11 +439,11 @@ export class Leaves extends Map {
         const resident = super.get(id)
         if (resident) return resident
 
-        const data = JSON.parse(source)
+        const data = source
         if (data.object.uuid !== id) throw new Error(`Persistence returned a mismatched leaf UUID: ${id}`)
         if (!this.belongs(data.object)) return undefined
         const object = this.restore?.(data, id) ?? createLeaf(data.object, (data.object._tree ?? data.object.root) !== 'object')
-        object[BYTES] = byteLength(source)
+        object[BYTES] = data.bytes
         if (!residentHas(this, id)) this.set(id, object)
         this.reads++
         return super.get(id) ?? object
