@@ -97,7 +97,7 @@ class Branch {
     getData(){
         if(this.onDisk)throw Error('Index must be loaded before serialization');const data={created:this.created,updated:this.updated,parent:this.parent?.getUuid()??this.parentUuid??null,previous:this.neighborUuid(-1)??this.previousUuid??null,next:this.neighborUuid(1)??this.nextUuid??null,length:this.length,firstValue:this.firstValue,lastValue:this.lastValue,firstUuid:this.firstUuid,lastUuid:this.lastUuid}
         if(this.branches)data.branches=this.branches.map(p=>this.tree.reference(p))
-        else data.entries=this.entries.map(([value,entries])=>[value,entries.map(entry=>this.tree.local?.serialize(entry) ?? entry.uuid)])
+        else data.entries=this.entries.map(([value,entries])=>[value,entries.map(entry=>this.tree.serializeEntry?.(entry) ?? this.tree.local?.serialize(entry) ?? entry.uuid)])
         return data
     }
     reference(){return {uuid:this.getUuid(),length:this.length,firstValue:this.firstValue,lastValue:this.lastValue,firstUuid:this.firstUuid,lastUuid:this.lastUuid}}
@@ -447,6 +447,7 @@ export class BranchStorage {
     serialize(entry) { return this.serializeEntry ? this.serializeEntry(entry) : entry.uuid }
 
     restore(id, index, value) {
+        if (index.tree.restoreEntry) return index.tree.restoreEntry(id, index, value)
         if (this.restoreEntry) return this.restoreEntry(id, index, value)
         if (this.resolveLeaf) return restoreIndexEntry(this.referenceLeaf(id), index, value, id)
         return this.resolve(id, index.tree.key)
