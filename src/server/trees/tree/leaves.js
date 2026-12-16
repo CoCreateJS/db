@@ -1,12 +1,6 @@
-import { byteLength } from '../bytes.js'
 import {getValueFromObject, uuid, createUpdate} from '@cocreate/utils'
 const LEAF_REFERENCE = Symbol('leafReference')
 const BYTES = Symbol.for('cocreate.db.leaf.bytes')
-export function serializeLeaf(object) {
-    const content = JSON.stringify({ object, bytes: object[BYTES] })
-    object[BYTES] = byteLength(content)
-    return content
-}
 const RESTORE=Symbol('restoreIndexes')
 const INDEX=Symbol('index'), ATTACH=Symbol('attach'), STRUCTURAL=Symbol('structural'), DEFER=Symbol('defer'), SNAPSHOT=Symbol('snapshot')
 const scalar = value => {
@@ -153,7 +147,7 @@ const prototype=Object.create(Object.prototype)
 Object.defineProperties(prototype,{
     getUuid:{value(){return this.uuid}},
     getData:{value:async function(){const object=await this.toMemory();if(object!==this)return await object.getData();return {object:Object.fromEntries(Object.entries(this)),bytes:this[BYTES]}}},
-    getFile:{value:async function(){const object=await this.toMemory();return {uuid:object.getUuid(),content:serializeLeaf(object)}}},
+    getFile:{value:async function(){const object=await this.toMemory();return {uuid:object.getUuid(),content:JSON.stringify(await object.getData())}}},
     toMemory:{value:async function(){
         const reference = this[LEAF_REFERENCE]
         return reference?.object === this ? await reference.leaves.hydrate(reference) : this
