@@ -66,16 +66,12 @@ export default class RootBranch extends Branches {
             this.entryCount += branch.directoryEntry.length
         }
         this.source.changedBranches.delete(branch)
-        this.changedBranches.clear()
     }
 
     async reconcile() {
         const index = this.source
-        const changes = [...index.changedBranches]
-        for (const node of changes) index.changedBranches.delete(node)
-        for (const node of changes)
+        for (const node of index.changedBranches)
             await this.updateTerminal(node, Boolean(this.independent || node.parent || node === index.rootBranch))
-        this.changedBranches.clear()
         return this
     }
 
