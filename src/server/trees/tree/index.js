@@ -59,6 +59,9 @@ export class Tree {
             if (!Number.isSafeInteger(policy.length) || (policy.length !== 0 && policy.length < 2) || !Number.isSafeInteger(policy.bytes) || policy.bytes < 0 || (!policy.length && !policy.bytes)) throw new TypeError(`Invalid ${key} capacity`)
             config[key] = policy
         }
+        delete config.size
+        delete config.leafSize
+        delete config.rootSize
         config.indexes ??= []
         this.#database = {
             config,
