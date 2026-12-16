@@ -8,7 +8,7 @@ The tree selector is stored as `_tree`; application documents may use `root` as 
 
 CoCreateDB runs as a local database in both browser clients and Node.js servers. CoCreate CRUD and communication layers can connect those database instances into a distributed application. Each instance owns its local state; the client and server can therefore perform local database work without treating the browser as only a remote UI or cache.
 
-> Development status: persistence receives roots, root, branch and leaf operations. Server DB supports persisted resource awareness and direct resource acquisition through the existing peer transport; broader reconciliation and production integration remain separate work. This is not yet a production release.
+> Development status: persistence receives seeds, seed, root, branch and leaf operations. Server DB supports persisted resource awareness and direct resource acquisition through the existing peer transport; broader reconciliation and production integration remain separate work. This is not yet a production release.
 
 ## Features
 
@@ -53,7 +53,7 @@ import DB from '@cocreate/db'
 
 const database = await DB.init({ organizationId: 'example' }, {
     prompt: false,
-    config: { roots: {
+    config: { seeds: {
         storage: {},
         database: { parent: 'storage' },
         array: { parent: 'database' },
@@ -138,7 +138,7 @@ An unresolved organization root definition can omit UUIDs and name parents direc
 
 ```js
 const organizationConfig = {
-    roots: {
+    seeds: {
         storage: {},
         database: { parent: 'storage' },
         array: { parent: 'database' },
@@ -153,7 +153,7 @@ Before executing CRUD, DB assigns UUIDs to roots, resolves parent names to paren
 ```js
 const database = await DB.init({}, {
     config: {
-        roots: {
+        seeds: {
             $tenant_id: {},
             $project_id: { parent: '$tenant_id' },
             object: { parent: '$project_id' }
@@ -166,7 +166,7 @@ Create and upsert can establish missing structural ancestors; reads do not creat
 
 ```js
 const organization = await database.organizations.get(context.organizationId)
-const roots = organization.roots
+const seeds = organization.seeds
 ```
 
 Each organization owns its root definitions. DB resolves missing UUIDs and stores the resolved definitions with the organization record. Ordinary objects remain in their Trees and persistence resource.
@@ -202,7 +202,7 @@ Trees. The persistence resource continues accepting those final writes.
 ```js
 const organization = await db.organizations.get(context.organizationId)
 organization.uuid                // tenant identity
-organization.roots               // resolved root entry map
+organization.seeds               // resolved root entry map
 organization.db.root.get()       // root configuration API
 await organization.db.execute(payload) // organization-scoped payload dispatch
 ```
@@ -264,7 +264,7 @@ standalone Trees directly with `Tree.init()` options. Organization Tree configur
 is an internal routing detail.
 DB sends logical resource identities and the configured storage scope; the
 adapter owns physical paths. The built-in filesystem backend stores organization root definitions in
-`<organization>/roots.json`, root records and index branches in
+`<organization>/seeds.json`, root records and index branches in
 `<organization>/<root>/root.json` and
 `<organization>/<root>/branch/<uuid>.json`, and documents in
 `<organization>/<root>/leaf/<hex-encoded-uuid>.json`. Cold leaf reads resolve
@@ -284,7 +284,7 @@ The browser DB client uses the existing `window.CoCreate.socket` service when av
 
 Public resource operations use `db.execute({ execute: 'db.persistence.read', organizationId, root, kind, uuid })`. The same namespace supports `write`, `delete`, `has`, `list`, `import`, `export` and `sync`. Explicit sync reconciles the union of local and destination resources within selected roots using `updated.on` or falling back to `created.on`. Leaves merge fields; structural resources retain the complete newer representation. Sync does not replicate automatically, propagate deletions, rebuild indexes or guarantee a consistent snapshot of independently modified roots. Callers coordinate indexing and persistence drainage and resident state. See the persistence specification for transfer limitations and recovery behavior.
 
-The native resource kinds are `roots`, `root`, `branch` and `leaf`. Awareness uses the same four array names under `system/awareness`. A root is the primary Tree metadata record; field/type index root branches remain ordinary `branch` resources.
+The native resource kinds are `seeds`, `seed`, `root`, `branch` and `leaf`. Awareness uses `seeds`, `seed`, `branch` and `leaf` under `system/awareness`. A seed is a logical hierarchy or Tree metadata record; a root is the field/type index directory and is excluded from Awareness.
 
 Tree hands serialized resource operations to `persistence.execute(request)`. The
 persistence engine snapshots write data, owns operation logs and filesystem
