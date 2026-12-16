@@ -89,7 +89,8 @@ export class Trees {
     #entry(uuid) {
         let entry = this.organizations.get(uuid)
         if (!entry) {
-            entry = { uuid, trees: new Map(), active: 0 }
+            entry = { uuid, trees: new Map(), active: 0,
+                getData() { return { created: this.created, updated: this.updated, bytes: this.bytes, seeds: this.seeds } } }
             this.organizations.set(uuid, entry)
         }
         return entry
