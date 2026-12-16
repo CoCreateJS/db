@@ -120,7 +120,7 @@ class Branch {
     }
 }
 const lastOf=p=>({value:p.lastValue,uuid:p.lastUuid})
-const compareBranchEnd = (branch, entry) => compare(branch.lastValue, entry.value) || compare(branch.lastUuid, entry.uuid)
+const compareBranchEnd = (branch, entry) => compare(branch.lastValue, entry.value) || compare(branch.lastUuid, entryUuid(entry))
 const compareBranchValue = (branch, value) => compare(branch.lastValue, value)
 const compareGroupValue = (group, value) => compare(group[0], value)
 const compareEntryUuid = (entry, uuid) => compare(entryUuid(entry), uuid)
