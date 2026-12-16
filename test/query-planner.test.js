@@ -7,7 +7,7 @@ import { leafPath, MemoryDisk } from '../test-support/memory-disk.mjs'
 import { waitForIndex } from './benchmarks/shared/wait-for-index.mjs'
 
 const scope = { storage: 'bench', database: 'app', array: 'items' }
-async function fixture(count = 96) {
+async function fixture(count = 96, vector = false) {
     const persistence = new MemoryDisk()
     const tree = await createTestTree({ persistence, size: 8, leafSize: 8 })
     const values = Array.from({ length: count }, (_, i) => ({
@@ -15,7 +15,8 @@ async function fixture(count = 96) {
         score: i % 7, label: `name-${i % 11}`, active: i % 2 === 0,
         ...(i % 4 ? { optional: i % 5 === 0 ? null : i } : {}),
         mixed: [null, true, 2, '2', false, '10'][i % 6],
-        profile: { city: i % 2 ? 'Lima' : 'Quito' }, tags: [i % 3, i % 2]
+        profile: { city: i % 2 ? 'Lima' : 'Quito' }, tags: [i % 3, i % 2],
+        ...(vector ? { embedding: [0, 0, 0] } : {})
     }))
     const response = await tree.execute({ ...scope, execute: 'object.create', object: values })
     assert.equal(response.success, true, response.error?.join('; '))
@@ -417,8 +418,8 @@ test('vector predicates and metric sorting preserve Utils semantics across pages
     const { tree, values, primary } = await fixture(24)
     try {
         for (const value of values) {
-            value.embedding = [value.rank, value.score, 1]
-            const result = await tree.execute({ ...scope, execute: 'object.update', object: { uuid: value.uuid, embedding: value.embedding } })
+            const embedding = [value.rank, value.score, 1]
+            const result = await tree.execute({ ...scope, execute: 'object.update', object: { uuid: value.uuid, embedding } })
             assert.equal(result.success, true, result.error?.join('; '))
         }
         await waitForIndex(tree)
@@ -440,11 +441,11 @@ test('vector predicates and metric sorting preserve Utils semantics across pages
 })
 
 test('bounded vector distance uses existing numeric columns and preserves exact matches', async () => {
-    const { tree, values, primary } = await fixture(48)
+    const { tree, values, primary } = await fixture(48, true)
     try {
         for (const value of values) {
-            value.embedding = [value.rank, value.score, 1]
-            const result = await tree.execute({ ...scope, execute: 'object.update', object: { uuid: value.uuid, embedding: value.embedding } })
+            const embedding = [value.rank, value.score, 1]
+            const result = await tree.execute({ ...scope, execute: 'object.update', object: { uuid: value.uuid, embedding } })
             assert.equal(result.success, true, result.error?.join('; '))
         }
         await waitForIndex(tree)

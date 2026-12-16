@@ -30,7 +30,7 @@ test('the configured server hostname resolves to the platform organization witho
         )
     } finally {
         await db.trees.close()
-        await persistence.close()
+        await persistence.idle()
     }
 })
 
@@ -55,7 +55,7 @@ test('the configured server hostname applies stored platform host routing metada
             }
         })
         assert.equal(saved.success, true, saved.error?.join('; '))
-        await persistence.close()
+        await persistence.idle()
 
         const read = await db.execute({
             execute: 'db.object.read',
@@ -69,6 +69,6 @@ test('the configured server hostname applies stored platform host routing metada
         assert.equal(read.database, 'app')
     } finally {
         await db.trees.close()
-        await persistence.close()
+        await persistence.idle()
     }
 })

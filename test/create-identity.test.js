@@ -48,8 +48,10 @@ test('overlapping UUID upserts resolve to one resident leaf without duplicate id
         const results = await Promise.all(Array.from({ length: 32 }, (_, value) =>
             execute(tree, 'update', { uuid: 'shared-upsert', value }, { upsert: true })))
         assert.ok(results.every(result => result.success), results.flatMap(result => result.error ?? []).join('; '))
-        assert.ok(results.every(result => result.awareness?.includes('shared-upsert')))
         const read = await execute(tree, 'read', { uuid: 'shared-upsert' })
         assert.equal(read.object.length, 1)
+        const [leaf] = read.object
+        assert.ok(leaf.parent)
+        assert.ok(results.every(result => result.awareness?.includes(leaf.parent)))
     } finally { await tree.close(); await persistence.idle() }
 })
