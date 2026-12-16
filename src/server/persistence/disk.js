@@ -391,14 +391,14 @@ function createStorage(access, {
 }
 
 
-const fileKinds = new Set(['file', 'leaf', 'branch', 'root', 'roots'])
+const fileKinds = new Set(['file', 'leaf', 'branch', 'rootBranch', 'root', 'roots'])
 const operations = new Set(['read', 'write', 'delete', 'has', 'list', 'clear', 'invalidate'])
 
 function validateShape({ operation, kind, uuid } = {}) {
     if (!operations.has(operation)) throw new Error(`Unsupported disk operation: ${operation}`)
 
     const directoryOperation = operation === 'list' || operation === 'clear'
-    if (operation === 'list' && ['root', 'branch', 'leaf'].includes(kind)) return { directoryOperation: false, kind }
+    if (operation === 'list' && ['root', 'branch', 'rootBranch', 'leaf'].includes(kind)) return { directoryOperation: false, kind }
     const expectedKind = directoryOperation ? 'directory' : 'file'
     if (directoryOperation ? kind !== expectedKind : !fileKinds.has(kind)) throw new Error(`Disk ${operation} requires kind "${expectedKind}"`)
     if (!directoryOperation && kind !== 'file' && kind !== 'roots' && (typeof uuid !== 'string' || !uuid))
@@ -524,7 +524,7 @@ export async function initDisk(options, onMaterialized) {
             if (!entry.isDirectory()) continue
             const child = join(directory, entry.name)
             if (entry.name === 'log') await disk.recoverDirectory(child)
-            else if (!['leaf', 'branch'].includes(entry.name)) await discover(child, depth + 1)
+            else if (!['leaf', 'branch', 'rootBranch'].includes(entry.name)) await discover(child, depth + 1)
         }
     }
     return { ...disk, resolvePath, physical, list, recover: () => discover(root) }
