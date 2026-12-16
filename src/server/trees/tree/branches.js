@@ -1,4 +1,3 @@
-import { byteLength } from '../bytes.js'
 import { uuid } from '@cocreate/utils'
 import { revision, touchRevision } from '../revision.js'
 import { restoreIndexEntry } from './leaves.js'
@@ -104,7 +103,7 @@ class Branch {
         return data
     }
     reference(){return {uuid:this.getUuid(),length:this.length,firstValue:this.firstValue,lastValue:this.lastValue,firstUuid:this.firstUuid,lastUuid:this.lastUuid}}
-    getFile(){const content=JSON.stringify(this.getData());this.bytes=byteLength(content);return {uuid:this.getUuid(),content}}
+    getFile(){return {uuid:this.getUuid(),content:JSON.stringify(this.getData())}}
     refreshBounds(creating = false){
         if (!creating) this.updated = { on: Date.now() }
         touchRevision(this)
