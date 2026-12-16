@@ -154,7 +154,7 @@ export class Branches {
                     this.insert(restoreIndexEntry(undefined, this.topBranch, value, id))
                 }
                 this.initialized = false
-                await this.persistRoot()
+                this.persistRoot()
             } catch (error) {
                 this.initialized = false
                 for (const branch of this.local.resident.values()) if (branch.tree === this) {
