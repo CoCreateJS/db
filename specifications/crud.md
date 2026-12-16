@@ -29,6 +29,21 @@ Filters use `filter.query`, `startingIndex` (or `index`) and `limit` (default 50
 
 DB returns the applied `filter.limit` and `filter.count`. Count is the number of matches before offset and limit, including when the requested page is empty. For an unfiltered request this is the number of records in the requested root. Filtered mutations report the match count before applying the page of changes.
 
+### Grouping and projection
+
+`filter.group` accepts a descriptor or an ordered array of descriptors with
+`key` and `limit` (default 1, 0 unlimited). Group selection follows query,
+search and sorting, and precedes pagination. Multiple descriptors apply
+sequentially. The count describes the grouped result before pagination.
+Grouping uses the shared Utils equality and path semantics.
+
+`filter.key` projects read responses after pagination. It accepts a path,
+an array of inclusion paths, or an object of paths mapped to 1 (include)
+or 0 (exclude). Mixed inclusion and exclusion are rejected. Projection does
+not change stored records or Awareness references. Projected remote reads
+are not ingested as complete client replica snapshots. Mutation requests
+with key projection are rejected.
+
 A dotted assignment such as `{ "worker2.pid": 123 }` creates the parent object if it is missing, null, or scalar. If the parent is already an object, the assignment preserves its other fields. A direct assignment to `worker2` replaces the entire value. Timestamp reconciliation still applies to these assignments.
 
 ## External workflows
