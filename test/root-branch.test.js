@@ -1,11 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Branches } from '../src/server/trees/tree/branches.js'
-import RootBranch from '../src/server/trees/tree/rootBranch.js'
+import Root from '../src/server/trees/tree/rootBranch.js'
 
 function fixture() {
     const index = new Branches(8, null, 'value', 4, undefined, { independent: true })
-    const root = new RootBranch(3).bindSource(index)
+    const root = new Root(3).bindSource(index)
     return { index, root }
 }
 const entry = (value, id = value) => ({ value, uuid: String(id).padStart(8, '0') })
@@ -49,7 +49,7 @@ test('duplicate values, lookup, movement and empty index recreation', async () =
 test('attached directory detaches existing terminals and routes boundary lookups', async () => {
     const index = new Branches(8, null, 'value', 4)
     for (let value = 0; value < 80; value++) await index.insert(entry(value))
-    const root = await new RootBranch(3).attach(index)
+    const root = await new Root(3).attach(index)
     assert.ok(root.terminals.size >= 20)
     assert.equal(root.rootBranch.length, root.terminals.size)
     for (const terminal of root.terminals.values()) assert.equal(terminal.parent, null)
