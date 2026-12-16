@@ -264,6 +264,7 @@ export class Branches {
         return this.refresh(node)
     }
     insert(entry,start){
+        if (!start && this.directory) return this.locate(entry).then(node => this.insertAt(node, entry))
         const node=this.locateResident(entry,start??this.rootBranch)
         if(node)return this.insertAt(node,entry)
         return this.locate(entry,start).then(node=>this.insertAt(node,entry))
@@ -312,6 +313,7 @@ export class Branches {
             for(const [,entries] of right.entries)for(const entry of entries)entry.index=right
         }
         node.refresh();right.refresh()
+        if (!node.branches && this.directory) await this.directory.splitTerminal(node, right)
         if(!node.parent){const rootBranch=new Branch(null,this);delete rootBranch.entries;rootBranch.branches=[node,right];rootBranch.length=node.length+right.length;node.parent=right.parent=rootBranch;node.parentUuid=right.parentUuid=rootBranch.uuid;node.refreshBounds();right.refreshBounds();rootBranch.refreshBounds();this.rootBranch=rootBranch}
         else {right.parent.branches.splice(right.parent.branches.indexOf(node)+1,0,right);right.parentUuid=right.parent.uuid}
     }
