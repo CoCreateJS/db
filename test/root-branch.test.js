@@ -17,12 +17,12 @@ async function collect(index, min, max) {
 
 test('independent empty index, first insertion and recursive overflow', async () => {
     const { index, root } = fixture()
-    assert.equal(index.rootBranch, undefined)
+    assert.equal(index.topBranch, undefined)
     assert.deepEqual(await collect(index), [])
     for (let i = 1; i <= 80; i++) await index.insert(entry(i))
     assert.deepEqual(await collect(index, 25, 35), Array.from({length: 11}, (_, i) => i + 25))
     assert.deepEqual(root.metadata(), { count: 80, min: 1, max: 80 })
-    assert.ok(root.rootBranch.branches)
+    assert.ok(root.topBranch.branches)
     for (const branch of root.terminals.values()) assert.equal(branch.parent, null)
 })
 
@@ -38,8 +38,8 @@ test('duplicate values, lookup, movement and empty index recreation', async () =
     assert.equal(await index.lookup(9, entries[0].uuid), entries[0])
     await Promise.all(entries.map(item => index.remove(item)))
     assert.deepEqual(root.metadata(), { count: 0, min: undefined, max: undefined })
-    assert.equal(root.rootBranch.branches, undefined)
-    assert.equal(root.rootBranch.length, 0)
+    assert.equal(root.topBranch.branches, undefined)
+    assert.equal(root.topBranch.length, 0)
     assert.equal(root.terminals.size, 0)
     assert.deepEqual(await collect(index), [])
     await index.insert(entry(42))
@@ -51,7 +51,7 @@ test('attached directory detaches existing terminals and routes boundary lookups
     for (let value = 0; value < 80; value++) await index.insert(entry(value))
     const root = await new Root(3).attach(index)
     assert.ok(root.terminals.size >= 20)
-    assert.equal(root.rootBranch.length, root.terminals.size)
+    assert.equal(root.topBranch.length, root.terminals.size)
     for (const terminal of root.terminals.values()) assert.equal(terminal.parent, null)
     assert.deepEqual(await collect(index, 38, 42), [38, 39, 40, 41, 42])
     assert.equal((await index.lookup(40, entry(40).uuid))?.value, 40)
@@ -74,8 +74,8 @@ test('duplicate UUID order and direct terminal references survive root pages', a
     const result = []
     for await (const item of index.scan(5, 5)) result.push(item.uuid)
     assert.deepEqual(result, entries.map(item => item.uuid))
-    assert.ok(root.rootBranch.branches)
-    assert.equal(root.rootBranch.length, root.terminals.size)
+    assert.ok(root.topBranch.branches)
+    assert.equal(root.topBranch.length, root.terminals.size)
     for (const [uuid, terminal] of root.terminals) {
         const reference = terminal.directoryEntry
         assert.equal(reference.uuid, uuid)
