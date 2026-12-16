@@ -72,15 +72,17 @@ export default class Root extends Branches {
             this.hasTerminalReference(previous)) {
             const reference = branch.reference()
             const delta = reference.length - previous.length
-            if (delta || !Object.is(previous.lastValue, reference.lastValue) ||
-                previous.lastUuid !== reference.lastUuid) {
+            const maximumChanged = !Object.is(previous.lastValue, reference.lastValue)
+            if (delta || maximumChanged || previous.lastUuid !== reference.lastUuid) {
                 Object.assign(previous, reference)
                 this.entryCount += delta
                 previous.index.refreshBounds()
             }
             this.source.changedBranches.delete(branch)
-            const result = this.refreshMaximum()
-            if (result?.then) await result
+            if (maximumChanged) {
+                const result = this.refreshMaximum()
+                if (result?.then) await result
+            }
             return
         }
         if (previous) {
