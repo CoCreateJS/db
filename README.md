@@ -211,11 +211,11 @@ await organization.db.execute(payload) // organization-scoped payload dispatch
 import DB from '@cocreate/db'
 
 // Default local persistence is initialized internally; observe completion when needed.
-const db = await DB.init(server, { config: { persistencePath: '/var/lib/cocreate/db' } })
+const db = await DB.init(server, { config: { persistence: { path: '/var/lib/cocreate/db' } } })
 await db.trees.close()
 await db.persistence?.idle()
 // An independent DB with persistence explicitly disabled.
-const memory = await DB.init({}, { config: { persistence: false, harvest: { enabled: false } } })
+const memory = await DB.init({}, { config: { persistence: { enabled: false }, harvest: { enabled: false } } })
 ```
 
 The persistence resource is configured during initialization. Public persistence operations use `db.execute()` with the `db.persistence.*` namespace. A host supplied resource implements `execute(payload)` and may
@@ -224,7 +224,7 @@ empty; external storages use the generic getStorages resolver interface.
 
 In standalone usage no server is required. The host initializes a complete DB in each worker. Every request executes locally; DB does not inspect process roles or forward requests. Network affinity and distributed delivery belong to the host. The `size` option controls index branch sizing.
 
-Local state defaults to `mode: 'adaptive'` with memory acknowledgement. Built-in persistence initialization uses `config.persistencePath`; Tree adds each organization's directory. `mode: 'disk-cache'` clears the DB-managed base on startup.
+Local state defaults to `mode: 'adaptive'` with memory acknowledgement. Built-in persistence initialization uses `config.persistence.path`; Tree adds each organization's directory. `mode: 'disk-cache'` clears the DB-managed base on startup.
 
 In Node, each DB instance captures host `MemAvailable` once at startup as its
 fixed `availableMemory` baseline. Telemetry's node-wide `memory.max` is converted
