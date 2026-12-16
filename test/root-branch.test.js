@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Branches } from '../src/server/trees/tree/branches.js'
-import Root from '../src/server/trees/tree/rootBranch.js'
+import Root from '../src/server/trees/tree/root.js'
 
 function fixture() {
     const index = new Branches(8, null, 'value', 4, undefined, { independent: true })
