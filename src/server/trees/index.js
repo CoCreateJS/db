@@ -341,7 +341,7 @@ export class Trees {
             entry.created = { on: Date.now() }
             entry.seeds = seeds
             entry.path = path
-            await this.#save(entry)
+            this.#save(entry)
         }
         Object.assign(entry, {
             path, treeOptions, seeds, schema: seedSchema(seeds),
@@ -368,10 +368,10 @@ export class Trees {
         return { uuid: entry.uuid, persistence: [], db, get seeds() { return seedsApi.get() } }
     }
 
-    async #save(entry, origin) {
+    #save(entry, origin) {
         const persistence = this.options.persistence ?? emptyPersistence
         const request = { operation: 'write', kind: 'seeds', organizationId: entry.uuid, seed: entry.uuid, uuid: entry.uuid, path: entry.path, data: entry, ...origin }
-        await persistence.execute(request)
+        persistence.execute(request)
     }
 
     #setSeeds(entry, request) {
@@ -432,7 +432,7 @@ export class Trees {
         entry.seedPaths.clear()
         entry.seedLayouts.clear()
         entry.seedNamesByUuid = namesByUuid
-        await this.#save(entry, { serverId, workerId })
+        this.#save(entry, { serverId, workerId })
         const trees = new Map()
         for (const { primary, seedName, logicalSeeds } of entries) {
             let tree = trees.get(primary)
