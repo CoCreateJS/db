@@ -522,3 +522,29 @@ test('group and key apply after sorting and before and after pagination respecti
         assert.equal(invalid.success, false)
     } finally { await tree.close() }
 })
+
+test('grouped queries support sequential limits and aggregate-ready projections', async () => {
+    const { tree } = await fixture(96)
+    try {
+        const result = await read(tree, {
+            query: { active: true },
+            sort: [{ key: 'rank', direction: 'desc' }],
+            group: [{ key: 'team', limit: 2 }, { key: 'profile.city', limit: 3 }],
+            key: { team: 1, rank: 1 }, limit: 0
+        })
+        assert.equal(result.success, true, result.error?.join('; '))
+        assert.deepEqual(result.object, [
+            { team: 'red', rank: 94 }, { team: 'green', rank: 92 }, { team: 'blue', rank: 90 }
+        ])
+        assert.equal(result.filter.count, 3)
+        assert.equal(result.object.reduce((sum, row) => sum + row.rank, 0), 276)
+        const residual = await read(tree, {
+            query: { $where() { return this.rank % 2 === 0 } },
+            sort: [{ key: 'rank', direction: 'desc' }],
+            group: { key: 'team', limit: 1 }, limit: 1, startingIndex: 1
+        })
+        assert.equal(residual.success, true, residual.error?.join('; '))
+        assert.equal(residual.filter.count, 3)
+        assert.deepEqual(ids(residual.object), ['leaf-0092'])
+    } finally { await tree.close() }
+})
