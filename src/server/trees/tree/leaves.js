@@ -1,5 +1,12 @@
+import { byteLength } from '../bytes.js'
 import {getValueFromObject, uuid, createUpdate} from '@cocreate/utils'
 const LEAF_REFERENCE = Symbol('leafReference')
+const BYTES = Symbol('leafBytes')
+export function serializeLeaf(object) {
+    const content = JSON.stringify({ object, bytes: object[BYTES] })
+    object[BYTES] = byteLength(content)
+    return content
+}
 const RESTORE=Symbol('restoreIndexes')
 const INDEX=Symbol('index'), ATTACH=Symbol('attach'), STRUCTURAL=Symbol('structural'), DEFER=Symbol('defer'), SNAPSHOT=Symbol('snapshot')
 const scalar = value => {
@@ -145,8 +152,8 @@ class Entry {
 const prototype=Object.create(Object.prototype)
 Object.defineProperties(prototype,{
     getUuid:{value(){return this.uuid}},
-    getData:{value:async function(){const object=await this.toMemory();if(object!==this)return await object.getData();return {object:Object.fromEntries(Object.entries(this))}}},
-    getFile:{value:async function(){return {uuid:this.getUuid(),content:JSON.stringify(await this.getData())}}},
+    getData:{value:async function(){const object=await this.toMemory();if(object!==this)return await object.getData();return {object:Object.fromEntries(Object.entries(this)),bytes:this[BYTES]}}},
+    getFile:{value:async function(){const object=await this.toMemory();return {uuid:object.getUuid(),content:serializeLeaf(object)}}},
     toMemory:{value:async function(){
         const reference = this[LEAF_REFERENCE]
         return reference?.object === this ? await reference.leaves.hydrate(reference) : this
@@ -436,6 +443,7 @@ export class Leaves extends Map {
         if (data.object.uuid !== id) throw new Error(`Persistence returned a mismatched leaf UUID: ${id}`)
         if (!this.belongs(data.object)) return undefined
         const object = this.restore?.(data, id) ?? createLeaf(data.object, (data.object._tree ?? data.object.root) !== 'object')
+        object[BYTES] = byteLength(source)
         if (!residentHas(this, id)) this.set(id, object)
         this.reads++
         return super.get(id) ?? object
