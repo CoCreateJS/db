@@ -12,4 +12,11 @@ export default class RootBranch extends Branches {
         await this.insert(entry)
         return entry
     }
+    async *select(min, max) {
+        // A branch may begin before min and still overlap the requested range.
+        for await (const entry of this.scan(undefined, max)) {
+            if (min !== undefined && entry.lastValue < min) continue
+            yield entry
+        }
+    }
 }
