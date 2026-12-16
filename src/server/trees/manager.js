@@ -27,13 +27,16 @@ function indexTree(tree, size, leafSize, entry, local, leaves, rootBranchRefs) {
     let index = types.get(valueType)
     if (!index) {
         const rootBranchRef = rootBranchRefs.find(ref => ref.key === entry.key && ref.type === valueType)
-        index = new Branches(size, local, entry.key, leafSize, rootBranchRef?.uuid)
+        index = new Branches(size, local, entry.key, leafSize, rootBranchRef?.uuid, { independent: !rootBranchRef })
         types.set(valueType, index)
-        index.rootBranchRef = rootBranchRef ?? { key: entry.key, type: valueType, uuid: index.rootBranch.uuid }
+        index.rootBranchRef = rootBranchRef ?? { key: entry.key, type: valueType, uuid: index.rootBranch?.uuid }
         if (!rootBranchRef) rootBranchRefs.push(index.rootBranchRef)
         index.valueType = valueType
         index.resolveLeaf = async id => await leaves.get(id)
-        if (!rootBranchRef) new RootBranch(index.rootDirectorySize ?? 5120).initializeSource(index)
+        if (!rootBranchRef) {
+            const directory = new RootBranch(index.rootDirectorySize ?? 5120).initializeSource(index)
+            index.rootBranchRef.uuid = directory.rootBranch.uuid
+        }
     }
     return index
 }
@@ -265,7 +268,7 @@ export async function createManager({ db, owner, size = 1024, leafSize = size, o
     }
     function syncRootBranchRef(tree) {
         const ref = tree.rootBranchRef
-        const root = tree.rootBranch
+        const root = tree.directory?.independent ? tree.directory.rootBranch : tree.rootBranch
         const metadata = tree.directory?.independent ? tree.directory.metadata() :
             { count: root.length, min: root.firstValue, max: root.lastValue }
         if (ref.uuid !== root.uuid || ref.count !== metadata.count ||
