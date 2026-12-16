@@ -150,8 +150,13 @@ export default class Root extends Branches {
             if (reference.uuid === uuid) return this.resolveTerminal(reference)
     }
 
-    async locateTerminal(entry) {
-        const node = this.locateResident(entry) ?? await this.locate(entry)
+    locateTerminal(entry) {
+        const node = this.locateResident(entry)
+        return node ? this.locateTerminalIn(node, entry) :
+            this.locate(entry).then(node => this.locateTerminalIn(node, entry))
+    }
+
+    locateTerminalIn(node, entry) {
         if (!node) return
         const at = lower(node.entries, entry.value, (group, value) =>
             group[0] < value ? -1 : group[0] > value ? 1 : 0)
@@ -163,12 +168,10 @@ export default class Root extends Branches {
                 ? group[i] : group[i - 1]
         }
         reference ??= node.entries[at - 1]?.[1].at(-1)
-        if (!reference) {
-            const previous = await node.neighbor(-1)
-            reference = previous?.entries.at(-1)?.[1].at(-1)
-        }
-        reference ??= node.entries[0]?.[1][0]
-        return this.resolveTerminal(reference)
+        if (reference) return this.resolveTerminal(reference)
+        if (!node.parent) return this.resolveTerminal(node.entries[0]?.[1][0])
+        return node.neighbor(-1).then(previous =>
+            this.resolveTerminal(previous?.entries.at(-1)?.[1].at(-1) ?? node.entries[0]?.[1][0]))
     }
 
     async *select(min, max) {
