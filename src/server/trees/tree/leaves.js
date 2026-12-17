@@ -258,7 +258,7 @@ export async function reconcileLeaf(object,insert,changedPaths){
         if(!exists)delete index[key]
     }
     for(const key of keys)if(key!=='uuid'&&!index[key]){
-        if(after.has(key))index[key]=new Entry(object,key)
+        if(after.has(key))index[key]=new Entry(object,key,object.uuid,after.get(key))
     }
     object[ATTACH]=insert
     if(selective){
