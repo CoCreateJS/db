@@ -174,8 +174,12 @@ test('root byte capacity uses the shared split policy', async () => {
 
 test('persisted byte metadata triggers natural Branch and Root splits and keeps oversized singletons intact', async t => {
     const directory = await mkdtemp(join(tmpdir(), 'cocreate-root-bytes-'))
-    t.after(() => rm(directory, { recursive: true, force: true }))
-    const persistence = await initPersistence({ directory, onError: error => { throw error } })
+    let persistence
+    t.after(async () => {
+        try { await persistence?.idle() }
+        finally { await rm(directory, { recursive: true, force: true }) }
+    })
+    persistence = await initPersistence({ directory, onError: error => { throw error } })
     const local = persistedBranches(persistence)
     const index = new Branches(100, local, 'value', 100, undefined, { independent: true })
     index.capacity.bytes = 1
@@ -199,8 +203,12 @@ test('persisted byte metadata triggers natural Branch and Root splits and keeps 
 
 test('combined length and byte limits split on the first reached threshold', async t => {
     const directory = await mkdtemp(join(tmpdir(), 'cocreate-root-combined-capacity-'))
-    t.after(() => rm(directory, { recursive: true, force: true }))
-    const persistence = await initPersistence({ directory, onError: error => { throw error } })
+    let persistence
+    t.after(async () => {
+        try { await persistence?.idle() }
+        finally { await rm(directory, { recursive: true, force: true }) }
+    })
+    persistence = await initPersistence({ directory, onError: error => { throw error } })
 
     const byteLocal = persistedBranches(persistence)
     const byteFirst = new Branches(100, byteLocal, 'byte-first', 100, undefined, { independent: true })
@@ -225,8 +233,12 @@ test('combined length and byte limits split on the first reached threshold', asy
 
 test('cold Root pages preserve duplicate boundary ordering and exact UUID lookup', async t => {
     const directory = await mkdtemp(join(tmpdir(), 'cocreate-root-cold-duplicates-'))
-    t.after(() => rm(directory, { recursive: true, force: true }))
-    const persistence = await initPersistence({ directory, onError: error => { throw error } })
+    let persistence
+    t.after(async () => {
+        try { await persistence?.idle() }
+        finally { await rm(directory, { recursive: true, force: true }) }
+    })
+    persistence = await initPersistence({ directory, onError: error => { throw error } })
     const local = persistedBranches(persistence)
     const index = new Branches(3, local, 'value', 3)
     const root = new Root(3, local).bindSource(index)
