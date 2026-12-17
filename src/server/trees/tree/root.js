@@ -134,8 +134,9 @@ export default class Root extends Branches {
 
     async updateTerminal(branch, active = true) {
         const previous = branch.directoryEntry
+        const previousLast = previous?.lastValue
         if (active && this.refreshTerminal(branch)) {
-            await this.refreshMaximum()
+            await this.updateMaximum(previousLast, branch.lastValue)
             return
         }
         if (previous) {
@@ -154,7 +155,22 @@ export default class Root extends Branches {
             this.entryCount += branch.directoryEntry.length
         }
         this.source.changedBranches.delete(branch)
-        await this.refreshMaximum()
+        await this.updateMaximum(previousLast, branch.directoryEntry?.lastValue)
+    }
+
+    updateMaximum(previous, current) {
+        if (!this.entryCount) {
+            this.maximum = undefined
+            return
+        }
+        if (this.maximum === undefined)
+            return this.refreshMaximum()
+        if (current !== undefined && current > this.maximum) {
+            this.maximum = current
+            return
+        }
+        if (previous === this.maximum && (current === undefined || current < previous))
+            return this.refreshMaximum()
     }
 
     async refreshMaximum() {
