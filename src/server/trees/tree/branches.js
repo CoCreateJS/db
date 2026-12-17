@@ -272,16 +272,30 @@ export class Branches {
         return node.entries?node:undefined
     }
     insertAt(node,entry){
-        const i=lower(node.entries,entry.value,compareGroupValue)
-        let group=node.entries[i]
-        if(!group||compare(group[0],entry.value)!==0){group=[entry.value,[]];node.entries.splice(i,0,group)}
-        const j=lower(group[1],entryUuid(entry),compareEntryUuid)
+        const groups=node.entries
+        const value=entry.value
+        const i=!groups.length || compare(groups[0][0],value)>=0 ? 0 :
+            compare(groups[groups.length-1][0],value)<0 ? groups.length :
+            compare(groups[groups.length-1][0],value)===0 ? groups.length-1 :
+            lower(groups,value,compareGroupValue)
+        let group=groups[i]
+        if(!group||compare(group[0],value)!==0){
+            group=[value,[]]
+            if(i===groups.length)groups.push(group)
+            else groups.splice(i,0,group)
+        }
+        const entries=group[1],uuid=entryUuid(entry)
+        const j=!entries.length || compareEntryUuid(entries[0],uuid)>=0 ? 0 :
+            compareEntryUuid(entries[entries.length-1],uuid)<0 ? entries.length :
+            compareEntryUuid(entries[entries.length-1],uuid)===0 ? entries.length-1 :
+            lower(entries,uuid,compareEntryUuid)
         let added=true
         if(group[1][j]?.uuid===entry.uuid){
             if(group[1][j]===entry){entry.index=node;entry.tree=this;return}
             const old=group[1][j];old.index=null;old.releaseObject?.();group[1][j]=entry
             added=false
-        }else group[1].splice(j,0,entry)
+        }else if(j===entries.length)entries.push(entry)
+        else entries.splice(j,0,entry)
         entry.index=node;entry.tree=this
         if(this.resolveLeaf||this.local?.resolveLeaf)entry.releaseObject?.()
         if(added){for(let branch=node;branch;branch=branch.parent)branch.length++;return this.refreshInserted(node)}
