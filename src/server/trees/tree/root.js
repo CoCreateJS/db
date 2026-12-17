@@ -134,10 +134,19 @@ export default class Root extends Branches {
             previous.firstUuid = branch.firstUuid
             previous.lastUuid = branch.lastUuid
             this.entryCount += delta
-            previous.index.refreshBounds()
+            const page = previous.index
+            page.refreshBounds()
             if (boundaryChanged)
-                for (let node = previous.index.parent; node; node = node.parent)
+                for (let node = page.parent; node; node = node.parent) {
+                    const first = node.branches[0]
+                    const last = node.branches[node.branches.length - 1]
+                    if (Object.is(node.firstValue, first.firstValue) &&
+                        node.firstUuid === first.firstUuid &&
+                        Object.is(node.lastValue, last.lastValue) &&
+                        node.lastUuid === last.lastUuid)
+                        break
                     node.refreshBounds()
+                }
         }
         this.source.changedBranches.delete(branch)
         return true
