@@ -195,7 +195,16 @@ export async function removeIndexedEntry(entry){
     const tree=entry.tree
     if(!tree||typeof entry.key!=='string')return false
     const removeFrom=async node=>{
-        node=await node.toMemory()
+        if(node.onDisk)node=await node.toMemory()
+        for(const value of new Set([entry._value,entry.value])){
+            if(!scalar(value))continue
+            const indexed=tree.lookupIn(node,value,entry.uuid)
+            if(!indexed)continue
+            indexed.value=value
+            await tree.remove(indexed)
+            entry.index=null
+            return true
+        }
         for(const [value,entries] of node.entries??[]){
             const indexed=entries.find(candidate=>candidate.uuid===entry.uuid)
             if(!indexed)continue
