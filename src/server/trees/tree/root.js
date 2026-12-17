@@ -140,8 +140,17 @@ export default class Root extends Branches {
             return
         }
         if (previous) {
-            await this.remove(previous)
-            this.entryCount -= previous.length
+            // A cold page may restore a different object for the same reference.
+            const page = await this.locate(previous)
+            const i = lower(page.entries, previous.value, (group, value) =>
+                group[0] < value ? -1 : group[0] > value ? 1 : 0)
+            const group = page.entries[i]?.[1]
+            const j = group ? lower(group, previous, order) : -1
+            const resident = group?.[j]
+            if (!resident || resident.uuid !== previous.uuid || order(resident, previous) !== 0)
+                throw Error(`Missing terminal reference ${previous.uuid}`)
+            await this.remove(resident)
+            this.entryCount -= resident.length
         }
         branch.directoryEntry = undefined
         this.terminals.delete(branch.uuid)
