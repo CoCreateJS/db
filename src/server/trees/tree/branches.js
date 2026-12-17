@@ -242,6 +242,9 @@ export class Branches {
         }
         return node
     }
+    lookupIn(node, value, uuid) {
+        return node?.entries ? lookupEntry(node, value, uuid) : undefined
+    }
     async lookup(value, uuid) {
         const entry = { value, uuid }
         if (this.directory) {
