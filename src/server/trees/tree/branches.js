@@ -107,11 +107,21 @@ class Branch {
         if (!creating) this.updated = { on: Date.now() }
         touchRevision(this)
         this.tree?.local?.dirty.add(this)
-        const first=this.branches?.[0],last=this.branches?.at(-1)
-        this.firstValue=this.branches ? first?.firstValue : this.entries[0]?.[0]
-        this.lastValue=this.branches ? last?.lastValue : this.entries.at(-1)?.[0]
-        this.firstUuid=this.branches ? first?.firstUuid : entryUuid(this.entries[0]?.[1][0] ?? {})
-        this.lastUuid=this.branches ? last?.lastUuid : entryUuid(this.entries.at(-1)?.[1].at(-1) ?? {})
+        if (this.branches) {
+            const first = this.branches[0], last = this.branches[this.branches.length - 1]
+            this.firstValue = first?.firstValue
+            this.lastValue = last?.lastValue
+            this.firstUuid = first?.firstUuid
+            this.lastUuid = last?.lastUuid
+        } else {
+            const first = this.entries[0], last = this.entries[this.entries.length - 1]
+            const firstEntry = first?.[1][0], lastEntries = last?.[1]
+            const lastEntry = lastEntries?.[lastEntries.length - 1]
+            this.firstValue = first?.[0]
+            this.lastValue = last?.[0]
+            this.firstUuid = firstEntry ? entryUuid(firstEntry) : undefined
+            this.lastUuid = lastEntry ? entryUuid(lastEntry) : undefined
+        }
         if (this.tree?.directory) this.tree.changedBranches.add(this)
     }
     refresh(creating = false){
