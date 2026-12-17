@@ -51,21 +51,47 @@ export default class Root extends Branches {
         return this.bindSource(index)
     }
 
+    refreshFirstBoundary(previous, branch) {
+        const page = previous.index
+        const group = page.entries?.[0]
+        if (group?.[1][0] !== previous) return false
+        // Only the global first reference can move left without crossing a neighbor.
+        for (let node = page; node.parent; node = node.parent)
+            if (node.parent.onDisk || node.parent.branches?.[0] !== node) return false
+        let top = page
+        while (top.parent) top = top.parent
+        if (top !== this.topBranch) return false
+        if (order({ value: branch.firstValue, sortUuid: branch.firstUuid }, previous) >= 0)
+            return false
+        if (!Object.is(group[0], branch.firstValue)) {
+            if (group[1].length !== 1) return false
+            group[0] = branch.firstValue
+        }
+        previous.value = branch.firstValue
+        previous.sortUuid = branch.firstUuid
+        return true
+    }
+
     refreshTerminal(branch) {
         const previous = branch.directoryEntry
         if (!previous || branch.branches || !branch.length ||
-            !Object.is(previous.firstValue, branch.firstValue) ||
-            previous.firstUuid !== branch.firstUuid ||
             !previous.index || previous.index.onDisk ||
             !previous.index.entries?.some(([, entries]) => entries.includes(previous)))
             return false
+        const boundaryChanged = !Object.is(previous.firstValue, branch.firstValue) ||
+            previous.firstUuid !== branch.firstUuid
+        if (boundaryChanged && !this.refreshFirstBoundary(previous, branch))
+            return false
         const reference = branch.reference()
         const delta = reference.length - previous.length
-        if (delta || !Object.is(previous.lastValue, reference.lastValue) ||
+        if (boundaryChanged || delta || !Object.is(previous.lastValue, reference.lastValue) ||
             previous.lastUuid !== reference.lastUuid) {
             Object.assign(previous, reference)
             this.entryCount += delta
             previous.index.refreshBounds()
+            if (boundaryChanged)
+                for (let node = previous.index.parent; node; node = node.parent)
+                    node.refreshBounds()
         }
         this.source.changedBranches.delete(branch)
         return true
