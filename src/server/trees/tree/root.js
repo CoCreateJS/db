@@ -113,14 +113,16 @@ export default class Root extends Branches {
             !previous.index || previous.index.onDisk || !previous.index.entries)
             return false
         const groups = previous.index.entries
-        const i = lower(groups, previous.value, (group, value) =>
-            group[0] < value ? -1 : group[0] > value ? 1 : 0)
-        const group = groups[i]
-        if (!group || !Object.is(group[0], previous.value))
-            return false
-        const j = lower(group[1], previous, order)
-        if (group[1][j] !== previous)
-            return false
+        if (groups[0]?.[1][0] !== previous) {
+            const i = lower(groups, previous.value, (group, value) =>
+                group[0] < value ? -1 : group[0] > value ? 1 : 0)
+            const group = groups[i]
+            if (!group || !Object.is(group[0], previous.value))
+                return false
+            const j = lower(group[1], previous, order)
+            if (group[1][j] !== previous)
+                return false
+        }
         const boundaryChanged = !Object.is(previous.firstValue, branch.firstValue) ||
             previous.firstUuid !== branch.firstUuid
         if (boundaryChanged && !this.refreshFirstBoundary(previous, branch))
