@@ -53,23 +53,43 @@ export default class Root extends Branches {
 
     refreshFirstBoundary(previous, branch) {
         const page = previous.index
-        const group = page.entries?.[0]
-        if (group?.[1][0] !== previous) return false
-        const direction = order({ value: branch.firstValue, sortUuid: branch.firstUuid }, previous)
+        const groups = page.entries
+        const boundary = { value: branch.firstValue, sortUuid: branch.firstUuid }
+        const direction = order(boundary, previous)
         if (direction > 0) {
-            // A leading reference may advance without changing its ordinal.
-            const next = group[1][1] ?? page.entries[1]?.[1][0]
-            if (!next)
+            // A deletion advances within the previous terminal's ordered interval.
+            if (order(boundary, { value: previous.lastValue, sortUuid: previous.lastUuid }) > 0)
                 return false
-            if (!Object.is(group[0], branch.firstValue)) {
-                if (group[1].length !== 1 || order({ value: branch.firstValue, sortUuid: branch.firstUuid }, next) >= 0 ||
-                    !(branch.firstValue < next.value)) return false
-                group[0] = branch.firstValue
+            const i = lower(groups, previous.value, (group, value) =>
+                group[0] < value ? -1 : group[0] > value ? 1 : 0)
+            const group = groups[i]
+            const j = group?.[1].indexOf(previous) ?? -1
+            if (j < 0) return false
+            const next = group[1][j + 1] ?? groups[i + 1]?.[1][0]
+            if (next && order(boundary, next) >= 0) return false
+            for (let node = page; node.parent; node = node.parent)
+                if (node.parent.onDisk || !node.parent.branches?.includes(node)) return false
+            if (!Object.is(group[0], boundary.value)) {
+                if (j !== group[1].length - 1) return false
+                const following = groups[i + 1]
+                if (following && boundary.value > following[0]) return false
+                if (group[1].length === 1 && !Object.is(following?.[0], boundary.value)) {
+                    group[0] = boundary.value
+                } else {
+                    group[1].splice(j, 1)
+                    if (!group[1].length) groups.splice(i, 1)
+                    const at = group[1].length ? i + 1 : i
+                    if (following && Object.is(following[0], boundary.value))
+                        following[1].unshift(previous)
+                    else groups.splice(at, 0, [boundary.value, [previous]])
+                }
             }
-            previous.value = branch.firstValue
-            previous.sortUuid = branch.firstUuid
+            previous.value = boundary.value
+            previous.sortUuid = boundary.sortUuid
             return true
         }
+        const group = groups?.[0]
+        if (group?.[1][0] !== previous) return false
         // Only the global first reference can move left without crossing a neighbor.
         for (let node = page; node.parent; node = node.parent)
             if (node.parent.onDisk || node.parent.branches?.[0] !== node) return false
