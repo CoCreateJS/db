@@ -398,14 +398,8 @@ export class Branches {
                 await this.local?.discard(node)
             } else if (this.changedBranches.size === 1 &&
                 this.changedBranches.has(node)) {
-                const previousLast = node.directoryEntry?.lastValue
-                if (this.directory.refreshTerminal(node)) {
-                    if (this.directory.maximum === undefined ||
-                        (compare(previousLast, this.directory.maximum) === 0 &&
-                            compare(node.lastValue, previousLast) < 0))
-                        await this.directory.refreshMaximum()
-                    return
-                }
+                await this.directory.updateTerminal(node)
+                return
             }
             await this.onBranchesChanged?.()
             return
