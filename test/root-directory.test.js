@@ -291,3 +291,71 @@ test('decreasing first UUID retains reference within a shared value group', asyn
     assert.deepEqual(await collect(index, 4, 5), [4, ...Array(21).fill(5)])
     assert.deepEqual(root.metadata(), { count: 22, min: 4, max: 5 })
 })
+
+
+test('rightward first boundaries retain reference identity across recursive Root pages', async () => {
+    const { index, root } = fixture()
+    const items = Array.from({ length: 80 }, (_, i) => entry(i))
+    for (const item of items) await index.insert(item)
+    assert.ok(root.topBranch.branches)
+    const terminals = [...root.terminals.values()]
+    const removed = new Set()
+    for (const terminal of terminals) {
+        if (terminal.length < 2) continue
+        const reference = terminal.directoryEntry
+        const page = reference.index
+        const item = items[terminal.firstValue]
+        await index.remove(item)
+        removed.add(item.value)
+        assert.equal(terminal.directoryEntry, reference)
+        assert.equal(reference.index, page)
+        assert.equal(reference.firstValue, terminal.firstValue)
+        assert.equal(reference.value, terminal.firstValue)
+        assert.equal(reference.length, terminal.length)
+        assert.equal(await index.lookup(item.value, item.uuid), undefined)
+    }
+    const remaining = items.map(item => item.value).filter(value => !removed.has(value))
+    assert.deepEqual(await collect(index), remaining)
+    assert.deepEqual(root.metadata(), { count: remaining.length, min: remaining[0], max: remaining.at(-1) })
+    assert.equal(root.maximum, remaining.at(-1))
+    assert.equal((await root.references()).length, terminals.length)
+})
+
+test('rightward duplicate boundaries retain identity and regroup references', async () => {
+    const index = new Branches(8, null, 'value', 4, undefined, { independent: true })
+    const root = new Root(100).bindSource(index)
+    const items = Array.from({ length: 20 }, (_, i) => entry(5, i))
+    for (const item of items) await index.insert(item)
+    const terminal = items[2].index
+    const reference = terminal.directoryEntry
+    assert.equal(terminal.firstUuid, items[2].uuid)
+    await index.remove(items[2])
+    assert.equal(terminal.directoryEntry, reference)
+    assert.equal(reference.sortUuid, items[3].uuid)
+    const ids = []
+    for await (const item of index.scan(5, 5)) ids.push(item.uuid)
+    assert.deepEqual(ids, items.filter(item => item !== items[2]).map(item => item.uuid))
+
+    const mixed = fixture()
+    const values = [1, 1, 2, 3, 4, 5, 6, 7]
+    const entries = values.map((value, i) => entry(value, i))
+    for (const item of entries) await mixed.index.insert(item)
+    const first = entries[0].index
+    const ref = first.directoryEntry
+    await mixed.index.remove(entries[0])
+    assert.equal(first.directoryEntry, ref)
+    assert.deepEqual(await collect(mixed.index), values.slice(1))
+})
+
+test('Root maximum remains correct through duplicate maxima and empty recreation', async () => {
+    const { index, root } = fixture()
+    const items = Array.from({ length: 40 }, (_, i) => entry(Math.floor(i / 4), i))
+    for (const item of items) await index.insert(item)
+    for (let i = items.length - 1; i >= 0; i--) {
+        await index.remove(items[i])
+        assert.equal(root.maximum, i ? items[i - 1].value : undefined)
+        assert.equal(root.metadata().count, i)
+    }
+    await index.insert(entry(42))
+    assert.equal(root.maximum, 42)
+})
