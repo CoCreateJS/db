@@ -387,7 +387,8 @@ export class Branches {
         const j=lower(group[1],entryUuid(entry),compareEntryUuid);if(group[1][j]!==entry)throw Error('missing index entry')
         group[1].splice(j,1);if(!group[1].length)node.entries.splice(i,1);entry.index=null
         if (this.directory) {
-            node.refresh()
+            node.length--
+            node.refreshBounds()
             if (!node.length) {
                 await this.directory.updateTerminal(node, false)
                 await this.local?.discard(node)
