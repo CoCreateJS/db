@@ -247,3 +247,47 @@ test('cold Root pages preserve duplicate boundary ordering and exact UUID lookup
     assert.equal((await coldIndex.lookup(5, entries[30].uuid))?.uuid, entries[30].uuid)
     assert.equal(await coldIndex.lookup(5, 'missing'), undefined)
 })
+
+
+test('decreasing global first boundary retains reference identity across recursive Root pages', async () => {
+    const { index, root } = fixture()
+    for (let value = 100; value < 180; value++) await index.insert(entry(value))
+    assert.ok(root.topBranch.branches)
+    const terminal = await root.locateTerminal(entry(99))
+    const reference = terminal.directoryEntry
+    const page = reference.index
+    const item = entry(99)
+    await index.insert(item)
+    assert.equal(item.index, terminal)
+    assert.equal(terminal.directoryEntry, reference)
+    assert.equal(reference.index, page)
+    assert.equal(reference.value, 99)
+    assert.equal(reference.firstValue, 99)
+    assert.equal(reference.sortUuid, item.uuid)
+    assert.deepEqual(root.metadata(), { count: 81, min: 99, max: 179 })
+    assert.deepEqual(await collect(index, 99, 102), [99, 100, 101, 102])
+    for (let node = page; node; node = node.parent) {
+        assert.equal(node.firstValue, 99)
+        assert.equal(node.firstUuid, item.uuid)
+    }
+})
+
+test('decreasing first UUID retains reference within a shared value group', async () => {
+    const index = new Branches(8, null, 'value', 4, undefined, { independent: true })
+    const root = new Root(100).bindSource(index)
+    for (let id = 10; id < 30; id++) await index.insert(entry(5, id))
+    const terminal = await root.locateTerminal(entry(5, 9))
+    const reference = terminal.directoryEntry
+    assert.ok(reference.index.entries[0][1].length > 1)
+    await index.insert(entry(5, 9))
+    assert.equal(terminal.directoryEntry, reference)
+    assert.equal(reference.sortUuid, entry(5, 9).uuid)
+    const ids = []
+    for await (const item of index.scan(5, 5)) ids.push(item.uuid)
+    assert.deepEqual(ids, Array.from({ length: 21 }, (_, i) => entry(5, i + 9).uuid))
+    assert.deepEqual(root.metadata(), { count: 21, min: 5, max: 5 })
+    // A different value requires separating the shared group.
+    await index.insert(entry(4, 8))
+    assert.deepEqual(await collect(index, 4, 5), [4, ...Array(21).fill(5)])
+    assert.deepEqual(root.metadata(), { count: 22, min: 4, max: 5 })
+})
