@@ -414,10 +414,39 @@ export class Branches {
         if(this.directory)return this.enqueueMutation(()=>this.removeNow(entry))
         return this.removeNow(entry)
     }
+    removeMatching(node, uuid, values){
+        const remove = async () => {
+            if(node.onDisk)node=await node.toMemory()
+            for(const value of values){
+                const i=lower(node.entries,value,compareGroupValue),group=node.entries[i]
+                if(!group||compare(group[0],value))continue
+                const j=lower(group[1],uuid,compareEntryUuid),entry=group[1][j]
+                if(entry?.uuid!==uuid)continue
+                entry.value=value
+                await this.removeAt(node,i,j,entry)
+                return true
+            }
+            for(let i=0;i<node.entries.length;i++){
+                const [value,entries]=node.entries[i]
+                const j=entries.findIndex(entry=>entry.uuid===uuid)
+                if(j<0)continue
+                const entry=entries[j]
+                entry.value=value
+                await this.removeAt(node,i,j,entry)
+                return true
+            }
+            return false
+        }
+        return this.directory?this.enqueueMutation(remove):remove()
+    }
     async removeNow(entry){
         const node=entry.index.onDisk ? await entry.index.toMemory() : entry.index
         const i=lower(node.entries,entry.value,compareGroupValue),group=node.entries[i]
         const j=lower(group[1],entryUuid(entry),compareEntryUuid);if(group[1][j]!==entry)throw Error('missing index entry')
+        return this.removeAt(node,i,j,entry)
+    }
+    async removeAt(node,i,j,entry){
+        const group=node.entries[i]
         group[1].splice(j,1);if(!group[1].length)node.entries.splice(i,1);entry.index=null
         if (this.directory) {
             node.length--
