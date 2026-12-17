@@ -373,3 +373,53 @@ test('Root maximum remains correct through duplicate maxima and empty recreation
     await index.insert(entry(42))
     assert.equal(root.maximum, 42)
 })
+
+test('persisted interior Root child boundary updates even when parent bounds stay unchanged', async t => {
+    const directory = await mkdtemp(join(tmpdir(), 'cocreate-root-interior-boundary-'))
+    let persistence, reopened
+    t.after(async () => {
+        try {
+            await persistence?.idle()
+            await reopened?.idle()
+        } finally { await rm(directory, { recursive: true, force: true }) }
+    })
+    persistence = await initPersistence({ directory, onError: error => { throw error } })
+    const local = persistedBranches(persistence)
+    const index = new Branches(8, local, 'value', 4, undefined, { independent: true })
+    const root = new Root(3, local).bindSource(index)
+    const items = Array.from({ length: 400 }, (_, i) => entry(i))
+    for (const item of items) await index.insert(item)
+    await persistBranches(persistence, local, [index, root])
+
+    const item = items.find(item => {
+        const terminal = item.index
+        const page = terminal.directoryEntry?.index
+        const siblings = page?.parent?.branches
+        return terminal.length > 1 && terminal.firstUuid === item.uuid &&
+            page.entries[0][1][0] === terminal.directoryEntry &&
+            siblings?.indexOf(page) > 0
+    })
+    assert.ok(item, 'fixture must contain a non-leading Root child with a mutable first boundary')
+    const page = item.index.directoryEntry.index
+    const parent = page.parent
+    const before = [parent.firstValue, parent.firstUuid, parent.lastValue, parent.lastUuid]
+    const oldFirst = page.firstValue
+    await index.remove(item)
+    assert.ok(page.firstValue > oldFirst)
+    assert.deepEqual([parent.firstValue, parent.firstUuid, parent.lastValue, parent.lastUuid], before)
+    assert.ok(local.dirty.has(parent), 'parent must persist its changed child reference')
+    await persistBranches(persistence, local, [index, root])
+
+    reopened = await initPersistence({ directory, onError: error => { throw error } })
+    const coldLocal = persistedBranches(reopened)
+    const coldIndex = new Branches(8, coldLocal, 'value', 4, undefined, { independent: true })
+    const coldRoot = new Root(3, coldLocal, root.topBranch.uuid)
+    await coldRoot.restoreSource(coldIndex, { count: root.entryCount, max: root.maximum })
+    const coldParent = await coldRoot.loadUuid(parent.uuid)
+    const child = coldParent.branches.find(child => child.uuid === page.uuid)
+    assert.ok(child)
+    assert.equal(child.firstValue, page.firstValue)
+    assert.equal(child.firstUuid, page.firstUuid)
+    assert.deepEqual(await collect(coldIndex), items.filter(other => other !== item).map(other => other.value))
+    assert.equal(await coldIndex.lookup(item.value, item.uuid), undefined)
+})
