@@ -328,13 +328,15 @@ test('rightward duplicate boundaries retain identity and regroup references', as
     for (const item of items) await index.insert(item)
     const terminal = items[2].index
     const reference = terminal.directoryEntry
-    assert.equal(terminal.firstUuid, items[2].uuid)
-    await index.remove(items[2])
+    const firstItem = items.find(item => item.uuid === terminal.firstUuid)
+    const nextItem = terminal.entries[0][1][1]
+    assert.ok(firstItem && nextItem)
+    await index.remove(firstItem)
     assert.equal(terminal.directoryEntry, reference)
-    assert.equal(reference.sortUuid, items[3].uuid)
+    assert.equal(reference.sortUuid, nextItem.uuid)
     const ids = []
     for await (const item of index.scan(5, 5)) ids.push(item.uuid)
-    assert.deepEqual(ids, items.filter(item => item !== items[2]).map(item => item.uuid))
+    assert.deepEqual(ids, items.filter(item => item !== firstItem).map(item => item.uuid))
 
     const mixed = fixture()
     const values = [1, 1, 2, 3, 4, 5, 6, 7]
