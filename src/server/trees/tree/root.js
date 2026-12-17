@@ -55,6 +55,21 @@ export default class Root extends Branches {
         const page = previous.index
         const group = page.entries?.[0]
         if (group?.[1][0] !== previous) return false
+        const direction = order({ value: branch.firstValue, sortUuid: branch.firstUuid }, previous)
+        if (direction > 0) {
+            // A leading reference may advance without changing its ordinal.
+            const next = group[1][1] ?? page.entries[1]?.[1][0]
+            if (!next)
+                return false
+            if (!Object.is(group[0], branch.firstValue)) {
+                if (group[1].length !== 1 || order({ value: branch.firstValue, sortUuid: branch.firstUuid }, next) >= 0 ||
+                    !(branch.firstValue < next.value)) return false
+                group[0] = branch.firstValue
+            }
+            previous.value = branch.firstValue
+            previous.sortUuid = branch.firstUuid
+            return true
+        }
         // Only the global first reference can move left without crossing a neighbor.
         for (let node = page; node.parent; node = node.parent)
             if (node.parent.onDisk || node.parent.branches?.[0] !== node) return false
