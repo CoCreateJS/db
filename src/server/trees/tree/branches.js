@@ -312,13 +312,31 @@ export class Branches {
     exceedsCapacity(node, count, capacity) {
         return count > capacity || (count > (node.branches ? 2 : 1) && this.capacity.bytes > 0 && node.bytes >= this.capacity.bytes)
     }
-    async refreshInserted(node){
-        while(node){
+    refreshInserted(node){
+        if (this.directory && !node.parent && !node.branches) {
             node.refreshBounds()
+            if (this.exceedsCapacity(node, node.length, this.terminalLength))
+                return this.finishInserted(node, true)
+            if (this.changedBranches.size === 1 &&
+                this.changedBranches.has(node) &&
+                this.directory.maximum !== undefined &&
+                this.directory.refreshTerminal(node)) {
+                if (compare(node.lastValue, this.directory.maximum) > 0)
+                    this.directory.maximum = node.lastValue
+                return
+            }
+            return this.onBranchesChanged?.()
+        }
+        return this.finishInserted(node)
+    }
+    async finishInserted(node, refreshed = false){
+        while(node){
+            if (!refreshed) node.refreshBounds()
             const count=node.branches?.length??node.length
             const capacity=node.branches?this.capacity.length:this.terminalLength
             if(this.exceedsCapacity(node,count,capacity))await this.split(node)
             node=node.parent
+            refreshed=false
         }
         await this.onBranchesChanged?.()
     }
