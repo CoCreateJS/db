@@ -125,11 +125,14 @@ export default class Root extends Branches {
             previous.firstUuid !== branch.firstUuid
         if (boundaryChanged && !this.refreshFirstBoundary(previous, branch))
             return false
-        const reference = branch.reference()
-        const delta = reference.length - previous.length
-        if (boundaryChanged || delta || !Object.is(previous.lastValue, reference.lastValue) ||
-            previous.lastUuid !== reference.lastUuid) {
-            Object.assign(previous, reference)
+        const delta = branch.length - previous.length
+        if (boundaryChanged || delta || !Object.is(previous.lastValue, branch.lastValue) ||
+            previous.lastUuid !== branch.lastUuid) {
+            previous.length = branch.length
+            previous.firstValue = branch.firstValue
+            previous.lastValue = branch.lastValue
+            previous.firstUuid = branch.firstUuid
+            previous.lastUuid = branch.lastUuid
             this.entryCount += delta
             previous.index.refreshBounds()
             if (boundaryChanged)
