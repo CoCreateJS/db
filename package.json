@@ -57,8 +57,8 @@
   "homepage": "https://CoCreateJS.com/docs/db",
   "dependencies": {
     "@cocreate/coson": "^2.0.1",
-    "@cocreate/config": "^3.0.1",
-    "@cocreate/utils": "^3.1.1"
+    "@cocreate/config": "^3.0.2",
+    "@cocreate/utils": "^3.2.0"
   },
   "exports": {
     ".": {
