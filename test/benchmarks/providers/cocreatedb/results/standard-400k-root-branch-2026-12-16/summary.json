@@ -1,0 +1,20 @@
+{
+  "datasetSize": 400000,
+  "requestedRuns": 3,
+  "completedRuns": 1,
+  "settings": {
+    "samples": 40,
+    "warmups": 10,
+    "sustainedDurationMs": 1000,
+    "concurrency": [
+      1
+    ]
+  },
+  "runFiles": [
+    "test/benchmarks/providers/cocreatedb/results/standard-400k-root-branch-2026-12-16/run-01.json"
+  ],
+  "statuses": [
+    "failed"
+  ],
+  "metrics": {}
+}

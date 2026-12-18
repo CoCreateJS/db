@@ -1,0 +1,34 @@
+{
+  "status": "failed",
+  "workerId": 2,
+  "organizationId": "01a22f4b249277ae9a7a675d0886b794",
+  "pid": 641880,
+  "recordsPerWorker": 5000,
+  "concurrency": 2,
+  "persistenceRoot": "/home/ubuntu/Dev/CoCreateJS/modules/db/test/benchmarks/providers/cocreatedb/results/direct-10k-2workers-no-ipc-experimental-80-60-2026-12-16/shared-persistence",
+  "requestPath": "direct runtime.execute; no worker IPC",
+  "awaitIndex": false,
+  "startedAt": "2026-12-16T08:15:22.163Z",
+  "baselineMemory": {
+    "rssBytes": 74547200,
+    "heapUsedBytes": 9862216,
+    "externalBytes": 5057118
+  },
+  "rankIndexConfigured": true,
+  "setup": {
+    "recordsAcknowledged": 5000,
+    "fixtureGenerationMs": 517.889328,
+    "fixtureHash": "27dbe0bf57dd31ce77b3638a7764b4f2f991417eab5f472a1c2a4e8326ae86bc",
+    "indexAwaitedForQueryFixture": true,
+    "pendingIndexAfterSeedAcknowledgement": 5000,
+    "indexReadyWaitMs": 5332.922348,
+    "pendingIndexAfterReady": 0
+  },
+  "failure": {
+    "message": "Cannot assign to read only property 'uuid' of object '#<Object>'",
+    "stack": "TypeError: Cannot assign to read only property 'uuid' of object '#<Object>'\n    at file:///home/ubuntu/Dev/CoCreateJS/modules/db/test/benchmarks/diagnostics/direct-worker-affinity.mjs:116:35\n    at file:///home/ubuntu/Dev/CoCreateJS/modules/db/test/benchmarks/diagnostics/direct-worker-affinity.mjs:49:13\n    at async Promise.all (index 0)\n    at async measurePhase (file:///home/ubuntu/Dev/CoCreateJS/modules/db/test/benchmarks/diagnostics/direct-worker-affinity.mjs:42:5)\n    at async file:///home/ubuntu/Dev/CoCreateJS/modules/db/test/benchmarks/diagnostics/direct-worker-affinity.mjs:113:25"
+  },
+  "completedAt": "2026-12-16T08:15:28.176Z",
+  "postMeasurementIndexDrainMs": 60.36571300000014,
+  "postMeasurementIndexPending": 0
+}

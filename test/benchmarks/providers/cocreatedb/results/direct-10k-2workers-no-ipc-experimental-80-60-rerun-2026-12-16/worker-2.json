@@ -1,0 +1,187 @@
+{
+  "status": "passed",
+  "workerId": 2,
+  "organizationId": "01a22f4b249277ae9a7a675d0886b794",
+  "pid": 642025,
+  "recordsPerWorker": 5000,
+  "concurrency": 2,
+  "persistenceRoot": "/home/ubuntu/Dev/CoCreateJS/modules/db/test/benchmarks/providers/cocreatedb/results/direct-10k-2workers-no-ipc-experimental-80-60-rerun-2026-12-16/shared-persistence",
+  "requestPath": "direct runtime.execute; no worker IPC",
+  "awaitIndex": false,
+  "startedAt": "2026-12-16T08:16:02.446Z",
+  "baselineMemory": {
+    "rssBytes": 74354688,
+    "heapUsedBytes": 9878384,
+    "externalBytes": 5057118
+  },
+  "rankIndexConfigured": true,
+  "setup": {
+    "recordsAcknowledged": 5000,
+    "fixtureGenerationMs": 561.057239,
+    "fixtureHash": "27dbe0bf57dd31ce77b3638a7764b4f2f991417eab5f472a1c2a4e8326ae86bc",
+    "indexAwaitedForQueryFixture": true,
+    "pendingIndexAfterSeedAcknowledgement": 5000,
+    "indexReadyWaitMs": 5631.169732,
+    "pendingIndexAfterReady": 0
+  },
+  "phases": [
+    {
+      "name": "create",
+      "requests": 5000,
+      "concurrency": 2,
+      "acknowledgementWallMs": 821.9572960000005,
+      "requestsPerSecond": 6083.041082951829,
+      "latencyMs": {
+        "count": 5000,
+        "mean": 0.3270659280000018,
+        "p50": 0.1958859999995184,
+        "p95": 0.5513169999994716,
+        "p99": 4.276531000000432,
+        "max": 17.97773099999995
+      },
+      "memoryAfter": {
+        "rssBytes": 239468544,
+        "heapUsedBytes": 108914416,
+        "externalBytes": 7044452
+      },
+      "pendingIndexAfterAcknowledgement": 5000
+    },
+    {
+      "name": "readByUuid",
+      "requests": 5000,
+      "concurrency": 2,
+      "acknowledgementWallMs": 240.038227,
+      "requestsPerSecond": 20830.015545815542,
+      "latencyMs": {
+        "count": 5000,
+        "mean": 0.09476208320000441,
+        "p50": 0.06259200000022247,
+        "p95": 0.09855299999981071,
+        "p99": 0.4213930000005348,
+        "max": 10.316546000000017
+      },
+      "memoryAfter": {
+        "rssBytes": 242483200,
+        "heapUsedBytes": 97866824,
+        "externalBytes": 7030708
+      },
+      "pendingIndexAfterAcknowledgement": 5000
+    },
+    {
+      "name": "exactIndexedRead",
+      "requests": 5000,
+      "concurrency": 2,
+      "acknowledgementWallMs": 1271.2139629999992,
+      "requestsPerSecond": 3933.2481749966455,
+      "latencyMs": {
+        "count": 5000,
+        "mean": 0.5075290165999992,
+        "p50": 0.3690019999994547,
+        "p95": 0.8867970000001151,
+        "p99": 3.08877499999835,
+        "max": 15.089633000001413
+      },
+      "memoryAfter": {
+        "rssBytes": 266338304,
+        "heapUsedBytes": 116719832,
+        "externalBytes": 7030708
+      },
+      "pendingIndexAfterAcknowledgement": 5000
+    },
+    {
+      "name": "narrowRangeRead",
+      "requests": 5000,
+      "concurrency": 2,
+      "acknowledgementWallMs": 1399.8882330000015,
+      "requestsPerSecond": 3571.713714090484,
+      "latencyMs": {
+        "count": 5000,
+        "mean": 0.5586794531999938,
+        "p50": 0.4131829999987531,
+        "p95": 1.2341180000003078,
+        "p99": 3.64458200000081,
+        "max": 13.5558860000001
+      },
+      "memoryAfter": {
+        "rssBytes": 289800192,
+        "heapUsedBytes": 151170712,
+        "externalBytes": 7030708
+      },
+      "pendingIndexAfterAcknowledgement": 5000
+    },
+    {
+      "name": "indexedGroupRead",
+      "requests": 5000,
+      "concurrency": 2,
+      "acknowledgementWallMs": 26776.432692000002,
+      "requestsPerSecond": 186.73137148302249,
+      "latencyMs": {
+        "count": 5000,
+        "mean": 10.708365658200009,
+        "p50": 10.074219000000085,
+        "p95": 13.291558000000805,
+        "p99": 21.470298999998704,
+        "max": 43.841645000000426
+      },
+      "memoryAfter": {
+        "rssBytes": 328204288,
+        "heapUsedBytes": 191288464,
+        "externalBytes": 7030708
+      },
+      "pendingIndexAfterAcknowledgement": 5000
+    },
+    {
+      "name": "update",
+      "requests": 5000,
+      "concurrency": 2,
+      "acknowledgementWallMs": 1163.0743520000033,
+      "requestsPerSecond": 4298.9513021262,
+      "latencyMs": {
+        "count": 5000,
+        "mean": 0.4636897557999502,
+        "p50": 0.358501000002434,
+        "p95": 0.724752999994962,
+        "p99": 2.586209000000963,
+        "max": 9.738589999993565
+      },
+      "memoryAfter": {
+        "rssBytes": 332529664,
+        "heapUsedBytes": 189886280,
+        "externalBytes": 7030708
+      },
+      "pendingIndexAfterAcknowledgement": 10000
+    },
+    {
+      "name": "delete",
+      "requests": 5000,
+      "concurrency": 2,
+      "acknowledgementWallMs": 439.4276700000046,
+      "requestsPerSecond": 11378.4368653889,
+      "latencyMs": {
+        "count": 5000,
+        "mean": 0.17316752280006184,
+        "p50": 0.09732300000177929,
+        "p95": 0.14996400000381982,
+        "p99": 3.2055580000014743,
+        "max": 12.161094000002777
+      },
+      "memoryAfter": {
+        "rssBytes": 335020032,
+        "heapUsedBytes": 173826184,
+        "externalBytes": 7030708
+      },
+      "pendingIndexAfterAcknowledgement": 10000
+    }
+  ],
+  "createdUuidCount": 5000,
+  "pendingIndexAtWorkloadEnd": 10000,
+  "memoryAtWorkloadEnd": {
+    "rssBytes": 335020032,
+    "heapUsedBytes": 173827808,
+    "externalBytes": 7030708
+  },
+  "correctness": "passed",
+  "completedAt": "2026-12-16T08:16:40.972Z",
+  "postMeasurementIndexDrainMs": 9538.960464000003,
+  "postMeasurementIndexPending": 0
+}

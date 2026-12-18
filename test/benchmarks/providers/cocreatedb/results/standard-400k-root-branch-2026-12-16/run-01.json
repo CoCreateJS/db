@@ -1,0 +1,104 @@
+{
+  "status": "failed",
+  "benchmark": "cocreatedb-standard-single-node-adaptive",
+  "benchmarkVersion": 1,
+  "fixture": "shared lifecycle fixture v3",
+  "fixtureVersion": "3.0.0",
+  "runIndex": 1,
+  "datasetSize": 400000,
+  "sampleCount": 40,
+  "warmupCount": 10,
+  "sustainedDurationMs": 1000,
+  "concurrencyLevels": [
+    1
+  ],
+  "environment": {
+    "date": "2026-12-16T06:30:21.087Z",
+    "node": "v26.15.0",
+    "platform": "linux-x64",
+    "release": "7.0.0-1021-aws",
+    "os": "#22~24.04.1-Ubuntu SMP PREEMPT Wed Dec  2 14:32:18 UTC 2026",
+    "cpuModel": "AMD EPYC 7571",
+    "cpuCount": 2,
+    "totalMemoryBytes": 8218935296,
+    "freeMemoryBytesAtStart": 5433323520,
+    "databaseVersion": "2.1.2",
+    "sourceRevision": "791d684174b730cd712c348801dfc9828cfe5bfe",
+    "sourceWorkingTreeDirty": false,
+    "processModel": "single in-process Node process; benchmark client and database share CPU/RSS",
+    "mode": "adaptive",
+    "acknowledgement": "memory",
+    "memoryPolicy": "node-wide thresholds",
+    "persistence": "external persistence not configured; local Warm persistence writes enabled",
+    "durability": "local writes are queued after memory acknowledgement; persistence drain excluded from request timings",
+    "diskUsageBytes": null,
+    "diskIO": null
+  },
+  "configuration": {
+    "seeds": "default",
+    "indexSize": 64,
+    "chunkSize": 1000,
+    "indexing": "queued and batched",
+    "mode": "adaptive",
+    "acknowledgement": "memory",
+    "memory": {
+      "harvest": {
+        "enabled": true,
+        "startAt": 75,
+        "stopAt": 50
+      },
+      "capacity": {
+        "enabled": true,
+        "rejectAt": 85,
+        "resumeAt": 80
+      }
+    },
+    "telemetry": "host memory max converted against the DB startup available-memory baseline",
+    "entryPoint": "DB.init -> db.execute -> tree.execute"
+  },
+  "startedAt": "2026-12-16T06:30:21.112Z",
+  "memoryPolicy": {
+    "scope": "node startup available-memory baseline",
+    "configuration": {
+      "harvest": {
+        "enabled": true,
+        "startAt": 75,
+        "stopAt": 50
+      },
+      "capacity": {
+        "enabled": true,
+        "rejectAt": 85,
+        "resumeAt": 80
+      }
+    },
+    "percentageBasis": "percentage of available system memory captured once when the DB instance starts",
+    "availableMemoryAtDatabaseStartBytes": 5432836096,
+    "initialNodeUsedPercent": 0
+  },
+  "initializationMs": 23.09298100000001,
+  "readiness": {
+    "readyMs": 17.168728999999985,
+    "ready": true
+  },
+  "memory": {
+    "idle": {
+      "rss": 76279808,
+      "heapTotal": 14815232,
+      "heapUsed": 10777392,
+      "external": 4816775,
+      "arrayBuffers": 213200
+    }
+  },
+  "firstObjectCreateMs": 37.419362999999976,
+  "failure": {
+    "name": "Error",
+    "message": "Index queue did not catch up within 600000ms (60033 pending)",
+    "stack": "Error: Index queue did not catch up within 600000ms (60033 pending)\n    at waitForIndex (file:///home/ubuntu/Dev/CoCreateJS/modules/db/test/benchmarks/shared/wait-for-index.mjs:9:19)\n    at async runOne (file:///home/ubuntu/Dev/CoCreateJS/modules/db/test/benchmarks/standard.mjs:262:9)\n    at async file:///home/ubuntu/Dev/CoCreateJS/modules/db/test/benchmarks/standard.mjs:590:20"
+  },
+  "completedAt": "2026-12-16T06:40:35.661Z",
+  "totalElapsedMs": 614548.508704,
+  "cpuUsageUs": {
+    "user": 770304390,
+    "system": 53124856
+  }
+}
