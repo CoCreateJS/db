@@ -144,10 +144,14 @@ const db = await DB.init(host, { prompt: false, persistence: persistence ?? fals
     config: {
         ...(bootstrapSeeds ? { seeds: bootstrapSeeds } : {}),
         ...(configuredPersistenceRoot ? { persistence: { path: persistenceDirectory } } : {}),
-        root: { length: 64 }, capacity: {
-        rejectAt: Number(process.env.BENCH_MEMORY_REJECT_AT ?? 85),
-        resumeAt: Number(process.env.BENCH_MEMORY_RESUME_AT ?? 80)
-    } } })
+        root: { length: 64 },
+        harvest: { enabled: true,
+            startAt: Number(process.env.BENCH_HARVEST_START_AT ?? 75),
+            stopAt: Number(process.env.BENCH_HARVEST_STOP_AT ?? 50) },
+        capacity: { enabled: true,
+            rejectAt: Number(process.env.BENCH_MEMORY_REJECT_AT ?? 85),
+            resumeAt: Number(process.env.BENCH_MEMORY_RESUME_AT ?? 80) }
+    } })
 const runtime = databaseRuntimes.get(db)
 const indexRuntime = {
     get pendingIndexCount() { return runtime.pendingIndexCount },

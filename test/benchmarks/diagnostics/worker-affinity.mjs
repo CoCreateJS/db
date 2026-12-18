@@ -23,6 +23,7 @@ const readOption = (name, environment, fallback) => {
 const totalRecords = readOption('total-records', 'BENCH_TOTAL_RECORDS', 1_000_000)
 const workerCount = readOption('workers', 'BENCH_WORKERS', availableParallelism())
 const batchSize = readOption('batch-size', 'BENCH_BATCH_SIZE', 1000)
+const perWorkerConcurrency = readOption('per-worker-concurrency', 'BENCH_PER_WORKER_CONCURRENCY', 1)
 const argumentValue = name => process.argv.find(value => value.startsWith(`--${name}=`))?.slice(name.length + 3)
 const configuredOrganizationIds = argumentValue('organization-ids') ?? process.env.BENCH_ORGANIZATION_IDS
 const configuredArrayName = argumentValue('array') ?? process.env.BENCH_ARRAY_NAME ?? 'records'
@@ -44,6 +45,8 @@ const configuredPersistenceRoot = process.env.BENCH_PERSISTENCE_ROOT ? resolve(p
 const heapMb = readOption('worker-heap-mb', 'BENCH_WORKER_HEAP_MB', undefined)
 const rejectAtPercent = readOption('memory-reject-at', 'BENCH_MEMORY_REJECT_AT', 80)
 const resumeAtPercent = readOption('memory-resume-at', 'BENCH_MEMORY_RESUME_AT', 75)
+const harvestStartAt = readOption('harvest-start-at', 'BENCH_HARVEST_START_AT', 75)
+const harvestStopAt = readOption('harvest-stop-at', 'BENCH_HARVEST_STOP_AT', 50)
 const retryIntervalMs = 3000
 const requestTimeoutMs = readOption('request-timeout-ms', 'BENCH_REQUEST_TIMEOUT_MS', 0)
 const observationTimeoutMs = readOption('observation-timeout-ms', 'BENCH_OBSERVATION_TIMEOUT_MS', 0)
@@ -56,6 +59,9 @@ if (!Number.isSafeInteger(workerCount) || workerCount < 1 || workerCount > avail
     throw Error(`--workers must be between 1 and availableParallelism() (${availableParallelism()})`)
 if (workerCount > totalRecords) throw Error('There must be at least one record per worker')
 if (!Number.isSafeInteger(batchSize) || batchSize < 1) throw Error('--batch-size must be a positive integer')
+if (!Number.isSafeInteger(perWorkerConcurrency) || perWorkerConcurrency < 1) throw Error('--per-worker-concurrency must be a positive integer')
+if (!Number.isFinite(harvestStartAt) || !Number.isFinite(harvestStopAt) || harvestStopAt < 0 || harvestStartAt > 100 || harvestStopAt >= harvestStartAt)
+    throw Error('harvesting thresholds require 0 <= --harvest-stop-at < --harvest-start-at <= 100')
 if (!Number.isFinite(rejectAtPercent) || !Number.isFinite(resumeAtPercent) || resumeAtPercent < 0 || resumeAtPercent >= rejectAtPercent || rejectAtPercent > 100)
     throw Error('memory thresholds require 0 <= --memory-resume-at < --memory-reject-at <= 100')
 if (!['local', 'noop', 'disabled'].includes(persistenceMode)) throw Error('BENCH_PERSISTENCE must be local, noop or disabled')
@@ -92,7 +98,8 @@ const result = {
     status: 'running', startedAt: new Date().toISOString(), totalRecords, workerCount, arrayName: configuredArrayName,
     bootstrapOrganizationId: bootstrapConfig?.organizationId,
     organizationIdsSource: configuredOrganizationIds ? 'explicit --organization-ids or BENCH_ORGANIZATION_IDS' : 'stable test organization IDs; deterministic fallback for workers beyond the fixed fixture list',
-    organizationCount: workerCount, batchSize, idMode,
+    organizationCount: workerCount, batchSize, idMode, perWorkerConcurrency,
+    harvestThresholds: { enabled: true, startAt: harvestStartAt, stopAt: harvestStopAt },
     memoryAdmissionPolicy: { rejectAtPercent, resumeAtPercent },
     uuidSource: idMode === 'generated' ? 'fixture omits uuid before IPC; DB generates UUID while _id remains application data' : 'fixture supplies deterministic uuid and _id application data',
     resourceSampling: 'one-second heartbeat/resource samples and periodic phase checkpoints; queue totals are O(primary-count), queue detail scans only on explicit snapshots',
@@ -258,6 +265,8 @@ function startWorker(assignment) {
             BENCH_PERSISTENCE: persistenceMode,
             BENCH_MEMORY_REJECT_AT: String(rejectAtPercent),
             BENCH_MEMORY_RESUME_AT: String(resumeAtPercent),
+            BENCH_HARVEST_START_AT: String(harvestStartAt),
+            BENCH_HARVEST_STOP_AT: String(harvestStopAt),
             BENCH_HEARTBEAT_INTERVAL_MS: String(heartbeatTimeoutMs ? Math.min(1000, heartbeatTimeoutMs / 3) : 1000),
             BENCH_INDEX_TIMEOUT_MS: String(indexTimeoutMs),
             BENCH_PERSISTENCE_DRAIN_TIMEOUT_MS: String(Math.max(requestTimeoutMs, indexTimeoutMs))
@@ -391,7 +400,7 @@ const runContext = {
     branch: process.env.BENCH_SOURCE_COMMIT ? 'archived-dev' : execFileSync('git', ['branch', '--show-current'], { cwd: repoRoot, encoding: 'utf8' }).trim(),
     baseCommit: process.env.BENCH_SOURCE_COMMIT ?? execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoRoot, encoding: 'utf8' }).trim(),
     dirty: process.env.BENCH_SOURCE_COMMIT ? false : execFileSync('git', ['status', '--porcelain'], { cwd: repoRoot, encoding: 'utf8' }).trim().length > 0,
-    command: `node test/benchmarks/diagnostics/worker-affinity.mjs --workers=${workerCount} --total-records=${totalRecords} --crud-operations=${crudOperations}`,
+    command: `node test/benchmarks/diagnostics/worker-affinity.mjs --workers=${workerCount} --total-records=${totalRecords} --crud-operations=${crudOperations} --per-worker-concurrency=${perWorkerConcurrency} --harvest-start-at=${harvestStartAt} --harvest-stop-at=${harvestStopAt}`,
     timeouts: { requestTimeoutMs, retryIntervalMs, observationTimeoutMs, noProgressTimeoutMs, heartbeatTimeoutMs, indexTimeoutMs },
     capacityRetryPolicy: { fixedDelayMs: retryIntervalMs, maximumDelayMs: retryIntervalMs,
         multiplier: 1, jitter: 'none' },
@@ -783,17 +792,22 @@ try {
             const fixtures = crudFixtures.get(worker.workerId)
             const root = roots.get(worker.workerId)
             const workerStart = performance.now()
-            let acknowledgedRecords = 0
-            for (let index = 0; index < crudOperations; index++) {
-                const before = performance.now()
-                const response = await worker.rpc('crud', { request: { ...root, ...makeRequest(fixtures[index], index) } })
-                const latency = performance.now() - before
-                latencies.push(latency)
-                allLatencies.push(latency)
-                assert.equal(response.count, 1, `${name} returns one record per request`)
-                if (name === 'create') fixtures[index].uuid = response.uuid
-                acknowledgedRecords += response.count
+            let acknowledgedRecords = 0, nextIndex = 0
+            const runRequests = async () => {
+                for (;;) {
+                    const index = nextIndex++
+                    if (index >= crudOperations) return
+                    const before = performance.now()
+                    const response = await worker.rpc('crud', { request: { ...root, ...makeRequest(fixtures[index], index) } })
+                    const latency = performance.now() - before
+                    latencies.push(latency)
+                    allLatencies.push(latency)
+                    assert.equal(response.count, 1, `${name} returns one record per request`)
+                    if (name === 'create') fixtures[index].uuid = response.uuid
+                    acknowledgedRecords += response.count
+                }
             }
+            await Promise.all(Array.from({ length: perWorkerConcurrency }, runRequests))
             return { workerId: worker.workerId, organizationId: worker.organizationId,
                 requests: crudOperations, records: acknowledgedRecords,
                 acknowledgementWallMs: performance.now() - workerStart,
@@ -815,7 +829,7 @@ try {
             requests, records, acknowledgementWallMs,
             requestsPerSecond: requests * 1000 / acknowledgementWallMs,
             recordsPerSecond: records * 1000 / acknowledgementWallMs,
-            requestConcurrency: workerCount, perWorkerConcurrency: 1,
+            requestConcurrency: workerCount * perWorkerConcurrency, perWorkerConcurrency,
             acknowledgement, indexDrainPerformed: mutating, indexDrainMs,
             pendingIndexBefore: pendingBefore.reduce((sum, row) => sum + row.pendingIndexCount, 0),
             pendingIndexAfterAcknowledgement: pendingAfterAcknowledgement.reduce((sum, row) => sum + row.pendingIndexCount, 0),
@@ -1018,10 +1032,10 @@ try {
         ...(result.operations.overall ? [['overall', result.operations.overall]] : [])
     ] : []
     const operationRows = rows.map(([name, row]) => `| ${name} | ${row.requests} | ${row.records ?? row.recordOperations} | ${row.acknowledgementWallMs.toFixed(2)} | ${row.requestsPerSecond.toFixed(1)} | ${(row.recordsPerSecond ?? row.recordOperationsPerSecond).toFixed(1)} | ${row.acknowledgement?.averageMs?.toFixed(3) ?? '-'} | ${row.acknowledgement?.p95Ms?.toFixed(3) ?? '-'} | ${row.indexDrainMs.toFixed(2)} |`).join('\n')
-    let report = `# Worker organization affinity benchmark\n\nStatus: ${result.status}. Total records: ${totalRecords.toLocaleString()}; workers and organizations: ${workerCount}; persistence mode: ${persistenceMode}; persistence root: ${result.persistenceRoot}; UUID mode: ${idMode}. The benchmark driver has no DB. Each worker process initializes a local DB instance and owns exactly one organization. Work is pinned to that worker for the entire run.\n\n## Assignment\n\n| Worker | Organization | Records | PID |\n| --- | --- | ---: | ---: |\n${assignments.map(row => `| ${row.workerId} | ${row.organizationId} | ${row.records.toLocaleString()} | ${workers.find(worker => worker.workerId === row.workerId)?.pid ?? '-'} |`).join('\n')}\n\n## Throughput and acknowledgements\n\nCRUD request loops run sequentially within each worker and concurrently across workers. Throughput uses host-side IPC acknowledgement wall time. In-memory index catch-up is reported separately. A passed status covers workload correctness; storage can still be pending in the snapshots below. Worker processes stop after capturing results without waiting for storage completion; temporary fixtures are removed, while an explicitly configured persistence root is retained.\n\n| Operation | Requests | Records / operations | Ack wall (ms) | Requests/s | Records / operations/s | Avg ack (ms) | P95 ack (ms) | In-memory index catch-up (ms) |\n| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n${operationRows}\n\nBulk create → in-memory indexes ready: ${((result.createAndIndexMs ?? 0) / 1000).toFixed(2)} s. In-memory index catch-up after bulk acknowledgement: ${((result.indexDrainMs ?? 0) / 1000).toFixed(2)} s. Pending index items at index-ready: ${result.pendingIndexAtIndexReady ?? 'not reached'}. Adapter-owned queued resource entries at index-ready: ${result.pendingPersistenceAtIndexReady ?? 'not sampled'}. Index readiness waits only for the index queue; persistence backlog remains an independent measurement.\n\nHost CPU average across ${availableParallelism()} available logical CPUs: ${result.hostCpu?.averageBusyPercentAcrossLogicalCpus?.toFixed(2) ?? 'not sampled'}%. Host memory average used: ${result.hostMemory?.averageUsedPercent?.toFixed(2) ?? 'not sampled'}%; peak sampled used: ${result.hostMemory?.peakUsedPercent?.toFixed(2) ?? 'not sampled'}%. Observed aggregate worker RSS peak: ${((result.memory?.aggregatePeakObservedRssBytes ?? 0) / 1048576).toFixed(1)} MiB. Sum of per-worker peak RSS values: ${((result.memory?.workerPeakRssSumBytes ?? 0) / 1048576).toFixed(1)} MiB; individual peaks may not be simultaneous.\n\nDisk mode note: ${persistenceMode === 'local' ? 'real local persistence adapter attached.' : persistenceMode === 'noop' ? 'no-op adapter; no physical I/O.' : 'persistence adapter disabled; in-memory-only run.'} Correctness: ${JSON.stringify(result.correctness ?? result.failure)}.\n`
+    let report = `# Worker organization affinity benchmark\n\nStatus: ${result.status}. Total records: ${totalRecords.toLocaleString()}; workers and organizations: ${workerCount}; persistence mode: ${persistenceMode}; persistence root: ${result.persistenceRoot}; UUID mode: ${idMode}. The benchmark driver has no DB. Each worker process initializes a local DB instance and owns exactly one organization. Work is pinned to that worker for the entire run.\n\n## Assignment\n\n| Worker | Organization | Records | PID |\n| --- | --- | ---: | ---: |\n${assignments.map(row => `| ${row.workerId} | ${row.organizationId} | ${row.records.toLocaleString()} | ${workers.find(worker => worker.workerId === row.workerId)?.pid ?? '-'} |`).join('\n')}\n\n## Throughput and acknowledgements\n\nCRUD request loops use the configured per-worker concurrency and run concurrently across workers. Throughput uses host-side IPC acknowledgement wall time. In-memory index catch-up is reported separately. A passed status covers workload correctness; storage can still be pending in the snapshots below. Worker processes stop after capturing results without waiting for storage completion; temporary fixtures are removed, while an explicitly configured persistence root is retained.\n\n| Operation | Requests | Records / operations | Ack wall (ms) | Requests/s | Records / operations/s | Avg ack (ms) | P95 ack (ms) | In-memory index catch-up (ms) |\n| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n${operationRows}\n\nBulk create → in-memory indexes ready: ${((result.createAndIndexMs ?? 0) / 1000).toFixed(2)} s. In-memory index catch-up after bulk acknowledgement: ${((result.indexDrainMs ?? 0) / 1000).toFixed(2)} s. Pending index items at index-ready: ${result.pendingIndexAtIndexReady ?? 'not reached'}. Adapter-owned queued resource entries at index-ready: ${result.pendingPersistenceAtIndexReady ?? 'not sampled'}. Index readiness waits only for the index queue; persistence backlog remains an independent measurement.\n\nHost CPU average across ${availableParallelism()} available logical CPUs: ${result.hostCpu?.averageBusyPercentAcrossLogicalCpus?.toFixed(2) ?? 'not sampled'}%. Host memory average used: ${result.hostMemory?.averageUsedPercent?.toFixed(2) ?? 'not sampled'}%; peak sampled used: ${result.hostMemory?.peakUsedPercent?.toFixed(2) ?? 'not sampled'}%. Observed aggregate worker RSS peak: ${((result.memory?.aggregatePeakObservedRssBytes ?? 0) / 1048576).toFixed(1)} MiB. Sum of per-worker peak RSS values: ${((result.memory?.workerPeakRssSumBytes ?? 0) / 1048576).toFixed(1)} MiB; individual peaks may not be simultaneous.\n\nDisk mode note: ${persistenceMode === 'local' ? 'real local persistence adapter attached.' : persistenceMode === 'noop' ? 'no-op adapter; no physical I/O.' : 'persistence adapter disabled; in-memory-only run.'} Correctness: ${JSON.stringify(result.correctness ?? result.failure)}.\n`
     const capacity = result.capacity
     report += `\n## Capacity, recovery and operation outcomes\n\nConfigured request timeout: ${requestTimeoutMs} ms; retry debounce: ${retryIntervalMs} ms; observation limit: ${observationTimeoutMs || 'unlimited'} ms; no-progress watchdog: ${noProgressTimeoutMs || 'disabled'} ms; heartbeat timeout: ${heartbeatTimeoutMs} ms. Capacity is a retryable lifecycle signal. A timed-out create batch retains a stable operation ID and is checked on its worker before retrying.\n\n| Outcome | Count |\n| --- | ---: |\n| Successful batches | ${capacity.outcomes.successful} |\n| Capacity signals | ${capacity.outcomes.capacitySignals} |\n| Retry attempts | ${capacity.outcomes.retryAttempts} |\n| Successful recoveries | ${capacity.outcomes.successfulRecoveries} |\n| Timed-out requests with verified outcomes | ${capacity.outcomes.requestTimeoutsVerified} |\n| Timed-out mutations with unknown outcome | ${capacity.outcomes.requestTimeoutsUnknownOutcome} |\n| Unresponsive workers | ${capacity.outcomes.workerUnresponsive} |\n| Unexpected worker exits | ${capacity.outcomes.workerCrashes} |\n| Unrecoverable operational failures | ${capacity.outcomes.unrecoverableFailures} |\n| Total debounce time (worker-ms) | ${capacity.debounceMs.toFixed(1)} |\n| Total capacity pressure (worker-ms) | ${capacity.totalWorkerPressureMs.toFixed(1)} |\n| Overlapping pressure time (wall-ms) | ${capacity.pressureWallMs.toFixed(1)} |\n\nPer-worker recovery episodes, termination details, resource samples, queue progress and failure stacks are recorded in result.json and phase-snapshots.json. Worker liveness, successful DB acknowledgements and persistence completions have separate timestamps. Benchmark status is **${result.status}**${result.incompleteReason ? `: ${result.incompleteReason}` : ''}.\n\n## Throughput and persistence progress\n\n| Metric | Value |\n| --- | ---: |\n| Acknowledged records | ${(result.acknowledgedRecords ?? 0).toLocaleString()} / ${totalRecords.toLocaleString()} |\n| Active records/s (capacity-pressure wall time excluded) | ${result.operations.activeRecordsPerSecond?.toFixed(1) ?? 'not reached'} |\n| Effective records/s (including recovery and debounce) | ${result.operations.effectiveRecordsPerSecond?.toFixed(1) ?? 'not reached'} |\n| Effective records/s per assigned worker/core | ${result.operations.operationsPerSecondPerWorker?.toFixed(1) ?? 'not reached'} |\n| Aggregated active request records/s | ${result.operations.perWorkerActiveRequestRecordsPerSecond?.toFixed(1) ?? 'not reached'} |\n| Time until all records acknowledged and indexed | ${result.timeToAllAcknowledgedAndIndexedMs?.toFixed(1) ?? 'not reached'} ms |\n| Time until persistence drained | ${result.timeToPersistenceDrainedMs?.toFixed(1) ?? (waitForPersistenceDrain ? 'not reached' : 'not waited; index-ready is the default endpoint')} |\n| Persistence completions/s during ingestion | ${result.persistenceThroughput?.duringIngestion?.operationsPerSecond?.toFixed(1) ?? 'not sampled'} |\n| Persistence completions/s during capacity recovery | ${result.persistenceThroughput?.duringCapacityRecovery?.operationsPerSecond?.toFixed(1) ?? 'not sampled'} |\n| Filesystem writes/s during ingestion | ${result.persistenceThroughput?.duringIngestion?.filesystemWritesPerSecond?.toFixed(1) ?? 'not sampled'} |\n\nThe throughput timeline is retained in result.json. Set --wait-for-persistence-drain to measure full drain time; the default ends at index readiness and records the persistence backlog.\n`
-    report += `\nAcknowledged-record throughput while workers are actively harvesting (the ${result.memoryPolicy?.harvestingBeginsAtPercent}% of startup available-memory baseline): ${result.persistenceThroughput?.duringHarvest?.acknowledgedRecordsPerSecond?.toFixed(1) ?? 'not sampled'} records/s. This is sampled separately from the retry/debounce lifecycle that begins at ${result.memoryPolicy?.capacityRejectionBeginsAtPercent}% admission pressure and resumes acceptance at or below ${result.memoryPolicy?.capacityAcceptanceResumesAtPercent}%.\n`
+    report += `\nAcknowledged-record throughput while workers are actively harvesting (the ${result.memoryPolicy?.harvestingBeginsAtPercent}% of startup available-memory baseline): ${result.persistenceThroughput?.duringHarvest?.acknowledgedRecordsPerSecond?.toFixed(1) ?? 'not sampled'} records/s. This run uses ${result.perWorkerConcurrency} concurrent requests per worker (${result.workerCount * result.perWorkerConcurrency} total). Capacity admission is sampled separately from harvesting.\n`
     report += `\n## Storage accounting at in-memory index readiness\n\n${storageTables(result.persistenceWriteAccountingAtIndexReady ?? writeAccounting({}, {}))}\n## Storage accounting at workload end (before shutdown drain)\n\n${storageTables(result.persistenceWriteAccountingAtEnd ?? writeAccounting({}, {}))}`
     report += `\n\nCreate retries for memory-capacity responses: ${result.capacityRetries.attempts}. The requester retries the same operation every ${retryIntervalMs.toLocaleString()} ms after each rejection, with no jitter or exponential increase. DB admission remains closed until telemetry reaches ${result.capacityRetryPolicy.resumeBelowPercent ?? 'the configured resume threshold'}% or lower. Cumulative retry wait: ${result.capacityRetries.totalDelayMs.toLocaleString()} ms. Worker heartbeat and no-progress watchdogs only log warnings; the run continues until manually stopped or the workload completes.`
     if (result.status !== 'passed' && result.phaseSnapshots?.length) {
