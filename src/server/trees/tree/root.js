@@ -136,7 +136,7 @@ export default class Root extends Branches {
             previous.firstUuid = branch.firstUuid
             previous.lastUuid = branch.lastUuid
             this.entryCount += delta
-            previous.index.refreshBounds()
+            previous.index.refreshBounds(false, boundaryChanged)
             if (boundaryChanged)
                 for (let node = previous.index.parent; node; node = node.parent)
                     node.refreshBounds()
