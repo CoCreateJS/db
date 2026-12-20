@@ -284,18 +284,16 @@ export async function init({ config, seeds = { storage: {}, database: {}, array:
         })()
     }
 
-    async function ingest(payload, socket = transport ?? getSocket()) {
-        if (!hasLocalStorage || payload?.success !== true) return payload
-        return executeRequest(localScope(payload, socket), true)
-    }
-
     async function execute(payload = {}, options = {}) {
         if (!payload) return null
 
         const socket = transport ?? getSocket()
         const incoming = options.send === true ||
             (socket && payload.clientId != null && payload.clientId !== socket.clientId)
-        if (incoming) return ingest(payload, socket)
+        if (incoming) {
+            if (!hasLocalStorage || payload.success !== true) return payload
+            return executeRequest(localScope(payload, socket), true)
+        }
 
         const requestPayload = { ...payload, timeStamp: payload.timeStamp ?? new Date().toISOString() }
         requestPayload.organizationId ||= await socket?.organizationId?.()
@@ -317,7 +315,7 @@ export async function init({ config, seeds = { storage: {}, database: {}, array:
             ? await executeRequest(localScope(requestPayload, socket))
             : undefined
 
-        if (requestPayload.send === false || options.localOnly === true) {
+        if (options.localOnly === true) {
             return local ?? failure(requestPayload, new Error('Local database is unavailable'))
         }
 
@@ -326,13 +324,14 @@ export async function init({ config, seeds = { storage: {}, database: {}, array:
         }
 
         const response = await socket.send(requestPayload)
-        if (response?.success === true && dbMethod.test(response.execute)) {
-            await ingest(response, socket)
+        if (hasLocalStorage && response?.success === true && dbMethod.test(response.execute)) {
+            await executeRequest(localScope(response, socket), true)
         }
         return response
     }
 
-    const client = { execute, ingest: payload => ingest(payload), close }
+    const client = { execute, ingest: payload => hasLocalStorage
+        ? executeRequest(localScope(payload, transport ?? getSocket()), true) : Promise.resolve(payload), close }
     if (typeof window !== 'undefined') {
         window.CoCreate ||= {}
         window.CoCreate.db = client
