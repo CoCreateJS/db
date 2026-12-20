@@ -1,5 +1,5 @@
 import { uuid, getValueFromObject } from '@cocreate/utils'
-import { createLeaf, initializeLeaf, bindIndexRestore, hasIndexEntry, attachIndexEntry, indexValues, type, deferLeaf, reconcileLeaf, removeIndexedEntry } from './tree/leaves.js'
+import { createLeaf, initializeLeaf, bindIndexRestore, hasIndexEntry, attachIndexEntry, indexValues, type, deferLeaf, reconcileLeaf, removeIndexedEntry, removeIndexedEntries } from './tree/leaves.js'
 import getLeaves from './query.js'
 import { Branches } from './tree/branches.js'
 import Root from './tree/root.js'
@@ -149,9 +149,9 @@ export async function createManager({ db, owner, branch = db.config.branch, root
         for (const index of batches.keys()) await attachDirectory(index)
         for (const [index, batch] of batches) await index.insertMany(batch)
     }
-    async function flushLeaf(leaf, changedPaths, collectEntry) {
+    async function flushLeaf(leaf, changedPaths, collectEntry, removeBatch) {
         if (deleted.get(leaf.uuid) === leaf) {
-            for (const entry of Object.values(await leaf.getIndex())) if (entry.tree) await removeIndexedEntry(entry)
+            for (const entry of Object.values(await leaf.getIndex())) if (entry.tree) removeBatch.push(entry)
         } else {
             try { await reconcileLeaf(leaf, collectEntry, changedPaths) }
             finally {
@@ -213,7 +213,9 @@ export async function createManager({ db, owner, branch = db.config.branch, root
         const collectEntry = entry => { insertBatch.push(entry) }
         let indexed = false
         try {
-            for (const {leaf,changedPaths} of batch) await flushLeaf(leaf,changedPaths,collectEntry)
+            const removeBatch=[]
+            for (const {leaf,changedPaths} of batch) await flushLeaf(leaf,changedPaths,collectEntry,removeBatch)
+            if (removeBatch.length) await removeIndexedEntries(removeBatch)
             if (insertBatch.length) await insertEntries(insertBatch)
             syncRootRefs()
             const leaves = Object.create(null)
