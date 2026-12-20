@@ -195,25 +195,12 @@ export async function removeIndexedEntry(entry){
     const tree=entry.tree
     if(!tree||typeof entry.key!=='string')return false
     const removeFrom=async node=>{
-        if(node.onDisk)node=await node.toMemory()
-        for(const value of new Set([entry._value,entry.value])){
-            if(!scalar(value))continue
-            const indexed=tree.lookupIn(node,value,entry.uuid)
-            if(!indexed)continue
-            indexed.value=value
-            await tree.remove(indexed)
-            entry.index=null
-            return true
-        }
-        for(const [value,entries] of node.entries??[]){
-            const indexed=entries.find(candidate=>candidate.uuid===entry.uuid)
-            if(!indexed)continue
-            indexed.value=value
-            await tree.remove(indexed)
-            entry.index=null
-            return true
-        }
-        return false
+        const values=new Set()
+        if(scalar(entry._value))values.add(entry._value)
+        if(scalar(entry.value))values.add(entry.value)
+        if(!await tree.removeMatching(node,entry.uuid,values))return false
+        entry.index=null
+        return true
     }
     if(entry.index&&await removeFrom(entry.index))return true
     for(const value of new Set([entry.value,entry._value])){
@@ -221,6 +208,32 @@ export async function removeIndexedEntry(entry){
         if(await removeFrom(node))return true
     }
     return false
+}
+
+export async function removeIndexedEntries(entries){
+    const batches=new Map()
+    for(const entry of entries){
+        const tree=entry.tree
+        if(!tree||typeof entry.key!=='string')continue
+        if(!entry.index){
+            await removeIndexedEntry(entry)
+            continue
+        }
+        let batch=batches.get(tree)
+        if(!batch)batches.set(tree,batch=[])
+        const values=new Set()
+        if(scalar(entry._value))values.add(entry._value)
+        if(scalar(entry.value))values.add(entry.value)
+        batch.push({entry,node:entry.index,uuid:entry.uuid,values})
+    }
+    for(const [tree,batch] of batches){
+        const results=await tree.removeMatchingMany(batch)
+        for(let i=0;i<batch.length;i++){
+            const {entry}=batch[i]
+            if(results[i])entry.index=null
+            else await removeIndexedEntry(entry)
+        }
+    }
 }
 
 export function deferLeaf(object,handler){

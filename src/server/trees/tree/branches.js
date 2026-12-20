@@ -103,17 +103,17 @@ class Branch {
         return data
     }
     reference(){return {uuid:this.getUuid(),length:this.length,firstValue:this.firstValue,lastValue:this.lastValue,firstUuid:this.firstUuid,lastUuid:this.lastUuid}}
-    refreshBounds(creating = false){
+    refreshBounds(creating = false, bounds = true){
         if (!creating) this.updated = { on: Date.now() }
         touchRevision(this)
         this.tree?.local?.dirty.add(this)
-        if (this.branches) {
+        if (bounds && this.branches) {
             const first = this.branches[0], last = this.branches[this.branches.length - 1]
             this.firstValue = first?.firstValue
             this.lastValue = last?.lastValue
             this.firstUuid = first?.firstUuid
             this.lastUuid = last?.lastUuid
-        } else {
+        } else if (bounds) {
             const first = this.entries[0], last = this.entries[this.entries.length - 1]
             const firstEntry = first?.[1][0], lastEntries = last?.[1]
             const lastEntry = lastEntries?.[lastEntries.length - 1]
@@ -414,14 +414,55 @@ export class Branches {
         if(this.directory)return this.enqueueMutation(()=>this.removeNow(entry))
         return this.removeNow(entry)
     }
+    removeMatching(node, uuid, values){
+        const remove = () => this.removeMatchingNow(node, uuid, values)
+        return this.directory?this.enqueueMutation(remove):remove()
+    }
+    removeMatchingMany(entries){
+        const remove = async () => {
+            const results = []
+            for(const {node, uuid, values} of entries)
+                results.push(await this.removeMatchingNow(node, uuid, values))
+            return results
+        }
+        return this.directory ? this.enqueueMutation(remove) : remove()
+    }
+    async removeMatchingNow(node, uuid, values){
+        if(node.onDisk)node=await node.toMemory()
+        for(const value of values){
+            const i=lower(node.entries,value,compareGroupValue),group=node.entries[i]
+            if(!group||compare(group[0],value))continue
+            const j=lower(group[1],uuid,compareEntryUuid),entry=group[1][j]
+            if(entry?.uuid!==uuid)continue
+            entry.value=value
+            await this.removeAt(node,i,j,entry)
+            return true
+        }
+        for(let i=0;i<node.entries.length;i++){
+            const [value,entries]=node.entries[i]
+            const j=entries.findIndex(entry=>entry.uuid===uuid)
+            if(j<0)continue
+            const entry=entries[j]
+            entry.value=value
+            await this.removeAt(node,i,j,entry)
+            return true
+        }
+        return false
+    }
     async removeNow(entry){
         const node=entry.index.onDisk ? await entry.index.toMemory() : entry.index
         const i=lower(node.entries,entry.value,compareGroupValue),group=node.entries[i]
         const j=lower(group[1],entryUuid(entry),compareEntryUuid);if(group[1][j]!==entry)throw Error('missing index entry')
+        return this.removeAt(node,i,j,entry)
+    }
+    async removeAt(node,i,j,entry){
+        const group=node.entries[i]
+        const bounds = (i === 0 && j === 0) ||
+            (i === node.entries.length - 1 && j === group[1].length - 1)
         group[1].splice(j,1);if(!group[1].length)node.entries.splice(i,1);entry.index=null
         if (this.directory) {
             node.length--
-            node.refreshBounds()
+            node.refreshBounds(false, bounds)
             if (!node.length) {
                 await this.directory.updateTerminal(node, false)
                 await this.local?.discard(node)
