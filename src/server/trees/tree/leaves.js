@@ -221,9 +221,9 @@ export async function removeIndexedEntries(entries){
         }
         let batch=batches.get(tree)
         if(!batch)batches.set(tree,batch=[])
-        const values=new Set()
-        if(scalar(entry._value))values.add(entry._value)
-        if(scalar(entry.value))values.add(entry.value)
+        const values=[]
+        if(scalar(entry._value))values.push(entry._value === 0 ? 0 : entry._value)
+        if(scalar(entry.value)&&!values.includes(entry.value))values.push(entry.value === 0 ? 0 : entry.value)
         batch.push({entry,node:entry.index,uuid:entry.uuid,values})
     }
     for(const [tree,batch] of batches){
