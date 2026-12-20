@@ -1,3 +1,4 @@
+import { positionRead, positionResponse } from '../../position.js'
 import { touchRevision } from './revision.js'
 import { uuid, sortData } from '@cocreate/utils'
 import { emptyPersistence } from '../persistence/index.js'
@@ -582,7 +583,19 @@ export class Trees {
     }
 
     executeRequest(entry, payload = {}) {
-        return this.#acquireOrganization(entry, current => this.#executeRequest(current, payload))
+        if (payload.filter?.position === undefined || payload.filter.isFilter === false)
+            return this.#acquireOrganization(entry, current => this.#executeRequest(current, payload))
+        return this.#acquireOrganization(entry, async current => {
+            const [seed, operation] = String(payload.execute ?? '').split('.')
+            try {
+                const position = positionRead(payload.filter, operation)
+                const filter = { ...payload.filter }
+                delete filter.position
+                delete filter.key
+                const response = await this.#executeRequest(current, { ...payload, filter })
+                return positionResponse(response, seed, payload.filter, position)
+            } catch (error) { return { ...payload, success: false, error: [error.message] } }
+        })
     }
 
     async #executeRequest(entry, payload) {

@@ -1,3 +1,4 @@
+import { positionRead, positionResponse } from '../position.js'
 import { applyUpdate, queryData, searchData, sortData, compileGroup, compileKey, uuid } from '@cocreate/utils'
 import { rangeRead, updateBranches } from './branches.js'
 import { open, request, transact } from './store.js'
@@ -221,7 +222,13 @@ export async function init({ config, seeds = { storage: {}, database: {}, array:
             if (ingest && payload.success !== true) return payload
             // Projected reads are partial views, not replica snapshots.
             if (ingest && operation === 'read' && payload.filter?.isFilter !== false && payload.filter?.key != null) return payload
-            const filter = !ingest && payload.filter?.isFilter !== false ? payload.filter : undefined
+            if (ingest && operation === 'read' && payload.filter?.isFilter !== false && payload.filter?.position !== undefined) return payload
+            const position = !ingest && positionRead(payload.filter, operation)
+            const filter = !ingest && payload.filter?.isFilter !== false ? (position ? { ...payload.filter } : payload.filter) : undefined
+            if (position) {
+                delete filter.position
+                delete filter.key
+            }
             let project
             if (filter?.key != null) {
                 if (operation !== 'read') throw new Error('Key projection is only supported for reads')
@@ -254,6 +261,7 @@ export async function init({ config, seeds = { storage: {}, database: {}, array:
                 ...(filter ? { filter: { ...filter, startingIndex: result.start,
                     index: result.start + result.leaves.length, limit: result.limit, count: result.count } } : {})
             }
+            if (position) return positionResponse(response, seed, payload.filter, position)
             if (!ingest && operation === 'read' && filter?.key != null)
                 response[seed] = result.leaves.map(project)
             if (operation === 'update' && !ingest)
