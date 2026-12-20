@@ -315,7 +315,7 @@ export async function init({ config, seeds = { storage: {}, database: {}, array:
             ? await executeRequest(localScope(requestPayload, socket))
             : undefined
 
-        if (options.localOnly === true) {
+        if (requestPayload.send === false || options.localOnly === true) {
             return local ?? failure(requestPayload, new Error('Local database is unavailable'))
         }
 
