@@ -43,3 +43,16 @@ independent of persistence progress.
 See [persistence](../specifications/persistence.md),
 [architecture](../specifications/architecture.md), and
 [indexes](../specifications/indexes.md) for the contracts.
+
+### Position reads
+
+Use `filter.position` with a read to resolve UUIDs to absolute, zero-based positions in the ordinary filtered, sorted, grouped and paginated result. Supply an object keyed by UUID; input values are ignored. The response returns the resolved map in `filter.position`, an empty seed array and empty awareness. Missing or out-of-window UUIDs resolve to `null`. The window starts at `startingIndex ?? index ?? 0`, includes at most `limit` results (default 50), and is unbounded from that offset when `limit` is 0. The response cursor remains at the effective starting offset. Projection does not affect positions. Position metadata is not a replica snapshot. Mutation operations do not support this option.
+
+```js
+const response = await db.execute({
+    execute: 'db.object.read',
+    organizationId, storage, database, array,
+    filter: { query: { active: true }, index: 0, limit: 50, position: { [uuid]: null } }
+})
+const position = response.filter.position[uuid]
+```
