@@ -415,29 +415,30 @@ export class Branches {
         return this.removeNow(entry)
     }
     removeMatching(node, uuid, values){
-        const remove = async () => {
-            if(node.onDisk)node=await node.toMemory()
-            for(const value of values){
-                const i=lower(node.entries,value,compareGroupValue),group=node.entries[i]
-                if(!group||compare(group[0],value))continue
-                const j=lower(group[1],uuid,compareEntryUuid),entry=group[1][j]
-                if(entry?.uuid!==uuid)continue
-                entry.value=value
-                await this.removeAt(node,i,j,entry)
-                return true
-            }
-            for(let i=0;i<node.entries.length;i++){
-                const [value,entries]=node.entries[i]
-                const j=entries.findIndex(entry=>entry.uuid===uuid)
-                if(j<0)continue
-                const entry=entries[j]
-                entry.value=value
-                await this.removeAt(node,i,j,entry)
-                return true
-            }
-            return false
-        }
+        const remove = () => this.removeMatchingNow(node, uuid, values)
         return this.directory?this.enqueueMutation(remove):remove()
+    }
+    async removeMatchingNow(node, uuid, values){
+        if(node.onDisk)node=await node.toMemory()
+        for(const value of values){
+            const i=lower(node.entries,value,compareGroupValue),group=node.entries[i]
+            if(!group||compare(group[0],value))continue
+            const j=lower(group[1],uuid,compareEntryUuid),entry=group[1][j]
+            if(entry?.uuid!==uuid)continue
+            entry.value=value
+            await this.removeAt(node,i,j,entry)
+            return true
+        }
+        for(let i=0;i<node.entries.length;i++){
+            const [value,entries]=node.entries[i]
+            const j=entries.findIndex(entry=>entry.uuid===uuid)
+            if(j<0)continue
+            const entry=entries[j]
+            entry.value=value
+            await this.removeAt(node,i,j,entry)
+            return true
+        }
+        return false
     }
     async removeNow(entry){
         const node=entry.index.onDisk ? await entry.index.toMemory() : entry.index
