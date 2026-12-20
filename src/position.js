@@ -15,6 +15,6 @@ export function positionResponse(response, seed, filter, position) {
         const uuid = leaves[i].uuid
         if (Object.hasOwn(position, uuid)) position[uuid] = start + i
     }
-    return { ...response, [seed]: position, awareness: [],
+    return { ...response, [seed]: [], awareness: [],
         filter: { ...filter, ...response.filter, position, startingIndex: start, index: start } }
 }
