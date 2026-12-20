@@ -85,6 +85,7 @@ export default async function execute(request = {}) {
     const tree = treeContexts.get(this)
     const definitions = this.indexDefinitions
     const origin = { serverId: request.serverId, workerId: request.workerId,
+        clientId: request.clientId,
         by: request.by ?? request.userId ?? request.clientId ?? request.serverId }
     let pagination, project
     const response = { ...request }
