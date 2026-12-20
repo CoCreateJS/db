@@ -210,6 +210,32 @@ export async function removeIndexedEntry(entry){
     return false
 }
 
+export async function removeIndexedEntries(entries){
+    const batches=new Map()
+    for(const entry of entries){
+        const tree=entry.tree
+        if(!tree||typeof entry.key!=='string')continue
+        if(!entry.index){
+            await removeIndexedEntry(entry)
+            continue
+        }
+        let batch=batches.get(tree)
+        if(!batch)batches.set(tree,batch=[])
+        const values=new Set()
+        if(scalar(entry._value))values.add(entry._value)
+        if(scalar(entry.value))values.add(entry.value)
+        batch.push({entry,node:entry.index,uuid:entry.uuid,values})
+    }
+    for(const [tree,batch] of batches){
+        const results=await tree.removeMatchingMany(batch)
+        for(let i=0;i<batch.length;i++){
+            const {entry}=batch[i]
+            if(results[i])entry.index=null
+            else await removeIndexedEntry(entry)
+        }
+    }
+}
+
 export function deferLeaf(object,handler){
     if(object[DEFER])return undefined
     Object.defineProperty(object,DEFER,{value:handler,configurable:true})
