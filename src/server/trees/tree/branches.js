@@ -418,6 +418,15 @@ export class Branches {
         const remove = () => this.removeMatchingNow(node, uuid, values)
         return this.directory?this.enqueueMutation(remove):remove()
     }
+    removeMatchingMany(entries){
+        const remove = async () => {
+            const results = []
+            for(const {node, uuid, values} of entries)
+                results.push(await this.removeMatchingNow(node, uuid, values))
+            return results
+        }
+        return this.directory ? this.enqueueMutation(remove) : remove()
+    }
     async removeMatchingNow(node, uuid, values){
         if(node.onDisk)node=await node.toMemory()
         for(const value of values){
