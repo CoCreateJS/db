@@ -284,16 +284,18 @@ export async function init({ config, seeds = { storage: {}, database: {}, array:
         })()
     }
 
+    async function ingest(payload, socket = transport ?? getSocket()) {
+        if (!hasLocalStorage || payload?.success !== true) return payload
+        return executeRequest(localScope(payload, socket), true)
+    }
+
     async function execute(payload = {}, options = {}) {
         if (!payload) return null
 
         const socket = transport ?? getSocket()
         const incoming = options.send === true ||
             (socket && payload.clientId != null && payload.clientId !== socket.clientId)
-        if (incoming) {
-            if (!hasLocalStorage || payload.success !== true) return payload
-            return executeRequest(localScope(payload, socket), true)
-        }
+        if (incoming) return ingest(payload, socket)
 
         const requestPayload = { ...payload, timeStamp: payload.timeStamp ?? new Date().toISOString() }
         requestPayload.organizationId ||= await socket?.organizationId?.()
@@ -324,14 +326,13 @@ export async function init({ config, seeds = { storage: {}, database: {}, array:
         }
 
         const response = await socket.send(requestPayload)
-        if (hasLocalStorage && response?.success === true && dbMethod.test(response.execute)) {
-            await executeRequest(localScope(response, socket), true)
+        if (response?.success === true && dbMethod.test(response.execute)) {
+            await ingest(response, socket)
         }
         return response
     }
 
-    const client = { execute, ingest: payload => hasLocalStorage
-        ? executeRequest(localScope(payload, transport ?? getSocket()), true) : Promise.resolve(payload), close }
+    const client = { execute, ingest: payload => ingest(payload), close }
     if (typeof window !== 'undefined') {
         window.CoCreate ||= {}
         window.CoCreate.db = client
