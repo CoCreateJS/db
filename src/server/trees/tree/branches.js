@@ -103,17 +103,17 @@ class Branch {
         return data
     }
     reference(){return {uuid:this.getUuid(),length:this.length,firstValue:this.firstValue,lastValue:this.lastValue,firstUuid:this.firstUuid,lastUuid:this.lastUuid}}
-    refreshBounds(creating = false){
+    refreshBounds(creating = false, bounds = true){
         if (!creating) this.updated = { on: Date.now() }
         touchRevision(this)
         this.tree?.local?.dirty.add(this)
-        if (this.branches) {
+        if (bounds && this.branches) {
             const first = this.branches[0], last = this.branches[this.branches.length - 1]
             this.firstValue = first?.firstValue
             this.lastValue = last?.lastValue
             this.firstUuid = first?.firstUuid
             this.lastUuid = last?.lastUuid
-        } else {
+        } else if (bounds) {
             const first = this.entries[0], last = this.entries[this.entries.length - 1]
             const firstEntry = first?.[1][0], lastEntries = last?.[1]
             const lastEntry = lastEntries?.[lastEntries.length - 1]
@@ -457,10 +457,12 @@ export class Branches {
     }
     async removeAt(node,i,j,entry){
         const group=node.entries[i]
+        const bounds = (i === 0 && j === 0) ||
+            (i === node.entries.length - 1 && j === group[1].length - 1)
         group[1].splice(j,1);if(!group[1].length)node.entries.splice(i,1);entry.index=null
         if (this.directory) {
             node.length--
-            node.refreshBounds()
+            node.refreshBounds(false, bounds)
             if (!node.length) {
                 await this.directory.updateTerminal(node, false)
                 await this.local?.discard(node)
