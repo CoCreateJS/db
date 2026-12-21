@@ -26,14 +26,19 @@ const indexValue = value => value && typeof value === 'object' && value !== empt
 
 // Index scalar paths and empty containers in one traversal. Empty containers
 // need their own type buckets so presence, coercion and sorting stay exact.
-export function indexValues(object, prefix = '') {
+export function indexValues(object, prefix = '', evaluate) {
     const values = new Map()
-    const visit = (value, path) => {
+    const visit = (value, path, expression = false) => {
         if (value !== null && typeof value === 'object') {
             const keys = Object.keys(value)
             const array = Array.isArray(value)
+            if (!expression && path && !array && keys.length === 1 && keys[0] === '$evaluate') {
+                evaluate?.push(path)
+                visit(value.$evaluate, `${path}.$evaluate`, true)
+                return
+            }
             if (keys.length) {
-                for (const key of keys) visit(value[key], array ? `${path}[${key}]` : path ? `${path}.${key}` : key)
+                for (const key of keys) visit(value[key], array ? `${path}[${key}]` : path ? `${path}.${key}` : key, expression)
                 return
             }
             if (!array && Object.getPrototypeOf(value) !== Object.prototype) throw Error('unsupported value')
@@ -43,6 +48,8 @@ export function indexValues(object, prefix = '') {
         // Only interpret the path syntax when a prohibited segment is possible.
         if (maybeUnsafePath.test(path) && path.replace(/\[\d+\]/g, '.0').split('.').some(key => unsafeKeys.has(key)))
             throw Error('unsupported key')
+        if (expression) return
+        if (typeof value === 'string' && value.startsWith('$evaluate(') && value.endsWith(')')) evaluate?.push(path)
         values.set(path, value)
     }
     visit(object, prefix)
