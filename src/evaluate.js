@@ -18,7 +18,27 @@ export async function resolveValues(object, payload) {
         return false
     }
     if (!contains(object)) return object
-    const node = structuredClone(object)
+    const snapshots = new WeakMap()
+    function snapshot(value) {
+        if (value === null || typeof value !== 'object') return value
+        if (snapshots.has(value)) return snapshots.get(value)
+        const array = Array.isArray(value)
+        const prototype = Object.getPrototypeOf(value)
+        if (value !== object && !array && prototype !== Object.prototype && prototype !== null) {
+            const result = structuredClone(value)
+            snapshots.set(value, result)
+            return result
+        }
+        const result = array ? new Array(value.length) : Object.create(prototype === null ? null : Object.prototype)
+        snapshots.set(value, result)
+        for (const key of Object.keys(value)) {
+            const descriptor = Object.getOwnPropertyDescriptor(value, key)
+            if (Object.hasOwn(descriptor, 'value')) descriptor.value = snapshot(descriptor.value)
+            Object.defineProperty(result, key, descriptor)
+        }
+        return result
+    }
+    const node = snapshot(object)
     const seen = new WeakMap()
 
     async function resolve(value) {
@@ -28,17 +48,20 @@ export async function resolveValues(object, payload) {
             Object.getPrototypeOf(value) !== null) return value
         if (seen.has(value)) return seen.get(value)
         const keys = Object.keys(value)
-        if (!array && keys.length === 1 && keys[0] === '$evaluate') {
-            const result = await evaluateAsync({ executeAST: value.$evaluate, node, payload })
+        const expression = !array && keys.length === 1 && keys[0] === '$evaluate'
+            ? Object.getOwnPropertyDescriptor(value, '$evaluate') : undefined
+        if (expression && Object.hasOwn(expression, 'value')) {
+            const result = await evaluateAsync({ executeAST: expression.value, node, payload })
             seen.set(value, result)
             return result
         }
         const result = array ? new Array(value.length) : Object.create(Object.getPrototypeOf(value))
         seen.set(value, result)
-        for (const key of keys)
-            Object.defineProperty(result, key, {
-                value: await resolve(value[key]), enumerable: true, writable: true, configurable: true
-            })
+        for (const key of keys) {
+            const descriptor = Object.getOwnPropertyDescriptor(value, key)
+            if (Object.hasOwn(descriptor, 'value')) descriptor.value = await resolve(descriptor.value)
+            Object.defineProperty(result, key, descriptor)
+        }
         return result
     }
 
