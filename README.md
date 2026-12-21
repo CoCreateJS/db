@@ -362,6 +362,46 @@ See the [technical whitepaper](whitepaper.md) for the broader architectural visi
 
 See [Transactions vs. Synchronization](transactions-vs-synchronization.md) for the rationale behind selective, workflow-based coordination.
 
+### Declarative evaluation (server development implementation)
+
+DB uses the asynchronous `@cocreate/evaluate` API. Pre-evaluation is the
+caller's responsibility (JavaScript, Evaluate, Workflow or declarative HTML).
+There is no root-level request evaluation stage.
+
+- `filter.evaluate` executes a string or structured AST for each selected
+  read object, after native query/search, sorting, grouping and pagination
+  and before projection. Its return value does not determine inclusion.
+- A stored object containing exactly one property, `$evaluate`, represents
+  an explicit expression. On a server read, DB returns the evaluated value
+  in its place in the response, including wrappers nested in objects or arrays.
+  The persisted expression remains unchanged and is evaluated again on later
+  reads. Ordinary unwrapped expressions are not executed.
+- The candidate supports `raw: true` on reads to return stored expressions
+  unchanged. This option does not disable an explicitly requested
+  `filter.evaluate` stage.
+
+For example, a DNS record can store a structured expression as its value:
+
+```js
+{
+    name: 'example.com',
+    type: 'A',
+    value: { $evaluate: expression }
+}
+```
+
+Here `expression` is an application-provided Evaluate string or AST.
+The consumer receives the computed address value; changing the stored
+expression requires an explicit DB mutation. Evaluation itself does not
+write, reindex or synchronize the document.
+
+Both evaluation stages use `evaluateAsync({ executeAST, node, payload })`.
+The current candidate is server-only; browser evaluation and replica
+integration are deferred. Functional validation, including execution
+context, authorization, nested reads, position and multi-primary behavior,
+is outstanding. Do not enable untrusted expressions without verifying
+the applicable authorization and evaluator capabilities.
+
 ### Indexed filtering and sorting
 
 Filters retain the CoCreate Filter/IndexedDB shape: `query`, ordered
