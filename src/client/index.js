@@ -289,6 +289,28 @@ export async function init({ config, seeds = { storage: {}, database: {}, array:
         return [...new Set(awareness)].filter(uuid => !registered.has(uuid))
     }
 
+    async function registerAwareness(response, socket) {
+        const missing = await getMissingAwareness(response, socket)
+        if (!missing.length) return
+        const result = await socket.send({
+            execute: 'db.object.create',
+            organizationId: response.organizationId,
+            storage: 'system',
+            database: 'awareness',
+            array: 'clients',
+            broadcast: false,
+            object: missing.map(resourceId => ({
+                resourceId,
+                clientId: socket.clientId,
+                clusterId: response.clusterId,
+                serverId: response.serverId,
+                workerId: response.workerId
+            }))
+        })
+        if (result?.success)
+            await executeRequest(localScope(result, socket), true)
+    }
+
     function close() {
         return closing ??= (async () => {
             await Promise.all(pending)
@@ -343,6 +365,7 @@ export async function init({ config, seeds = { storage: {}, database: {}, array:
         const response = await socket.send(requestPayload)
         if (hasLocalStorage && response?.success === true && dbMethod.test(response.execute)) {
             await executeRequest(localScope(response, socket), true)
+            if (response.awareness?.length) await registerAwareness(response, socket)
         }
         return response
     }
