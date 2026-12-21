@@ -14,9 +14,14 @@ const updateMarkers=new Set(['$set','$inc','$unset','$delete','$rename','$push',
 const expressionString = /^\$(?:evaluate|evaluateAsync)\([\s\S]*\)$/
 export const type=v=>v===null?'null':Array.isArray(v)?'array':typeof v
 export const get=getValueFromObject
+function dataValue(object,key){
+    const descriptor=Object.getOwnPropertyDescriptor(object,key)
+    if(!descriptor || !Object.hasOwn(descriptor,'value'))throw Error('unsupported accessor')
+    return descriptor.value
+}
 function pruneUndefined(object){
     for(const key of Object.keys(object)){
-        const value=object[key]
+        const value=dataValue(object,key)
         if(value===undefined){delete object[key];continue}
         if(value!==null&&typeof value==='object')pruneUndefined(value)
     }
@@ -45,7 +50,7 @@ export function indexValues(object, prefix = '', evaluate) {
                 }
             }
             if (keys.length) {
-                for (const key of keys) visit(value[key], array ? `${path}[${key}]` : path ? `${path}.${key}` : key, expression)
+                for (const key of keys) visit(dataValue(value,key), array ? `${path}[${key}]` : path ? `${path}.${key}` : key, expression)
                 return
             }
             if (!array && Object.getPrototypeOf(value) !== Object.prototype) throw Error('unsupported value')
