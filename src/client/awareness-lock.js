@@ -1,7 +1,6 @@
 const localLocks = new Map()
 
-export async function withAwarenessLock(name, execute) {
-    const locks = globalThis.navigator?.locks
+export async function withAwarenessLock(name, execute, locks = globalThis.navigator?.locks) {
     if (typeof locks?.request === 'function')
         return locks.request(name, { mode: 'exclusive' }, execute)
 
@@ -17,4 +16,12 @@ export async function withAwarenessLock(name, execute) {
         release()
         if (localLocks.get(name) === tail) localLocks.delete(name)
     }
+}
+
+export function holdAwarenessConnection(name, locks = globalThis.navigator?.locks) {
+    if (typeof locks?.request !== 'function') return undefined
+    let release
+    const gate = new Promise(resolve => { release = resolve })
+    const ready = locks.request(name, { mode: 'shared' }, () => gate)
+    return { release, ready }
 }

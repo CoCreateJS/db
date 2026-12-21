@@ -2,15 +2,17 @@ import { positionRead, positionResponse } from '../position.js'
 import { applyUpdate, queryData, searchData, sortData, compileGroup, compileKey, uuid } from '@cocreate/utils'
 import { rangeRead, updateBranches } from './branches.js'
 import { open, request, transact } from './store.js'
-import { withAwarenessLock } from './awareness-lock.js'
+import { holdAwarenessConnection, withAwarenessLock } from './awareness-lock.js'
 
 const operations = new Set(['create', 'read', 'update', 'delete'])
 const dbMethod = /^db\.([^.]+)\.(create|read|update|delete)$/
 const stores = ['leaves', 'branches']
 const newUuid = () => uuid().replaceAll('-', '')
 const isRecord = value => value !== null && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype
-const awarenessLockName = ({ organizationId, clientId, serverId, workerId }) =>
-    `CoCreateDB:client-awareness:${JSON.stringify([organizationId, clientId, serverId, workerId])}`
+const awarenessEndpointKey = ({ organizationId, clientId, serverId, workerId }) =>
+    JSON.stringify([organizationId, clientId, serverId, workerId])
+const awarenessLockName = endpoint => `CoCreateDB:client-awareness:mutation:${awarenessEndpointKey(endpoint)}`
+const awarenessConnectionLockName = endpoint => `CoCreateDB:client-awareness:connections:${awarenessEndpointKey(endpoint)}`
 
 function getSocket() {
     return typeof window !== 'undefined' ? window.CoCreate?.socket : undefined
@@ -199,31 +201,86 @@ export async function init({ config, seeds = { storage: {}, database: {}, array:
     const hasLocalStorage = Boolean(globalThis.indexedDB)
     const organizations = new Map()
     const pending = new Set()
+    const connectionLeases = new Map()
     let closing
     let listeningSocket
 
+    function releaseConnection(socketId) {
+        const entry = connectionLeases.get(socketId)
+        if (!entry) return
+        connectionLeases.delete(socketId)
+        entry.release()
+    }
+
+    function holdConnection(socket) {
+        if (!socket?.connected || !socket.id || connectionLeases.has(socket.id)) return
+        const endpoint = {
+            organizationId: socket.organizationId,
+            clientId: listeningSocket?.clientId,
+            serverId: socket.serverId,
+            workerId: socket.workerId
+        }
+        if (!endpoint.organizationId || !endpoint.clientId || !endpoint.serverId || endpoint.workerId == null) return
+        const lease = holdAwarenessConnection(awarenessConnectionLockName(endpoint))
+        if (!lease) return
+        connectionLeases.set(socket.id, lease)
+        lease.ready.catch(error => {
+            releaseConnection(socket.id)
+            console.error('Client awareness connection lock failed:', error)
+        })
+    }
+
+    function hasEndpointConnection(endpoint) {
+        const sockets = listeningSocket?.socketsByUrl
+        if (!sockets) return true
+        for (const socket of sockets.values()) {
+            if (socket.connected && socket.organizationId === endpoint.organizationId &&
+                socket.serverId === endpoint.serverId && socket.workerId === endpoint.workerId) return true
+        }
+        return false
+    }
+
+    function onConnect({ socketId } = {}) {
+        const socket = [...(listeningSocket?.socketsByUrl?.values() ?? [])].find(entry => entry.id === socketId)
+        holdConnection(socket)
+    }
+
+    function onDisconnect(payload = {}) {
+        releaseConnection(payload.socketId)
+        return removeAwareness(payload)
+    }
+
     async function removeAwareness({ organizationId, clientId, serverId, workerId }) {
         if (!organizationId || !clientId || !serverId || workerId == null) return
+        const endpoint = { organizationId, clientId, serverId, workerId }
         for (const socket of listeningSocket?.socketsByUrl?.values() ?? []) {
             if (socket.connected && socket.organizationId === organizationId &&
                 socket.serverId === serverId && socket.workerId === workerId) return
         }
-        const result = await executeRequest({
-            execute: 'db.object.delete',
-            organizationId,
-            storage: 'system',
-            database: 'awareness',
-            array: 'clients',
-            filter: { query: { clientId, serverId, workerId }, limit: 0 }
-        })
-        if (!result.success) console.error(result.error)
+        await withAwarenessLock(awarenessConnectionLockName(endpoint), () =>
+            withAwarenessLock(awarenessLockName(endpoint), async () => {
+                const result = await executeRequest({
+                    execute: 'db.object.delete',
+                    organizationId,
+                    storage: 'system',
+                    database: 'awareness',
+                    array: 'clients',
+                    filter: { query: { clientId, serverId, workerId }, limit: 0 }
+                })
+                if (!result.success) throw new Error(result.error?.join('; ') || 'Client awareness cleanup failed')
+            })
+        )
     }
 
     function listen(socket) {
         if (!hasLocalStorage || closing || !socket?.on || listeningSocket === socket) return
-        listeningSocket?.off?.('disconnect', removeAwareness)
+        listeningSocket?.off?.('connect', onConnect)
+        listeningSocket?.off?.('disconnect', onDisconnect)
+        for (const socketId of connectionLeases.keys()) releaseConnection(socketId)
         listeningSocket = socket
-        socket.on('disconnect', removeAwareness)
+        socket.on('connect', onConnect)
+        socket.on('disconnect', onDisconnect)
+        for (const connection of socket.socketsByUrl?.values() ?? []) holdConnection(connection)
     }
 
     function organization(id) {
@@ -318,12 +375,14 @@ export async function init({ config, seeds = { storage: {}, database: {}, array:
     }
 
     async function registerAwareness(response, socket) {
-        return withAwarenessLock(awarenessLockName({
+        const endpoint = {
             organizationId: response.organizationId,
             clientId: socket.clientId,
             serverId: response.serverId,
             workerId: response.workerId
-        }), async () => {
+        }
+        return withAwarenessLock(awarenessLockName(endpoint), async () => {
+            if (!hasEndpointConnection(endpoint)) return
             const missing = await getMissingAwareness(response, socket)
             if (!missing.length) return
             const result = await socket.send({
@@ -341,13 +400,16 @@ export async function init({ config, seeds = { storage: {}, database: {}, array:
                     workerId: response.workerId
                 }))
             })
-            if (result?.success) await executeRequest(localScope(result, socket), true)
+            if (result?.success && hasEndpointConnection(endpoint))
+                await executeRequest(localScope(result, socket), true)
         })
     }
 
     function close() {
         return closing ??= (async () => {
-            listeningSocket?.off?.('disconnect', removeAwareness)
+            listeningSocket?.off?.('connect', onConnect)
+            listeningSocket?.off?.('disconnect', onDisconnect)
+            for (const socketId of connectionLeases.keys()) releaseConnection(socketId)
             await Promise.all(pending)
             for (const { status, value } of await Promise.allSettled(organizations.values())) {
                 if (status !== 'fulfilled') continue
