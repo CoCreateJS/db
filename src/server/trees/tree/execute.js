@@ -82,7 +82,7 @@ function addAwareness(leaf, awareness, parent = false) {
 }
 
 /** Default stateless execution path, called as tree.execute(payload). */
-export default async function execute(request = {}, payload = request) {
+export default async function execute(request = {}, payload = request, readSources) {
     const tree = treeContexts.get(this)
     const definitions = this.indexDefinitions
     const origin = { serverId: request.serverId, workerId: request.workerId,
@@ -199,7 +199,8 @@ export default async function execute(request = {}, payload = request) {
                         predicates: [...(ref.query ? [ref.query] : []), filterQuery], filter: nativeFilter, visit })
             } else await find(tree, { seed, request, scope, query: filterQuery, activity, filter: nativeFilter, visit })
             let objects = selected.map(item => item.object)
-            const sources = new Map(selected.map(item => [item.object, item.leaf]))
+            const sources = readSources ?? new Map()
+            for (const { object, leaf } of selected) sources.set(object, leaf)
             if (filter.sort?.length) sortData(objects, [...filter.sort, { key: 'uuid', direction: 'asc' }])
             if (filter.group != null) objects = groupData(objects, filter.group)
             pagination.count = objects.length

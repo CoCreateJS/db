@@ -272,7 +272,7 @@ export class Trees {
         this.scheduleHarvest()
     }
 
-    async #executeTree(entry, { operation, uuid, config, request, uuids, seeds, seed, name, logicalSeeds, indexDefinitions, evaluationPayload }) {
+    async #executeTree(entry, { operation, uuid, config, request, uuids, seeds, seed, name, logicalSeeds, indexDefinitions, evaluationPayload, sources }) {
         const tables = entry.trees
         if (operation === 'drop') {
             const tree = tables.get(uuid)
@@ -300,7 +300,7 @@ export class Trees {
             switch (operation) {
                 case 'execute': {
                     tree.indexDefinitions = indexDefinitions
-                    return await tree.execute(request, evaluationPayload)
+                    return await tree.execute(request, evaluationPayload, sources)
                 }
                 case 'hasSeed': return await context.hasSeed(request)
                 case 'findSeed': return await context.findSeed(seed, name)
@@ -466,9 +466,9 @@ export class Trees {
         return { ...entry.treeOptions, uuid, seeds, ...(parent === undefined ? {} : { parent: uuid }) }
     }
 
-    #run(entry, primary, request, seed = String(request.execute ?? '').split('.')[0], evaluationPayload = request) {
+    #run(entry, primary, request, seed = String(request.execute ?? '').split('.')[0], evaluationPayload = request, sources) {
         const { uuid, seeds: logicalSeeds, indexDefinitions } = primary
-        return this.#executeTree(entry, { operation: 'execute', uuid, seed, request, logicalSeeds, indexDefinitions, evaluationPayload })
+        return this.#executeTree(entry, { operation: 'execute', uuid, seed, request, logicalSeeds, indexDefinitions, evaluationPayload, sources })
     }
 
     #seedPath(entry, target) {
@@ -646,8 +646,9 @@ export class Trees {
                 if (!filter && !inputs.length) return empty()
                 let selected = []
                 const evaluating = operation === 'read' && filter?.evaluate !== undefined
+                const sources = evaluating ? new Map() : undefined
                 const results = await Promise.all(primaries.map(id => this.#run(entry, id, { ...payload,
-                    execute: `${target}.read`, filter: { ...filter, key: undefined, ...(evaluating ? { sort: [], group: undefined } : { evaluate: undefined }), startingIndex: 0, index: 0, limit: 0 } }, target, evaluationPayload)))
+                    execute: `${target}.read`, filter: { ...filter, key: undefined, ...(evaluating ? { sort: [], group: undefined } : { evaluate: undefined }), startingIndex: 0, index: 0, limit: 0 } }, target, evaluationPayload, sources)))
                 for (const result of results) {
                     if (!result.success) return result
                     selected.push(...result[target])
@@ -672,7 +673,7 @@ export class Trees {
                         if (result.$update) (response.$update ??= []).push(...result.$update)
                         response.awareness.push(...result.awareness)
                     }
-                    if (operation === 'read') response.awareness.push(leaf.uuid)
+                    if (operation === 'read') response.awareness.push((sources ? sources.get(leaf) : leaf).uuid)
                 }
             }
             if (primaries.length > 1) response.awareness = [...new Set(response.awareness)]
