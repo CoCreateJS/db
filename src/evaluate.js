@@ -9,8 +9,12 @@ export async function resolveValues(object, payload) {
             Object.getPrototypeOf(value) !== null) return false
         visited.add(value)
         const keys = Object.keys(value)
-        if (!Array.isArray(value) && keys.length === 1 && keys[0] === '$evaluate') return true
-        for (const key of keys) if (contains(value[key])) return true
+        for (const key of keys) {
+            const descriptor = Object.getOwnPropertyDescriptor(value, key)
+            if (!descriptor || !Object.hasOwn(descriptor, 'value')) continue
+            if (!Array.isArray(value) && keys.length === 1 && key === '$evaluate') return true
+            if (contains(descriptor.value)) return true
+        }
         return false
     }
     if (!contains(object)) return object
