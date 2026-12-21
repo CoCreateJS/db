@@ -217,6 +217,18 @@ class DB {
             return this.execute(request)
         }
         this.#server.on(requestEvent, this.#requestListener)
+        this.#server.on('clientDisconnected', async ({ organizationId, clientId, serverId, workerId }) => {
+            if (!organizationId || !clientId || !serverId || workerId == null) return
+            const result = await this.execute({
+                execute: 'db.object.delete',
+                organizationId,
+                storage: 'system',
+                database: 'awareness',
+                array: 'clients',
+                filter: { query: { clientId, serverId, workerId }, limit: 0 }
+            })
+            if (!result.success) throw new Error(result.error?.join('; ') || 'Client awareness cleanup failed')
+        })
     }
 
     async getOrganizationId({ host } = {}) {
