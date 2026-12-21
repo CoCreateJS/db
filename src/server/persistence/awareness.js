@@ -58,7 +58,7 @@ async function acquireAwareness(context, request) {
                     const response = await server.send({
                         ...payload, server: location.serverId,
                         ...(location.clusterId == null ? {} : { cluster: location.clusterId }),
-                        ...(location.workers?.length ? { worker: location.workers[0] } : {})
+                        ...(location.workerId == null ? {} : { worker: location.workerId })
                     })
                     if (response?.success === true && typeof response.data === 'string' && response.data !== '') return response.data
                 } catch {}
