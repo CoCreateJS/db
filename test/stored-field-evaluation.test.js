@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createTestTree } from '../test-support/tree.mjs'
-import { getEvaluationPaths, Leaves } from '../src/server/trees/tree/leaves.js'
+import { getEvaluationPaths, indexValues, Leaves } from '../src/server/trees/tree/leaves.js'
 import { resolveValues } from '../src/evaluate.js'
 import { waitForIndex } from './benchmarks/shared/wait-for-index.mjs'
 
@@ -177,4 +177,24 @@ test('selective mutations preserve expression boundaries and metadata', async ()
     await update({ total: 4 })
     assert.equal(getEvaluationPaths(leaf), undefined)
     assert.equal((await read(tree, leaf.uuid)).total, 4)
+})
+
+test('Leaf indexing rejects enumerable accessors without invoking them', async () => {
+    const tree = await createTestTree()
+    let calls = 0
+    const accessor = key => Object.defineProperty({}, key, {
+        enumerable: true,
+        get() { calls++; return 5 }
+    })
+    for (const value of [
+        { nested: accessor('price') },
+        { total: accessor('$evaluate') },
+        { total: { $evaluate: accessor('$add') } }
+    ]) {
+        assert.throws(() => indexValues(value), /unsupported accessor/)
+        assert.equal(calls, 0)
+        const response = await tree.execute({ ...route, execute: 'object.create', object: value })
+        assert.equal(response.success, false)
+        assert.equal(calls, 0)
+    }
 })
