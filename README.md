@@ -385,15 +385,53 @@ the caller's responsibility. There is no root-level request evaluation stage.
   Evaluation is rejected for non-read operations. Ordinary reads do not
   incur evaluation cloning.
 
-The server filter lifecycle passed all 121 DB regression tests and focused
-functional checks, including nested DB reads, original payload propagation,
-position reads and multi-primary selection. Stored-field `$evaluate`
-wrappers remain unresolved; their evaluation and raw-read contract are
-future work. Browser evaluation and performance validation are deferred.
+Stored fields can also opt into server-side read-time evaluation:
 
-Expressions can access privileged server capabilities. Only trusted
-expressions should be executed until external authorization and tenant
-isolation have been validated.
+```js
+{
+    total: { $evaluate: { $add: ['$price', '$tax'] } },
+    label: '$evaluate("$payload.locale")'
+}
+```
+
+An exact one-property `$evaluate` object wrapper or a complete `$evaluate(...)`
+or `$evaluateAsync(...)` string is executable. Ordinary strings that merely
+contain `$evaluate` are unchanged. String wrappers contain an Evaluate
+expression (JSON text is parsed as structured AST); object wrappers contain
+the AST directly. The existing indexing traversal records executable field
+paths on the Leaf's internal Symbol. The wrapper and its AST internals are an
+indexing boundary, while string expressions retain their ordinary string
+index value. The metadata is serialized beside the document in the existing
+Leaf resource envelope and restored with the Leaf; it is not a document field.
+
+Creation, replacement, deletion, rename and array/subtree mutations update
+the metadata through Leaf indexing and reconciliation. Expression-only AST
+changes still count as document mutations and follow normal revision and
+persistence scheduling. Persistence itself remains generic and unchanged.
+Older resource envelopes without evaluation metadata are scanned with the
+existing index traversal during Tree restoration so expressions written by
+earlier experimental checkpoints remain usable. That compatibility fallback
+also scans older ordinary Leaves because their envelopes cannot distinguish
+them without a storage version.
+
+Stored fields are resolved on a native `structuredClone()` of each selected
+Leaf immediately before response projection. Expressions run sequentially,
+receive the same cloned document as `node`, and receive the original caller
+payload. They may observe values resolved by earlier paths. The live Leaf,
+its indexes and persistence are not changed. Ordinary reads without either
+stored fields or `filter.evaluate` keep the existing no-clone path. When both
+forms are used, stored fields resolve before `filter.evaluate` on one clone;
+the filter still includes only strict boolean `true`. Native query planning,
+sorting, grouping and pagination use persisted values for stored-field-only
+reads. Computed values do not create indexes or change those operations.
+Projection follows resolution. There is no new raw-read option; callers that
+need the original expression can inspect the stored Leaf through existing
+resource APIs. Awareness continues to reference the original Leaf identity.
+
+Browser evaluation and performance validation are deferred. Expressions can
+access privileged server capabilities. Only trusted expressions should be
+executed until external authorization and tenant isolation have been
+validated.
 
 ### Indexed filtering and sorting
 
