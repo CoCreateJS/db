@@ -90,13 +90,9 @@ function evaluationPathsAtTargets(object, targets) {
     const overlaps = path => targets.some(target => overlapsPath(path, target) || overlapsPath(target, path))
     const preserved = existing.filter(path => !overlaps(path))
     const discovered = []
-    const affected = existing.filter(overlaps)
-    for (const path of affected) {
-        const value = get(object, path)
-        if (value !== undefined) paths(value, path, discovered)
-    }
-    for (const target of targets) {
-        if (affected.some(path => overlapsPath(target, path) || overlapsPath(path, target))) continue
+    const affected = [...new Set([...existing.filter(overlaps), ...targets])]
+    for (const target of affected) {
+        if (affected.some(path => path !== target && overlapsPath(target, path) && !overlapsPath(path, target))) continue
         const value = get(object, target)
         if (value !== undefined) paths(value, target, discovered)
     }
