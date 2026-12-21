@@ -37,7 +37,7 @@ export function indexValues(object, prefix = '', evaluate) {
             if (!expression && path && !array && keys.length === 1 && keys[0] === '$evaluate') {
                 const descriptor = Object.getOwnPropertyDescriptor(value, '$evaluate')
                 if (descriptor && Object.hasOwn(descriptor, 'value')) {
-                    if (evaluate && !evaluate.includes(path)) evaluate.push(path)
+                    evaluate?.push(path)
                     visit(descriptor.value, `${path}.$evaluate`, true)
                     return
                 }
@@ -54,7 +54,7 @@ export function indexValues(object, prefix = '', evaluate) {
         if (maybeUnsafePath.test(path) && path.replace(/\[\d+\]/g, '.0').split('.').some(key => unsafeKeys.has(key)))
             throw Error('unsupported key')
         if (expression) return
-        if (typeof value === 'string' && expressionString.test(value) && evaluate && !evaluate.includes(path)) evaluate.push(path)
+        if (evaluate && typeof value === 'string' && expressionString.test(value)) evaluate.push(path)
         values.set(path, value)
     }
     visit(object, prefix)
