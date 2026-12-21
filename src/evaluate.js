@@ -2,6 +2,18 @@ import { evaluateAsync } from '@cocreate/evaluate'
 
 /** Resolve explicit stored expressions without changing the stored document. */
 export async function resolveValues(object, payload) {
+    const visited = new WeakSet()
+    function contains(value) {
+        if (value === null || typeof value !== 'object' || visited.has(value)) return false
+        if (!Array.isArray(value) && Object.getPrototypeOf(value) !== Object.prototype &&
+            Object.getPrototypeOf(value) !== null) return false
+        visited.add(value)
+        const keys = Object.keys(value)
+        if (!Array.isArray(value) && keys.length === 1 && keys[0] === '$evaluate') return true
+        for (const key of keys) if (contains(value[key])) return true
+        return false
+    }
+    if (!contains(object)) return object
     const node = structuredClone(object)
     const seen = new WeakMap()
 

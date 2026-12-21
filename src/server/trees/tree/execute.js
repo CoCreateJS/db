@@ -1,5 +1,6 @@
 import { applyUpdate, createUpdate, queryData, searchData, sortData, groupData, compileKey } from '@cocreate/utils'
 import { evaluateAsync } from '@cocreate/evaluate'
+import { resolveValues } from '../../../evaluate.js'
 import { updateLeaf } from './leaves.js'
 import { treeContexts } from './context.js'
 import validateIndexes from '../validators.js'
@@ -128,7 +129,10 @@ export default async function execute(request = {}) {
         if (operation === 'read' && !filter && isRecord(input) && typeof input.uuid === 'string' && input.uuid) {
             const leaf = await tree.leaves.get(input.uuid)
             if (leaf && tree.matchesSeed(seed, leaf)) {
-                output.push(project ? project(leaf) : leaf)
+                {
+                    const value = request.raw === true ? leaf : await resolveValues(leaf, request)
+                    output.push(project ? project(value) : value)
+                }
                 addAwareness(leaf, awareness, true)
             }
             return result(true)
@@ -193,7 +197,10 @@ export default async function execute(request = {}) {
                 if (output.length >= limit) continue
                 if (filter.evaluate !== undefined)
                     await evaluateAsync({ executeAST: filter.evaluate, node: structuredClone(leaf), payload: request })
-                output.push(project ? project(leaf) : leaf)
+                {
+                    const value = request.raw === true ? leaf : await resolveValues(leaf, request)
+                    output.push(project ? project(value) : value)
+                }
                 addAwareness(leaf, awareness, true)
             }
             pagination.count = Math.max(matched, plan.count ?? plan.matched ?? 0)
@@ -215,7 +222,10 @@ export default async function execute(request = {}) {
                 case 'read':
                     if (filter?.evaluate !== undefined)
                         await evaluateAsync({ executeAST: filter.evaluate, node: structuredClone(leaf), payload: request })
-                    output.push(project ? project(leaf) : leaf)
+                    {
+                    const value = request.raw === true ? leaf : await resolveValues(leaf, request)
+                    output.push(project ? project(value) : value)
+                }
                     break
                 case 'update': {
                     const updated = definitions
