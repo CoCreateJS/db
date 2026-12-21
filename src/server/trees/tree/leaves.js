@@ -1,4 +1,4 @@
-import {getValueFromObject, uuid, createUpdate, isEqualObject} from '@cocreate/utils'
+import {getValueFromObject, uuid, createUpdate} from '@cocreate/utils'
 const LEAF_REFERENCE = Symbol('leafReference')
 const BYTES = Symbol('leafBytes')
 const EVALUATE = Symbol('evaluate')
@@ -70,22 +70,6 @@ export function setEvaluationPaths(object, paths) {
 }
 export function getEvaluationPaths(object) { return object?.[EVALUATE] }
 
-function expressionAt(object, path) {
-    const value = get(object, path)
-    if (typeof value === 'string' && expressionString.test(value)) return value
-    if (value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length === 1) {
-        const descriptor = Object.getOwnPropertyDescriptor(value, '$evaluate')
-        if (descriptor && Object.hasOwn(descriptor, 'value')) return descriptor.value
-    }
-}
-function snapshotExpressions(object, evaluated = object[EVALUATE] ?? []) {
-    return new Map(evaluated.map(path => [path, structuredClone(expressionAt(object, path))]))
-}
-function sameExpressions(before, object, evaluated) {
-    if (before.size !== evaluated.length) return false
-    for (const path of evaluated) if (!before.has(path) || !isEqualObject(before.get(path), expressionAt(object, path))) return false
-    return true
-}
 function scalarUpdateTargets(object,patch){
     const targets=[]
     for(const [key,value] of Object.entries(patch)){
@@ -414,9 +398,8 @@ export async function updateLeaf(object,patch,origin,reconciliation){
             if(object[STRUCTURAL]&&first==='name')throw Error('Seed rename not supported yet')
         }
     }
-    const previousEvaluated = object[EVALUATE] ?? []
-    const previousExpressions = snapshotExpressions(object, previousEvaluated)
     const current = paths(object)
+    for (const [key,value] of current) current.set(key,indexValue(value))
     if(createUpdate(object,patch)===false)throw Error('Invalid update')
     if(object[STRUCTURAL]&&object.name!==identity.name)throw Error("Seed rename not supported yet")
     if(object.uuid!==identity.uuid||object.parent!==identity.parent||object._tree!==identity._tree)throw Error('immutable identity')
@@ -430,7 +413,7 @@ export async function updateLeaf(object,patch,origin,reconciliation){
         if(!after.has(key)||!sameIndexValue(value,after.get(key)))changed.push(key)
     }
     for(const key of after.keys())if(key!=='uuid'&&!index[key])changed.push(key)
-    if (sameValues(current, after) && sameExpressions(previousExpressions, object, evaluated)) return object
+    if (sameValues(current, after)) return object
     addMetadataChanges(object,before,after,changed,origin,reconciliation)
     if(object[DEFER]){
         for(const key of changed){
