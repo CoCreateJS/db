@@ -133,3 +133,48 @@ test('filter.evaluate keeps strict-true inclusion and projection follows resolut
         if (count) assert.equal(response.object[0].value, 5)
     }
 })
+
+test('native queries select stored expression wrappers before resolving values', async () => {
+    const tree = await createTestTree()
+    const wrapper = { $evaluate: { $add: [2, 3] } }
+    const [structured] = await create(tree, { total: wrapper })
+    const [other] = await create(tree, { total: { $evaluate: { $add: [4, 5] } } })
+    const [string] = await create(tree, { total: '$evaluate(5)' })
+    const [scalar] = await create(tree, { total: 5 })
+    await waitForIndex(tree)
+    async function ids(query) {
+        const response = await tree.execute({ ...route, execute: 'object.read', object: query, filter: { limit: 0 } })
+        assert.equal(response.success, true, response.error?.join('; '))
+        return response.object.map(row => row.uuid).sort()
+    }
+    assert.deepEqual(await ids({ total: { $type: 'evaluate' } }), [structured.uuid, other.uuid].sort())
+    assert.deepEqual(await ids({ total: { $eq: wrapper } }), [structured.uuid])
+    assert.deepEqual(await ids({ total: { $in: [wrapper] } }), [structured.uuid])
+    assert.deepEqual(await ids({ total: { $type: 'string' } }), [string.uuid])
+    assert.deepEqual(await ids({ total: 5 }), [scalar.uuid])
+    assert.deepEqual(await ids({ 'total.$evaluate.$add[0]': 2 }), [structured.uuid])
+})
+
+test('selective mutations preserve expression boundaries and metadata', async () => {
+    const tree = await createTestTree()
+    const [leaf] = await create(tree, { name: 'before', total: { $evaluate: { $add: [2, 3] } } })
+    async function update(patch) {
+        const response = await tree.execute({ ...route, execute: 'object.update', object: { uuid: leaf.uuid, ...patch } })
+        assert.equal(response.success, true, response.error?.join('; '))
+        await waitForIndex(tree)
+    }
+    await waitForIndex(tree)
+    await update({ name: 'after' })
+    assert.deepEqual(getEvaluationPaths(leaf), ['total'])
+    await update({ '$set.total.$evaluate.$add[0]': 7 })
+    assert.equal((await read(tree, leaf.uuid)).total, 10)
+    await update({ '$set.total.description': 'ordinary' })
+    assert.equal(getEvaluationPaths(leaf), undefined)
+    assert.equal((await read(tree, leaf.uuid)).total.description, 'ordinary')
+    await update({ '$unset.total.description': true })
+    assert.deepEqual(getEvaluationPaths(leaf), ['total'])
+    assert.equal((await read(tree, leaf.uuid)).total, 10)
+    await update({ total: 4 })
+    assert.equal(getEvaluationPaths(leaf), undefined)
+    assert.equal((await read(tree, leaf.uuid)).total, 4)
+})
