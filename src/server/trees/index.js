@@ -1,6 +1,8 @@
 import { positionRead, positionResponse } from '../../position.js'
 import { touchRevision } from './revision.js'
-import { uuid, sortData } from '@cocreate/utils'
+import { evaluateAsync } from '@cocreate/evaluate'
+import { resolveValues } from '../../evaluate.js'
+import { uuid, sortData, compileKey } from '@cocreate/utils'
 import { emptyPersistence } from '../persistence/index.js'
 import { Tree } from './tree/index.js'
 import { treeContexts } from './tree/context.js'
@@ -611,11 +613,27 @@ export class Trees {
             if (!['create', 'read', 'update', 'delete'].includes(operation)) throw new Error(`Unsupported CRUD operation: ${payload.execute}`)
             if (filter && (!Number.isSafeInteger(start) || start < 0 || !Number.isSafeInteger(limit) || limit < 0)) throw new Error('invalid pagination')
             if (operation === 'create' && filter) throw new Error('Filters are not supported for create')
+            if (filter?.evaluate !== undefined && operation !== 'read')
+                throw new Error('Filter evaluation is only supported for reads')
+            const project = operation === 'read' && filter?.key != null ? compileKey(filter.key) : undefined
+            const readPayload = project ? { ...payload, filter: { ...filter, key: undefined } } : payload
+            const finishRead = async response => {
+                if (!response.success) return response
+                for (let i = 0; i < response[target].length; i++) {
+                    const leaf = response[target][i]
+                    if (filter?.evaluate !== undefined)
+                        await evaluateAsync({ executeAST: filter.evaluate, node: structuredClone(leaf), payload })
+                    const value = payload.raw === true ? leaf : await resolveValues(leaf, payload)
+                    response[target][i] = project ? project(value) : value
+                }
+                if (project && response.filter) response.filter.key = filter.key
+                return response
+            }
             const create = operation === 'create' || payload.upsert === true
             const primaries = await this.#findPrimaries(entry, payload, target, create)
             if (!primaries.length) return empty()
             if (operation === 'read' && !payload.upsert && primaries.length === 1)
-                return await this.#run(entry, primaries[0], payload, target)
+                return await finishRead(await this.#run(entry, primaries[0], readPayload, target))
             const inputs = payload[target] === undefined ? [] : Array.isArray(payload[target]) ? payload[target] : [payload[target]]
             let response
             if (primaries.length === 1) {
@@ -626,14 +644,14 @@ export class Trees {
                     for (const leaf of selected[target]) await this.#assertRemovable(entry, leaf, primary.seeds)
                     response = await this.#run(entry, primary, { ...payload, filter: undefined, [target]: selected[target].map(({ uuid }) => ({ uuid })) })
                     if (selected.filter) response.filter = selected.filter
-                } else response = await this.#run(entry, primary, payload)
+                } else response = await this.#run(entry, primary, operation === 'read' ? readPayload : payload)
             }
             else {
                 // An organization-wide request combines independent table results.
                 if (!filter && !inputs.length) return empty()
                 const selected = []
                 const results = await Promise.all(primaries.map(id => this.#run(entry, id, { ...payload,
-                    execute: `${target}.read`, filter: { ...filter, startingIndex: 0, index: 0, limit: 0 } })))
+                    execute: `${target}.read`, filter: { ...filter, key: undefined, evaluate: undefined, startingIndex: 0, index: 0, limit: 0 } })))
                 for (const result of results) {
                     if (!result.success) return result
                     selected.push(...result[target])
@@ -664,7 +682,7 @@ export class Trees {
             if (response.success && operation === 'delete') for (const leaf of response[target])
                 if (Object.values(entry.seeds).some(seed => seed.parent === entry.seeds[target].uuid))
                     await this.#executeTree(entry, { operation: 'drop', uuid: leaf.uuid })
-            return response
+            return operation === 'read' ? await finishRead(response) : response
         } catch (error) { return { ...payload, success: false, error: [error.message] } }
     }
 

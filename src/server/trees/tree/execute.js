@@ -1,6 +1,4 @@
 import { applyUpdate, createUpdate, queryData, searchData, sortData, groupData, compileKey } from '@cocreate/utils'
-import { evaluateAsync } from '@cocreate/evaluate'
-import { resolveValues } from '../../../evaluate.js'
 import { updateLeaf } from './leaves.js'
 import { treeContexts } from './context.js'
 import validateIndexes from '../validators.js'
@@ -129,10 +127,7 @@ export default async function execute(request = {}) {
         if (operation === 'read' && !filter && isRecord(input) && typeof input.uuid === 'string' && input.uuid) {
             const leaf = await tree.leaves.get(input.uuid)
             if (leaf && tree.matchesSeed(seed, leaf)) {
-                {
-                    const value = request.raw === true ? leaf : await resolveValues(leaf, request)
-                    output.push(project ? project(value) : value)
-                }
+                output.push(project ? project(leaf) : leaf)
                 addAwareness(leaf, awareness, true)
             }
             return result(true)
@@ -195,12 +190,7 @@ export default async function execute(request = {}) {
             for await (const leaf of tree.getLeaves(plan, activity)) {
                 matched++
                 if (output.length >= limit) continue
-                if (filter.evaluate !== undefined)
-                    await evaluateAsync({ executeAST: filter.evaluate, node: structuredClone(leaf), payload: request })
-                {
-                    const value = request.raw === true ? leaf : await resolveValues(leaf, request)
-                    output.push(project ? project(value) : value)
-                }
+                output.push(project ? project(leaf) : leaf)
                 addAwareness(leaf, awareness, true)
             }
             pagination.count = Math.max(matched, plan.count ?? plan.matched ?? 0)
@@ -220,12 +210,7 @@ export default async function execute(request = {}) {
 
             switch (operation) {
                 case 'read':
-                    if (filter?.evaluate !== undefined)
-                        await evaluateAsync({ executeAST: filter.evaluate, node: structuredClone(leaf), payload: request })
-                    {
-                    const value = request.raw === true ? leaf : await resolveValues(leaf, request)
-                    output.push(project ? project(value) : value)
-                }
+                    output.push(project ? project(leaf) : leaf)
                     break
                 case 'update': {
                     const updated = definitions
