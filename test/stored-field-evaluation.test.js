@@ -56,6 +56,13 @@ test('expression-only updates remain visible, and removing the final expression 
     assert.equal(removed.success, true, removed.error?.join('; '))
     assert.equal(leaf.getData().evaluate, undefined)
     assert.equal((await read(tree, leaf.uuid)).total, 4)
+
+    const added = await tree.execute({ ...route, execute: 'object.update', object: {
+        uuid: leaf.uuid, total: { $evaluate: { $multiply: [4, 5] } }
+    } })
+    assert.equal(added.success, true, added.error?.join('; '))
+    assert.deepEqual(leaf.getData().evaluate, ['total'])
+    assert.equal((await read(tree, leaf.uuid)).total, 20)
 })
 
 test('array insertion keeps expression metadata aligned with shifted indices', async () => {
