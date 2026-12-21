@@ -1,3 +1,4 @@
+import { evaluateAsync } from '@cocreate/evaluate'
 import { positionRead, positionResponse } from '../position.js'
 import { applyUpdate, queryData, searchData, sortData, compileGroup, compileKey, uuid } from '@cocreate/utils'
 import { rangeRead, updateBranches } from './branches.js'
@@ -254,6 +255,8 @@ export async function init({ config, seeds = { storage: {}, database: {}, array:
                 delete filter.position
                 delete filter.key
             }
+            if (filter?.evaluate !== undefined && operation !== 'read')
+                throw new Error('Filter evaluation is only supported for reads')
             let project
             if (filter?.key != null) {
                 if (operation !== 'read') throw new Error('Key projection is only supported for reads')
@@ -281,6 +284,10 @@ export async function init({ config, seeds = { storage: {}, database: {}, array:
                 ? JSON.stringify([treeUuid, ...scope]) : treeUuid
             const db = await openTree(partition, key)
             const result = await executeTree(db, seed, operation, values, payload, filter, ingest, partition.config.seeds)
+            if (!ingest && operation === 'read' && filter?.evaluate !== undefined) {
+                for (const leaf of result.leaves)
+                    await evaluateAsync({ executeAST: filter.evaluate, node: structuredClone(leaf), payload })
+            }
             const response = {
                 ...payload, [seed]: result.leaves, awareness: [...new Set(result.leaves.map(leaf => leaf.uuid))], success: true,
                 ...(filter ? { filter: { ...filter, startingIndex: result.start,
@@ -376,7 +383,10 @@ export async function init({ config, seeds = { storage: {}, database: {}, array:
                 ? requestPayload[seed].map(identify) : identify(requestPayload[seed])
         }
 
-        const local = hasLocalStorage && isDatabaseOperation &&
+        const remoteEvaluation = operation === 'read' && requestPayload.filter?.isFilter !== false &&
+            requestPayload.filter?.evaluate !== undefined && requestPayload.send !== false &&
+            options.localOnly !== true && typeof socket?.send === 'function'
+        const local = hasLocalStorage && isDatabaseOperation && !remoteEvaluation &&
             (operation !== 'read' || options.cache !== false)
             ? await executeRequest(localScope(requestPayload, socket))
             : undefined
