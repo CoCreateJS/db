@@ -1,5 +1,3 @@
-import { evaluateAsync } from '@cocreate/evaluate'
-import { resolveValues } from '../evaluate.js'
 import { positionRead, positionResponse } from '../position.js'
 import { applyUpdate, queryData, searchData, sortData, compileGroup, compileKey, uuid } from '@cocreate/utils'
 import { rangeRead, updateBranches } from './branches.js'
@@ -248,7 +246,6 @@ export async function init({ config, seeds = { storage: {}, database: {}, array:
             if (!seed || !operations.has(operation) || extra !== undefined) throw new Error(`Unsupported client operation: ${execute}`)
             if (ingest && payload.success !== true) return payload
             // Projected reads are partial views, not replica snapshots.
-            if (ingest && operation === 'read' && payload.raw !== true) return payload
             if (ingest && operation === 'read' && payload.filter?.isFilter !== false && payload.filter?.key != null) return payload
             if (ingest && operation === 'read' && payload.filter?.isFilter !== false && payload.filter?.position !== undefined) return payload
             const position = !ingest && positionRead(payload.filter, operation)
@@ -257,8 +254,6 @@ export async function init({ config, seeds = { storage: {}, database: {}, array:
                 delete filter.position
                 delete filter.key
             }
-            if (filter?.evaluate !== undefined && operation !== 'read')
-                throw new Error('Filter evaluation is only supported for reads')
             let project
             if (filter?.key != null) {
                 if (operation !== 'read') throw new Error('Key projection is only supported for reads')
@@ -286,23 +281,14 @@ export async function init({ config, seeds = { storage: {}, database: {}, array:
                 ? JSON.stringify([treeUuid, ...scope]) : treeUuid
             const db = await openTree(partition, key)
             const result = await executeTree(db, seed, operation, values, payload, filter, ingest, partition.config.seeds)
-            if (!ingest && operation === 'read' && filter?.evaluate !== undefined) {
-                for (const leaf of result.leaves)
-                    await evaluateAsync({ executeAST: filter.evaluate, node: structuredClone(leaf), payload })
-            }
             const response = {
                 ...payload, [seed]: result.leaves, awareness: [...new Set(result.leaves.map(leaf => leaf.uuid))], success: true,
                 ...(filter ? { filter: { ...filter, startingIndex: result.start,
                     index: result.start + result.leaves.length, limit: result.limit, count: result.count } } : {})
             }
             if (position) return positionResponse(response, seed, payload.filter, position)
-            if (!ingest && operation === 'read' && payload.raw !== true) {
-                response[seed] = []
-                for (const leaf of result.leaves)
-                    response[seed].push(await resolveValues(leaf, payload))
-            }
             if (!ingest && operation === 'read' && filter?.key != null)
-                response[seed] = response[seed].map(project)
+                response[seed] = result.leaves.map(project)
             if (operation === 'update' && !ingest)
                 response.$update = result.mutations ?? []
             return response
@@ -390,10 +376,7 @@ export async function init({ config, seeds = { storage: {}, database: {}, array:
                 ? requestPayload[seed].map(identify) : identify(requestPayload[seed])
         }
 
-        const remoteEvaluation = operation === 'read' && (requestPayload.raw !== true ||
-            (requestPayload.filter?.isFilter !== false && requestPayload.filter?.evaluate !== undefined)) && requestPayload.send !== false &&
-            options.localOnly !== true && typeof socket?.send === 'function'
-        const local = hasLocalStorage && isDatabaseOperation && !remoteEvaluation &&
+        const local = hasLocalStorage && isDatabaseOperation &&
             (operation !== 'read' || options.cache !== false)
             ? await executeRequest(localScope(requestPayload, socket))
             : undefined
