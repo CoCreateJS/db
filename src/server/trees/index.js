@@ -4,6 +4,8 @@ import { uuid, sortData, groupData, compileKey } from '@cocreate/utils'
 import { emptyPersistence } from '../persistence/index.js'
 import { Tree } from './tree/index.js'
 import { treeContexts } from './tree/context.js'
+import { getEvaluationPaths } from './tree/leaves.js'
+import { resolveValues } from '../../evaluate.js'
 
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 const newUuid = () => uuid().replaceAll('-', '')
@@ -619,7 +621,9 @@ export class Trees {
                 if (!response.success) return response
                 for (let i = 0; i < response[target].length; i++) {
                     const leaf = response[target][i]
-                    response[target][i] = project ? project(leaf) : leaf
+                    const paths = getEvaluationPaths(leaf) ?? []
+                    const object = paths.length ? await resolveValues(structuredClone(leaf), paths, evaluationPayload) : leaf
+                    response[target][i] = project ? project(object) : object
                 }
                 if (project && response.filter) response.filter.key = filter.key
                 return response

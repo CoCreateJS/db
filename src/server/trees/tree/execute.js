@@ -1,6 +1,7 @@
 import { evaluateAsync } from '@cocreate/evaluate'
 import { applyUpdate, createUpdate, queryData, searchData, sortData, groupData, compileKey } from '@cocreate/utils'
-import { updateLeaf } from './leaves.js'
+import { getEvaluationPaths, updateLeaf } from './leaves.js'
+import { resolveValues } from '../../../evaluate.js'
 import { treeContexts } from './context.js'
 import validateIndexes from '../validators.js'
 
@@ -16,6 +17,16 @@ function rejectValidation(errors) {
 
 async function validate(object, definitions, context) {
     rejectValidation(await validateIndexes(object, definitions, context))
+}
+
+async function readObject(leaf, filter, payload) {
+    if (filter?.evaluate === undefined) return leaf
+    const object = structuredClone(leaf)
+    const paths = getEvaluationPaths(leaf) ?? []
+    if (paths.length) await resolveValues(object, paths, payload)
+    if (filter?.evaluate !== undefined && await evaluateAsync({ executeAST: filter.evaluate, node: object, payload }) !== true)
+        return undefined
+    return object
 }
 
 const validatingUpdates = new WeakMap()
@@ -128,7 +139,8 @@ export default async function execute(request = {}, payload = request, readSourc
         if (operation === 'read' && !filter && isRecord(input) && typeof input.uuid === 'string' && input.uuid) {
             const leaf = await tree.leaves.get(input.uuid)
             if (leaf && tree.matchesSeed(seed, leaf)) {
-                output.push(project ? project(leaf) : leaf)
+                const object = await readObject(leaf, filter, payload)
+                if (object) output.push(project ? project(object) : object)
                 addAwareness(leaf, awareness, true)
             }
             return result(true)
@@ -189,9 +201,8 @@ export default async function execute(request = {}, payload = request, readSourc
             const visit = async leaf => {
                 if (originals.has(leaf.uuid)) return
                 originals.set(leaf.uuid, leaf)
-                const object = structuredClone(leaf)
-                if (await evaluateAsync({ executeAST: filter.evaluate, node: object, payload }) === true)
-                    selected.push({ object, leaf })
+                const object = await readObject(leaf, filter, payload)
+                if (object) selected.push({ object, leaf })
             }
             if (refs.length) {
                 for (const { ref } of refs)
@@ -219,7 +230,8 @@ export default async function execute(request = {}, payload = request, readSourc
             for await (const leaf of tree.getLeaves(plan, activity)) {
                 matched++
                 if (output.length >= limit) continue
-                output.push(project ? project(leaf) : leaf)
+                const object = await readObject(leaf, filter, payload)
+                output.push(project ? project(object) : object)
                 addAwareness(leaf, awareness, true)
             }
             pagination.count = Math.max(matched, plan.count ?? plan.matched ?? 0)
@@ -239,7 +251,10 @@ export default async function execute(request = {}, payload = request, readSourc
 
             switch (operation) {
                 case 'read':
-                    output.push(project ? project(leaf) : leaf)
+                    {
+                        const object = await readObject(leaf, filter, payload)
+                        output.push(project ? project(object) : object)
+                    }
                     break
                 case 'update': {
                     const updated = definitions
