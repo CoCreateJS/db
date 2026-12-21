@@ -1,4 +1,5 @@
 import { applyUpdate, createUpdate, queryData, searchData, sortData, groupData, compileKey } from '@cocreate/utils'
+import { evaluateAsync } from '@cocreate/evaluate'
 import { updateLeaf } from './leaves.js'
 import { treeContexts } from './context.js'
 import validateIndexes from '../validators.js'
@@ -112,6 +113,8 @@ export default async function execute(request = {}) {
     try {
         if (!seed || !methods.has(operation)) throw new Error(`Unsupported CRUD operation: ${request.execute}`)
         const filter = request.filter?.isFilter === false ? undefined : request.filter
+        if (filter?.evaluate !== undefined && operation !== 'read')
+            throw new Error('Filter evaluation is only supported for reads')
         if (filter?.key != null) {
             if (operation !== 'read') throw new Error('Key projection is only supported for reads')
             project = compileKey(filter.key)
@@ -188,6 +191,8 @@ export default async function execute(request = {}) {
             for await (const leaf of tree.getLeaves(plan, activity)) {
                 matched++
                 if (output.length >= limit) continue
+                if (filter.evaluate !== undefined)
+                    await evaluateAsync({ executeAST: filter.evaluate, node: structuredClone(leaf), payload: request })
                 output.push(project ? project(leaf) : leaf)
                 addAwareness(leaf, awareness, true)
             }
@@ -208,6 +213,8 @@ export default async function execute(request = {}) {
 
             switch (operation) {
                 case 'read':
+                    if (filter?.evaluate !== undefined)
+                        await evaluateAsync({ executeAST: filter.evaluate, node: structuredClone(leaf), payload: request })
                     output.push(project ? project(leaf) : leaf)
                     break
                 case 'update': {
