@@ -4,6 +4,7 @@ import planner from './trees/planner.js'
 import { Trees } from './trees/index.js'
 import { defaultConfiguration } from './configuration.js'
 import { databaseRuntimes } from './context.js'
+import { withAwarenessLock } from '../client/awareness-lock.js'
 
 export { Tree } from './trees/tree/index.js'
 
@@ -34,6 +35,29 @@ const capacityError = (usedPercent, thresholdPercent) => Object.assign(new Error
     code: 'DB_CAPACITY_EXCEEDED', retryable: true,
     capacity: { usedPercent, thresholdPercent }
 })
+function awarenessMutationEndpoint(request) {
+    if (request.storage !== 'system' || request.database !== 'awareness' || request.array !== 'clients') return
+    const operation = String(request.execute ?? '').split('.').at(-1)
+    let identity
+    if (operation === 'delete') identity = request.filter?.query
+    else if (operation === 'create') {
+        const records = Array.isArray(request.object) ? request.object : [request.object]
+        const endpoints = new Map(records.filter(isRecord).map(record => {
+            const endpoint = [record.clientId, record.serverId, record.workerId]
+            return [JSON.stringify(endpoint), endpoint]
+        }))
+        if (endpoints.size !== 1) return
+        const [clientId, serverId, workerId] = endpoints.values().next().value
+        identity = { clientId, serverId, workerId }
+    } else return
+    if (!identity?.clientId || !identity.serverId || identity.workerId == null || !request.organizationId) return
+    return { organizationId: request.organizationId, ...identity }
+}
+
+const serverAwarenessLockName = endpoint =>
+    `CoCreateDB:server-client-awareness:${JSON.stringify([
+        endpoint.organizationId, endpoint.clientId, endpoint.serverId, endpoint.workerId
+    ])}`
 
 function mergeConfiguration(config, source) {
     if (!source) return
@@ -390,7 +414,14 @@ class DB {
         return this.trees.options.diskFirst
     }
 
-    async execute(request, { send = false } = {}) {
+    async execute(request, options = {}) {
+        const endpoint = awarenessMutationEndpoint(request ?? {})
+        if (endpoint)
+            return withAwarenessLock(serverAwarenessLockName(endpoint), () => this.#execute(request, options))
+        return this.#execute(request, options)
+    }
+
+    async #execute(request, { send = false } = {}) {
         request = { ...request }
         if (send) delete request.response
         let outgoing
