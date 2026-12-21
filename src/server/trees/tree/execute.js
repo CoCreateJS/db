@@ -1,3 +1,4 @@
+import { evaluateAsync } from '@cocreate/evaluate'
 import { applyUpdate, createUpdate, queryData, searchData, sortData, groupData, compileKey } from '@cocreate/utils'
 import { updateLeaf } from './leaves.js'
 import { treeContexts } from './context.js'
@@ -181,6 +182,33 @@ export default async function execute(request = {}) {
         const limit = filter ? (requestedLimit === 0 ? Infinity : requestedLimit) : Infinity
         if (filter) pagination = { start, limit: requestedLimit, count: 0 }
         if (scope?.missing) return result(true)
+        if (operation === 'read' && filter?.evaluate !== undefined) {
+            const selected = []
+            const originals = new Map()
+            const nativeFilter = { ...filter, evaluate: undefined, sort: [], group: undefined, index: 0, startingIndex: 0, limit: 0 }
+            const visit = async leaf => {
+                if (originals.has(leaf.uuid)) return
+                originals.set(leaf.uuid, leaf)
+                const object = structuredClone(leaf)
+                if (await evaluateAsync({ executeAST: filter.evaluate, node: object, payload: request }) === true)
+                    selected.push({ object, leaf })
+            }
+            if (refs.length) {
+                for (const { ref } of refs)
+                    await find(tree, { seed, request, scope, uuid: ref.uuid, query: filterQuery, activity,
+                        predicates: [...(ref.query ? [ref.query] : []), filterQuery], filter: nativeFilter, visit })
+            } else await find(tree, { seed, request, scope, query: filterQuery, activity, filter: nativeFilter, visit })
+            let objects = selected.map(item => item.object)
+            const sources = new Map(selected.map(item => [item.object, item.leaf]))
+            if (filter.sort?.length) sortData(objects, [...filter.sort, { key: 'uuid', direction: 'asc' }])
+            if (filter.group != null) objects = groupData(objects, filter.group)
+            pagination.count = objects.length
+            for (const object of objects.slice(start, start + limit)) {
+                output.push(project ? project(object) : object)
+                addAwareness(sources.get(object), awareness, true)
+            }
+            return result(true)
+        }
         if (operation === 'read' && filter && !refs.length) {
             const plan = await tree.planner(scope, filterQuery, filter)
             plan.mutating = !request.execute.endsWith('.read')
