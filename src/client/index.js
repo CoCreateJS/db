@@ -272,7 +272,7 @@ export async function init({ config, seeds = { storage: {}, database: {}, array:
         try { return await task } finally { pending.delete(task) }
     }
 
-    async function getMissingAwareness({ organizationId, awareness }, socket) {
+    async function getMissingAwareness({ organizationId, awareness, serverId, workerId }, socket) {
         const result = await executeRequest({
             execute: 'db.object.read',
             organizationId,
@@ -280,7 +280,7 @@ export async function init({ config, seeds = { storage: {}, database: {}, array:
             database: 'awareness',
             array: 'clients',
             filter: {
-                query: { clientId: socket.clientId, resourceId: { $in: awareness } },
+                query: { clientId: socket.clientId, serverId, workerId, resourceId: { $in: awareness } },
                 limit: 0
             }
         })
