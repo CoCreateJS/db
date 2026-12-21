@@ -143,7 +143,7 @@ test('native queries select stored expression wrappers before resolving values',
     const [scalar] = await create(tree, { total: 5 })
     await waitForIndex(tree)
     async function ids(query) {
-        const response = await tree.execute({ ...route, execute: 'object.read', object: query, filter: { limit: 0 } })
+        const response = await tree.execute({ ...route, execute: 'object.read', filter: { query, limit: 0 } })
         assert.equal(response.success, true, response.error?.join('; '))
         return response.object.map(row => row.uuid).sort()
     }
