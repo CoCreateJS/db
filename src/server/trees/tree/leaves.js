@@ -309,9 +309,11 @@ export async function reconcileLeaf(object,insert,changedPaths,initialValues){
     const after=selective?new Map():(initialValues ?? paths(object, '', evaluated))
     if (!initialValues || selective) setEvaluationPaths(object, evaluated)
     if(selective)for(const key of changedPaths){
+        if(evaluated.some(path=>overlapsPath(key,path)&&!overlapsPath(path,key)))continue
         const value=get(object,key)
-        if(scalar(value)||(value&&typeof value==='object'&&!Object.keys(value).length))
-            after.set(key,indexValue(value))
+        if(value===undefined)continue
+        const values=paths(value,key)
+        if(values.has(key))after.set(key,values.get(key))
     }
     const keys=selective?changedPaths:new Set(Object.keys(index))
     if(!selective)for(const key of after.keys())keys.add(key)
