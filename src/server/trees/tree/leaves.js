@@ -39,6 +39,7 @@ export function indexValues(object, prefix = '', evaluate) {
                 if (descriptor && Object.hasOwn(descriptor, 'value')) {
                     evaluate?.push(path)
                     visit(descriptor.value, `${path}.$evaluate`, true)
+                    values.set(path, value)
                     return
                 }
             }
