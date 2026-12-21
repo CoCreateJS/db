@@ -58,6 +58,7 @@
   "dependencies": {
     "@cocreate/coson": "^2.0.1",
     "@cocreate/config": "^3.0.2",
+    "@cocreate/evaluate": "^2.0.2",
     "@cocreate/utils": "^3.2.0"
   },
   "exports": {
