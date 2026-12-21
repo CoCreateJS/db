@@ -106,6 +106,11 @@ function scalarUpdateTargets(object,patch){
         for(let i=0;i<parts.length-1;i++){
             const child=parent[parts[i]]
             const next=parts[i+1]
+            if (child && typeof child === 'object' && !Array.isArray(child) &&
+                (next === '$evaluate' || Object.hasOwn(child, '$evaluate'))) {
+                parts.length=i+1
+                break
+            }
             const needsArray=/^(0|[1-9]\d*)$/.test(next)&&Number(next)<2**32-1
             if(child===null||typeof child!=='object'||(needsArray&&!Array.isArray(child))||
                 (!Object.hasOwn(child,next)&&!Object.keys(child).length)){
