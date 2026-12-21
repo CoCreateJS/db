@@ -120,9 +120,12 @@ function scalarUpdateTargets(object,patch){
     targets.sort((a,b)=>a.length-b.length)
     return [...new Set(targets.filter((path,index)=>!targets.slice(0,index).some(parent=>path.startsWith(parent+'.')||path.startsWith(parent+'['))))]
 }
+const sameIndexValue = (a,b) => Object.is(a,b) ||
+    (a !== null && b !== null && typeof a === 'object' && typeof b === 'object' &&
+        JSON.stringify(a) === JSON.stringify(b))
 function sameValues(before, after) {
     if (before.size !== after.size) return false
-    for (const [key, value] of before) if (!after.has(key) || !Object.is(value, after.get(key))) return false
+    for (const [key, value] of before) if (!after.has(key) || !sameIndexValue(value, after.get(key))) return false
     return true
 }
 function overlapsPath(key,target){
@@ -306,7 +309,7 @@ export async function reconcileLeaf(object,insert,changedPaths,initialValues){
         if(!entry)continue
         const exists=after.has(key)
         const value=after.get(key)
-        if(entry?.tree&&(!exists||!Object.is(entry.value,value)))await removeIndexedEntry(entry)
+        if(entry?.tree&&(!exists||!sameIndexValue(entry.value,value)))await removeIndexedEntry(entry)
         delete entry[SNAPSHOT]
         if(exists)entry.value=value
         if(!exists)delete index[key]
@@ -337,7 +340,7 @@ function addMetadataChanges(object, before, after, changed, origin, reconciliati
     for (const [key, value] of valuesAtTargets(object, ['updated'], evaluated)) after.set(key, value)
     setEvaluationPaths(object, [...(object[EVALUATE] ?? []).filter(path => !overlapsPath(path, 'updated')), ...evaluated])
     for (const key of new Set([...before.keys(), ...after.keys()])) {
-        if (overlapsPath(key, 'updated') && (!Object.is(before.get(key), after.get(key)) || before.has(key) !== after.has(key)) && !changed.includes(key)) changed.push(key)
+        if (overlapsPath(key, 'updated') && (!sameIndexValue(before.get(key), after.get(key)) || before.has(key) !== after.has(key)) && !changed.includes(key)) changed.push(key)
     }
 }
 async function updateScalarLeaf(object,patch,targets,origin,reconciliation){
@@ -362,7 +365,7 @@ async function updateScalarLeaf(object,patch,targets,origin,reconciliation){
     const after=valuesAtTargets(object,targets,evaluated),candidates=new Set([...before.keys(),...after.keys()]),changed=[]
     setEvaluationPaths(object, [...(object[EVALUATE] ?? []), ...evaluated])
     if (sameValues(current, after)) return object
-    for(const key of candidates)if(!Object.is(before.get(key),after.get(key))||before.has(key)!==after.has(key))changed.push(key)
+    for(const key of candidates)if(!sameIndexValue(before.get(key),after.get(key))||before.has(key)!==after.has(key))changed.push(key)
     addMetadataChanges(object, before, after, changed, origin, reconciliation)
 
     if(object[DEFER]){
@@ -415,7 +418,7 @@ export async function updateLeaf(object,patch,origin,reconciliation){
     for(const key of Object.keys(index)){
         const value = index[key].value
         if(overlapsPath(key,'updated'))before.set(key,value)
-        if(!after.has(key)||!Object.is(value,after.get(key)))changed.push(key)
+        if(!after.has(key)||!sameIndexValue(value,after.get(key)))changed.push(key)
     }
     for(const key of after.keys())if(key!=='uuid'&&!index[key])changed.push(key)
     if (sameValues(current, after) && sameExpressions(previousExpressions, object, evaluated)) return object
