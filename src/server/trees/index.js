@@ -1,6 +1,6 @@
 import { positionRead, positionResponse } from '../../position.js'
 import { touchRevision } from './revision.js'
-import { uuid, sortData, compileKey } from '@cocreate/utils'
+import { uuid, sortData, groupData, compileKey } from '@cocreate/utils'
 import { emptyPersistence } from '../persistence/index.js'
 import { Tree } from './tree/index.js'
 import { treeContexts } from './tree/context.js'
@@ -644,14 +644,16 @@ export class Trees {
             else {
                 // An organization-wide request combines independent table results.
                 if (!filter && !inputs.length) return empty()
-                const selected = []
+                let selected = []
+                const evaluating = operation === 'read' && filter?.evaluate !== undefined
                 const results = await Promise.all(primaries.map(id => this.#run(entry, id, { ...payload,
-                    execute: `${target}.read`, filter: { ...filter, key: undefined, evaluate: undefined, startingIndex: 0, index: 0, limit: 0 } })))
+                    execute: `${target}.read`, filter: { ...filter, key: undefined, ...(evaluating ? { sort: [], group: undefined } : { evaluate: undefined }), startingIndex: 0, index: 0, limit: 0 } })))
                 for (const result of results) {
                     if (!result.success) return result
                     selected.push(...result[target])
                 }
                 if (filter?.sort?.length) sortData(selected, [...filter.sort, { key: 'uuid', direction: 'asc' }])
+                if (evaluating && filter.group != null) selected = groupData(selected, filter.group)
                 const page = selected.slice(start, limit ? start + limit : undefined)
                 response = empty()
                 if (filter) {
