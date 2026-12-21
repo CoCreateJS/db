@@ -363,7 +363,10 @@ async function updateScalarLeaf(object,patch,targets,origin,reconciliation){
     if(object.uuid!==identity.uuid||object.parent!==identity.parent||object._tree!==identity._tree)throw Error('immutable identity')
     const evaluated=[]
     const after=valuesAtTargets(object,targets,evaluated),candidates=new Set([...before.keys(),...after.keys()]),changed=[]
-    setEvaluationPaths(object, [...(object[EVALUATE] ?? []), ...evaluated])
+    setEvaluationPaths(object, [
+        ...(object[EVALUATE] ?? []).filter(path => !targets.some(target => overlapsPath(path, target))),
+        ...evaluated
+    ])
     if (sameValues(current, after)) return object
     for(const key of candidates)if(!sameIndexValue(before.get(key),after.get(key))||before.has(key)!==after.has(key))changed.push(key)
     addMetadataChanges(object, before, after, changed, origin, reconciliation)
