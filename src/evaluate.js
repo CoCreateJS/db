@@ -5,7 +5,7 @@ export async function resolveValues(object, payload) {
     const visited = new WeakSet()
     function contains(value) {
         if (value === null || typeof value !== 'object' || visited.has(value)) return false
-        if (!Array.isArray(value) && Object.getPrototypeOf(value) !== Object.prototype &&
+        if (value !== object && !Array.isArray(value) && Object.getPrototypeOf(value) !== Object.prototype &&
             Object.getPrototypeOf(value) !== null) return false
         visited.add(value)
         const keys = Object.keys(value)
