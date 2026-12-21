@@ -1,4 +1,4 @@
-import { evaluateAsync } from '@cocreate/evaluate'
+import { evaluate } from '@cocreate/evaluate'
 import { applyUpdate, createUpdate, queryData, searchData, sortData, groupData, compileKey } from '@cocreate/utils'
 import { getEvaluationPaths, updateLeaf } from './leaves.js'
 import { resolveValues } from '../../../evaluate.js'
@@ -24,7 +24,7 @@ async function readObject(leaf, filter, payload) {
     const object = structuredClone(leaf)
     const paths = getEvaluationPaths(leaf) ?? []
     if (paths.length) await resolveValues(object, paths, payload)
-    if (filter?.evaluate !== undefined && await evaluateAsync({ executeAST: filter.evaluate, node: object, payload }) !== true)
+    if (filter?.evaluate !== undefined && await evaluate({ executeAST: filter.evaluate, node: object, payload }) !== true)
         return undefined
     return object
 }

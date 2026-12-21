@@ -371,7 +371,7 @@ the caller's responsibility. There is no root-level request evaluation stage.
   Native query and search select candidates before evaluation. Only the
   exact boolean `true` includes a candidate; all other results exclude it.
 - Each candidate is isolated with native `structuredClone()` and evaluated
-  using `evaluateAsync({ executeAST, node, payload })`. The node is the
+  using `evaluate({ executeAST, node, payload })`. The node is the
   cloned object and the payload is the original caller request, including
   when internal selection rewrites its filter.
 - Accepted mutations remain in the returned clone. They do not modify the
