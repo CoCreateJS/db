@@ -363,6 +363,7 @@ async function updateScalarLeaf(object,patch,targets,origin,reconciliation){
         if(entry)before.set(key,entry.value)
     }
     const current = valuesAtTargets(object, targets)
+    for (const [key,value] of current) current.set(key,indexValue(value))
     if(createUpdate(object,patch)===false)throw Error('Invalid update')
     if(object[STRUCTURAL]&&object.name!==identity.name)throw Error('Seed rename not supported yet')
     if(object.uuid!==identity.uuid||object.parent!==identity.parent||object._tree!==identity._tree)throw Error('immutable identity')
@@ -394,7 +395,7 @@ async function updateScalarLeaf(object,patch,targets,origin,reconciliation){
 export async function updateLeaf(object,patch,origin,reconciliation){
     if(await object[Symbol.for("cocreate.isLiveLeaf")]?.()===false)throw Error("Leaf not found")
     const targets=scalarUpdateTargets(object,patch)
-    if(targets && !object[EVALUATE]?.length)return await updateScalarLeaf(object,patch,targets,origin,reconciliation)
+    if(targets)return await updateScalarLeaf(object,patch,targets,origin,reconciliation)
     await object.getIndex()
     const identity = { uuid: object.uuid, parent: object.parent, _tree: object._tree, name: object.name }
     for (const [key, value] of Object.entries(patch)) {
