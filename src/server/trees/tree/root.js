@@ -1,4 +1,4 @@
-import { Branches, lower, order } from './branches.js'
+import { Branches, lower, order, compare } from './branches.js'
 
 // Root directory entries reference terminal index branches, not document leaves.
 export default class Root extends Branches {
@@ -61,7 +61,7 @@ export default class Root extends Branches {
             if (order(boundary, { value: previous.lastValue, sortUuid: previous.lastUuid }) > 0)
                 return false
             const i = lower(groups, previous.value, (group, value) =>
-                group[0] < value ? -1 : group[0] > value ? 1 : 0)
+                compare(group[0], value))
             const group = groups[i]
             const j = group?.[1].indexOf(previous) ?? -1
             if (j < 0) return false
@@ -69,17 +69,17 @@ export default class Root extends Branches {
             if (next && order(boundary, next) >= 0) return false
             for (let node = page; node.parent; node = node.parent)
                 if (node.parent.onDisk || !node.parent.branches?.includes(node)) return false
-            if (!Object.is(group[0], boundary.value)) {
+            if (compare(group[0], boundary.value) !== 0) {
                 if (j !== group[1].length - 1) return false
                 const following = groups[i + 1]
-                if (following && boundary.value > following[0]) return false
-                if (group[1].length === 1 && !Object.is(following?.[0], boundary.value)) {
+                if (following && compare(boundary.value, following[0]) > 0) return false
+                if (group[1].length === 1 && (!following || compare(following[0], boundary.value) !== 0)) {
                     group[0] = boundary.value
                 } else {
                     group[1].splice(j, 1)
                     if (!group[1].length) groups.splice(i, 1)
                     const at = group[1].length ? i + 1 : i
-                    if (following && Object.is(following[0], boundary.value))
+                    if (following && compare(following[0], boundary.value) === 0)
                         following[1].unshift(previous)
                     else groups.splice(at, 0, [boundary.value, [previous]])
                 }
@@ -98,7 +98,7 @@ export default class Root extends Branches {
         if (top !== this.topBranch) return false
         if (order({ value: branch.firstValue, sortUuid: branch.firstUuid }, previous) >= 0)
             return false
-        if (!Object.is(group[0], branch.firstValue)) {
+        if (compare(group[0], branch.firstValue) !== 0) {
             if (group[1].length !== 1) return false
             group[0] = branch.firstValue
         }
@@ -115,9 +115,9 @@ export default class Root extends Branches {
         const groups = previous.index.entries
         if (groups[0]?.[1][0] !== previous) {
             const i = lower(groups, previous.value, (group, value) =>
-                group[0] < value ? -1 : group[0] > value ? 1 : 0)
+                compare(group[0], value))
             const group = groups[i]
-            if (!group || !Object.is(group[0], previous.value))
+            if (!group || compare(group[0], previous.value) !== 0)
                 return false
             const j = lower(group[1], previous, order)
             if (group[1][j] !== previous)
@@ -156,7 +156,7 @@ export default class Root extends Branches {
             // A cold page may restore a different object for the same reference.
             const page = await this.locate(previous)
             const i = lower(page.entries, previous.value, (group, value) =>
-                group[0] < value ? -1 : group[0] > value ? 1 : 0)
+                compare(group[0], value))
             const group = page.entries[i]?.[1]
             const j = group ? lower(group, previous, order) : -1
             const resident = group?.[j]
@@ -187,11 +187,11 @@ export default class Root extends Branches {
         }
         if (this.maximum === undefined)
             return this.refreshMaximum()
-        if (current !== undefined && current > this.maximum) {
+        if (current !== undefined && compare(current, this.maximum) > 0) {
             this.maximum = current
             return
         }
-        if (previous === this.maximum && (current === undefined || current < previous))
+        if (previous !== undefined && compare(previous, this.maximum) === 0 && (current === undefined || compare(current, previous) < 0))
             return this.refreshMaximum()
     }
 
@@ -267,9 +267,9 @@ export default class Root extends Branches {
     locateTerminalIn(node, entry) {
         if (!node) return
         const at = lower(node.entries, entry.value, (group, value) =>
-            group[0] < value ? -1 : group[0] > value ? 1 : 0)
+            compare(group[0], value))
         let reference
-        if (node.entries[at]?.[0] === entry.value) {
+        if (node.entries[at] && compare(node.entries[at][0], entry.value) === 0) {
             const group = node.entries[at][1]
             const i = lower(group, entry, order)
             reference = group[i] && order(group[i], entry) === 0
@@ -291,21 +291,21 @@ export default class Root extends Branches {
             let predecessor
             while (node.branches) {
                 const at = lower(node.branches, min, (ref, value) =>
-                    ref.lastValue < value ? -1 : ref.lastValue > value ? 1 : 0)
+                    compare(ref.lastValue, value))
                 if (at > 0) predecessor = node.branches[at - 1].lastValue
                 if (at === node.branches.length) break
                 node = await this.resolveChild(node, at)
             }
             if (node.entries) {
                 const at = lower(node.entries, min, (group, value) =>
-                    group[0] < value ? -1 : group[0] > value ? 1 : 0)
+                    compare(group[0], value))
                 if (at > 0) predecessor = node.entries[at - 1][0]
             }
             start = predecessor ?? min
             // Equal start values can span pages; scan the entire boundary group.
         }
         for await (const entry of this.scan(start, max)) {
-            if (min !== undefined && entry.lastValue < min) continue
+            if (min !== undefined && compare(entry.lastValue, min) < 0) continue
             yield entry
         }
     }
