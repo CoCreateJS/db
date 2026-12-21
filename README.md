@@ -399,20 +399,24 @@ or `$evaluateAsync(...)` string is executable. Ordinary strings that merely
 contain `$evaluate` are unchanged. String wrappers contain an Evaluate
 expression (JSON text is parsed as structured AST); object wrappers contain
 the AST directly. The existing indexing traversal records executable field
-paths on the Leaf's internal Symbol. The wrapper and its AST internals are an
-indexing boundary, while string expressions retain their ordinary string
-index value. The metadata is serialized beside the document in the existing
+paths on the Leaf's internal Symbol. An exact wrapper has one own enumerable
+string key, `$evaluate`, defined as a data property. The complete wrapper is
+retained as a terminal indexed value; its AST descendants are not independently
+indexed. String expressions retain their ordinary string index value.
+Native queries compare stored values without executing expressions. Use
+`{ total: { $type: 'evaluate' } }` to select structured wrappers,
+`{ total: { $eq: wrapper } }` for structured equality, or ordinary string
+predicates for string expressions. Queries on terminal descendants use the
+existing residual document predicate. The metadata is serialized beside the document in the existing
 Leaf resource envelope and restored with the Leaf; it is not a document field.
 
 Creation, replacement, deletion, rename and array/subtree mutations update
 the metadata through Leaf indexing and reconciliation. Expression-only AST
 changes still count as document mutations and follow normal revision and
 persistence scheduling. Persistence itself remains generic and unchanged.
-Older resource envelopes without evaluation metadata are scanned with the
-existing index traversal during Tree restoration so expressions written by
-earlier experimental checkpoints remain usable. That compatibility fallback
-also scans older ordinary Leaves because their envelopes cannot distinguish
-them without a storage version.
+Hydration restores evaluation metadata directly from the resource envelope.
+Envelopes without metadata are not scanned to rediscover expressions; no
+legacy expression migration is provided.
 
 Stored fields are resolved on a native `structuredClone()` of each selected
 Leaf immediately before response projection. Expressions run sequentially,
