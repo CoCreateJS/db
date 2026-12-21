@@ -1,9 +1,5 @@
-import { createHash } from 'node:crypto'
-
 const awarenessArrays = ['seeds', 'seed', 'branch', 'leaf']
 const awarenessArray = ({ kind }) => awarenessArrays.includes(kind) ? kind : undefined
-const awarenessUuid = (...identity) => 'awareness-' + createHash('sha256')
-    .update(JSON.stringify(identity)).digest('hex').slice(0, 32)
 
 const awarenessAddress = Object.freeze({ storage: 'system', database: 'awareness' })
 
@@ -26,18 +22,16 @@ export async function dbAwareness(execute, server, request) {
     if (isSharedHierarchyRead(request) || isAwarenessResource(request)) return
     const serverId = String(server.id)
     const workerId = server.workerId ?? 1
-    const identity = awarenessUuid(serverId, seed, kind, uuid)
-    const object = operation === 'delete' ? { uuid: identity } : {
-        uuid: identity, resourceId: uuid, seed, kind, path, serverId,
-        $addToSet: { workers: workerId },
-        ...(server.clusterId == null ? {} : { clusterId: server.clusterId })
-    }
+    const query = { resourceId: uuid, seed, kind, serverId, workerId }
     const result = await execute({
         execute: operation === 'delete' ? 'db.object.delete' : 'db.object.update',
         organizationId, ...awarenessAddress,
         array: { name: array },
-        ...(operation === 'delete' ? {} : { upsert: true }),
-        object
+        filter: { query, limit: 0 },
+        ...(operation === 'delete' ? {} : {
+            upsert: true,
+            object: { ...query, path, ...(server.clusterId == null ? {} : { clusterId: server.clusterId }) }
+        })
     })
     if (!result?.success) throw new Error(result?.error?.join?.(', ') || 'Awareness CRUD failed')
     return result
