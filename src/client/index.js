@@ -197,6 +197,31 @@ export async function init({ config, seeds = { storage: {}, database: {}, array:
     const organizations = new Map()
     const pending = new Set()
     let closing
+    let listeningSocket
+
+    async function removeAwareness({ organizationId, clientId, serverId, workerId }) {
+        if (!organizationId || !clientId || !serverId || workerId == null) return
+        for (const socket of listeningSocket?.socketsByUrl?.values() ?? []) {
+            if (socket.connected && socket.organizationId === organizationId &&
+                socket.serverId === serverId && socket.workerId === workerId) return
+        }
+        const result = await executeRequest({
+            execute: 'db.object.delete',
+            organizationId,
+            storage: 'system',
+            database: 'awareness',
+            array: 'clients',
+            filter: { query: { clientId, serverId, workerId }, limit: 0 }
+        })
+        if (!result.success) console.error(result.error)
+    }
+
+    function listen(socket) {
+        if (!hasLocalStorage || closing || !socket?.on || listeningSocket === socket) return
+        listeningSocket?.off?.('disconnect', removeAwareness)
+        listeningSocket = socket
+        socket.on('disconnect', removeAwareness)
+    }
 
     function organization(id) {
         let initialization = organizations.get(id)
@@ -313,6 +338,7 @@ export async function init({ config, seeds = { storage: {}, database: {}, array:
 
     function close() {
         return closing ??= (async () => {
+            listeningSocket?.off?.('disconnect', removeAwareness)
             await Promise.all(pending)
             for (const { status, value } of await Promise.allSettled(organizations.values())) {
                 if (status !== 'fulfilled') continue
@@ -327,6 +353,7 @@ export async function init({ config, seeds = { storage: {}, database: {}, array:
         if (!payload) return null
 
         const socket = transport ?? getSocket()
+        listen(socket)
         const incoming = options.send === true ||
             (socket && payload.clientId != null && payload.clientId !== socket.clientId)
         if (incoming) {
@@ -370,6 +397,7 @@ export async function init({ config, seeds = { storage: {}, database: {}, array:
         return response
     }
 
+    listen(transport ?? getSocket())
     const client = { execute, ingest: payload => hasLocalStorage
         ? executeRequest(localScope(payload, transport ?? getSocket()), true) : Promise.resolve(payload), close }
     if (typeof window !== 'undefined') {
