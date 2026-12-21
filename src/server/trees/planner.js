@@ -132,6 +132,11 @@ function expression(query, fields) {
             return candidate ? every([{ kind: 'residual' }, candidate]) : { kind: 'residual' }
         }
         const fieldPath = path(key)
+        for (let dot = fieldPath.lastIndexOf('.'); dot !== -1; dot = fieldPath.lastIndexOf('.', dot - 1)) {
+            if (fields.exact.get(fieldPath.slice(0, dot))?.some(field => field.type === 'object'))
+                return { kind: 'residual' }
+            if (dot === 0) break
+        }
         const members = condition && !Array.isArray(condition) && Object.hasOwn(condition, '$in')
             ? fields.arrayMembers.get(fieldPath) ?? [] : []
         if (fields.containers.has(fieldPath) && !members.length) return { kind: 'residual' }

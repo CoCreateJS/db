@@ -208,7 +208,8 @@ export default async function* getLeaves(plan, operation) {
         const sortCovered = plan.sort.every(({ key, near }) => {
             if (near !== undefined) return false
             const prefix = path(key) + '.'
-            return !plan.fields.some(field => path(field.key).startsWith(prefix))
+            return !plan.fields.some(field => path(field.key).startsWith(prefix) ||
+                field.type === 'object' && path(key).startsWith(path(field.key) + '.'))
         })
         const residual = !selected.exact || plan.search !== undefined
         const matches = residual || plan.sort.length && !sortCovered || this.pendingIndex.size ? compileQuery(plan.query) : undefined
