@@ -233,9 +233,7 @@ export async function removeIndexedEntry(entry){
     const tree=entry.tree
     if(!tree||typeof entry.key!=='string')return false
     const removeFrom=async node=>{
-        const values=new Set()
-        if(scalar(entry._value))values.add(entry._value)
-        if(scalar(entry.value))values.add(entry.value)
+        const values=new Set([entry._value,entry.value])
         if(!await tree.removeMatching(node,entry.uuid,values))return false
         entry.index=null
         return true
@@ -259,9 +257,7 @@ export async function removeIndexedEntries(entries){
         }
         let batch=batches.get(tree)
         if(!batch)batches.set(tree,batch=[])
-        const values=new Set()
-        if(scalar(entry._value))values.add(entry._value)
-        if(scalar(entry.value))values.add(entry.value)
+        const values=new Set([entry._value,entry.value])
         batch.push({entry,node:entry.index,uuid:entry.uuid,values})
     }
     for(const [tree,batch] of batches){
