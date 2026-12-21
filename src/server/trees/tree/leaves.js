@@ -527,9 +527,7 @@ export class Leaves extends Map {
         if (this.restore) object = this.restore(data, id)
         else {
             object = createLeaf(data.object, (data.object._tree ?? data.object.root) !== 'object')
-            const evaluated = data.evaluate?.length ? data.evaluate : []
-            if (!data.evaluate) indexValues(object, '', evaluated)
-            setEvaluationPaths(object, evaluated)
+            if (data.evaluate?.length) object[EVALUATE] = data.evaluate
         }
         object[BYTES] = data.bytes
         if (!residentHas(this, id)) this.set(id, object)

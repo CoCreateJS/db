@@ -457,11 +457,6 @@ export async function createManager({ db, owner, branch = db.config.branch, root
         }
         const leaf=createLeaf(value,structuralLeaf)
         if (resource.evaluate?.length) setEvaluationPaths(leaf, resource.evaluate)
-        else {
-            const evaluationPaths = []
-            indexValues(leaf, '', evaluationPaths)
-            setEvaluationPaths(leaf, evaluationPaths)
-        }
         db.leaves.set(leaf.uuid,leaf)
         if(structuralLeaf)names.set(JSON.stringify([leaf._tree,leaf.name]),leaf.uuid)
         bindIndexRestore(leaf, keys => restoreIndexes(leaf, keys))
