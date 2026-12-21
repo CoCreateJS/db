@@ -22,8 +22,9 @@ function pruneUndefined(object){
     }
 }
 const emptyArray = Object.freeze([]), emptyObject = Object.freeze({})
-const indexValue = value => value && typeof value === 'object' && value !== emptyArray && value !== emptyObject &&
-    !Object.keys(value).length ? Array.isArray(value) ? emptyArray : emptyObject : value
+const indexValue = value => value && typeof value === 'object'
+    ? Object.keys(value).length ? structuredClone(value) : Array.isArray(value) ? emptyArray : emptyObject
+    : value
 
 // Index scalar paths and empty containers in one traversal. Empty containers
 // need their own type buckets so presence, coercion and sorting stay exact.
