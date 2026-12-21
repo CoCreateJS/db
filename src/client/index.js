@@ -272,6 +272,23 @@ export async function init({ config, seeds = { storage: {}, database: {}, array:
         try { return await task } finally { pending.delete(task) }
     }
 
+    async function getMissingAwareness({ organizationId, awareness }, socket) {
+        const result = await executeRequest({
+            execute: 'db.object.read',
+            organizationId,
+            storage: 'system',
+            database: 'awareness',
+            array: 'clients',
+            filter: {
+                query: { clientId: socket.clientId, resourceId: { $in: awareness } },
+                limit: 0
+            }
+        })
+        if (!result.success) return []
+        const registered = new Set(result.object.map(object => object.resourceId))
+        return [...new Set(awareness)].filter(uuid => !registered.has(uuid))
+    }
+
     function close() {
         return closing ??= (async () => {
             await Promise.all(pending)
