@@ -349,7 +349,9 @@ function addMetadataChanges(object, before, after, changed, origin, reconciliati
     if (reconciliation?.timestamp !== undefined) return
     stampUpdate(object, origin)
     for (const key of [...after.keys()]) if (overlapsPath(key, 'updated')) after.delete(key)
-    for (const [key, value] of valuesAtTargets(object, ['updated'])) after.set(key, value)
+    const evaluated = []
+    for (const [key, value] of valuesAtTargets(object, ['updated'], evaluated)) after.set(key, value)
+    setEvaluationPaths(object, [...(object[EVALUATE] ?? []).filter(path => !overlapsPath(path, 'updated')), ...evaluated])
     for (const key of new Set([...before.keys(), ...after.keys()])) {
         if (overlapsPath(key, 'updated') && (!Object.is(before.get(key), after.get(key)) || before.has(key) !== after.has(key)) && !changed.includes(key)) changed.push(key)
     }
