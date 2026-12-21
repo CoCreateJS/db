@@ -9,7 +9,11 @@ function missingBranch(id, key) {
     })
 }
 
-const compare = (a,b) => a < b ? -1 : a > b ? 1 : 0
+export function compare(a,b) {
+    if (a !== null && typeof a === 'object') a = JSON.stringify(a)
+    if (b !== null && typeof b === 'object') b = JSON.stringify(b)
+    return a < b ? -1 : a > b ? 1 : 0
+}
 const entryUuid = entry => entry.sortUuid ?? entry.uuid
 export const order = (a,b) => compare(a.value,b.value) || compare(entryUuid(a),entryUuid(b))
 export function lower(items,value,compare){
