@@ -1,4 +1,4 @@
-import {getValueFromObject, uuid, createUpdate} from '@cocreate/utils'
+import {getValueFromObject, uuid, createUpdate, isEqualObject} from '@cocreate/utils'
 const LEAF_REFERENCE = Symbol('leafReference')
 const BYTES = Symbol('leafBytes')
 const EVALUATE = Symbol('evaluate')
@@ -11,6 +11,7 @@ const scalar = value => {
 const unsafeKeys = new Set(['__proto__', 'constructor', 'prototype'])
 const maybeUnsafePath = /__proto__|constructor|prototype/
 const updateMarkers=new Set(['$set','$inc','$unset','$delete','$rename','$push','$each','$splice','$slice','$pop','$shift','$addToSet','$pull'])
+const expressionString = /^\$(?:evaluate|evaluateAsync)\([\s\S]*\)$/
 export const type=v=>v===null?'null':Array.isArray(v)?'array':typeof v
 export const get=getValueFromObject
 function pruneUndefined(object){
@@ -29,13 +30,17 @@ const indexValue = value => value && typeof value === 'object' && value !== empt
 export function indexValues(object, prefix = '', evaluate) {
     const values = new Map()
     const visit = (value, path, expression = false) => {
+        if (value === undefined) return
         if (value !== null && typeof value === 'object') {
             const keys = Object.keys(value)
             const array = Array.isArray(value)
             if (!expression && path && !array && keys.length === 1 && keys[0] === '$evaluate') {
-                evaluate?.push(path)
-                visit(value.$evaluate, `${path}.$evaluate`, true)
-                return
+                const descriptor = Object.getOwnPropertyDescriptor(value, '$evaluate')
+                if (descriptor && Object.hasOwn(descriptor, 'value')) {
+                    if (evaluate && !evaluate.includes(path)) evaluate.push(path)
+                    visit(descriptor.value, `${path}.$evaluate`, true)
+                    return
+                }
             }
             if (keys.length) {
                 for (const key of keys) visit(value[key], array ? `${path}[${key}]` : path ? `${path}.${key}` : key, expression)
@@ -49,13 +54,53 @@ export function indexValues(object, prefix = '', evaluate) {
         if (maybeUnsafePath.test(path) && path.replace(/\[\d+\]/g, '.0').split('.').some(key => unsafeKeys.has(key)))
             throw Error('unsupported key')
         if (expression) return
-        if (typeof value === 'string' && value.startsWith('$evaluate(') && value.endsWith(')')) evaluate?.push(path)
+        if (typeof value === 'string' && expressionString.test(value) && evaluate && !evaluate.includes(path)) evaluate.push(path)
         values.set(path, value)
     }
     visit(object, prefix)
     return values
 }
 const paths = indexValues
+export function setEvaluationPaths(object, paths) {
+    const unique = [...new Set(paths)]
+    if (unique.length) object[EVALUATE] = unique
+    else delete object[EVALUATE]
+}
+export function getEvaluationPaths(object) { return object?.[EVALUATE] }
+
+function expressionAt(object, path) {
+    const value = get(object, path)
+    if (typeof value === 'string' && expressionString.test(value)) return value
+    if (value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length === 1) {
+        const descriptor = Object.getOwnPropertyDescriptor(value, '$evaluate')
+        if (descriptor && Object.hasOwn(descriptor, 'value')) return descriptor.value
+    }
+}
+function snapshotExpressions(object, evaluated = object[EVALUATE] ?? []) {
+    return new Map(evaluated.map(path => [path, structuredClone(expressionAt(object, path))]))
+}
+function sameExpressions(before, object, evaluated) {
+    if (before.size !== evaluated.length) return false
+    for (const path of evaluated) if (!before.has(path) || !isEqualObject(before.get(path), expressionAt(object, path))) return false
+    return true
+}
+function evaluationPathsAtTargets(object, targets) {
+    const existing = object[EVALUATE] ?? []
+    const overlaps = path => targets.some(target => overlapsPath(path, target) || overlapsPath(target, path))
+    const preserved = existing.filter(path => !overlaps(path))
+    const discovered = []
+    const affected = existing.filter(overlaps)
+    for (const path of affected) {
+        const value = get(object, path)
+        if (value !== undefined) paths(value, path, discovered)
+    }
+    for (const target of targets) {
+        if (affected.some(path => overlapsPath(target, path) || overlapsPath(path, target))) continue
+        const value = get(object, target)
+        if (value !== undefined) paths(value, target, discovered)
+    }
+    return [...preserved, ...discovered]
+}
 function scalarUpdateTargets(object,patch){
     const targets=[]
     for(const [key,value] of Object.entries(patch)){
@@ -100,12 +145,12 @@ function overlapsPath(key,target){
     const prefix=target.replace(/\[(\d+)\]/g,'.$1')
     return normalized===prefix||normalized.startsWith(prefix+'.')
 }
-function valuesAtTargets(object, targets) {
+function valuesAtTargets(object, targets, evaluate) {
     const result = new Map()
     for (const target of targets) {
         const value = get(object, target)
         if (value === undefined) continue
-        for (const [key, child] of indexValues(value, target)) result.set(key, child)
+        for (const [key, child] of indexValues(value, target, evaluate)) result.set(key, child)
     }
     return result
 }
@@ -249,18 +294,23 @@ export function deferLeaf(object,handler){
     Object.defineProperty(object,DEFER,{value:handler,configurable:true})
     return()=>delete object[DEFER]
 }
-export async function reconcileLeaf(object,insert,changedPaths){
+export async function reconcileLeaf(object,insert,changedPaths,initialValues){
     const selective = changedPaths instanceof Set
     const index=object[INDEX]
     if(!selective&&!Object.keys(index).length){
         pruneUndefined(object)
-        for(const [key,value] of paths(object))if(key!=='uuid')index[key]=new Entry(object,key,object.uuid,value)
+        const evaluated=[]
+        const values=initialValues ?? paths(object, '', evaluated)
+        for(const [key,value] of values)if(key!=='uuid')index[key]=new Entry(object,key,object.uuid,value)
+        if (!initialValues) setEvaluationPaths(object, evaluated)
         object[ATTACH]=insert
         for(const entry of residentIndexEntries(object)){const result=insert(entry);if(result?.then)await result}
         return
     }
     if(!selective)pruneUndefined(object)
-    const after=selective?new Map():paths(object)
+    const evaluated = selective ? evaluationPathsAtTargets(object, [...changedPaths]) : []
+    const after=selective?new Map():(initialValues ?? paths(object, '', evaluated))
+    if (!initialValues || selective) setEvaluationPaths(object, evaluated)
     if(selective)for(const key of changedPaths){
         const value=get(object,key)
         if(scalar(value)||(value&&typeof value==='object'&&!Object.keys(value).length))
@@ -323,7 +373,9 @@ async function updateScalarLeaf(object,patch,targets,origin,reconciliation){
     if(createUpdate(object,patch)===false)throw Error('Invalid update')
     if(object[STRUCTURAL]&&object.name!==identity.name)throw Error('Seed rename not supported yet')
     if(object.uuid!==identity.uuid||object.parent!==identity.parent||object._tree!==identity._tree)throw Error('immutable identity')
-    const after=valuesAtTargets(object,targets),candidates=new Set([...before.keys(),...after.keys()]),changed=[]
+    const evaluated=[]
+    const after=valuesAtTargets(object,targets,evaluated),candidates=new Set([...before.keys(),...after.keys()]),changed=[]
+    setEvaluationPaths(object, [...(object[EVALUATE] ?? []), ...evaluated])
     if (sameValues(current, after)) return object
     for(const key of candidates)if(!Object.is(before.get(key),after.get(key))||before.has(key)!==after.has(key))changed.push(key)
     addMetadataChanges(object, before, after, changed, origin, reconciliation)
@@ -346,7 +398,7 @@ async function updateScalarLeaf(object,patch,targets,origin,reconciliation){
 export async function updateLeaf(object,patch,origin,reconciliation){
     if(await object[Symbol.for("cocreate.isLiveLeaf")]?.()===false)throw Error("Leaf not found")
     const targets=scalarUpdateTargets(object,patch)
-    if(targets)return await updateScalarLeaf(object,patch,targets,origin,reconciliation)
+    if(targets && !object[EVALUATE]?.length)return await updateScalarLeaf(object,patch,targets,origin,reconciliation)
     await object.getIndex()
     const identity = { uuid: object.uuid, parent: object.parent, _tree: object._tree, name: object.name }
     for (const [key, value] of Object.entries(patch)) {
@@ -365,18 +417,23 @@ export async function updateLeaf(object,patch,origin,reconciliation){
             if(object[STRUCTURAL]&&first==='name')throw Error('Seed rename not supported yet')
         }
     }
+    const previousEvaluated = object[EVALUATE] ?? []
+    const previousExpressions = snapshotExpressions(object, previousEvaluated)
     const current = paths(object)
     if(createUpdate(object,patch)===false)throw Error('Invalid update')
     if(object[STRUCTURAL]&&object.name!==identity.name)throw Error("Seed rename not supported yet")
     if(object.uuid!==identity.uuid||object.parent!==identity.parent||object._tree!==identity._tree)throw Error('immutable identity')
-    pruneUndefined(object);const after=paths(object),index=object[INDEX],changed=[],before=new Map()
+    pruneUndefined(object)
+    const evaluated=[]
+    const after=paths(object, '', evaluated),index=object[INDEX],changed=[],before=new Map()
+    setEvaluationPaths(object, evaluated)
     for(const key of Object.keys(index)){
         const value = index[key].value
         if(overlapsPath(key,'updated'))before.set(key,value)
         if(!after.has(key)||!Object.is(value,after.get(key)))changed.push(key)
     }
     for(const key of after.keys())if(key!=='uuid'&&!index[key])changed.push(key)
-    if (sameValues(current, after)) return object
+    if (sameValues(current, after) && sameExpressions(previousExpressions, object, evaluated)) return object
     addMetadataChanges(object,before,after,changed,origin,reconciliation)
     if(object[DEFER]){
         for(const key of changed){
@@ -466,9 +523,15 @@ export class Leaves extends Map {
         const data = source
         if (data.object.uuid !== id) throw new Error(`Persistence returned a mismatched leaf UUID: ${id}`)
         if (!this.belongs(data.object)) return undefined
-        const object = this.restore?.(data, id) ?? createLeaf(data.object, (data.object._tree ?? data.object.root) !== 'object')
+        let object
+        if (this.restore) object = this.restore(data, id)
+        else {
+            object = createLeaf(data.object, (data.object._tree ?? data.object.root) !== 'object')
+            const evaluated = data.evaluate?.length ? data.evaluate : []
+            if (!data.evaluate) indexValues(object, '', evaluated)
+            setEvaluationPaths(object, evaluated)
+        }
         object[BYTES] = data.bytes
-        if (data.evaluate?.length) object[EVALUATE] = data.evaluate
         if (!residentHas(this, id)) this.set(id, object)
         this.reads++
         return super.get(id) ?? object

@@ -1,5 +1,5 @@
 import { uuid, getValueFromObject } from '@cocreate/utils'
-import { createLeaf, initializeLeaf, bindIndexRestore, hasIndexEntry, attachIndexEntry, indexValues, type, deferLeaf, reconcileLeaf, removeIndexedEntry, removeIndexedEntries } from './tree/leaves.js'
+import { createLeaf, initializeLeaf, bindIndexRestore, hasIndexEntry, attachIndexEntry, indexValues, type, deferLeaf, reconcileLeaf, removeIndexedEntry, removeIndexedEntries, setEvaluationPaths } from './tree/leaves.js'
 import getLeaves from './query.js'
 import { Branches } from './tree/branches.js'
 import Root from './tree/root.js'
@@ -149,11 +149,11 @@ export async function createManager({ db, owner, branch = db.config.branch, root
         for (const index of batches.keys()) await attachDirectory(index)
         for (const [index, batch] of batches) await index.insertMany(batch)
     }
-    async function flushLeaf(leaf, changedPaths, collectEntry, removeBatch) {
+    async function flushLeaf(leaf, changedPaths, collectEntry, removeBatch, initialValues) {
         if (deleted.get(leaf.uuid) === leaf) {
             for (const entry of Object.values(await leaf.getIndex())) if (entry.tree) removeBatch.push(entry)
         } else {
-            try { await reconcileLeaf(leaf, collectEntry, changedPaths) }
+            try { await reconcileLeaf(leaf, collectEntry, changedPaths, initialValues) }
             finally {
                 // A live leaf must not retain the temporary batch callback.
                 initializeLeaf(leaf, insert)
@@ -176,18 +176,20 @@ export async function createManager({ db, owner, branch = db.config.branch, root
                 current.operation = record.operation
                 current.revision = record.revision
                 current.origin = record.origin
+                current.initialValues = record.initialValues
             }
             if (current.paths === null || record.paths === null) current.paths = null
             else for (const path of record.paths) if (!current.paths.includes(path)) current.paths.push(path)
         }
     }
-    function queueIndex(leaf, changedPaths, origin) {
+    function queueIndex(leaf, changedPaths, origin, initialValues) {
         touchRevision(leaf)
         enqueue(leaf, {
             operation: deleted.get(leaf.uuid) === leaf ? 'delete' : 'write',
             revision: leaf[revision],
             origin,
-            paths: changedPaths === undefined ? null : [...changedPaths]
+            paths: changedPaths === undefined ? null : [...changedPaths],
+            initialValues
         })
         schedule()
     }
@@ -214,7 +216,7 @@ export async function createManager({ db, owner, branch = db.config.branch, root
         let indexed = false
         try {
             const removeBatch=[]
-            for (const {leaf,changedPaths} of batch) await flushLeaf(leaf,changedPaths,collectEntry,removeBatch)
+            for (const {leaf,record,changedPaths} of batch) await flushLeaf(leaf,changedPaths,collectEntry,removeBatch,record.initialValues)
             if (removeBatch.length) await removeIndexedEntries(removeBatch)
             if (insertBatch.length) await insertEntries(insertBatch)
             syncRootRefs()
@@ -420,10 +422,13 @@ export async function createManager({ db, owner, branch = db.config.branch, root
         if (!isRecord(value.created)) throw new TypeError('created must contain an object')
         value.created.on ??= Date.now()
         if (origin?.by != null) value.created.by ??= origin.by
+        const evaluationPaths = []
+        const initialValues = indexValues(value, '', evaluationPaths)
         const leaf = createLeaf(value, isSeed)
+        setEvaluationPaths(leaf, evaluationPaths)
         db.leaves.set(leaf.uuid, leaf)
         bindLeaf(leaf)
-        queueIndex(leaf, undefined, origin)
+        queueIndex(leaf, undefined, origin, initialValues)
         if (isSeed) names.set(JSON.stringify([seed, leaf.name]), leaf.uuid)
         return leaf
     }
@@ -435,7 +440,8 @@ export async function createManager({ db, owner, branch = db.config.branch, root
 
         return leaf
     }
-    function restoreLeaf(value){
+    function restoreLeaf(resource){
+        const value = resource.object
         if (!belongs(value)) return undefined
         // Older persisted leaves used `root` for their tree name. Move that
         // internal marker so application documents can use `root` as data.
@@ -450,13 +456,19 @@ export async function createManager({ db, owner, branch = db.config.branch, root
                 throw new Error(`Conflicting structural identity: ${value._tree}/${value.name}`)
         }
         const leaf=createLeaf(value,structuralLeaf)
+        if (resource.evaluate?.length) setEvaluationPaths(leaf, resource.evaluate)
+        else {
+            const evaluationPaths = []
+            indexValues(leaf, '', evaluationPaths)
+            setEvaluationPaths(leaf, evaluationPaths)
+        }
         db.leaves.set(leaf.uuid,leaf)
         if(structuralLeaf)names.set(JSON.stringify([leaf._tree,leaf.name]),leaf.uuid)
         bindIndexRestore(leaf, keys => restoreIndexes(leaf, keys))
         initializeLeaf(leaf, insert)
         return bindLeaf(leaf)
     }
-    if (db.leaves) { db.leaves.restore = data => restoreLeaf(data.object); db.leaves.belongs = belongs; db.leaves.deleted = deleted }
+    if (db.leaves) { db.leaves.restore = data => restoreLeaf(data); db.leaves.belongs = belongs; db.leaves.deleted = deleted }
 
     async function getLeaf(id) {
         if (typeof id !== 'string' || !id || deleted.has(id)) return undefined
