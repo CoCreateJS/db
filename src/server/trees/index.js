@@ -272,7 +272,7 @@ export class Trees {
         this.scheduleHarvest()
     }
 
-    async #executeTree(entry, { operation, uuid, config, request, uuids, seeds, seed, name, logicalSeeds, indexDefinitions }) {
+    async #executeTree(entry, { operation, uuid, config, request, uuids, seeds, seed, name, logicalSeeds, indexDefinitions, evaluationPayload }) {
         const tables = entry.trees
         if (operation === 'drop') {
             const tree = tables.get(uuid)
@@ -300,7 +300,7 @@ export class Trees {
             switch (operation) {
                 case 'execute': {
                     tree.indexDefinitions = indexDefinitions
-                    return await tree.execute(request)
+                    return await tree.execute(request, evaluationPayload)
                 }
                 case 'hasSeed': return await context.hasSeed(request)
                 case 'findSeed': return await context.findSeed(seed, name)
@@ -466,9 +466,9 @@ export class Trees {
         return { ...entry.treeOptions, uuid, seeds, ...(parent === undefined ? {} : { parent: uuid }) }
     }
 
-    #run(entry, primary, request, seed = String(request.execute ?? '').split('.')[0]) {
+    #run(entry, primary, request, seed = String(request.execute ?? '').split('.')[0], evaluationPayload = request) {
         const { uuid, seeds: logicalSeeds, indexDefinitions } = primary
-        return this.#executeTree(entry, { operation: 'execute', uuid, seed, request, logicalSeeds, indexDefinitions })
+        return this.#executeTree(entry, { operation: 'execute', uuid, seed, request, logicalSeeds, indexDefinitions, evaluationPayload })
     }
 
     #seedPath(entry, target) {
@@ -592,13 +592,13 @@ export class Trees {
                 const filter = { ...payload.filter }
                 delete filter.position
                 delete filter.key
-                const response = await this.#executeRequest(current, { ...payload, filter })
+                const response = await this.#executeRequest(current, { ...payload, filter }, payload)
                 return positionResponse(response, seed, payload.filter, position)
             } catch (error) { return { ...payload, success: false, error: [error.message] } }
         })
     }
 
-    async #executeRequest(entry, payload) {
+    async #executeRequest(entry, payload, evaluationPayload = payload) {
         const [target, operation] = String(payload.execute ?? '').split('.')
         const filter = payload.filter?.isFilter === false ? undefined : payload.filter
         const start = filter?.startingIndex ?? filter?.index ?? 0
@@ -628,7 +628,7 @@ export class Trees {
             const primaries = await this.#findPrimaries(entry, payload, target, create)
             if (!primaries.length) return empty()
             if (operation === 'read' && !payload.upsert && primaries.length === 1)
-                return await finishRead(await this.#run(entry, primaries[0], readPayload, target))
+                return await finishRead(await this.#run(entry, primaries[0], readPayload, target, evaluationPayload))
             const inputs = payload[target] === undefined ? [] : Array.isArray(payload[target]) ? payload[target] : [payload[target]]
             let response
             if (primaries.length === 1) {
@@ -639,7 +639,7 @@ export class Trees {
                     for (const leaf of selected[target]) await this.#assertRemovable(entry, leaf, primary.seeds)
                     response = await this.#run(entry, primary, { ...payload, filter: undefined, [target]: selected[target].map(({ uuid }) => ({ uuid })) })
                     if (selected.filter) response.filter = selected.filter
-                } else response = await this.#run(entry, primary, operation === 'read' ? readPayload : payload)
+                } else response = await this.#run(entry, primary, operation === 'read' ? readPayload : payload, target, evaluationPayload)
             }
             else {
                 // An organization-wide request combines independent table results.
@@ -647,7 +647,7 @@ export class Trees {
                 let selected = []
                 const evaluating = operation === 'read' && filter?.evaluate !== undefined
                 const results = await Promise.all(primaries.map(id => this.#run(entry, id, { ...payload,
-                    execute: `${target}.read`, filter: { ...filter, key: undefined, ...(evaluating ? { sort: [], group: undefined } : { evaluate: undefined }), startingIndex: 0, index: 0, limit: 0 } })))
+                    execute: `${target}.read`, filter: { ...filter, key: undefined, ...(evaluating ? { sort: [], group: undefined } : { evaluate: undefined }), startingIndex: 0, index: 0, limit: 0 } }, target, evaluationPayload)))
                 for (const result of results) {
                     if (!result.success) return result
                     selected.push(...result[target])

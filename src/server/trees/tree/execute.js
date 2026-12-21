@@ -82,7 +82,7 @@ function addAwareness(leaf, awareness, parent = false) {
 }
 
 /** Default stateless execution path, called as tree.execute(payload). */
-export default async function execute(request = {}) {
+export default async function execute(request = {}, payload = request) {
     const tree = treeContexts.get(this)
     const definitions = this.indexDefinitions
     const origin = { serverId: request.serverId, workerId: request.workerId,
@@ -190,7 +190,7 @@ export default async function execute(request = {}) {
                 if (originals.has(leaf.uuid)) return
                 originals.set(leaf.uuid, leaf)
                 const object = structuredClone(leaf)
-                if (await evaluateAsync({ executeAST: filter.evaluate, node: object, payload: request }) === true)
+                if (await evaluateAsync({ executeAST: filter.evaluate, node: object, payload }) === true)
                     selected.push({ object, leaf })
             }
             if (refs.length) {
