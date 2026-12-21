@@ -362,45 +362,38 @@ See the [technical whitepaper](whitepaper.md) for the broader architectural visi
 
 See [Transactions vs. Synchronization](transactions-vs-synchronization.md) for the rationale behind selective, workflow-based coordination.
 
-### Declarative evaluation (server development implementation)
+### Declarative filter evaluation (server)
 
-DB uses the asynchronous `@cocreate/evaluate` API. Pre-evaluation is the
-caller's responsibility (JavaScript, Evaluate, Workflow or declarative HTML).
-There is no root-level request evaluation stage.
+DB uses the asynchronous `@cocreate/evaluate` API. Pre-evaluation remains
+the caller's responsibility. There is no root-level request evaluation stage.
 
-- `filter.evaluate` executes a string or structured AST for each selected
-  read object, after native query/search, sorting, grouping and pagination
-  and before projection. Its return value does not determine inclusion.
-- A stored object containing exactly one property, `$evaluate`, represents
-  an explicit expression. On a server read, DB returns the evaluated value
-  in its place in the response, including wrappers nested in objects or arrays.
-  The persisted expression remains unchanged and is evaluated again on later
-  reads. Ordinary unwrapped expressions are not executed.
-- The candidate supports `raw: true` on reads to return stored expressions
-  unchanged. This option does not disable an explicitly requested
-  `filter.evaluate` stage.
+- `filter.evaluate` accepts an Evaluate string or structured AST on reads.
+  Native query and search select candidates before evaluation. Only the
+  exact boolean `true` includes a candidate; all other results exclude it.
+- Each candidate is isolated with native `structuredClone()` and evaluated
+  using `evaluateAsync({ executeAST, node, payload })`. The node is the
+  cloned object and the payload is the original caller request, including
+  when internal selection rewrites its filter.
+- Accepted mutations remain in the returned clone. They do not modify the
+  stored document, indexes or persistence. Explicit DB operations are
+  required for durable changes.
+- Sorting, grouping and pagination follow evaluation, including global
+  selection across multiple primaries. Awareness uses original resource
+  identities for returned objects, not transformed UUIDs. Projection
+  applies to the selected response objects.
+- Async expressions are awaited; errors use the existing DB error response.
+  Evaluation is rejected for non-read operations. Ordinary reads do not
+  incur evaluation cloning.
 
-For example, a DNS record can store a structured expression as its value:
+The server filter lifecycle passed all 121 DB regression tests and focused
+functional checks, including nested DB reads, original payload propagation,
+position reads and multi-primary selection. Stored-field `$evaluate`
+wrappers remain unresolved; their evaluation and raw-read contract are
+future work. Browser evaluation and performance validation are deferred.
 
-```js
-{
-    name: 'example.com',
-    type: 'A',
-    value: { $evaluate: expression }
-}
-```
-
-Here `expression` is an application-provided Evaluate string or AST.
-The consumer receives the computed address value; changing the stored
-expression requires an explicit DB mutation. Evaluation itself does not
-write, reindex or synchronize the document.
-
-Both evaluation stages use `evaluateAsync({ executeAST, node, payload })`.
-The current candidate is server-only; browser evaluation and replica
-integration are deferred. Functional validation, including execution
-context, authorization, nested reads, position and multi-primary behavior,
-is outstanding. Do not enable untrusted expressions without verifying
-the applicable authorization and evaluator capabilities.
+Expressions can access privileged server capabilities. Only trusted
+expressions should be executed until external authorization and tenant
+isolation have been validated.
 
 ### Indexed filtering and sorting
 
