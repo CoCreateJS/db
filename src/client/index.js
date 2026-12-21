@@ -2,12 +2,15 @@ import { positionRead, positionResponse } from '../position.js'
 import { applyUpdate, queryData, searchData, sortData, compileGroup, compileKey, uuid } from '@cocreate/utils'
 import { rangeRead, updateBranches } from './branches.js'
 import { open, request, transact } from './store.js'
+import { withAwarenessLock } from './awareness-lock.js'
 
 const operations = new Set(['create', 'read', 'update', 'delete'])
 const dbMethod = /^db\.([^.]+)\.(create|read|update|delete)$/
 const stores = ['leaves', 'branches']
 const newUuid = () => uuid().replaceAll('-', '')
 const isRecord = value => value !== null && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype
+const awarenessLockName = ({ organizationId, clientId, serverId, workerId }) =>
+    `CoCreateDB:client-awareness:${JSON.stringify([organizationId, clientId, serverId, workerId])}`
 
 function getSocket() {
     return typeof window !== 'undefined' ? window.CoCreate?.socket : undefined
@@ -315,25 +318,31 @@ export async function init({ config, seeds = { storage: {}, database: {}, array:
     }
 
     async function registerAwareness(response, socket) {
-        const missing = await getMissingAwareness(response, socket)
-        if (!missing.length) return
-        const result = await socket.send({
-            execute: 'db.object.create',
+        return withAwarenessLock(awarenessLockName({
             organizationId: response.organizationId,
-            storage: 'system',
-            database: 'awareness',
-            array: 'clients',
-            broadcast: false,
-            object: missing.map(resourceId => ({
-                resourceId,
-                clientId: socket.clientId,
-                clusterId: response.clusterId,
-                serverId: response.serverId,
-                workerId: response.workerId
-            }))
+            clientId: socket.clientId,
+            serverId: response.serverId,
+            workerId: response.workerId
+        }), async () => {
+            const missing = await getMissingAwareness(response, socket)
+            if (!missing.length) return
+            const result = await socket.send({
+                execute: 'db.object.create',
+                organizationId: response.organizationId,
+                storage: 'system',
+                database: 'awareness',
+                array: 'clients',
+                broadcast: false,
+                object: missing.map(resourceId => ({
+                    resourceId,
+                    clientId: socket.clientId,
+                    clusterId: response.clusterId,
+                    serverId: response.serverId,
+                    workerId: response.workerId
+                }))
+            })
+            if (result?.success) await executeRequest(localScope(result, socket), true)
         })
-        if (result?.success)
-            await executeRequest(localScope(result, socket), true)
     }
 
     function close() {
