@@ -1,6 +1,7 @@
 import {getValueFromObject, uuid, createUpdate} from '@cocreate/utils'
 const LEAF_REFERENCE = Symbol('leafReference')
 const BYTES = Symbol('leafBytes')
+const EVALUATE = Symbol('evaluate')
 const RESTORE=Symbol('restoreIndexes')
 const INDEX=Symbol('index'), ATTACH=Symbol('attach'), STRUCTURAL=Symbol('structural'), DEFER=Symbol('defer'), SNAPSHOT=Symbol('snapshot')
 const scalar = value => {
@@ -147,7 +148,7 @@ const prototype=Object.create(Object.prototype)
 Object.defineProperties(prototype,{
     getUuid:{value(){return this.uuid}},
     setBytes:{value:function(bytes){this[BYTES]=bytes}},
-    getData:{value:function(){return {object:this,bytes:this[BYTES]}}},
+    getData:{value:function(){return {object:this,bytes:this[BYTES],evaluate:this[EVALUATE]}}},
     toMemory:{value:async function(){
         const reference = this[LEAF_REFERENCE]
         return reference?.object === this ? await reference.leaves.hydrate(reference) : this
@@ -460,6 +461,7 @@ export class Leaves extends Map {
         if (!this.belongs(data.object)) return undefined
         const object = this.restore?.(data, id) ?? createLeaf(data.object, (data.object._tree ?? data.object.root) !== 'object')
         object[BYTES] = data.bytes
+        if (data.evaluate?.length) object[EVALUATE] = data.evaluate
         if (!residentHas(this, id)) this.set(id, object)
         this.reads++
         return super.get(id) ?? object
