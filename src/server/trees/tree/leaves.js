@@ -85,19 +85,6 @@ function sameExpressions(before, object, evaluated) {
     for (const path of evaluated) if (!before.has(path) || !isEqualObject(before.get(path), expressionAt(object, path))) return false
     return true
 }
-function evaluationPathsAtTargets(object, targets) {
-    const existing = object[EVALUATE] ?? []
-    const overlaps = path => targets.some(target => overlapsPath(path, target) || overlapsPath(target, path))
-    const preserved = existing.filter(path => !overlaps(path))
-    const discovered = []
-    const affected = [...new Set([...existing.filter(overlaps), ...targets])]
-    for (const target of affected) {
-        if (affected.some(path => path !== target && overlapsPath(target, path) && !overlapsPath(path, target))) continue
-        const value = get(object, target)
-        if (value !== undefined) paths(value, target, discovered)
-    }
-    return [...preserved, ...discovered]
-}
 function scalarUpdateTargets(object,patch){
     const targets=[]
     for(const [key,value] of Object.entries(patch)){
@@ -305,9 +292,9 @@ export async function reconcileLeaf(object,insert,changedPaths,initialValues){
         return
     }
     if(!selective)pruneUndefined(object)
-    const evaluated = selective ? evaluationPathsAtTargets(object, [...changedPaths]) : []
+    const evaluated = selective ? object[EVALUATE] ?? [] : []
     const after=selective?new Map():(initialValues ?? paths(object, '', evaluated))
-    if (!initialValues || selective) setEvaluationPaths(object, evaluated)
+    if (!selective && !initialValues) setEvaluationPaths(object, evaluated)
     if(selective)for(const key of changedPaths){
         if(evaluated.some(path=>overlapsPath(key,path)&&!overlapsPath(path,key)))continue
         const value=get(object,key)
