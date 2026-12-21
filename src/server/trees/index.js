@@ -1,7 +1,6 @@
 import { positionRead, positionResponse } from '../../position.js'
 import { touchRevision } from './revision.js'
 import { evaluateAsync } from '@cocreate/evaluate'
-import { resolveValues } from '../../evaluate.js'
 import { uuid, sortData, compileKey } from '@cocreate/utils'
 import { emptyPersistence } from '../persistence/index.js'
 import { Tree } from './tree/index.js'
@@ -623,8 +622,7 @@ export class Trees {
                     const leaf = response[target][i]
                     if (filter?.evaluate !== undefined)
                         await evaluateAsync({ executeAST: filter.evaluate, node: structuredClone(leaf), payload })
-                    const value = payload.raw === true ? leaf : await resolveValues(leaf, payload)
-                    response[target][i] = project ? project(value) : value
+                    response[target][i] = project ? project(leaf) : leaf
                 }
                 if (project && response.filter) response.filter.key = filter.key
                 return response
