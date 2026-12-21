@@ -306,9 +306,10 @@ export async function createManager({ db, owner, branch = db.config.branch, root
         for (const id of ids) {
             const leaf = await getLeaf(id)
             if (!leaf) return
-            const value = getValueFromObject(leaf, ref.key)
+            const values = indexValues(leaf)
+            if (!values.has(ref.key)) continue
+            const value = values.get(ref.key)
             if (type(value) !== ref.type) continue
-            if (value && typeof value === 'object' && Object.keys(value).length) continue
             entries.push([id, value])
         }
         if (entries.length === ref.count) return entries
