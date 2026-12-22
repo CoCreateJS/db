@@ -175,14 +175,24 @@ export class Tree {
         return attachDirectory(index)
     }
 
-    async isUnique(unique, exclude) {
+    async isUnique(unique, exclude, request = {}) {
         const result = Object.create(null)
+        const pending = Object.create(null)
+        const { storage, database, array } = request
         for (const [key, value] of Object.entries(unique)) {
             const response = await this.execute({
-                execute: 'object.read',
+                execute: 'object.read', storage, database, array,
                 filter: { query: { $and: [{ [key]: { $eq: value } }, ...(exclude === undefined ? [] : [{ uuid: { $ne: exclude } }])] }, limit: 1 }
             })
-            result[key] = response.success === true ? !response.object.length : null
+            result[key] = response.success === true && Array.isArray(response.object) ? !response.object.length : null
+            if (result[key] === true) pending[key] = value
+        }
+        if (this.persistence.isUnique && Object.keys(pending).length) {
+            const remote = await this.persistence.isUnique({
+                organizationId: this.organizationId ?? this.uuid,
+                seed: this.uuid, storage, database, array, exclude
+            }, pending)
+            for (const key of Object.keys(pending)) result[key] = remote?.[key] ?? null
         }
         return result
     }
