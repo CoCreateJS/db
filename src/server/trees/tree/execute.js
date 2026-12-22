@@ -226,25 +226,24 @@ export default async function execute(request = {}, payload = request, readSourc
             plan.mutating = !request.execute.endsWith('.read')
             plan.countMatches = true
             let matched = 0
-            const resident = seed !== 'object' && requestedLimit === 0 && start === 0 &&
-                !Object.keys(filterQuery).length && !filter.sort?.length && filter.group == null &&
-                filter.search == null && filter.key == null ? tree.residentLeaves(seed) : []
-            const seen = new Set()
-            for (const leaf of resident) {
-                seen.add(leaf.uuid)
-                output.push(leaf)
-                addAwareness(leaf, awareness, true)
+            if (requestedLimit === 0 && start === 0 && !Object.keys(filterQuery).length &&
+                !filter.sort?.length && filter.group == null && filter.search == null && filter.key == null) {
+                await find(tree, { seed, request, scope, query: filterQuery, filter, activity, visit: leaf => {
+                    output.push(leaf)
+                    addAwareness(leaf, awareness, true)
+                } })
+                pagination.count = output.length
+                return result(true)
             }
             // The query iterator already filters, deduplicates and paginates.
             for await (const leaf of tree.getLeaves(plan, activity)) {
                 matched++
-                if (seen.has(leaf.uuid)) continue
                 if (output.length >= limit) continue
                 const object = await readObject(leaf, filter, payload)
                 output.push(project ? project(object) : object)
                 addAwareness(leaf, awareness, true)
             }
-            pagination.count = resident.length ? output.length : Math.max(matched, plan.count ?? plan.matched ?? 0)
+            pagination.count = Math.max(matched, plan.count ?? plan.matched ?? 0)
             return result(true)
         }
         const seen = new Set()
@@ -368,7 +367,10 @@ async function find(tree, { seed, request, scope, uuid, query = {}, predicates, 
     if (!scope || scope.missing) return 0
     const predicate = predicates?.length ? { $and: predicates } : query
     const seen = new Set()
-    if (request.execute.endsWith('.read') && !request.filter && !filter.sort?.length && filter.group == null) {
+    if (request.execute.endsWith('.read') && (!request.filter ||
+        filter.limit === 0 && !(filter.startingIndex ?? filter.index ?? 0) &&
+        !Object.keys(predicate).length && filter.search == null && filter.key == null) &&
+        !filter.sort?.length && filter.group == null && filter.evaluate === undefined) {
         for (const leaf of tree.residentLeaves(seed)) {
             if (!queryData(leaf, predicate) || !searchData(leaf, filter.search)) continue
             seen.add(leaf.uuid)
