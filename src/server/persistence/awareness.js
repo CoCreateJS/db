@@ -59,12 +59,12 @@ export async function isUnique(context, request, unique) {
         const target = JSON.stringify([location.clusterId, location.serverId, location.workerId])
         if (targets.has(target)) continue
         targets.add(target)
-        for (const [key, value] of Object.entries(unique)) {
+        for (const [key, filter] of Object.entries(unique)) {
             responses.push(server.send({
                 execute: 'db.object.read', organizationId,
                 storage: request.storage, database: request.database, array: request.array,
                 unique: true,
-                filter: { query: { $and: [{ [key]: { $eq: value } }, ...(request.exclude === undefined ? [] : [{ uuid: { $ne: request.exclude } }])] }, limit: 1 },
+                filter,
                 server: location.serverId,
                 ...(location.clusterId == null ? {} : { cluster: location.clusterId }),
                 ...(location.workerId == null ? {} : { worker: location.workerId })
