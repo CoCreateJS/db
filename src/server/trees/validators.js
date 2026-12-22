@@ -12,12 +12,18 @@ const handlers = Object.assign(Object.create(null), { type })
 
 export default async function validateIndexes(object, definitions, context) {
     const errors = []
+    const unique = Object.create(null)
     for (const [key, options] of Object.entries(definitions)) {
         let value = object
         for (const part of key.split('.')) {
             value = value?.[part]
         }
         for (const [name, option] of Object.entries(options)) {
+            if (name === 'unique') {
+                if (typeof option !== 'boolean') errors.push(`Invalid unique option for ${key}`)
+                else if (option && value !== undefined) unique[key] = value
+                continue
+            }
             const handler = handlers[name]
             if (!handler) {
                 errors.push(`Unsupported index: ${name}`)
@@ -25,6 +31,16 @@ export default async function validateIndexes(object, definitions, context) {
             }
             const error = await handler({ key, value, option, object, context })
             if (error) errors.push(error)
+        }
+    }
+    if (!errors.length && Object.keys(unique).length) {
+        if (typeof context?.isUnique !== 'function') errors.push('Unique validation is unavailable')
+        else {
+            const result = await context.isUnique(unique)
+            for (const key of Object.keys(unique)) {
+                if (result?.[key] === false) errors.push(`${key} must be unique`)
+                else if (result?.[key] !== true) errors.push(`Unable to confirm uniqueness for ${key}`)
+            }
         }
     }
     return errors
