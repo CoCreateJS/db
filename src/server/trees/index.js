@@ -495,7 +495,7 @@ export class Trees {
         return node
     }
 
-    async #findPrimaries(entry, payload, target, create) {
+    async #findPrimaries(entry, payload, target, create, evaluationPayload) {
         const path = this.#seedPath(entry, target)
         let primaries = [{ uuid: entry.seeds[path[0]].uuid, seeds: {} }]
         for (let depth = 0; depth < path.length - 1; depth++) {
@@ -504,7 +504,6 @@ export class Trees {
             if (!ref && create) throw new Error('Missing seed reference')
             let next
             for (const { uuid: primary, seeds, indexDefinitions } of primaries) {
-                const resolve = leaf => ({ uuid: leaf.uuid, seeds: { ...seeds, [seed]: leaf.name }, indexDefinitions: leaf.indexes })
                 let leaves = []
                 if (ref?.name) {
                     const found = await this.#run(entry, { uuid: primary, seeds, indexDefinitions }, { execute: `${seed}.read`, [seed]: { name: ref.name } }, seed)
@@ -542,7 +541,15 @@ export class Trees {
                 }
                 if (!leaves.length && create) throw new Error(`Seed leaf not found: ${seed}`)
                 next ??= []
-                for (const leaf of leaves) next.push(resolve(leaf))
+                if (payload.execute.endsWith('.read') || payload.execute.endsWith('.delete')) {
+                    for (const leaf of leaves) next.push({ uuid: leaf.uuid, seeds: { ...seeds, [seed]: leaf.name } })
+                } else {
+                    const resolved = await this.#finishRead({ success: true, [seed]: [...leaves] }, seed, evaluationPayload)
+                    for (let i = 0; i < leaves.length; i++) {
+                        const leaf = leaves[i]
+                        next.push({ uuid: leaf.uuid, seeds: { ...seeds, [seed]: leaf.name }, indexDefinitions: resolved[seed][i].indexes })
+                    }
+                }
             }
             if (next) primaries = next
         }
@@ -618,7 +625,7 @@ export class Trees {
             const readPayload = project ? { ...payload, filter: { ...filter, key: undefined } } : payload
             const finishRead = response => this.#finishRead(response, target, evaluationPayload, project, filter)
             const create = operation === 'create' || payload.upsert === true
-            const primaries = await this.#findPrimaries(entry, payload, target, create)
+            const primaries = await this.#findPrimaries(entry, payload, target, create, evaluationPayload)
             if (!primaries.length) return empty()
             if (operation === 'read' && !payload.upsert && primaries.length === 1)
                 return await finishRead(await this.#run(entry, primaries[0], readPayload, target, evaluationPayload))
