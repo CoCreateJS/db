@@ -366,6 +366,8 @@ async function find(tree, { seed, request, scope, uuid, query = {}, predicates, 
     }
     if (!scope || scope.missing) return 0
     const predicate = predicates?.length ? { $and: predicates } : query
+    const exactName = seed !== 'object' && !request.filter && predicates?.length === 1 &&
+        Object.keys(predicates[0]).length === 1 && typeof predicates[0].name === 'string'
     const seen = new Set()
     if (request.execute.endsWith('.read') && (!request.filter ||
         filter.limit === 0 && !(filter.startingIndex ?? filter.index ?? 0) &&
@@ -375,7 +377,7 @@ async function find(tree, { seed, request, scope, uuid, query = {}, predicates, 
             if (!queryData(leaf, predicate) || !searchData(leaf, filter.search)) continue
             seen.add(leaf.uuid)
             await visit(leaf)
-            if (stop()) return seen.size
+            if (exactName || stop()) return seen.size
         }
     }
     const plan = await tree.planner(scope, predicate, filter)
