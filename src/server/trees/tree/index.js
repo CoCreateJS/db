@@ -188,7 +188,7 @@ export class Tree {
         if (this.persistence.isUnique && Object.keys(pending).length) {
             const remote = await this.persistence.isUnique({
                 organizationId: this.organizationId ?? this.uuid,
-                seed: this.uuid, storage, database, array, exclude
+                seed: this.uuid, storage, database, array
             }, pending)
             for (const key of Object.keys(pending)) result[key] = remote?.[key] ?? null
         }
