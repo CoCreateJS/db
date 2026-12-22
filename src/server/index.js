@@ -12,7 +12,6 @@ const requestEvent = "$startsWith('db.')"
 
 const modes = new Set(['adaptive', 'disk-first', 'disk-cache'])
 const isNode = typeof globalThis.process?.versions?.node === 'string'
-const retrievalContext = isNode ? new (await import('node:async_hooks')).AsyncLocalStorage() : undefined
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 const matchesHostname = (name, host) => typeof name === 'string' && typeof host === 'string' &&
     name.toLowerCase() === host.toLowerCase()
@@ -76,7 +75,6 @@ async function createRuntime(server = {}, options = {}) {
                 ;(options.onError ?? console.error)(error)
             },
             server,
-            localOnly: () => retrievalContext?.getStore()?.localOnly === true,
             getStorages: options.getStorages,
             awarenessExecute: async request => {
                 if (!db) return { success: false, error: ['DB is initializing'] }
@@ -393,8 +391,6 @@ class DB {
     }
 
     async execute(request, { send = false } = {}) {
-        if (request.unique === true && request.execute?.endsWith('.read') && retrievalContext && !retrievalContext.getStore())
-            return retrievalContext.run({ localOnly: true }, () => this.execute(request, { send }))
         request = { ...request }
         if (send) delete request.response
         let outgoing
