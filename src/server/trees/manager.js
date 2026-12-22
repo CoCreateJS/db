@@ -497,13 +497,9 @@ export async function createManager({ db, owner, branch = db.config.branch, root
     }
     return { create, createMany, getLeaf, hasLeaf, awaitIndex,
         findSeed: async (seed, name) => {
-            const identity = JSON.stringify([seed, name])
-            const id = names.get(identity)
-            if (id !== undefined) {
-                const leaf = await getLeaf(id)
-                if (leaf?._tree === seed && leaf.name === name) return leaf
-                if (names.get(identity) === id) names.delete(identity)
-            }
+            if (!structural(seed)) return
+            for (const leaf of Map.prototype.values.call(db.leaves))
+                if (leaf._tree === seed && leaf.name === name && !deleted.has(leaf.uuid)) return leaf
             const index = readIndex('name', 'string')
             if (!index) return
             await attachDirectory(index)
@@ -512,12 +508,10 @@ export async function createManager({ db, owner, branch = db.config.branch, root
                 if (leaf?._tree === seed && leaf.name === name) return leaf
             }
         },
-        listSeeds: async seed => {
+        listSeeds: seed => {
             const result = []
-            for (const [key, id] of names) if (JSON.parse(key)[0] === seed) {
-                const leaf = await getLeaf(id)
-                if (leaf) result.push(leaf)
-            }
+            if (structural(seed)) for (const leaf of Map.prototype.values.call(db.leaves))
+                if (leaf._tree === seed && !deleted.has(leaf.uuid)) result.push(leaf)
             return result
         },
         matchesSeed: (target, leaf) => belongs(leaf) && leaf._tree === target,
