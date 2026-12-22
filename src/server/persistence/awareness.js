@@ -61,7 +61,24 @@ export async function isUnique(context, request, unique) {
             ...(location.workerId == null ? {} : { worker: location.workerId })
         }))
     }
-    return Promise.all(responses)
+    const results = await Promise.all(responses)
+    const validated = Object.create(null)
+    for (const key of Object.keys(unique)) {
+        let confirmed = false
+        let conflict = false
+        let incomplete = false
+        for (const response of results) {
+            const value = response?.unique?.[key]
+            if (response?.success !== true || typeof value !== 'boolean') {
+                incomplete = true
+                continue
+            }
+            confirmed = true
+            if (!value) conflict = true
+        }
+        validated[key] = conflict ? false : confirmed && !incomplete ? true : null
+    }
+    return validated
 }
 
 // Discover peers through ordinary CRUD without resolving a separate identity registry.
