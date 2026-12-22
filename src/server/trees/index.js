@@ -274,7 +274,7 @@ export class Trees {
         this.scheduleHarvest()
     }
 
-    async #executeTree(entry, { operation, uuid, config, request, uuids, seeds, seed, name, logicalSeeds, indexDefinitions, evaluationPayload, sources }) {
+    async #executeTree(entry, { operation, uuid, config, request, seeds, seed, logicalSeeds, indexDefinitions, evaluationPayload, sources }) {
         const tables = entry.trees
         if (operation === 'drop') {
             const tree = tables.get(uuid)
