@@ -76,6 +76,7 @@ async function createRuntime(server = {}, options = {}) {
                 ;(options.onError ?? console.error)(error)
             },
             server,
+            localOnly: () => retrievalContext?.getStore()?.localOnly === true,
             getStorages: options.getStorages,
             awarenessExecute: async request => {
                 if (!db) return { success: false, error: ['DB is initializing'] }
