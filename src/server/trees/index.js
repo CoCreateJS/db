@@ -600,6 +600,18 @@ export class Trees {
         })
     }
 
+    async #finishRead(response, target, evaluationPayload, project, filter) {
+        if (!response.success) return response
+        for (let i = 0; i < response[target].length; i++) {
+            const leaf = response[target][i]
+            const paths = getEvaluationPaths(leaf) ?? []
+            const object = paths.length ? await resolveValues(structuredClone(leaf), paths, evaluationPayload) : leaf
+            response[target][i] = project ? project(object) : object
+        }
+        if (project && response.filter) response.filter.key = filter.key
+        return response
+    }
+
     async #executeRequest(entry, payload, evaluationPayload = payload) {
         const [target, operation] = String(payload.execute ?? '').split('.')
         const filter = payload.filter?.isFilter === false ? undefined : payload.filter
@@ -617,17 +629,7 @@ export class Trees {
                 throw new Error('Filter evaluation is only supported for reads')
             const project = operation === 'read' && filter?.key != null ? compileKey(filter.key) : undefined
             const readPayload = project ? { ...payload, filter: { ...filter, key: undefined } } : payload
-            const finishRead = async response => {
-                if (!response.success) return response
-                for (let i = 0; i < response[target].length; i++) {
-                    const leaf = response[target][i]
-                    const paths = getEvaluationPaths(leaf) ?? []
-                    const object = paths.length ? await resolveValues(structuredClone(leaf), paths, evaluationPayload) : leaf
-                    response[target][i] = project ? project(object) : object
-                }
-                if (project && response.filter) response.filter.key = filter.key
-                return response
-            }
+            const finishRead = response => this.#finishRead(response, target, evaluationPayload, project, filter)
             const create = operation === 'create' || payload.upsert === true
             const primaries = await this.#findPrimaries(entry, payload, target, create)
             if (!primaries.length) return empty()
