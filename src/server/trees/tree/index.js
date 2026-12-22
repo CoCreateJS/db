@@ -1,8 +1,8 @@
 import execute from './execute.js'
 import planner from '../planner.js'
 import { treeContexts } from './context.js'
-import { Leaves, updateLeaf, type } from './leaves.js'
-import { BranchStorage, compare } from './branches.js'
+import { Leaves, updateLeaf } from './leaves.js'
+import { BranchStorage } from './branches.js'
 import { createManager, attachDirectory } from '../manager.js'
 import { emptyPersistence } from '../../persistence/index.js'
 
@@ -175,23 +175,14 @@ export class Tree {
         return attachDirectory(index)
     }
 
-    async isUnique(unique, exclude) {
+    async isUnique(unique) {
         const result = Object.create(null)
         for (const [key, value] of Object.entries(unique)) {
-            const directory = await this.#populateRoot(key, type(value))
-            result[key] = true
-            if (!directory) continue
-            for await (const reference of directory.select(value, value)) {
-                const response = await this.persistence.isUnique?.({
-                    organizationId: this.organizationId ?? this.uuid,
-                    seed: this.uuid, uuid: reference.uuid, exclude
-                }, { [key]: value })
-                if (response?.[key] === false) {
-                    result[key] = false
-                    break
-                }
-                if (response?.[key] !== true) result[key] = null
-            }
+            const response = await this.execute({
+                execute: 'object.read',
+                filter: { query: { [key]: value }, limit: 1 }
+            })
+            result[key] = response.success === true ? !response.object.length : null
         }
         return result
     }
