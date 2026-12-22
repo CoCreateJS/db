@@ -405,6 +405,10 @@ export async function createManager({ db, owner, branch = db.config.branch, root
 
 
     const names = new Map()
+    function residentSeed(seed, name) {
+        for (const leaf of Map.prototype.values.call(db.leaves))
+            if (leaf._tree === seed && leaf.name === name && !deleted.has(leaf.uuid)) return leaf
+    }
     const structural = seed => Object.keys(db.config.seeds[seed] ?? {}).length > 0
     const treeOf = value => value._tree ?? value.root
     const belongs = value => value.parent === db.config.parent && Object.hasOwn(db.config.seeds, treeOf(value))
@@ -416,7 +420,7 @@ export async function createManager({ db, owner, branch = db.config.branch, root
         else delete value.parent
         value.uuid ??= uuidValue()
         const isSeed = structural(seed)
-        if (isSeed && (typeof value.name !== 'string' || !value.name || names.has(JSON.stringify([seed, value.name])))) throw Error('Invalid or duplicate seed name')
+        if (isSeed && (typeof value.name !== 'string' || !value.name || residentSeed(seed, value.name))) throw Error('Invalid or duplicate seed name')
         // Reject collisions already known in this worker without hydrating persistence.
         if (deleted.has(value.uuid) || suppliedUuid && Map.prototype.has.call(db.leaves, value.uuid)) throw new Error(`Leaf UUID already exists: ${value.uuid}`)
         value.created ??= {}
@@ -452,7 +456,7 @@ export async function createManager({ db, owner, branch = db.config.branch, root
         }
         const structuralLeaf=structural(value._tree)
         if (structuralLeaf) {
-            const existing = names.get(JSON.stringify([value._tree, value.name]))
+            const existing = residentSeed(value._tree, value.name)?.uuid
             if (existing !== undefined && existing !== value.uuid)
                 throw new Error(`Conflicting structural identity: ${value._tree}/${value.name}`)
         }
@@ -498,8 +502,8 @@ export async function createManager({ db, owner, branch = db.config.branch, root
     return { create, createMany, getLeaf, hasLeaf, awaitIndex,
         findSeed: async (seed, name) => {
             if (!structural(seed)) return
-            for (const leaf of Map.prototype.values.call(db.leaves))
-                if (leaf._tree === seed && leaf.name === name && !deleted.has(leaf.uuid)) return leaf
+            const resident = residentSeed(seed, name)
+            if (resident) return resident
             const index = readIndex('name', 'string')
             if (!index) return
             await attachDirectory(index)
