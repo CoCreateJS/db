@@ -136,14 +136,17 @@ export default async function execute(request = {}, payload = request, readSourc
         const global = replay ? undefined : request.$update
         if (replay && (filter || request.upsert || input.some(value => !isRecord(value) || typeof value.uuid !== 'string' || !value.uuid)))
             throw new Error('Mutation replay requires UUIDs without filters or upsert')
-        if (operation === 'read' && !filter && isRecord(input) && typeof input.uuid === 'string' && input.uuid) {
-            const leaf = await tree.leaves.get(input.uuid)
+        if (operation === 'read' && !filter && isRecord(input)) {
+            const ref = identity(seed, input)
+            const leaf = ref?.uuid ? await tree.leaves.get(ref.uuid)
+                : ref?.query ? tree.residentLeaves(seed).find(leaf => leaf.name === ref.query.name) : undefined
             if (leaf && tree.matchesSeed(seed, leaf)) {
                 const object = await readObject(leaf, filter, payload)
                 if (object) output.push(project ? project(object) : object)
                 addAwareness(leaf, awareness, true)
+                return result(true)
             }
-            return result(true)
+            if (ref?.uuid) return result(true)
         }
         const values = inputs(input, seed)
         if (operation === 'create' && filter) throw new Error('Filters are not supported for create')
