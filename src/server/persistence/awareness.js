@@ -74,19 +74,18 @@ export async function isUnique(context, request, unique) {
     const results = await Promise.all(responses)
     const validated = Object.create(null)
     for (const key of Object.keys(unique)) {
-        let confirmed = false
         let conflict = false
         let incomplete = false
-        for (const response of results) {
-            const value = response?.unique?.[key]
-            if (response?.success !== true || typeof value !== 'boolean') {
+        for (const result of results) {
+            if (result.key !== key) continue
+            const response = result.response
+            if (response?.success !== true || !Array.isArray(response.object)) {
                 incomplete = true
                 continue
             }
-            confirmed = true
-            if (!value) conflict = true
+            if (response.object.length) conflict = true
         }
-        validated[key] = conflict ? false : confirmed && !incomplete ? true : null
+        validated[key] = conflict ? false : incomplete ? null : true
     }
     return validated
 }
