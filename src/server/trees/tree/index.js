@@ -176,7 +176,7 @@ export class Tree {
         return attachDirectory(index)
     }
 
-    async isUnique(unique) {
+    async isUnique(unique, exclude) {
         const result = Object.create(null)
         for (const [key, value] of Object.entries(unique)) {
             const directory = await this.#populateRoot(key, type(value))
@@ -185,7 +185,7 @@ export class Tree {
             for await (const reference of directory.select(value, value)) {
                 const response = await this.persistence.isUnique?.({
                     organizationId: this.organizationId ?? this.uuid,
-                    seed: this.uuid, uuid: reference.uuid
+                    seed: this.uuid, uuid: reference.uuid, exclude
                 }, { [key]: value })
                 if (response?.[key] === false) {
                     result[key] = false
