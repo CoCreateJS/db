@@ -404,7 +404,6 @@ export async function createManager({ db, owner, branch = db.config.branch, root
     }
 
 
-    const names = new Map()
     function residentSeed(seed, name) {
         for (const leaf of Map.prototype.values.call(db.leaves))
             if (leaf._tree === seed && leaf.name === name && !deleted.has(leaf.uuid)) return leaf
@@ -434,7 +433,6 @@ export async function createManager({ db, owner, branch = db.config.branch, root
         db.leaves.set(leaf.uuid, leaf)
         bindLeaf(leaf)
         queueIndex(leaf, undefined, origin, initialValues)
-        if (isSeed) names.set(JSON.stringify([seed, leaf.name]), leaf.uuid)
         return leaf
     }
     function bindLeaf(leaf) {
@@ -463,7 +461,6 @@ export async function createManager({ db, owner, branch = db.config.branch, root
         const leaf=createLeaf(value,structuralLeaf)
         if (resource.evaluate?.length) setEvaluationPaths(leaf, resource.evaluate)
         db.leaves.set(leaf.uuid,leaf)
-        if(structuralLeaf)names.set(JSON.stringify([leaf._tree,leaf.name]),leaf.uuid)
         bindIndexRestore(leaf, keys => restoreIndexes(leaf, keys))
         initializeLeaf(leaf, insert)
         return bindLeaf(leaf)
@@ -488,7 +485,6 @@ export async function createManager({ db, owner, branch = db.config.branch, root
         const id=leaf.uuid
         deleted.set(id,leaf)
         db.leaves.delete(id)
-        if (structural(leaf._tree)) names.delete(JSON.stringify([leaf._tree, leaf.name]))
         queueIndex(leaf, undefined, origin)
         return true
     }
