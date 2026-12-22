@@ -180,7 +180,7 @@ export class Tree {
         const pending = Object.create(null)
         const { storage, database, array } = request
         for (const [key, value] of Object.entries(unique)) {
-            const filter = { query: { $and: [{ [key]: { $eq: value } }, ...(exclude === undefined ? [] : [{ uuid: { $ne: exclude } }])] }, limit: 1 }
+            const filter = { query: { $and: [{ [key]: { $eq: value } }, ...(exclude === undefined ? [] : [{ uuid: { $ne: exclude } }])] }, limit: 1, count: false }
             const response = await this.execute({ execute: 'object.read', storage, database, array, filter })
             result[key] = response.success === true && Array.isArray(response.object) ? !response.object.length : null
             if (result[key] === true) pending[key] = filter
