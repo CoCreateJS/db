@@ -55,7 +55,7 @@ export async function isUnique(context, request, unique) {
     for (const location of locations) {
         if (location.serverId == null) continue
         responses.push(server.send({
-            execute: 'db.unique', organizationId, branch: uuid, seed, unique,
+            execute: 'db.unique', organizationId, branch: uuid, seed, unique, exclude: request.exclude,
             server: location.serverId,
             ...(location.clusterId == null ? {} : { cluster: location.clusterId }),
             ...(location.workerId == null ? {} : { worker: location.workerId })
