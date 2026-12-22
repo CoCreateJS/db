@@ -507,16 +507,6 @@ export class Trees {
                 const resolve = leaf => ({ uuid: leaf.uuid, seeds: { ...seeds, [seed]: leaf.name }, indexDefinitions: leaf.indexes })
                 let leaves = []
                 if (ref?.name) {
-                    const leaf = await this.#executeTree(entry, { operation: 'findSeed', uuid: primary, logicalSeeds: seeds, seed, name: ref.name })
-                    if (leaf) {
-                        if (primaries.length === 1) {
-                            primaries[0] = resolve(leaf)
-                            break
-                        }
-                        next ??= []
-                        next.push(resolve(leaf))
-                        continue
-                    }
                     const found = await this.#run(entry, { uuid: primary, seeds, indexDefinitions }, { execute: `${seed}.read`, [seed]: { name: ref.name } }, seed)
                     if (!found.success) throw new Error(found.error.join(', '))
                     leaves = found[seed]
@@ -539,9 +529,10 @@ export class Trees {
                     if (!pending) {
                         pending = (async () => {
                             // Another request may have created this seed after this request's first lookup.
-                            const existing = await this.#executeTree(entry, { operation: 'findSeed', uuid: primary,
-                                logicalSeeds: seeds, seed, name: ref.name })
-                            if (existing) return [existing]
+                            const existing = await this.#run(entry, { uuid: primary, seeds, indexDefinitions }, { execute: `${seed}.read`, [seed]: { name: ref.name } }, seed)
+                            if (!existing.success) throw new Error(existing.error.join(', '))
+                            if (existing[seed].length > 1) throw new Error(`Conflicting structural identity: ${seed}/${ref.name}`)
+                            if (existing[seed].length) return existing[seed]
                             const result = await this.#run(entry, { uuid: primary, seeds, indexDefinitions }, { execute: `${seed}.create`, [seed]: { name: ref.name }, serverId: payload.serverId, workerId: payload.workerId,
                                 by: payload.by, userId: payload.userId, clientId: payload.clientId })
                             if (!result.success) throw new Error(result.error.join(', '))

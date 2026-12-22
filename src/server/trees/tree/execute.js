@@ -145,6 +145,15 @@ export default async function execute(request = {}, payload = request, readSourc
             }
             return result(true)
         }
+        if (operation === 'read' && !filter && seed !== 'object' && isRecord(input) &&
+            !input.uuid && typeof input.name === 'string' && input.name) {
+            const leaf = await tree.findSeed(seed, input.name)
+            if (leaf) {
+                output.push(leaf)
+                addAwareness(leaf, awareness, true)
+                return result(true)
+            }
+        }
         const values = inputs(input, seed)
         if (operation === 'create' && filter) throw new Error('Filters are not supported for create')
         if (seed === 'object' && operation === 'update' && !values.length && !global)
