@@ -2,7 +2,7 @@ import execute from './execute.js'
 import planner from '../planner.js'
 import { treeContexts } from './context.js'
 import { Leaves, updateLeaf } from './leaves.js'
-import { BranchStorage } from './branches.js'
+import { BranchStorage, compare } from './branches.js'
 import { createManager, attachDirectory } from '../manager.js'
 import { emptyPersistence } from '../../persistence/index.js'
 
@@ -87,6 +87,7 @@ export class Tree {
         treeContexts.set(this, {
             leaves: { get: this.#manager.getLeaf, has: this.#manager.hasLeaf },
             branches: this.#branches,
+            unique: this.#unique.bind(this),
             populateRoot: this.#populateRoot.bind(this),
             get canDrop() { return !tree.active && !tree.#manager.pendingIndex.size && !tree.#manager.indexError },
             get indexError() { return tree.#manager.indexError },
@@ -172,6 +173,17 @@ export class Tree {
         const index = this.#database.tree.get(key)?.get(type)
         if (!index) return
         return attachDirectory(index)
+    }
+
+    /** Check a resident terminal branch without acquiring remote data. */
+    #unique(branchUuid, unique) {
+        const branch = this.#database.local?.resident.get(branchUuid)
+        if (!branch || branch.onDisk || !branch.entries) return undefined
+        const key = branch.tree.key
+        if (!Object.hasOwn(unique, key)) return undefined
+        const value = unique[key]
+        return { [key]: !branch.entries.some(([indexed, entries]) =>
+            entries.length && compare(indexed, value) === 0) }
     }
 
     /** Resolve a branch UUID across the configured field/type indexes. */
