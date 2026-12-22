@@ -222,10 +222,6 @@ export default async function execute(request = {}, payload = request, readSourc
             return result(true)
         }
         if (operation === 'read' && filter && !refs.length) {
-            const plan = await tree.planner(scope, filterQuery, filter)
-            plan.mutating = !request.execute.endsWith('.read')
-            plan.countMatches = true
-            let matched = 0
             if (requestedLimit === 0 && start === 0 && !Object.keys(filterQuery).length &&
                 !filter.sort?.length && filter.group == null && filter.search == null && filter.key == null) {
                 await find(tree, { seed, request, scope, query: filterQuery, filter, activity, visit: leaf => {
@@ -235,6 +231,10 @@ export default async function execute(request = {}, payload = request, readSourc
                 pagination.count = output.length
                 return result(true)
             }
+            const plan = await tree.planner(scope, filterQuery, filter)
+            plan.mutating = !request.execute.endsWith('.read')
+            plan.countMatches = true
+            let matched = 0
             // The query iterator already filters, deduplicates and paginates.
             for await (const leaf of tree.getLeaves(plan, activity)) {
                 matched++
