@@ -305,8 +305,6 @@ export class Trees {
                     return await tree.execute(request, evaluationPayload, sources)
                 }
                 case 'hasSeed': return await context.hasSeed(request)
-                case 'findSeed': return await context.findSeed(seed, name)
-                case 'listSeeds': return await context.listSeeds(seed)
                 case 'configure': {
                     await context.configureSeeds(seeds)
                     this.#treeLayouts.set(tree, layout)
