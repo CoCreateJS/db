@@ -4,6 +4,7 @@ import { uuid, sortData, groupData, compileKey } from '@cocreate/utils'
 import { emptyPersistence } from '../persistence/index.js'
 import { Tree } from './tree/index.js'
 import { treeContexts } from './tree/context.js'
+import { retrieveIdentity } from './tree/execute.js'
 import { getEvaluationPaths } from './tree/leaves.js'
 import { resolveValues } from '../../evaluate.js'
 
@@ -304,6 +305,11 @@ export class Trees {
                     tree.indexDefinitions = indexDefinitions
                     return await tree.execute(request, evaluationPayload, sources)
                 }
+                case 'retrieve': {
+                    const activity = context.operation()
+                    try { return await retrieveIdentity(context, seed, request) }
+                    finally { await activity.release() }
+                }
                 case 'hasSeed': return await context.hasSeed(request)
                 case 'configure': {
                     await context.configureSeeds(seeds)
@@ -504,10 +510,14 @@ export class Trees {
             for (const { uuid: primary, seeds, indexDefinitions } of primaries) {
                 let leaves = []
                 if (ref?.name) {
-                    const found = await this.#run(entry, { uuid: primary, seeds, indexDefinitions }, { execute: `${seed}.read`, [seed]: { name: ref.name } }, seed)
-                    if (!found.success) throw new Error(found.error.join(', '))
-                    leaves = found[seed]
-                    if (leaves.length > 1) throw new Error(`Conflicting structural identity: ${seed}/${ref.name}`)
+                    const leaf = await this.#executeTree(entry, { operation: 'retrieve', uuid: primary, seed, logicalSeeds: seeds, request: { query: { name: ref.name } } })
+                    if (leaf) leaves = [leaf]
+                    else {
+                        const found = await this.#run(entry, { uuid: primary, seeds, indexDefinitions }, { execute: `${seed}.read`, [seed]: { name: ref.name } }, seed)
+                        if (!found.success) throw new Error(found.error.join(', '))
+                        leaves = found[seed]
+                        if (leaves.length > 1) throw new Error(`Conflicting structural identity: ${seed}/${ref.name}`)
+                    }
                 } else if (!ref) {
                     const found = await this.#run(entry, { uuid: primary, seeds, indexDefinitions }, { execute: `${seed}.read`, filter: { query: {}, limit: 0 } })
                     if (!found.success) throw new Error(found.error.join(', '))
