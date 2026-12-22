@@ -5,7 +5,7 @@ import { exportResources } from './export.js'
 import { importResources } from './import.js'
 import { syncResources } from './sync.js'
 import { initStorage } from './storage.js'
-import { initAwareness, isUnique } from './awareness.js'
+import { initAwareness } from './awareness.js'
 export { dbAwareness } from './awareness.js'
 
 export async function init(options = {}) {
@@ -103,7 +103,7 @@ export async function init(options = {}) {
             if (operation === 'read') notify(request)
             return data
         }
-        if (request.localOnly || options.localOnly?.() || (operation !== 'list' && (await disk.deleted(request) || storage.deleted(request))))
+        if (request.localOnly || (operation !== 'list' && (await disk.deleted(request) || storage.deleted(request))))
             return operation === 'has' ? false : operation === 'list' ? [] : undefined
         if (operation === 'read') data = await awareness.acquire(request)
         if (data === undefined || operation !== 'read') data = await storage.execute(request, data)
@@ -137,9 +137,7 @@ export async function init(options = {}) {
     }
     await disk.recover()
     await disk.idle()
-    return { execute, idle,
-        isUnique: (request, unique) => isUnique({ awarenessExecute: options.awarenessExecute, awarenessServer: options.server }, request, unique)
-    }
+    return { execute, idle }
 }
 export const emptyPersistence = Object.freeze({
     execute(request) {
