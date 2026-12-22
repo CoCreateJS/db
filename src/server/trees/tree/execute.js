@@ -179,7 +179,7 @@ export default async function execute(request = {}, payload = request, readSourc
             if (definitions) {
                 const errors = []
                 for (const value of values)
-                    errors.push(...await validateIndexes(value, definitions, { tree: this, request, operation }))
+                    errors.push(...await validateIndexes(value, definitions, { tree: this, isUnique: tree.isUnique, request, operation }))
                 rejectValidation(errors)
             }
             for (const leaf of await tree.createLeaves(seed, values, origin)) {
@@ -281,7 +281,7 @@ export default async function execute(request = {}, payload = request, readSourc
                     break
                 case 'update': {
                     const updated = definitions
-                        ? await validatedUpdate(leaf, input, global, origin, definitions, { tree: this, request, operation, previous: leaf })
+                        ? await validatedUpdate(leaf, input, global, origin, definitions, { tree: this, isUnique: tree.isUnique, request, operation, previous: leaf })
                         : await update(leaf, input, global, origin)
                     if (updated.mutation) response.$update.push(updated.mutation)
                     output.push(updated.object)
@@ -345,7 +345,7 @@ export default async function execute(request = {}, payload = request, readSourc
                 if (createUpdate(candidate, structuredClone({ ...fields, ...global, ...$update })) === false)
                     throw new Error('Invalid update')
                 if (uuid !== undefined) candidate.uuid = uuid
-                if (definitions) await validate(candidate, definitions, { tree: this, request, operation: 'create' })
+                if (definitions) await validate(candidate, definitions, { tree: this, isUnique: tree.isUnique, request, operation: 'create' })
                 const created = await tree.createLeaf(seed, candidate, origin)
                 output.push(created)
                 awareness.add(created.parent ?? this.uuid)
