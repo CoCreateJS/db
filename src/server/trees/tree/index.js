@@ -87,7 +87,6 @@ export class Tree {
         treeContexts.set(this, {
             leaves: { get: this.#manager.getLeaf, has: this.#manager.hasLeaf },
             branches: this.#branches,
-            unique: this.#unique.bind(this),
             isUnique: this.isUnique.bind(this),
             populateRoot: this.#populateRoot.bind(this),
             get canDrop() { return !tree.active && !tree.#manager.pendingIndex.size && !tree.#manager.indexError },
@@ -195,17 +194,6 @@ export class Tree {
             }
         }
         return result
-    }
-
-    /** Check a resident terminal branch without acquiring remote data. */
-    #unique(branchUuid, unique) {
-        const branch = this.#database.local?.resident.get(branchUuid)
-        if (!branch || branch.onDisk || !branch.entries) return undefined
-        const key = branch.tree.key
-        if (!Object.hasOwn(unique, key)) return undefined
-        const value = unique[key]
-        return { [key]: !branch.entries.some(([indexed, entries]) =>
-            entries.length && compare(indexed, value) === 0) }
     }
 
     /** Resolve a branch UUID across the configured field/type indexes. */
