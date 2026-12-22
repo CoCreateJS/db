@@ -539,14 +539,14 @@ export class Trees {
                 }
                 if (!leaves.length && create) throw new Error(`Seed leaf not found: ${seed}`)
                 next ??= []
-                if (payload.execute.endsWith('.read') || payload.execute.endsWith('.delete')) {
-                    for (const leaf of leaves) next.push({ uuid: leaf.uuid, seeds: { ...seeds, [seed]: leaf.name } })
-                } else {
-                    const resolved = await this.#finishRead({ success: true, [seed]: [...leaves] }, seed, evaluationPayload)
-                    for (let i = 0; i < leaves.length; i++) {
-                        const leaf = leaves[i]
-                        next.push({ uuid: leaf.uuid, seeds: { ...seeds, [seed]: leaf.name }, indexDefinitions: resolved[seed][i].indexes })
-                    }
+                const validating = payload.execute.endsWith('.create') || payload.execute.endsWith('.update')
+                const resolved = validating
+                    ? (await this.#finishRead({ success: true, [seed]: [...leaves] }, seed, evaluationPayload))[seed]
+                    : leaves
+                for (let i = 0; i < leaves.length; i++) {
+                    const leaf = leaves[i]
+                    next.push({ uuid: leaf.uuid, seeds: { ...seeds, [seed]: leaf.name },
+                        indexDefinitions: validating ? resolved[i].indexes : undefined })
                 }
             }
             if (next) primaries = next
