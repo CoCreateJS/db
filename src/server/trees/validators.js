@@ -36,7 +36,7 @@ export default async function validateIndexes(object, definitions, context) {
     if (!errors.length && Object.keys(unique).length) {
         if (typeof context?.isUnique !== 'function') errors.push('Unique validation is unavailable')
         else {
-            const result = await context.isUnique(unique)
+            const result = await context.isUnique(unique, context.previous?.uuid)
             for (const key of Object.keys(unique)) {
                 if (result?.[key] === false) errors.push(`${key} must be unique`)
                 else if (result?.[key] !== true) errors.push(`Unable to confirm uniqueness for ${key}`)
