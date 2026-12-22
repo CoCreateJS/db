@@ -87,6 +87,16 @@ function identity(seed, value) {
     if (seed !== 'object' && typeof value.name === 'string' && value.name) return { query: { name: value.name } }
 }
 
+export async function retrieveIdentity(tree, seed, ref) {
+    if (ref?.uuid) {
+        const leaf = await tree.leaves.get(ref.uuid)
+        if (leaf && tree.matchesSeed(seed, leaf)) return leaf
+    } else if (ref?.query) {
+        for (const leaf of tree.residentLeaves(seed))
+            if (leaf.name === ref.query.name && tree.matchesSeed(seed, leaf)) return leaf
+    }
+}
+
 function addAwareness(leaf, awareness, parent = false) {
     awareness.add(leaf.uuid)
     if (parent && leaf.parent !== undefined) awareness.add(leaf.parent)
@@ -139,17 +149,9 @@ export default async function execute(request = {}, payload = request, readSourc
         let residentChecked = false
         if (operation === 'read' && !filter && isRecord(input)) {
             const ref = identity(seed, input)
-            let leaf
-            if (ref?.uuid) leaf = await tree.leaves.get(ref.uuid)
-            else if (ref?.query) {
-                residentChecked = true
-                for (const candidate of tree.residentLeaves(seed)) {
-                    if (candidate.name !== ref.query.name) continue
-                    leaf = candidate
-                    break
-                }
-            }
-            if (leaf && tree.matchesSeed(seed, leaf)) {
+            residentChecked = Boolean(ref?.query)
+            const leaf = await retrieveIdentity(tree, seed, ref)
+            if (leaf) {
                 const object = await readObject(leaf, filter, payload)
                 if (object) output.push(project ? project(object) : object)
                 addAwareness(leaf, awareness, true)
@@ -370,8 +372,8 @@ export default async function execute(request = {}, payload = request, readSourc
 /** UUID requests stay direct; planned queries arrive fully selected and paginated. */
 async function find(tree, { seed, request, scope, uuid, query = {}, predicates, filter = { limit: 0 }, activity, visit, stop = () => false, countMatches = false, residentChecked = false }) {
     if (uuid) {
-        const leaf = await tree.leaves.get(uuid)
-        if (!leaf || !tree.matchesSeed(seed, leaf)) return 0
+        const leaf = await retrieveIdentity(tree, seed, { uuid })
+        if (!leaf) return 0
         for (const predicate of predicates ?? [query]) if (!queryData(leaf, predicate)) return 0
         if (!searchData(leaf, filter.search)) return 0
         await visit(leaf)
