@@ -103,7 +103,7 @@ export async function init(options = {}) {
             if (operation === 'read') notify(request)
             return data
         }
-        if (request.localOnly || (operation !== 'list' && (await disk.deleted(request) || storage.deleted(request))))
+        if (request.localOnly || options.localOnly?.() || (operation !== 'list' && (await disk.deleted(request) || storage.deleted(request))))
             return operation === 'has' ? false : operation === 'list' ? [] : undefined
         if (operation === 'read') data = await awareness.acquire(request)
         if (data === undefined || operation !== 'read') data = await storage.execute(request, data)
