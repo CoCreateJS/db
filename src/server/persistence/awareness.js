@@ -37,51 +37,6 @@ export async function dbAwareness(execute, server, request) {
     return result
 }
 
-async function awarenessLocations(execute, { organizationId, kind, seed, uuid }) {
-    const result = await execute({
-        execute: 'db.object.read', organizationId, ...awarenessAddress,
-        array: { name: awarenessArray({ kind }) },
-        filter: { query: { seed, kind, ...(uuid === undefined ? {} : { resourceId: uuid }) }, limit: 0 }
-    })
-    if (!result?.success) throw new Error(result?.error?.join?.(', ') || 'Awareness query failed')
-    return result.object ?? []
-}
-
-export async function isUnique(context, request, unique) {
-    const { awarenessExecute: execute, awarenessServer: server } = context
-    const { organizationId, seed } = request
-    const locations = await awarenessLocations(execute, { organizationId, kind: 'branch', seed })
-    const targets = new Set()
-    const responses = []
-    for (const location of locations) {
-        if (location.serverId == null) continue
-        if (String(location.serverId) === String(server.id) && String(location.workerId ?? 1) === String(server.workerId ?? 1)) continue
-        const target = JSON.stringify([location.clusterId, location.serverId, location.workerId])
-        if (targets.has(target)) continue
-        targets.add(target)
-        for (const [key, filter] of Object.entries(unique)) {
-            responses.push(server.send({
-                execute: 'db.object.read', organizationId,
-                storage: request.storage, database: request.database, array: request.array,
-                unique: true,
-                filter,
-                server: location.serverId,
-                ...(location.clusterId == null ? {} : { cluster: location.clusterId }),
-                ...(location.workerId == null ? {} : { worker: location.workerId })
-            }).then(response => ({ key, response }), () => ({ key })))
-        }
-    }
-    const validated = Object.create(null)
-    for (const key of Object.keys(unique)) validated[key] = true
-    for (const { key, response } of await Promise.all(responses)) {
-        if (validated[key] === false) continue
-        if (response?.success !== true || !Array.isArray(response.object))
-            validated[key] = null
-        else if (response.object.length) validated[key] = false
-    }
-    return validated
-}
-
 // Discover peers through ordinary CRUD without resolving a separate identity registry.
 async function acquireAwareness(context, request) {
     const execute = context.awarenessExecute
@@ -92,7 +47,12 @@ async function acquireAwareness(context, request) {
     const payload = { execute: 'db.persistence.read', organizationId, kind, seed, uuid, localOnly: true }
     if (!isSharedHierarchyRead(request) && !isAwarenessResource(request) && typeof execute === 'function' && server.id != null) {
         try {
-            for (const location of await awarenessLocations(execute, request)) {
+            const result = await execute({
+                execute: 'db.object.read', organizationId, ...awarenessAddress,
+                array: { name: array },
+                        filter: { query: { seed, resourceId: uuid, kind }, limit: 0 }
+            })
+            for (const location of result?.success ? result.object ?? [] : []) {
                 if (location.serverId == null || String(location.serverId) === String(server.id)) continue
                 try {
                     const response = await server.send({
