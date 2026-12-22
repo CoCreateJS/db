@@ -49,7 +49,7 @@ async function awarenessLocations(execute, { organizationId, kind, seed, uuid })
 
 export async function isUnique(context, request, unique) {
     const { awarenessExecute: execute, awarenessServer: server } = context
-    const { organizationId, seed, uuid } = request
+    const { organizationId, seed } = request
     const locations = await awarenessLocations(execute, { organizationId, kind: 'branch', seed })
     const targets = new Set()
     const responses = []
@@ -59,12 +59,17 @@ export async function isUnique(context, request, unique) {
         const target = JSON.stringify([location.clusterId, location.serverId, location.workerId])
         if (targets.has(target)) continue
         targets.add(target)
-        responses.push(server.send({
-            execute: 'db.unique', organizationId, branch: uuid, seed, unique, exclude: request.exclude,
-            server: location.serverId,
-            ...(location.clusterId == null ? {} : { cluster: location.clusterId }),
-            ...(location.workerId == null ? {} : { worker: location.workerId })
-        }))
+        for (const [key, value] of Object.entries(unique)) {
+            responses.push(server.send({
+                execute: 'db.object.read', organizationId,
+                storage: request.storage, database: request.database, array: request.array,
+                unique: true,
+                filter: { query: { $and: [{ [key]: { $eq: value } }, ...(request.exclude === undefined ? [] : [{ uuid: { $ne: request.exclude } }])] }, limit: 1 },
+                server: location.serverId,
+                ...(location.clusterId == null ? {} : { cluster: location.clusterId }),
+                ...(location.workerId == null ? {} : { worker: location.workerId })
+            }).then(response => ({ key, response }), () => ({ key })))
+        }
     }
     const results = await Promise.all(responses)
     const validated = Object.create(null)
