@@ -512,11 +512,9 @@ export class Trees {
                     leaves = found[seed]
                     if (leaves.length > 1) throw new Error(`Conflicting structural identity: ${seed}/${ref.name}`)
                 } else if (!ref) {
-                    const resident = await this.#executeTree(entry, { operation: 'listSeeds', uuid: primary, logicalSeeds: seeds,
-                        seed })
                     const found = await this.#run(entry, { uuid: primary, seeds, indexDefinitions }, { execute: `${seed}.read`, filter: { query: {}, limit: 0 } })
                     if (!found.success) throw new Error(found.error.join(', '))
-                    leaves = [...new Map([...resident, ...found[seed]].map(leaf => [leaf.uuid, leaf])).values()]
+                    leaves = found[seed]
                 }
                 if (!leaves.length && ref?.uuid) {
                     const found = await this.#run(entry, { uuid: primary, seeds, indexDefinitions }, { execute: `${seed}.read`, [seed]: { uuid: ref.uuid } })
@@ -555,13 +553,11 @@ export class Trees {
         const entries = []
         const visit = async (seedName, primary, logicalSeeds = {}) => {
             entries.push({ seedName, primary, logicalSeeds })
-            const resident = await this.#executeTree(entry, { operation: 'listSeeds', uuid: primary,
-                config: this.#treeConfiguration(entry, primary, seedName), seed: seedName, logicalSeeds })
             const result = await this.#run(entry, { uuid: primary, seeds: logicalSeeds }, { execute: `${seedName}.read`, filter: { query: {}, limit: 0 } })
             if (!result.success) throw new Error(result.error.join(', '))
             const seedUuid = entry.seeds[seedName].uuid
             const children = Object.entries(entry.seeds).filter(([, seed]) => seed.parent === seedUuid)
-            const leaves = [...new Map([...resident, ...result[seedName]].map(leaf => [leaf.uuid, leaf])).values()]
+            const leaves = result[seedName]
             for (const leaf of leaves) for (const [child] of children) await visit(child, leaf.uuid, { ...logicalSeeds, [seedName]: leaf.name })
         }
         for (const [name, seed] of Object.entries(entry.seeds))

@@ -235,15 +235,25 @@ export default async function execute(request = {}, payload = request, readSourc
             plan.mutating = !request.execute.endsWith('.read')
             plan.countMatches = true
             let matched = 0
+            const resident = seed !== 'object' && requestedLimit === 0 && start === 0 &&
+                !Object.keys(filterQuery).length && !filter.sort?.length && filter.group == null &&
+                filter.search == null && filter.key == null ? await tree.listSeeds(seed) : []
+            const seen = new Set()
+            for (const leaf of resident) {
+                seen.add(leaf.uuid)
+                output.push(leaf)
+                addAwareness(leaf, awareness, true)
+            }
             // The query iterator already filters, deduplicates and paginates.
             for await (const leaf of tree.getLeaves(plan, activity)) {
                 matched++
+                if (seen.has(leaf.uuid)) continue
                 if (output.length >= limit) continue
                 const object = await readObject(leaf, filter, payload)
                 output.push(project ? project(object) : object)
                 addAwareness(leaf, awareness, true)
             }
-            pagination.count = Math.max(matched, plan.count ?? plan.matched ?? 0)
+            pagination.count = resident.length ? output.length : Math.max(matched, plan.count ?? plan.matched ?? 0)
             return result(true)
         }
         const seen = new Set()
