@@ -1,7 +1,7 @@
 import execute from './execute.js'
 import planner from '../planner.js'
 import { treeContexts } from './context.js'
-import { Leaves, updateLeaf } from './leaves.js'
+import { Leaves, updateLeaf, type } from './leaves.js'
 import { BranchStorage, compare } from './branches.js'
 import { createManager, attachDirectory } from '../manager.js'
 import { emptyPersistence } from '../../persistence/index.js'
@@ -88,6 +88,7 @@ export class Tree {
             leaves: { get: this.#manager.getLeaf, has: this.#manager.hasLeaf },
             branches: this.#branches,
             unique: this.#unique.bind(this),
+            isUnique: this.isUnique.bind(this),
             populateRoot: this.#populateRoot.bind(this),
             get canDrop() { return !tree.active && !tree.#manager.pendingIndex.size && !tree.#manager.indexError },
             get indexError() { return tree.#manager.indexError },
@@ -173,6 +174,27 @@ export class Tree {
         const index = this.#database.tree.get(key)?.get(type)
         if (!index) return
         return attachDirectory(index)
+    }
+
+    async isUnique(unique) {
+        const result = Object.create(null)
+        for (const [key, value] of Object.entries(unique)) {
+            const directory = await this.#populateRoot(key, type(value))
+            result[key] = true
+            if (!directory) continue
+            for await (const reference of directory.select(value, value)) {
+                const response = await this.persistence.isUnique?.({
+                    organizationId: this.organizationId ?? this.uuid,
+                    seed: this.uuid, uuid: reference.uuid
+                }, { [key]: value })
+                if (response?.[key] === false) {
+                    result[key] = false
+                    break
+                }
+                if (response?.[key] !== true) result[key] = null
+            }
+        }
+        return result
     }
 
     /** Check a resident terminal branch without acquiring remote data. */
