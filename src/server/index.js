@@ -2,6 +2,7 @@ import { dotNotationToObject } from '@cocreate/utils'
 import { init as initializePersistence } from './persistence/index.js'
 import planner from './trees/planner.js'
 import { Trees } from './trees/index.js'
+import { treeContexts } from './trees/tree/context.js'
 import { defaultConfiguration } from './configuration.js'
 import { databaseRuntimes } from './context.js'
 
@@ -401,6 +402,15 @@ class DB {
                 return outgoing = { ...request, success: false, error: ['Expected a db.* execute operation'] }
             }
             this.#checkCapacity()
+            if (execute === 'db.unique') {
+                const { organizationId, seed, branch, unique } = request
+                if (![organizationId, seed, branch].every(value => typeof value === 'string' && value) || !isRecord(unique))
+                    throw new TypeError('db.unique requires organizationId, seed, branch and unique')
+                const tree = this.trees.organizations.get(organizationId)?.trees.get(seed)
+                const result = treeContexts.get(tree)?.unique(branch, unique)
+                if (result === undefined) throw new Error('Unique index branch is not resident')
+                return outgoing = { ...request, success: true, unique: result }
+            }
             if (typeof execute === 'string' && execute.startsWith('db.persistence.')) {
                 const operation = execute.slice('db.persistence.'.length)
                 if (!['read', 'write', 'delete', 'has', 'list', 'import', 'export', 'sync'].includes(operation))
