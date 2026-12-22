@@ -145,15 +145,6 @@ export default async function execute(request = {}, payload = request, readSourc
             }
             return result(true)
         }
-        if (operation === 'read' && !filter && seed !== 'object' && isRecord(input) &&
-            !input.uuid && typeof input.name === 'string' && input.name) {
-            const leaf = await tree.findSeed(seed, input.name)
-            if (leaf) {
-                output.push(leaf)
-                addAwareness(leaf, awareness, true)
-                return result(true)
-            }
-        }
         const values = inputs(input, seed)
         if (operation === 'create' && filter) throw new Error('Filters are not supported for create')
         if (seed === 'object' && operation === 'update' && !values.length && !global)
@@ -237,7 +228,7 @@ export default async function execute(request = {}, payload = request, readSourc
             let matched = 0
             const resident = seed !== 'object' && requestedLimit === 0 && start === 0 &&
                 !Object.keys(filterQuery).length && !filter.sort?.length && filter.group == null &&
-                filter.search == null && filter.key == null ? await tree.listSeeds(seed) : []
+                filter.search == null && filter.key == null ? tree.residentLeaves(seed) : []
             const seen = new Set()
             for (const leaf of resident) {
                 seen.add(leaf.uuid)
@@ -376,10 +367,20 @@ async function find(tree, { seed, request, scope, uuid, query = {}, predicates, 
     }
     if (!scope || scope.missing) return 0
     const predicate = predicates?.length ? { $and: predicates } : query
+    const seen = new Set()
+    if (request.execute.endsWith('.read') && !request.filter && !filter.sort?.length && filter.group == null) {
+        for (const leaf of tree.residentLeaves(seed)) {
+            if (!queryData(leaf, predicate) || !searchData(leaf, filter.search)) continue
+            seen.add(leaf.uuid)
+            await visit(leaf)
+            if (stop()) return seen.size
+        }
+    }
     const plan = await tree.planner(scope, predicate, filter)
     plan.mutating = !request.execute.endsWith('.read')
     plan.countMatches = countMatches
     for await (const leaf of tree.getLeaves(plan, activity)) {
+        if (seen.has(leaf.uuid)) continue
         await visit(leaf)
         if (stop()) break
     }
