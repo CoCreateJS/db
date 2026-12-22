@@ -4,7 +4,7 @@ import { uuid, sortData, groupData, compileKey } from '@cocreate/utils'
 import { emptyPersistence } from '../persistence/index.js'
 import { Tree } from './tree/index.js'
 import { treeContexts } from './tree/context.js'
-import { retrieveIdentity } from './tree/execute.js'
+import { retrieveIdentity, find } from './tree/execute.js'
 import { getEvaluationPaths } from './tree/leaves.js'
 import { resolveValues } from '../../evaluate.js'
 
@@ -307,7 +307,16 @@ export class Trees {
                 }
                 case 'retrieve': {
                     const activity = context.operation()
-                    try { return await retrieveIdentity(context, seed, request) }
+                    try {
+                        const leaf = await retrieveIdentity(context, seed, request)
+                        if (leaf) return [leaf]
+                        const leaves = []
+                        const payload = { execute: `${seed}.read` }
+                        await find(context, { seed, request: payload, scope: context.getPrimaryBranch(payload, false),
+                            uuid: request.uuid, predicates: request.query ? [request.query] : undefined,
+                            activity, residentChecked: true, visit: leaf => { leaves.push(leaf) } })
+                        return leaves
+                    }
                     finally { await activity.release() }
                 }
                 case 'hasSeed': return await context.hasSeed(request)
@@ -510,14 +519,8 @@ export class Trees {
             for (const { uuid: primary, seeds, indexDefinitions } of primaries) {
                 let leaves = []
                 if (ref?.name) {
-                    const leaf = await this.#executeTree(entry, { operation: 'retrieve', uuid: primary, seed, logicalSeeds: seeds, request: { query: { name: ref.name } } })
-                    if (leaf) leaves = [leaf]
-                    else {
-                        const found = await this.#run(entry, { uuid: primary, seeds, indexDefinitions }, { execute: `${seed}.read`, [seed]: { name: ref.name } }, seed)
-                        if (!found.success) throw new Error(found.error.join(', '))
-                        leaves = found[seed]
-                        if (leaves.length > 1) throw new Error(`Conflicting structural identity: ${seed}/${ref.name}`)
-                    }
+                    leaves = await this.#executeTree(entry, { operation: 'retrieve', uuid: primary, seed, logicalSeeds: seeds, request: { query: { name: ref.name } } })
+                    if (leaves.length > 1) throw new Error(`Conflicting structural identity: ${seed}/${ref.name}`)
                 } else if (!ref) {
                     const found = await this.#run(entry, { uuid: primary, seeds, indexDefinitions }, { execute: `${seed}.read`, filter: { query: {}, limit: 0 } })
                     if (!found.success) throw new Error(found.error.join(', '))

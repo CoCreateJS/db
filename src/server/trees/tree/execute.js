@@ -370,7 +370,7 @@ export default async function execute(request = {}, payload = request, readSourc
 }
 
 /** UUID requests stay direct; planned queries arrive fully selected and paginated. */
-async function find(tree, { seed, request, scope, uuid, query = {}, predicates, filter = { limit: 0 }, activity, visit, stop = () => false, countMatches = false, residentChecked = false }) {
+export async function find(tree, { seed, request, scope, uuid, query = {}, predicates, filter = { limit: 0 }, activity, visit, stop = () => false, countMatches = false, residentChecked = false }) {
     if (uuid) {
         const leaf = await retrieveIdentity(tree, seed, { uuid })
         if (!leaf) return 0
