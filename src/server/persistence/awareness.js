@@ -41,7 +41,7 @@ async function awarenessLocations(execute, { organizationId, kind, seed, uuid })
     const result = await execute({
         execute: 'db.object.read', organizationId, ...awarenessAddress,
         array: { name: awarenessArray({ kind }) },
-        filter: { query: { seed, resourceId: uuid, kind }, limit: 0 }
+        filter: { query: { seed, kind, ...(uuid === undefined ? {} : { resourceId: uuid }) }, limit: 0 }
     })
     if (!result?.success) throw new Error(result?.error?.join?.(', ') || 'Awareness query failed')
     return result.object ?? []
@@ -50,10 +50,15 @@ async function awarenessLocations(execute, { organizationId, kind, seed, uuid })
 export async function isUnique(context, request, unique) {
     const { awarenessExecute: execute, awarenessServer: server } = context
     const { organizationId, seed, uuid } = request
-    const locations = await awarenessLocations(execute, { organizationId, kind: 'branch', seed, uuid })
+    const locations = await awarenessLocations(execute, { organizationId, kind: 'branch', seed })
+    const targets = new Set()
     const responses = []
     for (const location of locations) {
         if (location.serverId == null) continue
+        if (String(location.serverId) === String(server.id) && String(location.workerId ?? 1) === String(server.workerId ?? 1)) continue
+        const target = JSON.stringify([location.clusterId, location.serverId, location.workerId])
+        if (targets.has(target)) continue
+        targets.add(target)
         responses.push(server.send({
             execute: 'db.unique', organizationId, branch: uuid, seed, unique, exclude: request.exclude,
             server: location.serverId,
