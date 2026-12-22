@@ -37,6 +37,33 @@ export async function dbAwareness(execute, server, request) {
     return result
 }
 
+async function awarenessLocations(execute, { organizationId, kind, seed, uuid }) {
+    const result = await execute({
+        execute: 'db.object.read', organizationId, ...awarenessAddress,
+        array: { name: awarenessArray({ kind }) },
+        filter: { query: { seed, resourceId: uuid, kind }, limit: 0 }
+    })
+    if (!result?.success) throw new Error(result?.error?.join?.(', ') || 'Awareness query failed')
+    return result.object ?? []
+}
+
+export async function isUnique(context, request, unique) {
+    const { awarenessExecute: execute, awarenessServer: server } = context
+    const { organizationId, seed, uuid } = request
+    const locations = await awarenessLocations(execute, { organizationId, kind: 'branch', seed, uuid })
+    const responses = []
+    for (const location of locations) {
+        if (location.serverId == null) continue
+        responses.push(server.send({
+            execute: 'db.unique', organizationId, branch: uuid, seed, unique,
+            server: location.serverId,
+            ...(location.clusterId == null ? {} : { cluster: location.clusterId }),
+            ...(location.workerId == null ? {} : { worker: location.workerId })
+        }))
+    }
+    return Promise.all(responses)
+}
+
 // Discover peers through ordinary CRUD without resolving a separate identity registry.
 async function acquireAwareness(context, request) {
     const execute = context.awarenessExecute
@@ -47,12 +74,7 @@ async function acquireAwareness(context, request) {
     const payload = { execute: 'db.persistence.read', organizationId, kind, seed, uuid, localOnly: true }
     if (!isSharedHierarchyRead(request) && !isAwarenessResource(request) && typeof execute === 'function' && server.id != null) {
         try {
-            const result = await execute({
-                execute: 'db.object.read', organizationId, ...awarenessAddress,
-                array: { name: array },
-                        filter: { query: { seed, resourceId: uuid, kind }, limit: 0 }
-            })
-            for (const location of result?.success ? result.object ?? [] : []) {
+            for (const location of await awarenessLocations(execute, request)) {
                 if (location.serverId == null || String(location.serverId) === String(server.id)) continue
                 try {
                     const response = await server.send({
