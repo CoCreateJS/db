@@ -247,7 +247,7 @@ export default async function execute(request = {}, payload = request, readSourc
             }
             const plan = await tree.planner(scope, filterQuery, filter)
             plan.mutating = !request.execute.endsWith('.read')
-            plan.countMatches = true
+            plan.countMatches = filter.count !== false
             let matched = 0
             // The query iterator already filters, deduplicates and paginates.
             for await (const leaf of tree.getLeaves(plan, activity)) {
