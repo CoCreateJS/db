@@ -136,10 +136,19 @@ export default async function execute(request = {}, payload = request, readSourc
         const global = replay ? undefined : request.$update
         if (replay && (filter || request.upsert || input.some(value => !isRecord(value) || typeof value.uuid !== 'string' || !value.uuid)))
             throw new Error('Mutation replay requires UUIDs without filters or upsert')
+        let residentChecked = false
         if (operation === 'read' && !filter && isRecord(input)) {
             const ref = identity(seed, input)
-            const leaf = ref?.uuid ? await tree.leaves.get(ref.uuid)
-                : ref?.query ? tree.residentLeaves(seed).find(leaf => leaf.name === ref.query.name) : undefined
+            let leaf
+            if (ref?.uuid) leaf = await tree.leaves.get(ref.uuid)
+            else if (ref?.query) {
+                residentChecked = true
+                for (const candidate of tree.residentLeaves(seed)) {
+                    if (candidate.name !== ref.query.name) continue
+                    leaf = candidate
+                    break
+                }
+            }
             if (leaf && tree.matchesSeed(seed, leaf)) {
                 const object = await readObject(leaf, filter, payload)
                 if (object) output.push(project ? project(object) : object)
@@ -308,6 +317,7 @@ export default async function execute(request = {}, payload = request, readSourc
                     seed, request, scope, uuid: ref.uuid, query: filterQuery, activity,
                     predicates: [...(ref.query ? [ref.query] : []), ...(filter ? [filterQuery] : [])],
                     filter: { ...filter, index: 0, startingIndex: 0, limit: 0 },
+                    residentChecked,
                     visit: leaf => operate(leaf, value), stop: () => stopped && !filter
                 })
                 if (stopped && !filter) break
@@ -358,7 +368,7 @@ export default async function execute(request = {}, payload = request, readSourc
 }
 
 /** UUID requests stay direct; planned queries arrive fully selected and paginated. */
-async function find(tree, { seed, request, scope, uuid, query = {}, predicates, filter = { limit: 0 }, activity, visit, stop = () => false, countMatches = false }) {
+async function find(tree, { seed, request, scope, uuid, query = {}, predicates, filter = { limit: 0 }, activity, visit, stop = () => false, countMatches = false, residentChecked = false }) {
     if (uuid) {
         const leaf = await tree.leaves.get(uuid)
         if (!leaf || !tree.matchesSeed(seed, leaf)) return 0
@@ -372,7 +382,7 @@ async function find(tree, { seed, request, scope, uuid, query = {}, predicates, 
     const exactName = seed !== 'object' && !request.filter && predicates?.length === 1 &&
         Object.keys(predicates[0]).length === 1 && typeof predicates[0].name === 'string'
     const seen = new Set()
-    if (request.execute.endsWith('.read') && (!request.filter ||
+    if (!residentChecked && request.execute.endsWith('.read') && (!request.filter ||
         filter.limit === 0 && !(filter.startingIndex ?? filter.index ?? 0) &&
         !Object.keys(predicate).length && filter.search == null && filter.key == null) &&
         !filter.sort?.length && filter.group == null && filter.evaluate === undefined) {

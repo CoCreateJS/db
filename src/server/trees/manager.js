@@ -496,11 +496,9 @@ export async function createManager({ db, owner, branch = db.config.branch, root
         return leaves
     }
     return { create, createMany, getLeaf, hasLeaf, awaitIndex,
-        residentLeaves: seed => {
-            const result = []
+        *residentLeaves(seed) {
             if (structural(seed)) for (const leaf of Map.prototype.values.call(db.leaves))
-                if (leaf._tree === seed && !deleted.has(leaf.uuid)) result.push(leaf)
-            return result
+                if (leaf._tree === seed && !deleted.has(leaf.uuid)) yield leaf
         },
         matchesSeed: (target, leaf) => belongs(leaf) && leaf._tree === target,
         visitRange, visitRanges, visitLeaves, getLeaves: getLeaves.bind(db), remove,
