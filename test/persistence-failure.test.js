@@ -258,13 +258,17 @@ test('runtime reporting exposes identifiers only and terminal failure disables h
     })
     try {
         const request = { operation: 'write', kind: 'leaf', organizationId: 'org-id', seed: 'seed-id',
-            uuid: 'leaf-id', data: 'PRIVATE DOCUMENT CONTENT' }
+            uuid: 'leaf-id', data: 'PRIVATE DOCUMENT CONTENT', token: 'PRIVATE TOKEN',
+            object: { secret: 'PRIVATE OBJECT' } }
         assert.equal((await runtime.persistence.execute(request)).accepted, false)
         assert.deepEqual(reports[0], ['error', 'injected archive failure', {
             organizationId: 'org-id', seed: 'seed-id', kind: 'leaf', uuid: 'leaf-id', operation: 'write'
         }])
         assert.deepEqual(Object.keys(reports[1][2]).sort(), ['kind', 'operation', 'organizationId', 'seed', 'uuid'])
-        assert.equal(JSON.stringify(reports).includes('PRIVATE DOCUMENT CONTENT'), false)
+        const serializedReports = JSON.stringify(reports)
+        assert.equal(serializedReports.includes('PRIVATE DOCUMENT CONTENT'), false)
+        assert.equal(serializedReports.includes('PRIVATE TOKEN'), false)
+        assert.equal(serializedReports.includes('PRIVATE OBJECT'), false)
 
         await assert.rejects(runtime.persistence.execute({ ...request, uuid: 'terminal-id' }))
         await Promise.resolve()
@@ -273,6 +277,63 @@ test('runtime reporting exposes identifiers only and terminal failure disables h
         assert.equal(reports.length, 4)
         assert.equal(JSON.stringify(reports).includes('PRIVATE DOCUMENT CONTENT'), false)
     } finally {
+        restore()
+        try { await runtime.trees.close() } catch {}
+        try { await runtime.persistence.idle() } catch {}
+    }
+})
+
+test('custom callbacks and console fallback receive only safe errors and allowlisted metadata', async t => {
+    const directory = await mkdtemp(join(tmpdir(), 'cocreate-error-report-sinks-'))
+    t.after(() => rm(directory, { recursive: true, force: true }))
+    const callbackReports = [], escalations = []
+    const server = { state: { execute: request => { escalations.push(request); return Promise.resolve() } } }
+    const db = await DB.init(server, { prompt: false, config: { persistence: { path: directory } },
+        onError: (error, metadata) => { callbackReports.push({ error, metadata }); throw new Error('callback failure') } })
+    const runtime = databaseRuntimes.get(db)
+    let consoleReports = []
+    const originalConsoleError = console.error
+    const restore = await withWriteInjection(({ original, path, buffer, offset, length, position, handle }) => {
+        if (path.endsWith('/incoming')) {
+            const error = { toString() { throw new Error('PRIVATE ERROR STRING') } }
+            Object.defineProperty(error, 'message', { get() { throw new Error('PRIVATE ERROR MESSAGE') } })
+            throw error
+        }
+        return original.call(handle, buffer, offset, length, position)
+    })
+    try {
+        const request = { ...leaf('callback-resource', 'PRIVATE PAYLOAD'), token: 'PRIVATE TOKEN',
+            object: { secret: 'PRIVATE OBJECT' } }
+        assert.equal((await runtime.persistence.execute(request)).archived, true)
+        assert.ok(callbackReports[0].error instanceof Error)
+        assert.equal(callbackReports[0].error.message, 'Persistence operation failed')
+        assert.deepEqual(callbackReports[0].metadata, {
+            organizationId: 'org', seed: 'tree', kind: 'leaf', uuid: 'callback-resource', operation: 'write'
+        })
+        const callbackText = JSON.stringify(callbackReports)
+        for (const privateValue of ['PRIVATE PAYLOAD', 'PRIVATE TOKEN', 'PRIVATE OBJECT'])
+            assert.equal(callbackText.includes(privateValue), false)
+
+        // Trigger terminal failure; a throwing diagnostic callback must not block cordoning.
+        await assert.rejects(runtime.persistence.execute(leaf('terminal-callback', 'payload')))
+        await Promise.resolve()
+        assert.equal(runtime.config.harvest.enabled, false)
+        assert.deepEqual(escalations, [{ execute: 'state.cordon', value: true }])
+
+        const fallbackDb = await DB.init({}, { prompt: false, config: { persistence: { path: join(directory, 'fallback') } } })
+        const fallbackRuntime = databaseRuntimes.get(fallbackDb)
+        console.error = (...args) => consoleReports.push(args)
+        assert.equal((await fallbackRuntime.persistence.execute({ ...leaf('console-resource', 'PRIVATE CONSOLE PAYLOAD'),
+            token: 'PRIVATE CONSOLE TOKEN' })).archived, true)
+        assert.equal(consoleReports[0][0], 'Persistence operation failed')
+        assert.deepEqual(consoleReports[0][1], {
+            organizationId: 'org', seed: 'tree', kind: 'leaf', uuid: 'console-resource', operation: 'write'
+        })
+        assert.equal(JSON.stringify(consoleReports).includes('PRIVATE CONSOLE'), false)
+        try { await fallbackRuntime.trees.close() } catch {}
+        try { await fallbackRuntime.persistence.idle() } catch {}
+    } finally {
+        console.error = originalConsoleError
         restore()
         try { await runtime.trees.close() } catch {}
         try { await runtime.persistence.idle() } catch {}

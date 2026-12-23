@@ -69,21 +69,33 @@ async function createRuntime(server = {}, options = {}) {
     if (!persistence && configured !== false) {
         const reportPersistenceError = (error, request) => {
             const metadata = {}
-            for (const key of ['organizationId', 'seed', 'kind', 'uuid', 'operation'])
-                if (request?.[key] !== undefined) metadata[key] = request[key]
-            const message = error?.message ?? String(error)
+            for (const key of ['organizationId', 'seed', 'kind', 'uuid', 'operation']) {
+                try {
+                    const value = request?.[key]
+                    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean')
+                        metadata[key] = value
+                } catch {}
+            }
+            let message = 'Persistence operation failed'
             try {
-                if (typeof server.log === 'function') server.log('error', message, metadata)
-                else (options.onError ?? console.error)(error)
+                const value = typeof error === 'string' ? error : error?.message
+                if (typeof value === 'string') message = value
+            } catch {}
+            try {
+                let result
+                if (options.onError) {
+                    result = options.onError(new Error(message), metadata)
+                } else if (typeof server.log === 'function') result = server.log('error', message, metadata)
+                else result = console.error(message, metadata)
+                result?.catch?.(() => {})
             } catch {}
         }
         persistence = await initializePersistence({
             directory: path,
-            onError: options.onError ?? reportPersistenceError,
+            onError: reportPersistenceError,
             onFailure: (error, request) => {
                 config.harvest.enabled = false
-                if (options.onError) options.onError(error, request)
-                else reportPersistenceError(error, request)
+                reportPersistenceError(error, request)
                 try {
                     const escalation = server.state?.execute?.({ execute: 'state.cordon', value: true })
                     escalation?.catch?.(() => {})
