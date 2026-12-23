@@ -36,9 +36,9 @@ export async function init(options = {}) {
     async function transfer(request) {
         let count = 0, selected = false
         for await (const destination of destinations(request)) {
+            if (!selected && request.operation !== 'sync') await idle()
             selected = true
             if (request.operation === 'export') {
-                await idle()
                 const result = await exportResources(request, {
                     list: resource => disk.list({ ...resource, path: request.path }),
                     execute: resource => disk.execute({ ...resource, path: request.path }),
@@ -60,7 +60,6 @@ export async function init(options = {}) {
                 })
                 count += result.count
             } else {
-                await idle()
                 const result = await importResources(request, {
                     list: resource => destination.execute(resource),
                     read: resource => destination.execute(resource),
