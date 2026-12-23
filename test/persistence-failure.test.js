@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { open, mkdtemp, readFile, rm } from 'node:fs/promises'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { readlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -113,6 +115,62 @@ test('concurrent workers append complete records and a later archive repairs onl
     }
 })
 
+test('worker termination during archive preserves prior records and makes the next attempt fail boundedly', async t => {
+    const directory = await mkdtemp(join(tmpdir(), 'cocreate-error-log-worker-exit-'))
+    t.after(() => rm(directory, { recursive: true, force: true }))
+    const restore = await withWriteInjection(({ original, path, buffer, offset, length, position, handle }) => {
+        if (path.endsWith('/incoming')) throw new Error('injected incoming failure')
+        return original.call(handle, buffer, offset, length, position)
+    })
+    try {
+        const first = await init({ directory, workerId: 8, onError() {} })
+        assert.equal((await first.execute(leaf('preserved-before-exit', 'payload-prior'))).archived, true)
+    } finally { restore() }
+    const originalArchive = await readFile(join(directory, 'error.log'))
+    const moduleURL = new URL('../src/server/persistence/index.js', import.meta.url).href
+    const source = `
+        import { open } from 'node:fs/promises';
+        import { readlinkSync } from 'node:fs';
+        import { init } from ${JSON.stringify(moduleURL)};
+        const probe = await open(process.env.OPLOG_DIR + '/probe', 'w+');
+        const prototype = Object.getPrototypeOf(probe), write = prototype.write;
+        await probe.close();
+        prototype.write = function (...args) {
+            const path = readlinkSync('/proc/self/fd/' + this.fd);
+            if (path.endsWith('/incoming')) throw new Error('injected incoming failure');
+            if (path.endsWith('/error.log')) {
+                return write.call(this, args[0], args[1], Math.max(1, Math.floor(args[2] / 2)), args[3])
+                    .then(() => process.exit(0));
+            }
+            return write.apply(this, args);
+        };
+        const persistence = await init({ directory: process.env.OPLOG_DIR, workerId: 9, onError() {} });
+        await persistence.execute({ ...${JSON.stringify(leaf('terminated-during-archive', 'payload-lost'))} });
+        process.exit(2);
+    `
+    const child = spawn(process.execPath, ['--input-type=module', '-e', source], {
+        env: { ...process.env, OPLOG_DIR: directory }, stdio: 'ignore'
+    })
+    const [code] = await once(child, 'exit')
+    assert.equal(code, 0)
+    const afterExit = await readFile(join(directory, 'error.log'))
+    assert.deepEqual(afterExit.subarray(0, originalArchive.length), originalArchive)
+    assert.throws(() => records(afterExit), /complete oplog record/)
+
+    const nextWorker = await init({ directory, workerId: 10, onError() {} })
+    const retry = await withWriteInjection(({ path }) => {
+        if (path.endsWith('/incoming')) throw new Error('injected next-worker failure')
+        throw new Error('unexpected file write')
+    })
+    try {
+        const start = Date.now()
+        const next = await nextWorker.execute(leaf('after-worker-exit', 'payload-next'))
+        assert.equal(next.archived, false)
+        assert.ok(Date.now() - start >= 400, 'stale lock wait is bounded')
+    } finally { retry() }
+    assert.deepEqual((await readFile(join(directory, 'error.log'))).subarray(0, originalArchive.length), originalArchive)
+})
+
 test('a failed archive is retried once after the next item succeeds and is reported if abandoned', async t => {
     const directory = await mkdtemp(join(tmpdir(), 'cocreate-error-log-retry-'))
     t.after(() => rm(directory, { recursive: true, force: true }))
@@ -133,6 +191,7 @@ test('a failed archive is retried once after the next item succeeds and is repor
         failIncoming = false
         const next = await persistence.execute(leaf('next-item', 'payload-next'))
         assert.equal(next.accepted, true)
+        assert.equal(await persistence.execute({ ...leaf('next-item'), operation: 'read' }), 'payload-next')
         assert.equal(reports.length, 3, 'the failed final archive attempt is reported once')
         assert.equal(reports[2].request.uuid, 'retained')
         assert.match(reports[2].message, /Abandoning retained oplog record/)

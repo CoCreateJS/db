@@ -188,7 +188,7 @@ function createStorage(access, {
                     state.failedRecord = undefined
                 }
                 catch (archiveError) {
-                    state.failedRecord = { bytes: archiveBytes, request, error: archiveError }
+                    state.failedRecord = { bytes: archiveBytes, request }
                     onError(archiveError, request)
                 }
                 if (state.appendFailed) throw error
@@ -198,7 +198,7 @@ function createStorage(access, {
                 return undefined
             }
         } catch (error) {
-            state.failedRecord ??= { bytes, request, error }
+            state.failedRecord ??= { bytes, request }
             throw error
         }
     }
@@ -218,7 +218,6 @@ function createStorage(access, {
         const log = await appendBytes(state, request, bytes)
         if (!log) return { accepted: false, archived: !state.failedRecord }
         state.appendFailed = false
-        if (state.failedRecord) await retryFailedRecord(state)
         const record = { request, path, log, start: log.length, length: bytes.length,
             dataStart: log.length + 9 + bytes.readUInt32LE(1), dataLength: data.length, invalidated: false }
         log.array.push(record)
@@ -226,6 +225,7 @@ function createStorage(access, {
         state.latest.set(path, record)
         await invalidate(previous)
         schedule(state)
+        if (state.failedRecord) await retryFailedRecord(state)
         return { accepted: true, superseded: !!previous }
     }
     async function rotate(state) {
