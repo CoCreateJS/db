@@ -60,7 +60,7 @@ export function reconcile(local, external, resource) {
 
 // Reuse export traversal over the union of materialized resource identifiers.
 export async function syncResources(request, { list, listExternal, execute, read, write, writeLocal }) {
-    return exportResources({ ...request, operation: 'sync' }, {
+    return exportResources(request, {
         async *list(resource) {
             const seen = new Set()
             for await (const uuid of listResources(list, resource)) {
