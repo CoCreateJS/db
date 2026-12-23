@@ -477,6 +477,8 @@ class DB {
             const object = request?.object
             let organizationId = request?.organizationId ?? object?.organizationId ??
                 (Array.isArray(object) ? object.find(item => item?.organizationId)?.organizationId : undefined)
+            if (!organizationId && !request.host)
+                organizationId = this.#platformOrganizationUuid
             if (!request.host && organizationId === this.#platformOrganizationUuid && this.#server.host)
                 request.host = this.#server.host
             const host = request.host
@@ -484,8 +486,6 @@ class DB {
                 matchesHostname(host, this.#server.host)) {
                 organizationId = this.#platformOrganizationUuid
             }
-            if (!organizationId && !host)
-                organizationId = this.#platformOrganizationUuid
 
             if (host && this.#platformOrganizationUuid) {
                 const resolved = await this.getOrganizationId({ host })
