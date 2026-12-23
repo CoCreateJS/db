@@ -25,19 +25,19 @@ export async function* listResources(list, resource) {
 
 async function eachConcurrent(values, visit) {
     const iterator = values[Symbol.asyncIterator]?.() ?? values[Symbol.iterator]()
-    let failed
+    let failure
     async function run() {
-        while (!failed) {
+        while (!failure) {
             let next
             try { next = await iterator.next() }
-            catch (error) { failed ??= error; return }
-            if (next.done || failed) return
+            catch (error) { failure ??= { reason: error }; return }
+            if (next.done || failure) return
             try { await visit(next.value) }
-            catch (error) { failed ??= error; return }
+            catch (error) { failure ??= { reason: error }; return }
         }
     }
     await Promise.all(Array.from({ length: concurrency }, run))
-    if (failed) throw failed
+    if (failure) throw failure.reason
 }
 
 export async function visitResources(request, list, visit) {

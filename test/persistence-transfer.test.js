@@ -90,6 +90,20 @@ test('transfer failures propagate after at most four in-flight resources', async
     assert.ok(started <= 4)
 })
 
+test('transfer concurrency preserves falsy rejection reasons', async () => {
+    for (const failure of [undefined, null, 0, false]) {
+        let rejected = false, reason
+        try {
+            await visitResources(request, async resource => resource.kind === 'seed' ? ['tree'] :
+                resource.kind === 'leaf' ? ['leaf-0', 'leaf-1'] : [], async resource => {
+                if (resource.uuid === 'leaf-0') throw failure
+            })
+        } catch (error) { rejected = true; reason = error }
+        assert.equal(rejected, true)
+        assert.equal(reason, failure)
+    }
+})
+
 test('empty whole DB completes without transfers', async () => {
     let transfers = 0
     const result = await exportResources({}, { list: async () => [], execute: async () => { throw Error('unexpected read') }, write: async () => transfers++ })
