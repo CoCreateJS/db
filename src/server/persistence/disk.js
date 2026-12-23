@@ -377,7 +377,7 @@ function validateShape({ operation, kind, uuid } = {}) {
     if (!operations.has(operation)) throw new Error(`Unsupported disk operation: ${operation}`)
 
     const directoryOperation = operation === 'list' || operation === 'clear'
-    if (operation === 'list' && ['seed', 'branch', 'root', 'leaf'].includes(kind)) return { directoryOperation: false, kind }
+    if (operation === 'list' && ['organization', 'seed', 'branch', 'root', 'leaf'].includes(kind)) return { directoryOperation: false, kind }
     const expectedKind = directoryOperation ? 'directory' : 'file'
     if (directoryOperation ? kind !== expectedKind : !fileKinds.has(kind)) throw new Error(`Disk ${operation} requires kind "${expectedKind}"`)
     if (!directoryOperation && kind !== 'file' && kind !== 'seeds' && (typeof uuid !== 'string' || !uuid))
@@ -394,6 +394,7 @@ export function persistencePath(request) {
     if (organizationId !== undefined && (typeof organizationId !== 'string' || !organizationId))
         throw new TypeError('Disk organizationId must be a non-empty string')
     const organization = organizationId === undefined ? '' : `${encodeComponent(organizationId)}/`
+    if (operation === 'list' && kind === 'organization') return ''
     if (operation === 'list' && kind === 'seed') return organization
     if (kind === 'seeds') return `${organization}seeds.json`
     if (typeof seed !== 'string' || !seed) throw new TypeError('Disk seed, root, branch and leaf requests require seed')
@@ -444,10 +445,10 @@ export async function initDisk(options, onMaterialized) {
         const path = resolvePath({ ...request, operation: 'list' })
         try {
                 for await (const entry of await opendir(path)) {
-                    if (request.kind === 'seed') {
+                    if (request.kind === 'seed' || request.kind === 'organization') {
                         if (!entry.isDirectory() || entry.name === 'log') continue
                         try {
-                            if (!(await stat(join(path, entry.name, 'seed.json'))).isFile()) continue
+                            if (!(await stat(join(path, entry.name, request.kind === 'organization' ? 'seeds.json' : 'seed.json'))).isFile()) continue
                         } catch (error) { if (isMissingDiskError(error)) continue; throw error }
                         yield decodeURIComponent(entry.name)
                     } else if (entry.isFile() && entry.name.endsWith('.json')) {
