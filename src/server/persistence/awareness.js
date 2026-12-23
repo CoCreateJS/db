@@ -1,4 +1,4 @@
-const awarenessArrays = ['seeds', 'seed', 'branch', 'leaf']
+const awarenessArrays = ['sprouts', 'sprout', 'branch', 'leaf']
 const awarenessArray = ({ kind }) => awarenessArrays.includes(kind) ? kind : undefined
 
 const awarenessAddress = Object.freeze({ storage: 'system', database: 'awareness' })
@@ -10,7 +10,7 @@ function isAwarenessResource({ seeds }) {
 
 // Resolving awareness itself traverses the shared top-level hierarchy.
 function isSharedHierarchyRead({ operation, seeds, kind }) {
-    return operation === 'read' && (kind === 'seeds' || (seeds && Object.keys(seeds).length === 0))
+    return operation === 'read' && (kind === 'sprouts' || (seeds && Object.keys(seeds).length === 0))
 }
 
 export async function dbAwareness(execute, server, request) {

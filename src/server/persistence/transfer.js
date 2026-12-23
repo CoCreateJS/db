@@ -47,11 +47,11 @@ export async function visitResources(request, list, visit) {
     for await (const organizationId of organizations) {
         if (typeof organizationId !== 'string' || !organizationId)
             throw new TypeError('Persistence transfer requires organizationId')
-        await visit({ organizationId, kind: 'seeds', seed: organizationId, uuid: organizationId })
-        const seeds = request.seed === undefined ? listResources(list, { organizationId, kind: 'seed' }) :
+        await visit({ organizationId, kind: 'sprouts', seed: organizationId, uuid: organizationId })
+        const seeds = request.seed === undefined ? listResources(list, { organizationId, kind: 'sprout' }) :
             Array.isArray(request.seed) ? request.seed : [request.seed]
         for await (const seed of seeds) {
-            await visit({ organizationId, seed, kind: 'seed', uuid: seed })
+            await visit({ organizationId, seed, kind: 'sprout', uuid: seed })
             for (const kind of ['root', 'branch', 'leaf'])
                 await eachConcurrent(listResources(list, { organizationId, seed, kind }), uuid =>
                     visit({ organizationId, seed, kind, uuid }))

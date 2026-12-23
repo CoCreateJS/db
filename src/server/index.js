@@ -450,14 +450,14 @@ class DB {
                 const resource = { operation, organizationId, kind, seed, uuid, path: this.#treeOptions.path, localOnly: true,
                     ...(cursor === undefined ? {} : { cursor }), ...(limit === undefined ? {} : { limit }) }
                 if (operation === 'list') {
-                    if (!['organization', 'seed', 'branch', 'root', 'leaf'].includes(kind)) throw new Error('Unsupported persistence list kind')
-                } else if (!['seeds', 'seed', 'branch', 'root', 'leaf'].includes(kind)) {
+                    if (!['organization', 'sprout', 'branch', 'root', 'leaf'].includes(kind)) throw new Error('Unsupported persistence list kind')
+                } else if (!['sprouts', 'sprout', 'branch', 'root', 'leaf'].includes(kind)) {
                     throw new Error('Unsupported persistence resource kind')
                 }
-                if (kind === 'seeds') {
+                if (kind === 'sprouts') {
                     resource.seed = organizationId
                     resource.uuid = organizationId
-                } else if (kind === 'seed') {
+                } else if (kind === 'sprout') {
                     resource.uuid = uuid ?? seed
                 }
                 if (operation === 'write') {

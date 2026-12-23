@@ -113,12 +113,12 @@ hands serialized Leaf, Branch and Root requests to Persistence through
 logs and materialization. DB does not retain storage queues or completion
 callbacks. Memory acknowledgement is not a crash-durability guarantee.
 
-Organization `seeds` and engine `seed`, `root`, `branch` and `leaf` writes are owned by the
+Organization `sprouts` and Tree `sprout`, `root`, `branch` and `leaf` writes are owned by the
 local DB instance. Disk namespace selection remains the adapter/composer
 responsibility; shared-disk coordination is outside this change. The UUID layout under an encoded organization is:
 
-- `seeds.json` (`seeds`): organization Seed definitions, stored directly.
-- `<seed UUID>/seed.json` (`seed`): Tree metadata and index references.
+- `sprouts.json` (`seeds`): organization Seed definitions, stored directly.
+- `<seed UUID>/sprout.json` (`seed`): Tree metadata and index references.
 - `<seed UUID>/root/<uuid>.json` (`root`): field/type index Root directories.
 - `<seed UUID>/branch/<index UUID>.json` (`branch`): index pages.
 - `<seed UUID>/leaf/<hex encoded leaf UUID>.json` (`leaf`): payloads.

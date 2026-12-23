@@ -86,3 +86,26 @@ test('Root directory persistence writes do not create Awareness records', async 
     assert.equal(result, undefined)
     assert.equal(attempts, 0)
 })
+
+test('Awareness registers and retrieves both Sprout resource kinds', async () => {
+    const registered = []
+    const awarenessExecute = async request => {
+        registered.push(request)
+        return { success: true, object: [{ serverId: 'peer', workerId: 3, clusterId: 'cluster' }] }
+    }
+    const server = { id: 'local', host: 'local.example', send: async request => ({ success: true, data: JSON.stringify(request) }) }
+    for (const [kind, array] of [['sprouts', 'sprouts'], ['sprout', 'sprout']]) {
+        const request = { operation: 'write', kind, organizationId: 'org', seed: 'tree', uuid: kind === 'sprouts' ? 'org' : 'tree', path: '/db' }
+        const result = await dbAwareness(awarenessExecute, server, request)
+        assert.equal(result.success, true)
+        assert.equal(registered.at(-1).array.name, array)
+        const awareness = initAwareness({ server, awarenessExecute })
+        const value = await awareness.acquire({ ...request, operation: 'read' })
+        const remote = JSON.parse(value)
+        assert.equal(remote.kind, kind)
+        if (kind === 'sprout') {
+            assert.equal(remote.server, 'peer')
+            assert.equal(remote.worker, 3)
+        } else assert.equal(remote.host, server.host)
+    }
+})

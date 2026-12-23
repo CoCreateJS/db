@@ -36,14 +36,14 @@ test('explicit superseded/cancelled results stay separate from actual file compl
     assert.equal(rows.branch.filesystemWritePayloadBytesCompleted, 512)
 })
 
-test('seed metadata and index root accounting remain independent', () => {
+test('Sprout metadata and index root accounting remain independent', () => {
     const rows = writeAccounting({
-        submittedRequestsByKind: { 'root.write': 5, 'seeds.write': 2 },
-        submittedWriteBytesByKind: { 'root.write': 500, 'seeds.write': 200 }
+        submittedRequestsByKind: { 'root.write': 5, 'sprouts.write': 2 },
+        submittedWriteBytesByKind: { 'root.write': 500, 'sprouts.write': 200 }
     }, { 'root.writeFile': { startedCalls: 5, completedCalls: 5, payloadBytesCompleted: 500 },
-        'seeds.writeFile': { startedCalls: 2, completedCalls: 2, payloadBytesCompleted: 200 } })
+        'sprouts.writeFile': { startedCalls: 2, completedCalls: 2, payloadBytesCompleted: 200 } })
     assert.equal(rows.root.submittedWriteRequests, 5)
-    assert.equal(rows.seeds.submittedWriteRequests, 2)
+    assert.equal(rows.sprouts.submittedWriteRequests, 2)
     assert.equal(rows.root.filesystemWritesCompleted, 5)
-    assert.equal(rows.seeds.filesystemWritesCompleted, 2)
+    assert.equal(rows.sprouts.filesystemWritesCompleted, 2)
 })

@@ -23,8 +23,8 @@ export class MemoryDisk {
         const seed = request.seed
         request.path ??= kind === 'leaf' ? leafPath(request.uuid, request.organizationId, seed) :
             kind === 'branch' || kind === 'root' ? `${request.organizationId ?? ''}/${seed ?? ''}/${kind}/${request.uuid}` :
-            kind === 'seed' ? `${request.organizationId ?? ''}/${seed ?? ''}/seed.json` :
-            kind === 'seeds' ? `${request.organizationId ?? ''}/seeds.json` : undefined
+            kind === 'sprout' ? `${request.organizationId ?? ''}/${seed ?? ''}/sprout.json` :
+            kind === 'sprouts' ? `${request.organizationId ?? ''}/sprouts.json` : undefined
         this.events.push(`${kind}-${operation}`)
         if (operation === 'read') {
             const source = this.files.get(key)
@@ -37,7 +37,7 @@ export class MemoryDisk {
         if (operation === 'write') {
             const value = request.data
             let data = value
-            if (value && typeof value === 'object' && ['seeds', 'seed', 'root', 'branch', 'leaf'].includes(kind) && !ArrayBuffer.isView(value) && !(value instanceof ArrayBuffer)) {
+            if (value && typeof value === 'object' && ['sprouts', 'sprout', 'root', 'branch', 'leaf'].includes(kind) && !ArrayBuffer.isView(value) && !(value instanceof ArrayBuffer)) {
                 data = JSON.stringify(typeof value.getData === 'function' ? await value.getData() : value)
                 const bytes = Buffer.byteLength(data)
                 if (typeof value.setBytes === 'function') value.setBytes(bytes)

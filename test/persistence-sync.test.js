@@ -101,7 +101,7 @@ test('sync selects complete structural resources by timestamp in either directio
     const log = t.mock.method(console, 'error', () => {})
     const a = JSON.stringify({ created: { on: 100 }, length: 1, entries: [[1, ['a']]] })
     const b = JSON.stringify({ created: { on: 100 }, updated: { on: 200 }, length: 2, branches: [{ uuid: 'b' }] })
-    for (const kind of ['seeds', 'seed', 'root', 'branch']) {
+    for (const kind of ['sprouts', 'sprout', 'root', 'branch']) {
         const target = { ...resource, kind }
         assertChanges(reconcile(a, b, target), { local: b })
         assertChanges(reconcile(b, a, target), { external: b })

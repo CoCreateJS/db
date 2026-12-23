@@ -7,10 +7,10 @@ import { hasListResult } from '../src/server/persistence/storage.js'
 
 const request = { organizationId: 'org' }
 async function* list({ kind }) {
-    const values = { organization: ['org'], seed: ['tree'], root: ['directory'], branch: ['b'], leaf: ['l'] }
+    const values = { organization: ['org'], sprout: ['tree'], root: ['directory'], branch: ['b'], leaf: ['l'] }
     yield* values[kind] ?? []
 }
-const expected = ['seeds', 'seed', 'root', 'branch', 'leaf']
+const expected = ['sprouts', 'sprout', 'root', 'branch', 'leaf']
 
 test('list result detection accepts arrays and non-empty provider pages', () => {
     assert.equal(hasListResult([]), false)
@@ -47,7 +47,7 @@ test('import preserves native identities and stops on rejected writes', async ()
 
 test('whole DB traversal consumes provider pages without buffering inventories and caps transfers at four', async () => {
     const organizations = ['org-a', 'org-b', 'org-c']
-    const ids = { seed: ['tree'], root: ['root'], branch: ['branch-a', 'branch-b'], leaf: Array.from({ length: 300 }, (_, i) => `leaf-${i}`) }
+    const ids = { sprout: ['tree'], root: ['root'], branch: ['branch-a', 'branch-b'], leaf: Array.from({ length: 300 }, (_, i) => `leaf-${i}`) }
     const calls = []
     async function listPages(request) {
         calls.push(request)
@@ -72,15 +72,15 @@ test('single-organization scope does not enumerate organizations', async () => {
     const seen = []
     await visitResources({ organizationId: 'only' }, async request => {
         seen.push(request.kind)
-        return request.kind === 'seed' ? ['tree'] : []
+        return request.kind === 'sprout' ? ['tree'] : []
     }, async () => {})
-    assert.deepEqual(seen, ['seed', 'root', 'branch', 'leaf'])
+    assert.deepEqual(seen, ['sprout', 'root', 'branch', 'leaf'])
 })
 
 test('transfer failures propagate after at most four in-flight resources', async () => {
     let active = 0, peak = 0, started = 0
     await assert.rejects(visitResources(request, async resource => resource.kind === 'leaf' ?
-        Array.from({ length: 100 }, (_, i) => `leaf-${i}`) : resource.kind === 'seed' ? ['tree'] : [], async resource => {
+        Array.from({ length: 100 }, (_, i) => `leaf-${i}`) : resource.kind === 'sprout' ? ['tree'] : [], async resource => {
         active++; started++; peak = Math.max(peak, active)
         if (resource.uuid === 'leaf-0') { active--; throw new Error('provider write failed') }
         await new Promise(resolve => setTimeout(resolve, 20))
@@ -94,7 +94,7 @@ test('transfer concurrency preserves falsy rejection reasons', async () => {
     for (const failure of [undefined, null, 0, false]) {
         let rejected = false, reason
         try {
-            await visitResources(request, async resource => resource.kind === 'seed' ? ['tree'] :
+            await visitResources(request, async resource => resource.kind === 'sprout' ? ['tree'] :
                 resource.kind === 'leaf' ? ['leaf-0', 'leaf-1'] : [], async resource => {
                 if (resource.uuid === 'leaf-0') throw failure
             })
@@ -111,11 +111,11 @@ test('empty whole DB completes without transfers', async () => {
     assert.equal(transfers, 0)
 })
 
-test('empty organization transfers its native Seeds metadata and no child resources', async () => {
+test('empty organization transfers its organization Sprout and no child resources', async () => {
     const visited = []
     await visitResources({ organizationId: 'empty-org' }, async request => {
-        assert.equal(request.kind, 'seed')
+        assert.equal(request.kind, 'sprout')
         return []
     }, async resource => visited.push(resource))
-    assert.deepEqual(visited, [{ organizationId: 'empty-org', kind: 'seeds', seed: 'empty-org', uuid: 'empty-org' }])
+    assert.deepEqual(visited, [{ organizationId: 'empty-org', kind: 'sprouts', seed: 'empty-org', uuid: 'empty-org' }])
 })

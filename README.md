@@ -263,15 +263,15 @@ Import the standalone constructor with `import { Tree } from '@cocreate/db'`; co
 standalone Trees directly with `Tree.init()` options. Organization Tree configuration
 is an internal routing detail.
 DB sends logical resource identities and the configured storage scope; the
-adapter owns physical paths. The built-in filesystem backend stores organization Seed definitions in
-`<organization>/seeds.json`, Tree metadata in
-`<organization>/<seed>/seed.json`, index Root directories in
+adapter owns physical paths. The built-in filesystem backend stores the organization Sprout in
+`<organization>/sprouts.json`, each Tree Sprout in
+`<organization>/<seed>/sprout.json`, index Root directories in
 `<organization>/<seed>/root/<uuid>.json`, Branches in
 `<organization>/<seed>/branch/<uuid>.json`, and Leaves in
 `<organization>/<seed>/leaf/<hex-encoded-uuid>.json`. Cold leaf reads resolve
 the primary before accessing storage; UUID-only requests without the owning Seed
 may check multiple candidate primaries. There is no separate `trees/`
-directory. Existing canonical files from earlier layouts are not automatically migrated. Oplog recovery translates legacy queued records only; external providers must update their owner field, resource kinds and paths.
+directory. Existing Seed-named files are not automatically migrated. See [the one-time Seed-to-Sprout migration procedure](specifications/seed-to-sprout-migration.md) for local, external, Awareness and pending-oplog requirements.
 
 Each DB instance manages its own Trees and queues on its process's JavaScript thread. Separate worker processes provide parallelism across instances; DB adds no IPC execution layer. The host controls worker initialization and organization affinity. Physical filesystem layout and shared-disk strategies are handled by the persistence backend.
 

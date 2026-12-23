@@ -334,7 +334,7 @@ export class Trees {
 
     async initializeOrganization(entry, config, { path, treeOptions, guard } = {}) {
         const persistence = this.options.persistence ?? emptyPersistence
-        const stored = await persistence.execute({ operation: 'read', structured: true, kind: 'seeds', organizationId: entry.uuid, seed: entry.uuid, uuid: entry.uuid, path })
+        const stored = await persistence.execute({ operation: 'read', structured: true, kind: 'sprouts', organizationId: entry.uuid, seed: entry.uuid, uuid: entry.uuid, path })
         const restore = data => {
             const value = data.seeds
             entry.bytes = data.bytes
@@ -383,7 +383,7 @@ export class Trees {
 
     #save(entry, origin) {
         const persistence = this.options.persistence ?? emptyPersistence
-        const request = { operation: 'write', kind: 'seeds', organizationId: entry.uuid, seed: entry.uuid, uuid: entry.uuid, path: entry.path, data: entry, ...origin }
+        const request = { operation: 'write', kind: 'sprouts', organizationId: entry.uuid, seed: entry.uuid, uuid: entry.uuid, path: entry.path, data: entry, ...origin }
         persistence.execute(request)?.catch?.(() => {})
     }
 

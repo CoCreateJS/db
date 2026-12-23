@@ -49,7 +49,7 @@ export class Tree {
         this.uuid = options.uuid
         this.path = options.path ?? options.basePath ?? options.directory
         if (typeof this.uuid !== 'string' || !this.uuid) throw new TypeError('Tree.init requires a Seed UUID')
-        const stored = this.#persistence ? await this.persistence.execute({ operation: 'read', structured: true, kind: 'seed', organizationId: this.organizationId ?? this.uuid, seed: this.uuid, uuid: this.uuid, seeds: this.seeds, path: this.path }) : undefined
+        const stored = this.#persistence ? await this.persistence.execute({ operation: 'read', structured: true, kind: 'sprout', organizationId: this.organizationId ?? this.uuid, seed: this.uuid, uuid: this.uuid, seeds: this.seeds, path: this.path }) : undefined
         const config = stored === undefined ? structuredClone(options) : stored
         if (!isRecord(config) || !isRecord(config.seeds) || config.uuid !== this.uuid)
             throw new Error(`Invalid persisted tree configuration: ${this.uuid}`)

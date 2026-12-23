@@ -15,8 +15,8 @@ class NativeStore {
             const values = new Set()
             for (const key of this.records.keys()) {
                 const [organizationId, seed, kind, uuid] = key.split('/')
-                if (request.kind === 'organization' && kind === 'seeds') values.add(organizationId)
-                else if (request.kind === 'seed' && kind === 'seed' && organizationId === request.organizationId) values.add(uuid)
+                if (request.kind === 'organization' && kind === 'sprouts') values.add(organizationId)
+                else if (request.kind === 'sprout' && kind === 'sprout' && organizationId === request.organizationId) values.add(uuid)
                 else if (kind === request.kind && organizationId === request.organizationId && seed === request.seed) values.add(uuid)
             }
             const all = [...values], offset = request.cursor ?? 0, items = all.slice(offset, offset + (request.limit ?? all.length))

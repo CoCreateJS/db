@@ -11,9 +11,9 @@ function createStorage(access, {
     const logs = new Map()
     const closingHandles = new Set()
     let clearing
-    const scope = request => request.kind === 'file' || request.kind === 'seeds'
+    const scope = request => request.kind === 'file' || request.kind === 'sprouts'
         ? join(dirname(resolvePath(request)), 'log')
-        : join(dirname(resolvePath({ ...request, operation: 'read', kind: 'seed', uuid: request.seed })), 'log')
+        : join(dirname(resolvePath({ ...request, operation: 'read', kind: 'sprout', uuid: request.seed })), 'log')
     const empty = filename => ({ filename, array: [], length: 0 })
     function serial(state, fn, request) {
         state.pendingOperations++
@@ -377,7 +377,7 @@ function createStorage(access, {
             let data
             if (typeof value === 'string' || ArrayBuffer.isView(value) || value instanceof ArrayBuffer)
                 data = Buffer.from(value)
-            else if (value && ['seeds', 'seed', 'root', 'branch', 'leaf'].includes(resource.kind)) {
+            else if (value && ['sprouts', 'sprout', 'root', 'branch', 'leaf'].includes(resource.kind)) {
                 data = Buffer.from(JSON.stringify(typeof value.getData === 'function' ? await value.getData() : value))
                 if (typeof value.setBytes === 'function') value.setBytes(data.length)
                 else value.bytes = data.length
@@ -432,17 +432,17 @@ function createStorage(access, {
 }
 
 
-const fileKinds = new Set(['file', 'leaf', 'branch', 'root', 'seed', 'seeds'])
+const fileKinds = new Set(['file', 'leaf', 'branch', 'root', 'sprout', 'sprouts'])
 const operations = new Set(['read', 'write', 'delete', 'has', 'list', 'clear', 'invalidate'])
 
 function validateShape({ operation, kind, uuid } = {}) {
     if (!operations.has(operation)) throw new Error(`Unsupported disk operation: ${operation}`)
 
     const directoryOperation = operation === 'list' || operation === 'clear'
-    if (operation === 'list' && ['organization', 'seed', 'branch', 'root', 'leaf'].includes(kind)) return { directoryOperation: false, kind }
+    if (operation === 'list' && ['organization', 'sprout', 'branch', 'root', 'leaf'].includes(kind)) return { directoryOperation: false, kind }
     const expectedKind = directoryOperation ? 'directory' : 'file'
     if (directoryOperation ? kind !== expectedKind : !fileKinds.has(kind)) throw new Error(`Disk ${operation} requires kind "${expectedKind}"`)
-    if (!directoryOperation && kind !== 'file' && kind !== 'seeds' && (typeof uuid !== 'string' || !uuid))
+    if (!directoryOperation && kind !== 'file' && kind !== 'sprouts' && (typeof uuid !== 'string' || !uuid))
         throw new TypeError(`Disk ${kind} requires uuid`)
     return { directoryOperation, kind }
 }
@@ -457,14 +457,14 @@ export function persistencePath(request) {
         throw new TypeError('Disk organizationId must be a non-empty string')
     const organization = organizationId === undefined ? '' : `${encodeComponent(organizationId)}/`
     if (operation === 'list' && kind === 'organization') return ''
-    if (operation === 'list' && kind === 'seed') return organization
-    if (kind === 'seeds') return `${organization}seeds.json`
+    if (operation === 'list' && kind === 'sprout') return organization
+    if (kind === 'sprouts') return `${organization}sprouts.json`
     if (typeof seed !== 'string' || !seed) throw new TypeError('Disk seed, root, branch and leaf requests require seed')
     const owner = `${organization}${encodeComponent(seed)}/`
     if (operation === 'list') return owner + kind
-    if (kind === 'seed') {
+    if (kind === 'sprout') {
         if (uuid !== seed) throw new Error('Seed uuid must equal seed')
-        return `${owner}seed.json`
+        return `${owner}sprout.json`
     }
     if (kind === 'branch' && uuid === seed) throw new Error('Use root kind for the root resource')
     const id = kind === 'leaf' ? encodeUuid(uuid) : encodeComponent(uuid)
@@ -507,10 +507,10 @@ export async function initDisk(options, onMaterialized) {
         const path = resolvePath({ ...request, operation: 'list' })
         try {
                 for await (const entry of await opendir(path)) {
-                    if (request.kind === 'seed' || request.kind === 'organization') {
+                    if (request.kind === 'sprout' || request.kind === 'organization') {
                         if (!entry.isDirectory() || entry.name === 'log') continue
                         try {
-                            if (!(await stat(join(path, entry.name, request.kind === 'organization' ? 'seeds.json' : 'seed.json'))).isFile()) continue
+                            if (!(await stat(join(path, entry.name, request.kind === 'organization' ? 'sprouts.json' : 'sprout.json'))).isFile()) continue
                         } catch (error) { if (isMissingDiskError(error)) continue; throw error }
                         yield decodeURIComponent(entry.name)
                     } else if (entry.isFile() && entry.name.endsWith('.json')) {

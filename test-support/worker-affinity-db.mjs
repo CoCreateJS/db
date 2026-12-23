@@ -30,7 +30,7 @@ const persistenceDirectory = configuredPersistenceRoot ? resolve(configuredPersi
     await mkdtemp(join(tmpdir(), `cocreate-db-worker-affinity-${workerId}-`))
 const filesystemStats = {}
 const fileKind = path => /\/leaves\.log(?:\.|$)/.test(path) ? 'log' :
-    path.endsWith('/seeds.json') ? 'seeds' : path.endsWith('/seed.json') ? 'seed' : path.includes('/root/') ? 'root' :
+    path.endsWith('/sprouts.json') ? 'sprouts' : path.endsWith('/sprout.json') ? 'sprout' : path.includes('/root/') ? 'root' :
     path.includes('/branch/') ? 'branch' : path.includes('/leaf/') ? 'leaf' : 'other'
 const fileMethods = ['writeFile', 'rename', 'access', 'readFile', 'unlink', 'mkdir', 'open']
 const nativeFileMethods = Object.fromEntries(fileMethods.map(method => [method, fs[method]]))

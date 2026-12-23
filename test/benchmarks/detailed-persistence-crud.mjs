@@ -274,7 +274,7 @@ async function runChild({ repo, scenario, trial, persistenceMode = 'full' }) {
             await closeForBenchmark(db)
             ;({ db, runtime } = await loadDatabase(repo, directory, organizationId, persistenceMode))
         } else if (runtime.persistenceTrace && ['update-uuid', 'delete-uuid'].includes(scenario)) {
-            // Let seed writes finish while keeping the fixture resident in this DB instance.
+            // Let Sprout writes finish while keeping the fixture resident in this DB instance.
             await waitForMaterialized(directory, io.originals)
         }
         result.setupMs = performance.now() - setupStart

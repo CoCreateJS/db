@@ -27,7 +27,7 @@ export function initStorage(options, { resolvePath: keyFor, physical }) {
             .finally(() => { running = undefined; schedule() })
     }
     function publish(request) {
-        if (request.bucketCache || request.serverId !== undefined || request.workerId !== undefined || !['seeds', 'seed', 'branch', 'root', 'leaf'].includes(request.kind)) return
+        if (request.bucketCache || request.serverId !== undefined || request.workerId !== undefined || !['sprouts', 'sprout', 'branch', 'root', 'leaf'].includes(request.kind)) return
         const { data, ...resource } = request
         pending.set(keyFor(resource), resource)
         schedule()

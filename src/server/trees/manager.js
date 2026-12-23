@@ -112,7 +112,7 @@ export async function createManager({ db, owner, branch = db.config.branch, root
         for (const uuid in branches) submit({ kind: 'branch', ...branches[uuid], uuid })
         if (config) {
             db.config.updated = { on: Date.now() }
-            submit({ operation: 'write', kind: 'seed', uuid: owner.uuid, revision: touchRevision(db.config), data: db.config })
+            submit({ operation: 'write', kind: 'sprout', uuid: owner.uuid, revision: touchRevision(db.config), data: db.config })
         }
     }
     for (const rootRef of db.config.indexes) {
