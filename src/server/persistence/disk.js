@@ -15,14 +15,14 @@ function createStorage(access, {
         ? join(dirname(resolvePath(request)), 'log')
         : join(dirname(resolvePath({ ...request, operation: 'read', kind: 'seed', uuid: request.seed })), 'log')
     const empty = filename => ({ filename, array: [], length: 0 })
-    function serial(state, fn) {
+    function serial(state, fn, request) {
         state.pendingOperations++
         const task = state.operations.then(() => {
             if (state.failure) throw state.failure
             return fn()
         })
         state.operations = task.catch(error => {
-            if (!state.failure) { state.failure = error; onFailure(error) }
+            if (!state.failure) { state.failure = error; onFailure(error, request) }
         }).finally(() => { state.pendingOperations-- })
         return task
     }
@@ -156,7 +156,7 @@ function createStorage(access, {
             finally { await rmdir(lockPath) }
         }
     }
-    async function appendBytes(state, bytes) {
+    async function appendBytes(state, request, bytes) {
         let log = state.incoming
         try {
             if (!state.appendFailed) {
@@ -181,24 +181,44 @@ function createStorage(access, {
             try { await put(log, bytes, log.length); return log }
             catch (error) {
                 await (await logHandle(log)).truncate(log.length)
-                await archive(bytes)
+                const archiveBytes = state.failedRecord
+                    ? Buffer.concat([state.failedRecord.bytes, bytes]) : bytes
+                try {
+                    await archive(archiveBytes)
+                    state.failedRecord = undefined
+                }
+                catch (archiveError) {
+                    state.failedRecord = { bytes: archiveBytes, request, error: archiveError }
+                    onError(archiveError, request)
+                }
                 if (state.appendFailed) throw error
                 state.appendFailed = true
-                onError(error)
+                onError(error, request)
                 schedule(state)
                 return undefined
             }
         } catch (error) {
-            state.failedRecord = bytes
+            state.failedRecord ??= { bytes, request, error }
             throw error
+        }
+    }
+    async function retryFailedRecord(state) {
+        if (!state.failedRecord) return
+        const failed = state.failedRecord
+        state.failedRecord = undefined
+        state.appendFailed = false
+        try { await archive(failed.bytes) }
+        catch (error) {
+            onError(new Error(`Abandoning retained oplog record after archive retry failed: ${error.message}`, { cause: error }), failed.request)
         }
     }
     async function append(state, request, path, data) {
         const previous = state.latest.get(path)
         const bytes = encodeRecord(request, data)
-        const log = await appendBytes(state, bytes)
-        if (!log) return { accepted: false, archived: true }
+        const log = await appendBytes(state, request, bytes)
+        if (!log) return { accepted: false, archived: !state.failedRecord }
         state.appendFailed = false
+        if (state.failedRecord) await retryFailedRecord(state)
         const record = { request, path, log, start: log.length, length: bytes.length,
             dataStart: log.length + 9 + bytes.readUInt32LE(1), dataLength: data.length, invalidated: false }
         log.array.push(record)
@@ -239,9 +259,17 @@ function createStorage(access, {
                         return record.request.operation === 'write'
                             ? { ...record.request, data: await readData(record) }
                             : record.request
-                    })
+                    }, record.request)
                     // server.js publishes successful local writes to the existing bucket stage.
-                    if (request) await access(request, record.path)
+                    if (request) {
+                        state.activeRequest = request
+                        try { await access(request, record.path) }
+                        catch (error) {
+                            if (!state.failure) { state.failure = error; onFailure(error, request) }
+                            throw error
+                        }
+                        finally { state.activeRequest = undefined }
+                    }
                     processed.push(record)
                 }
                 await serial(state, async () => {
@@ -252,7 +280,7 @@ function createStorage(access, {
                         if (state.latest.get(record.path) === record) state.latest.delete(record.path)
                     log.array.splice(log.array.length - processed.length, processed.length)
                     log.length = end
-                })
+                }, processed.at(-1)?.request)
             }
             const handle = log.handle
             log.handle = undefined
@@ -262,7 +290,7 @@ function createStorage(access, {
     function schedule(state) {
         if (state.running || state.failure) return
         state.running = drain(state).catch(error => {
-            if (!state.failure) { state.failure = error; onFailure(error) }
+            if (!state.failure) { state.failure = error; onFailure(error, state.activeRequest) }
         }).finally(() => {
             state.running = undefined
             if (!state.failure && (state.incoming.length || state.stage.length || state.processing.length)) schedule(state)
@@ -309,22 +337,27 @@ function createStorage(access, {
             const record = state.latest.get(path)
             await invalidate(record)
             if (state.latest.get(path) === record) state.latest.delete(path)
-            return { invalidated: !!record, inFlight: !!record?.inFlight }
-        })
+            const result = { invalidated: !!record, inFlight: !!record?.inFlight }
+            if (state.failedRecord) await retryFailedRecord(state)
+            return result
+        }, request)
         if (request.operation === 'read' || request.operation === 'has') return serial(state, async () => {
             const record = state.latest.get(path)
+            let result
             if (!record) {
-                try { return await access(request, path) }
+                try { result = await access(request, path) }
                 catch (error) {
                     if (!isMissingDiskError(error)) throw error
-                    return request.operation === 'has' ? false : undefined
+                    result = request.operation === 'has' ? false : undefined
                 }
+            } else if (request.operation === 'has') result = record.request.operation !== 'delete'
+            else if (record.request.operation !== 'delete') {
+                const data = await readData(record)
+                result = request.bytes ? data : data.toString()
             }
-            if (request.operation === 'has') return record.request.operation !== 'delete'
-            if (record.request.operation === 'delete') return undefined
-            const data = await readData(record)
-            return request.bytes ? data : data.toString()
-        }).finally(() => release(state))
+            if (state.failedRecord) await retryFailedRecord(state)
+            return result
+        }, request).finally(() => release(state))
         if (request.operation !== 'write' && request.operation !== 'delete')
             throw new Error('Unsupported oplog operation: ' + request.operation)
         const { data: supplied, onlyIfMissing, localOnly, ...resource } = request
@@ -351,7 +384,7 @@ function createStorage(access, {
             } else data = Buffer.from(await new Response(value).arrayBuffer())
             const result = await append(state, resource, path, data)
             return onlyIfMissing && result.accepted ? { cached: true } : result
-        })
+        }, request)
     }
     async function deleted(request) {
         const state = await getLog(scope(request))

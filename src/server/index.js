@@ -67,12 +67,27 @@ async function createRuntime(server = {}, options = {}) {
     let db
     let persistence = configured === false ? undefined : configured
     if (!persistence && configured !== false) {
+        const reportPersistenceError = (error, request) => {
+            const metadata = {}
+            for (const key of ['organizationId', 'seed', 'kind', 'uuid', 'operation'])
+                if (request?.[key] !== undefined) metadata[key] = request[key]
+            const message = error?.message ?? String(error)
+            try {
+                if (typeof server.log === 'function') server.log('error', message, metadata)
+                else (options.onError ?? console.error)(error)
+            } catch {}
+        }
         persistence = await initializePersistence({
             directory: path,
-            onError: options.onError,
-            onFailure: error => {
+            onError: options.onError ?? reportPersistenceError,
+            onFailure: (error, request) => {
                 config.harvest.enabled = false
-                ;(options.onError ?? console.error)(error)
+                if (options.onError) options.onError(error, request)
+                else reportPersistenceError(error, request)
+                try {
+                    const escalation = server.state?.execute?.({ execute: 'state.cordon', value: true })
+                    escalation?.catch?.(() => {})
+                } catch {}
             },
             server,
             getStorages: options.getStorages,

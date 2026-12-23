@@ -5,6 +5,8 @@ import { readlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { init } from '../src/server/persistence/index.js'
+import DB from '../src/server/index.js'
+import { databaseRuntimes } from '../src/server/context.js'
 
 const leaf = (uuid, data) => ({ operation: 'write', kind: 'leaf', organizationId: 'org', seed: 'tree', uuid, data })
 
@@ -66,9 +68,9 @@ test('failed incoming records archive as complete binary records in one global e
 test('concurrent workers append complete records and a later archive repairs only a partial tail', async t => {
     const directory = await mkdtemp(join(tmpdir(), 'cocreate-error-log-workers-'))
     t.after(() => rm(directory, { recursive: true, force: true }))
-    let partial = false
+    let partial = false, failIncoming = true
     const restore = await withWriteInjection(({ original, path, buffer, offset, length, position, handle }) => {
-        if (path.endsWith('/incoming')) throw new Error('injected incoming failure')
+        if (path.endsWith('/incoming') && failIncoming) throw new Error('injected incoming failure')
         if (path.endsWith('/error.log') && partial) {
             partial = false
             return original.call(handle, buffer, offset, Math.max(1, Math.floor(length / 2)), position).then(() => {
@@ -88,23 +90,132 @@ test('concurrent workers append complete records and a later archive repairs onl
         ])
         assert.equal(a.accepted, false)
         assert.equal(b.accepted, false)
-        const initial = records(await readFile(join(directory, 'error.log')))
+        const initialBytes = await readFile(join(directory, 'error.log'))
+        const initial = records(initialBytes)
         assert.deepEqual(new Set(initial.map(record => record.request.uuid)), new Set(['worker-one', 'worker-two']))
 
         const third = await init({ directory, workerId: 3, onError() {} })
         stores.push(third)
         partial = true
-        await assert.rejects(third.execute(leaf('partial-tail', 'payload-three')))
+        const failed = await third.execute(leaf('partial-tail', 'payload-three'))
+        assert.equal(failed.accepted, false)
         const beforeRepair = await readFile(join(directory, 'error.log'))
         assert.throws(() => records(beforeRepair), /complete oplog record/)
+        assert.deepEqual(beforeRepair.subarray(0, initialBytes.length), initialBytes)
 
-        const fourth = await init({ directory, workerId: 4, onError() {} })
-        stores.push(fourth)
-        await fourth.execute(leaf('after-partial', 'payload-four'))
+        failIncoming = false
+        await third.execute(leaf('after-partial', 'payload-four'))
         const final = records(await readFile(join(directory, 'error.log')))
-        assert.deepEqual(new Set(final.map(record => record.request.uuid)), new Set(['worker-one', 'worker-two', 'after-partial']))
+        assert.deepEqual(new Set(final.map(record => record.request.uuid)), new Set(['worker-one', 'worker-two', 'partial-tail']))
     } finally {
         restore()
         for (const persistence of stores) try { await persistence.idle() } catch {}
+    }
+})
+
+test('a failed archive is retried once after the next item succeeds and is reported if abandoned', async t => {
+    const directory = await mkdtemp(join(tmpdir(), 'cocreate-error-log-retry-'))
+    t.after(() => rm(directory, { recursive: true, force: true }))
+    let failIncoming = true, failArchive = true, reports = []
+    const restore = await withWriteInjection(({ original, path, buffer, offset, length, position, handle }) => {
+        if (path.endsWith('/incoming') && failIncoming) throw new Error('injected incoming failure')
+        if (path.endsWith('/error.log') && failArchive) throw new Error('injected archive failure')
+        return original.call(handle, buffer, offset, length, position)
+    })
+    try {
+        const persistence = await init({ directory, workerId: 5, onError: (error, request) => reports.push({ message: error.message, request }) })
+        const first = await persistence.execute(leaf('retained', 'payload-retained'))
+        assert.equal(first.accepted, false)
+        assert.equal(first.archived, false)
+        assert.equal(reports.length, 2, 'incoming and archive failures are reported')
+        assert.equal(reports[1].request.uuid, 'retained')
+
+        failIncoming = false
+        const next = await persistence.execute(leaf('next-item', 'payload-next'))
+        assert.equal(next.accepted, true)
+        assert.equal(reports.length, 3, 'the failed final archive attempt is reported once')
+        assert.equal(reports[2].request.uuid, 'retained')
+        assert.match(reports[2].message, /Abandoning retained oplog record/)
+        assert.deepEqual(records(await readFile(join(directory, 'error.log'))), [])
+        await persistence.idle()
+    } finally { restore() }
+})
+
+test('a successful read is the next item and triggers the single retained-record archive retry', async t => {
+    const directory = await mkdtemp(join(tmpdir(), 'cocreate-error-log-read-retry-'))
+    t.after(() => rm(directory, { recursive: true, force: true }))
+    let failIncoming = true, failArchive = true
+    const restore = await withWriteInjection(({ original, path, buffer, offset, length, position, handle }) => {
+        if (path.endsWith('/incoming') && failIncoming) throw new Error('injected incoming failure')
+        if (path.endsWith('/error.log') && failArchive) throw new Error('injected archive failure')
+        return original.call(handle, buffer, offset, length, position)
+    })
+    try {
+        const persistence = await init({ directory, workerId: 7, onError() {} })
+        assert.equal((await persistence.execute(leaf('retained-by-read', 'payload'))).archived, false)
+        failIncoming = false
+        failArchive = false
+        assert.equal(await persistence.execute({ ...leaf('retained-by-read'), operation: 'read' }), undefined)
+        const archived = records(await readFile(join(directory, 'error.log')))
+        assert.equal(archived.length, 1)
+        assert.equal(archived[0].request.uuid, 'retained-by-read')
+        assert.equal(archived[0].data, 'payload')
+    } finally { restore() }
+})
+
+test('a second failed item escalates once and keeps outstanding records intact', async t => {
+    const directory = await mkdtemp(join(tmpdir(), 'cocreate-error-log-escalate-'))
+    t.after(() => rm(directory, { recursive: true, force: true }))
+    let failIncoming = true, failArchive = true, failures = []
+    const restore = await withWriteInjection(({ original, path, buffer, offset, length, position, handle }) => {
+        if (path.endsWith('/incoming') && failIncoming) throw new Error('injected incoming failure')
+        if (path.endsWith('/error.log') && failArchive) throw new Error('injected archive failure')
+        return original.call(handle, buffer, offset, length, position)
+    })
+    try {
+        const persistence = await init({ directory, workerId: 6, onFailure: (error, request) => failures.push({ error, request }), onError() {} })
+        assert.equal((await persistence.execute(leaf('first-failure', 'payload-one'))).accepted, false)
+        await assert.rejects(persistence.execute(leaf('second-failure', 'payload-two')), /injected incoming failure/)
+        assert.equal(failures.length, 1)
+        assert.equal(failures[0].request.uuid, 'second-failure')
+        assert.equal(await persistence.execute({ ...leaf('first-failure'), operation: 'read' }).catch(() => undefined), undefined)
+        assert.equal((await readFile(join(directory, 'error.log'))).length, 0)
+    } finally { restore() }
+})
+
+test('runtime reporting exposes identifiers only and terminal failure disables harvesting and cordons the server', async t => {
+    const directory = await mkdtemp(join(tmpdir(), 'cocreate-error-log-runtime-'))
+    t.after(() => rm(directory, { recursive: true, force: true }))
+    const reports = [], escalations = []
+    const server = {
+        log: (...args) => reports.push(args),
+        state: { execute: request => { escalations.push(request); return Promise.resolve() } }
+    }
+    const db = await DB.init(server, { prompt: false, config: { persistence: { path: directory } } })
+    const runtime = databaseRuntimes.get(db)
+    const restore = await withWriteInjection(({ path }) => {
+        if (path.endsWith('/incoming')) throw new Error('injected failure without payload')
+        throw new Error('injected archive failure')
+    })
+    try {
+        const request = { operation: 'write', kind: 'leaf', organizationId: 'org-id', seed: 'seed-id',
+            uuid: 'leaf-id', data: 'PRIVATE DOCUMENT CONTENT' }
+        assert.equal((await runtime.persistence.execute(request)).accepted, false)
+        assert.deepEqual(reports[0], ['error', 'injected archive failure', {
+            organizationId: 'org-id', seed: 'seed-id', kind: 'leaf', uuid: 'leaf-id', operation: 'write'
+        }])
+        assert.deepEqual(Object.keys(reports[1][2]).sort(), ['kind', 'operation', 'organizationId', 'seed', 'uuid'])
+        assert.equal(JSON.stringify(reports).includes('PRIVATE DOCUMENT CONTENT'), false)
+
+        await assert.rejects(runtime.persistence.execute({ ...request, uuid: 'terminal-id' }))
+        await Promise.resolve()
+        assert.equal(runtime.config.harvest.enabled, false)
+        assert.deepEqual(escalations, [{ execute: 'state.cordon', value: true }])
+        assert.equal(reports.length, 4)
+        assert.equal(JSON.stringify(reports).includes('PRIVATE DOCUMENT CONTENT'), false)
+    } finally {
+        restore()
+        try { await runtime.trees.close() } catch {}
+        try { await runtime.persistence.idle() } catch {}
     }
 })
