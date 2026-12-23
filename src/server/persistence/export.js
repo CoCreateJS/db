@@ -1,7 +1,8 @@
 // Export materialized resources individually, without buffering a dataset.
 export async function exportResources(request, { list, execute, write }) {
     const { organizationId, seed } = request
-    const organizations = Array.isArray(organizationId) ? organizationId : [organizationId]
+    const organizations = organizationId === undefined ? await list({ operation: 'list', kind: 'organization' }) :
+        Array.isArray(organizationId) ? organizationId : [organizationId]
     let count = 0
     async function transfer(resource) {
         const data = await execute({ ...resource, operation: 'read', localOnly: true })
@@ -9,7 +10,7 @@ export async function exportResources(request, { list, execute, write }) {
         await write({ ...resource, operation: 'write', data })
         count++
     }
-    for (const organizationId of organizations) {
+    for await (const organizationId of organizations) {
         if (typeof organizationId !== 'string' || !organizationId)
             throw new TypeError('Export requires organizationId')
         await transfer({ organizationId, kind: 'seeds', seed: organizationId, uuid: organizationId })
