@@ -1,10 +1,11 @@
-import { mkdir, open, rename, writeFile, stat, readFile, readdir, unlink, rm, opendir } from 'node:fs/promises'
+import { mkdir, open, rename, writeFile, stat, readFile, readdir, unlink, rm, rmdir, opendir } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { homedir } from 'node:os'
 import cluster from 'node:cluster'
 
 function createStorage(access, {
-    resolvePath = persistencePath, workerId = cluster.worker?.id ?? 0, onError = console.error, onFailure = onError
+    resolvePath = persistencePath, errorLogPath, workerId = cluster.worker?.id ?? 0,
+    onError = console.error, onFailure = onError
 } = {}) {
     const materializationBatchSize = 128
     const logs = new Map()
@@ -120,12 +121,40 @@ function createStorage(access, {
         header.writeUInt32LE(data.length, 5)
         return Buffer.concat([header, metadata, data])
     }
-    async function archive(state, bytes) {
-        const file = await open(join(state.directory, 'error'), 'a')
+    async function archive(bytes) {
+        const lockPath = errorLogPath + '.lock'
+        let locked = false
+        for (let attempt = 0; attempt < 100; attempt++) {
+            try { await mkdir(lockPath); locked = true; break }
+            catch (error) {
+                if (error.code !== 'EEXIST') throw error
+                await new Promise(resolve => setTimeout(resolve, 5))
+            }
+        }
+        if (!locked) throw new Error('Timed out acquiring global error.log lock')
+        let file
         try {
-            const { bytesWritten } = await file.write(bytes)
-            if (bytesWritten !== bytes.length) throw new Error('Incomplete oplog error archive write')
-        } finally { await file.close() }
+            file = await open(errorLogPath, 'a+')
+            const { size } = await file.stat()
+            const header = Buffer.alloc(9)
+            let end = 0
+            while (end + header.length <= size) {
+                const { bytesRead } = await file.read(header, 0, header.length, end)
+                if (bytesRead !== header.length) break
+                const length = header.length + header.readUInt32LE(1) + header.readUInt32LE(5)
+                if (!Number.isSafeInteger(length) || end + length > size) break
+                end += length
+            }
+            if (end < size) await file.truncate(end)
+            for (let offset = 0; offset < bytes.length;) {
+                const { bytesWritten } = await file.write(bytes, offset, bytes.length - offset, null)
+                if (!bytesWritten) throw new Error('Incomplete oplog error archive write')
+                offset += bytesWritten
+            }
+        } finally {
+            try { await file?.close() }
+            finally { await rmdir(lockPath) }
+        }
     }
     async function appendBytes(state, bytes) {
         let log = state.incoming
@@ -152,7 +181,7 @@ function createStorage(access, {
             try { await put(log, bytes, log.length); return log }
             catch (error) {
                 await (await logHandle(log)).truncate(log.length)
-                await archive(state, bytes)
+                await archive(bytes)
                 if (state.appendFailed) throw error
                 state.appendFailed = true
                 onError(error)
@@ -511,7 +540,7 @@ export async function initDisk(options, onMaterialized) {
         const result = await physical(request, path)
         if (['write', 'delete'].includes(request.operation)) onMaterialized(request)
         return result
-    }, { ...options, resolvePath })
+    }, { ...options, resolvePath, errorLogPath: join(root, 'error.log') })
     async function discover(directory, depth = 0) {
         if (depth > 3) return
         for await (const entry of await opendir(directory)) {
