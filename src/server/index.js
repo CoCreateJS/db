@@ -408,18 +408,23 @@ class DB {
                 if (!this.persistence) throw new Error('Persistence is disabled')
                 if (operation === 'import' || operation === 'export' || operation === 'sync') {
                     const { organizationId, seed, storage, server } = request
+                    if (operation !== 'sync' && seed !== undefined)
+                        throw new Error('Persistence import and export support organizationId scope only')
                     const value = await this.persistence.execute({
-                        operation, organizationId, seed, storage, server, path: this.#treeOptions.path
+                        operation, organizationId, ...(operation === 'sync' ? { seed } : {}),
+                        storage, server, path: this.#treeOptions.path
                     })
                     return outgoing = { ...request, success: true, data: value }
                 }
-                const { organizationId, kind, seed, uuid, data } = request
-                if (typeof organizationId !== 'string' || !organizationId)
+                const { organizationId, kind, seed, uuid, data, cursor, limit } = request
+                const organizationListing = operation === 'list' && kind === 'organization'
+                if (!organizationListing && (typeof organizationId !== 'string' || !organizationId))
                     throw new TypeError('organizationId UUID is required')
-                const resource = { operation, organizationId, kind, seed, uuid, path: this.#treeOptions.path, localOnly: true }
+                const resource = { operation, organizationId, kind, seed, uuid, path: this.#treeOptions.path, localOnly: true,
+                    ...(cursor === undefined ? {} : { cursor }), ...(limit === undefined ? {} : { limit }) }
                 if (operation === 'list') {
-                    if (!['seed', 'branch', 'leaf'].includes(kind)) throw new Error('Unsupported persistence list kind')
-                } else if (!['seeds', 'seed', 'branch', 'leaf'].includes(kind)) {
+                    if (!['organization', 'seed', 'branch', 'root', 'leaf'].includes(kind)) throw new Error('Unsupported persistence list kind')
+                } else if (!['seeds', 'seed', 'branch', 'root', 'leaf'].includes(kind)) {
                     throw new Error('Unsupported persistence resource kind')
                 }
                 if (kind === 'seeds') {

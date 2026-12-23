@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import { exportResources } from './export.js'
+import { listResources } from './transfer.js'
 
 function timestamp(resource) {
     const object = resource.object ?? resource
@@ -59,15 +60,15 @@ export function reconcile(local, external, resource) {
 
 // Reuse export traversal over the union of materialized resource identifiers.
 export async function syncResources(request, { list, listExternal, execute, read, write, writeLocal }) {
-    return exportResources(request, {
+    return exportResources({ ...request, operation: 'sync' }, {
         async *list(resource) {
             const seen = new Set()
-            for await (const uuid of await list(resource)) {
+            for await (const uuid of listResources(list, resource)) {
                 if (seen.has(uuid)) continue
                 seen.add(uuid)
                 yield uuid
             }
-            for await (const uuid of await listExternal({ ...resource, operation: 'list' })) {
+            for await (const uuid of listResources(listExternal, resource)) {
                 if (seen.has(uuid)) continue
                 seen.add(uuid)
                 yield uuid

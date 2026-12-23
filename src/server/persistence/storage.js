@@ -2,6 +2,8 @@ export function initStorage(options, { resolvePath: keyFor, physical }) {
     const pending = new Map()
     let running, failure
     const getStorages = options.getStorages ?? (async () => [])
+    const hasListResult = data => Array.isArray(data) ? data.length > 0 :
+        Array.isArray(data?.items) && (data.items.length > 0 || data.nextCursor != null)
     function schedule() {
         if (running || failure || !pending.size) return
         running = (async () => {
@@ -36,7 +38,7 @@ export function initStorage(options, { resolvePath: keyFor, physical }) {
         const { operation } = request
         for (const storage of await getStorages(request)) {
             data = await storage.execute(request)
-            if (operation === 'read' ? data != null : operation === 'has' ? data : data?.length) break
+            if (operation === 'read' ? data != null : operation === 'has' ? data : hasListResult(data)) break
         }
         return data
     }

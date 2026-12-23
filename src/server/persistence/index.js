@@ -38,6 +38,7 @@ export async function init(options = {}) {
         for await (const destination of destinations(request)) {
             selected = true
             if (request.operation === 'export') {
+                await idle()
                 const result = await exportResources(request, {
                     list: resource => disk.list({ ...resource, path: request.path }),
                     execute: resource => disk.execute({ ...resource, path: request.path }),
@@ -59,11 +60,13 @@ export async function init(options = {}) {
                 })
                 count += result.count
             } else {
+                await idle()
                 const result = await importResources(request, {
                     list: resource => destination.execute(resource),
                     read: resource => destination.execute(resource),
                     execute: resource => execute({ ...resource, path: request.path, bucketCache: true })
                 })
+                await idle()
                 count += result.count
             }
         }
@@ -99,7 +102,10 @@ export async function init(options = {}) {
         try { data = await disk.execute(request) }
         catch (error) { if (!isMissingDiskError(error)) throw error }
         if (!['read', 'has', 'list'].includes(operation)) return data
-        if (operation === 'read' ? data !== undefined : operation === 'has' ? data : data?.length) {
+        const found = operation === 'read' ? data !== undefined : operation === 'has' ? data :
+            Array.isArray(data) ? data.length > 0 : Array.isArray(data?.items) &&
+                (data.items.length > 0 || data.nextCursor != null)
+        if (found) {
             if (operation === 'read') notify(request)
             return data
         }

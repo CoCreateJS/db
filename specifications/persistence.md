@@ -112,12 +112,18 @@ filesystem imports.
 ## Explicit resource transfers
 
 ```js
-await db.execute({ execute: 'db.persistence.export', organizationId, seed, storage, server })
-await db.execute({ execute: 'db.persistence.import', organizationId, seed, server })
+await db.execute({ execute: 'db.persistence.export', storage, server })
+await db.execute({ execute: 'db.persistence.export', organizationId, storage, server })
+await db.execute({ execute: 'db.persistence.import', storage, server })
+await db.execute({ execute: 'db.persistence.import', organizationId, storage, server })
 await db.execute({ execute: 'db.persistence.sync', organizationId, seed, storage, server })
 ```
 
-Organization and Seed selectors accept strings or arrays. Omitting `seed` enumerates materialized Seeds. Organization selection is currently required. Transfers iterate organization Seeds, Tree metadata, Root directories, branches and leaves; logs are excluded. Export reads and writes one resource at a time; import lists and reads the source and submits local writes. Remote servers receive ordinary persistence list/read/write requests. No transfer is automatically invoked. The count measures transferred or accepted resources, not crash durability. Global enumeration, selector resolution, authorization, snapshot consistency, multi-source conflicts and resident state reconciliation require integration verification.
+Import and export have two scopes: omitting `organizationId` selects all organizations in the DB, and a non-empty `organizationId` selects exactly one organization. A `seed` selector is not accepted by import or export. Storage and server selectors continue to select external providers or remote persistence endpoints. Sync retains its separate optional Seed selector. Transfers include organization Seeds metadata, Tree metadata, Root directories, branches and leaves; operation logs, Awareness records and activity state are excluded. Native resource identities and serialized bytes are copied directly; CRUD and index reconstruction are not used.
+
+Resource enumeration accepts native async iterables, legacy arrays and provider pages shaped as `{ items, nextCursor }`. Built-in filesystem listing can return pages with a numeric offset cursor; local transfers use incremental filesystem iteration directly. Transfer work is bounded to four resources at a time within each resource kind. Empty organizations transfer their Seeds metadata; empty databases return a count of zero. Export and import drain accepted persistence work before traversal, and import drains its accepted local writes before returning. The count measures transferred resources or accepted local writes, not crash durability.
+
+Transfers are not atomic snapshots. Active CRUD can change resources while they are enumerated, and independent worker processes can have pending work outside the current persistence instance. Callers must quiesce mutations and drain indexing/persistence on every participating instance when a consistent transfer is required. Imported files do not reconcile already resident Tree state; close or otherwise quiesce target Trees before import and reopen them before relying on imported data. A failed transfer rejects after already-started bounded work completes; earlier writes are not rolled back. Multiple destinations are processed sequentially. Authorization remains external to this engine.
 
 Terminal oplog failures are reported and disable automatic harvesting through the live harvest.enabled policy. Capacity remains independent. Error archive recovery is not automatic. Fault-injection verification is pending.
 

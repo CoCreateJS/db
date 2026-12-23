@@ -474,6 +474,20 @@ export async function initDisk(options, onMaterialized) {
                     try { return await readdir(path) }
                     catch (error) { if (isMissingDiskError(error)) return []; throw error }
                 }
+                if (request.limit !== undefined || request.cursor !== undefined) {
+                    const limit = request.limit
+                    const offset = request.cursor ?? 0
+                    if (!Number.isSafeInteger(limit) || limit < 1 || !Number.isSafeInteger(offset) || offset < 0)
+                        throw new TypeError('Persistence list requires a positive limit and non-negative numeric cursor')
+                    const items = []
+                    let position = 0, more = false
+                    for await (const uuid of list(request)) {
+                        if (position++ < offset) continue
+                        if (items.length === limit) { more = true; break }
+                        items.push(uuid)
+                    }
+                    return { items, ...(more ? { nextCursor: offset + items.length } : {}) }
+                }
                 const uuids = []
                 for await (const uuid of list(request)) uuids.push(uuid)
                 return uuids
