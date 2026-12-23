@@ -4,7 +4,7 @@ export { persistencePath, relativePath, pathSegments, isMissingDiskError } from 
 import { exportResources } from './export.js'
 import { importResources } from './import.js'
 import { syncResources } from './sync.js'
-import { initStorage } from './storage.js'
+import { hasListResult, initStorage } from './storage.js'
 import { initAwareness } from './awareness.js'
 export { dbAwareness } from './awareness.js'
 
@@ -101,9 +101,7 @@ export async function init(options = {}) {
         try { data = await disk.execute(request) }
         catch (error) { if (!isMissingDiskError(error)) throw error }
         if (!['read', 'has', 'list'].includes(operation)) return data
-        const found = operation === 'read' ? data !== undefined : operation === 'has' ? data :
-            Array.isArray(data) ? data.length > 0 : Array.isArray(data?.items) &&
-                (data.items.length > 0 || data.nextCursor != null)
+        const found = operation === 'read' ? data !== undefined : operation === 'has' ? data : hasListResult(data)
         if (found) {
             if (operation === 'read') notify(request)
             return data

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { exportResources } from '../src/server/persistence/export.js'
 import { importResources } from '../src/server/persistence/import.js'
 import { visitResources } from '../src/server/persistence/transfer.js'
+import { hasListResult } from '../src/server/persistence/storage.js'
 
 const request = { organizationId: 'org' }
 async function* list({ kind }) {
@@ -10,6 +11,14 @@ async function* list({ kind }) {
     yield* values[kind] ?? []
 }
 const expected = ['seeds', 'seed', 'root', 'branch', 'leaf']
+
+test('list result detection accepts arrays and non-empty provider pages', () => {
+    assert.equal(hasListResult([]), false)
+    assert.equal(hasListResult(['resource']), true)
+    assert.equal(hasListResult({ items: [] }), false)
+    assert.equal(hasListResult({ items: [], nextCursor: 0 }), true)
+    assert.equal(hasListResult({ items: ['resource'] }), true)
+})
 
 test('export preserves native identities and transfers an organization sequentially by dependency group', async () => {
     const writes = []
