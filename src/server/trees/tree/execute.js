@@ -296,7 +296,7 @@ export default async function execute(request = {}, payload = request, readSourc
                 case 'delete': {
                     await tree.removeLeaf(leaf.uuid, origin)
                     output.push(leaf)
-                    outcomes.push({ operation: 'delete', uuid: leaf.uuid })
+                    outcomes.push({ operation: 'delete', uuid: leaf.uuid, record: leaf })
                     break
                 }
             }

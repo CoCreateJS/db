@@ -4,7 +4,7 @@ import planner from './trees/planner.js'
 import { Trees } from './trees/index.js'
 import { defaultConfiguration } from './configuration.js'
 import { databaseRuntimes } from './context.js'
-import { copyMutationOutcomes } from './trees/tree/context.js'
+import { copyMutationOutcomes, mutationOutcomes } from './trees/tree/context.js'
 
 export { Tree } from './trees/tree/index.js'
 
@@ -15,6 +15,36 @@ const shouldSendMutation = request => {
     const execute = request?.execute
     if (typeof execute !== 'string' || !execute.startsWith(requestPrefix) || execute.startsWith('db.persistence.')) return false
     return mutationOperations.has(execute.slice(execute.lastIndexOf('.') + 1))
+}
+
+function resolvedMutationPayloads(response, outcomes = []) {
+    const [, target] = String(response.execute ?? '').split('.')
+    const batches = []
+    for (const outcome of outcomes) {
+        const operation = outcome.operation === 'upsert-create' ? 'create' : outcome.operation
+        if (!['create', 'update', 'delete'].includes(operation)) continue
+        const record = operation === 'update' ? outcome.mutation : outcome.record
+        let batch = batches.at(-1)
+        if (!batch || batch.operation !== operation) {
+            batch = { operation, records: [] }
+            batches.push(batch)
+        }
+        batch.records.push(record)
+    }
+    return batches.map(({ operation, records }) => {
+        const payload = { ...response, execute: `${requestPrefix}${target}.${operation}` }
+        delete payload.filter
+        delete payload.upsert
+        if (operation === 'update') {
+            payload.$update = records
+            // Logical listeners still receive the resolved public records in object.
+        } else {
+            // Delete replay matches UUID, while existing logical listeners use the returned record fields.
+            payload.object = records
+            delete payload.$update
+        }
+        return payload
+    })
 }
 
 const modes = new Set(['adaptive', 'disk-first', 'disk-cache'])
@@ -540,7 +570,14 @@ class DB {
             errorCode: error.code ?? 'DB_OPERATION_FAILED', retryable: error.retryable === true,
             ...(error.capacity ? { capacity: error.capacity } : {}) } }
         finally {
-            if (send && outgoing && typeof this.#server.send === 'function') await this.#server.send(outgoing)
+            if (send && outgoing && typeof this.#server.send === 'function') {
+                const dbExecute = typeof outgoing.execute === 'string' && outgoing.execute.startsWith(requestPrefix)
+                const operation = dbExecute ? outgoing.execute.slice(requestPrefix.length).split('.').at(-1) : undefined
+                if (dbExecute && mutationOperations.has(operation)) {
+                    for (const payload of resolvedMutationPayloads(outgoing, mutationOutcomes.get(outgoing)))
+                        await this.#server.send(payload)
+                } else await this.#server.send(outgoing)
+            }
         }
     }
 
