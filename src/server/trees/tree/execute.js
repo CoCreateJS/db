@@ -287,7 +287,9 @@ export default async function execute(request = {}, payload = request, readSourc
                         ? await validatedUpdate(leaf, input, global, origin, definitions, { tree: this, isUnique: tree.isUnique, request, operation, previous: leaf })
                         : await update(leaf, input, global, origin)
                     if (updated.mutation) response.$update.push(updated.mutation)
-                    outcomes.push(updated.mutation
+                    const changed = updated.mutation && (Object.hasOwn(updated.mutation, 'updated') ||
+                        Object.hasOwn(updated.mutation, 'updated.on'))
+                    outcomes.push(changed
                         ? { operation: 'update', mutation: updated.mutation }
                         : { operation: 'unchanged', uuid: leaf.uuid })
                     output.push(updated.object)
