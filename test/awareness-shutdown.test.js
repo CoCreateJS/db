@@ -87,6 +87,45 @@ test('Root directory persistence writes do not create Awareness records', async 
     assert.equal(attempts, 0)
 })
 
+test('Awareness assigns the primary process worker zero when no worker ID is set', async () => {
+    let request
+    await dbAwareness(async value => { request = value; return { success: true } }, { id: 'primary-server' }, {
+        operation: 'write', kind: 'leaf', organizationId: 'test-org', seed: 'tree', uuid: 'leaf'
+    })
+    assert.equal(request.object.workerId, 0)
+})
+
+test('successful Awareness CRUD sends to organization-wide server membership without Awareness routing', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'cocreate-awareness-broadcast-'))
+    const sent = []
+    const server = new EventEmitter()
+    server.id = 'awareness-broadcast-server'
+    server.workerId = 1
+    server.organizationId = 'awareness-broadcast-org'
+    server.send = async payload => { sent.push(payload) }
+    let db
+    try {
+        db = await DB.init(server, { prompt: false, config: { persistence: { path: directory } } })
+        const result = await db.execute({
+            organizationId: server.organizationId, storage: 'test', database: 'app', array: 'items',
+            execute: 'object.create', object: { uuid: 'awareness-broadcast-item' }
+        })
+        assert.equal(result.success, true)
+        await db.persistence?.idle()
+        const outgoing = sent.find(payload => payload.storage === 'system' && payload.database === 'awareness')
+        assert.ok(outgoing)
+        assert.equal(outgoing.organizationId, server.organizationId)
+        assert.deepEqual([outgoing.cluster, outgoing.server, outgoing.worker], [[], [], []])
+        assert.equal(Object.hasOwn(outgoing, 'awareness'), false)
+        assert.equal(Object.getOwnPropertySymbols(outgoing.object?.[0] ?? {}).some(symbol =>
+            Object.getOwnPropertyDescriptor(outgoing.object[0], symbol)?.enumerable), false)
+    } finally {
+        await db?.trees?.close()
+        await db?.persistence?.idle()
+        await rm(directory, { recursive: true, force: true })
+    }
+})
+
 test('Awareness registers and retrieves both Sprout resource kinds', async () => {
     const registered = []
     const awarenessExecute = async request => {

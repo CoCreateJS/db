@@ -9,6 +9,12 @@ export { Tree } from './trees/tree/index.js'
 
 const requestPrefix = 'db.'
 const requestEvent = "$startsWith('db.')"
+const mutationOperations = new Set(['create', 'update', 'delete', 'upsert'])
+const shouldSendMutation = request => {
+    const execute = request?.execute
+    if (typeof execute !== 'string' || !execute.startsWith(requestPrefix) || execute.startsWith('db.persistence.')) return false
+    return mutationOperations.has(execute.slice(execute.lastIndexOf('.') + 1))
+}
 
 const modes = new Set(['adaptive', 'disk-first', 'disk-cache'])
 const isNode = typeof globalThis.process?.versions?.node === 'string'
@@ -105,9 +111,14 @@ async function createRuntime(server = {}, options = {}) {
             getStorages: options.getStorages,
             awarenessExecute: async request => {
                 if (!db) return { success: false, error: ['DB is initializing'] }
-                const result = await db.execute(request)
-                if (result.success && typeof server.send === 'function' && !request.execute.endsWith('.read'))
-                    try { await server.send(result) } catch {}
+                const result = await db.execute(request, { send: false })
+                if (result.success && typeof server.send === 'function' && !request.execute.endsWith('.read')) {
+                    const { awareness, ...payload } = result
+                    if (Array.isArray(payload.object)) {
+                        payload.object = payload.object.map(record => Object.fromEntries(Object.entries(record)))
+                    }
+                    try { await server.send({ ...payload, cluster: [], server: [], worker: [] }) } catch {}
+                }
                 return result
             }
         })
@@ -417,7 +428,8 @@ class DB {
         return this.trees.options.diskFirst
     }
 
-    async execute(request, { send = false } = {}) {
+    async execute(request, options = {}) {
+        const send = options.send ?? shouldSendMutation(request)
         request = { ...request }
         if (send) delete request.response
         let outgoing

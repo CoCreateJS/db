@@ -395,7 +395,7 @@ Stored fields can also opt into server-side read-time evaluation:
 ```
 
 An exact one-property `$evaluate` object wrapper or a complete `$evaluate(...)`
-or `$evaluateAsync(...)` string is executable. Ordinary strings that merely
+or `$evaluate(...)` string is executable. Ordinary strings that merely
 contain `$evaluate` are unchanged. String wrappers contain an Evaluate
 expression (JSON text is parsed as structured AST); object wrappers contain
 the AST directly. The existing indexing traversal records executable field

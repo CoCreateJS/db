@@ -11,20 +11,27 @@ import { MemoryDisk } from '../test-support/memory-disk.mjs'
 
 const payload = { organizationId: 'public-org', storage: 'test', database: 'app', array: 'items' }
 
-test('DB transport execution sends the namespaced result', async () => {
+test('DB execution sends by default and preserves explicit local-only execution', async () => {
     const delivered = []
     const db = await DB.init({ send: async result => delivered.push(result) }, { prompt: false, persistence: false })
     try {
         const request = { ...payload, uuid: 'request', response: true, object: { uuid: 'transport-record' } }
-        const result = await db.execute({ ...request, execute: 'db.object.create' }, { send: true })
+        const result = await db.execute({ ...request, execute: 'db.object.create' })
         assert.equal(result.success, true, result.error?.join('; '))
         assert.equal(result.execute, 'db.object.create')
         assert.equal(result.uuid, 'request')
         assert.equal('response' in result, false)
         assert.deepEqual(delivered, [result])
-        const local = await db.execute({ ...payload, execute: 'object.read', object: { uuid: 'transport-record' } })
+        const read = await db.execute({ ...payload, execute: 'db.object.read', uuid: 'read-request', object: { uuid: 'transport-record' } })
+        assert.equal(read.success, true)
+        assert.equal(delivered.length, 1)
+        const update = await db.execute({ ...payload, execute: 'db.object.update', uuid: 'update-request', object: { uuid: 'transport-record', value: 2 } })
+        assert.equal(update.success, true)
+        assert.equal(delivered.length, 2)
+        assert.equal(delivered[1].uuid, 'update-request')
+        const local = await db.execute({ ...payload, execute: 'db.object.read', object: { uuid: 'transport-record' } }, { send: false })
         assert.equal(local.object.length, 1)
-        assert.deepEqual(delivered, [result])
+        assert.equal(delivered.length, 2)
         assert.equal((await db.execute({ ...request, execute: 'object.read' }, { send: true })).success, false)
     } finally { await db.trees.close() }
 })

@@ -21,7 +21,7 @@ export async function dbAwareness(execute, server, request) {
     if (!array) return
     if (isSharedHierarchyRead(request) || isAwarenessResource(request)) return
     const serverId = String(server.id)
-    const workerId = server.workerId ?? 1
+    const workerId = server.workerId ?? 0
     const query = { resourceId: uuid, seed, kind, serverId, workerId }
     const result = await execute({
         execute: operation === 'delete' ? 'db.object.delete' : 'db.object.update',

@@ -11,7 +11,7 @@ const scalar = value => {
 const unsafeKeys = new Set(['__proto__', 'constructor', 'prototype'])
 const maybeUnsafePath = /__proto__|constructor|prototype/
 const updateMarkers=new Set(['$set','$inc','$unset','$delete','$rename','$push','$each','$splice','$slice','$pop','$shift','$addToSet','$pull'])
-const expressionString = /^\$(?:evaluate|evaluateAsync)\([\s\S]*\)$/
+const expressionString = /^\$evaluate\([\s\S]*\)$/
 export const type=v=>v===null?'null':Array.isArray(v)?'array':typeof v
 export const get=getValueFromObject
 function dataValue(object,key){
