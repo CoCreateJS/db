@@ -2,7 +2,7 @@ import { evaluate } from '@cocreate/evaluate'
 import { applyUpdate, createUpdate, queryData, searchData, sortData, groupData, compileKey } from '@cocreate/utils'
 import { getEvaluationPaths, updateLeaf } from './leaves.js'
 import { resolveValues } from '../../../evaluate.js'
-import { treeContexts } from './context.js'
+import { mutationOutcomes, treeContexts } from './context.js'
 import validateIndexes from '../validators.js'
 
 const methods = new Set(['create', 'read', 'update', 'delete'])
@@ -115,6 +115,7 @@ export default async function execute(request = {}, payload = request, readSourc
     const [seed, operation] = String(request.execute ?? '').split('.')
     const activity = tree.operation()
     const output = []
+    const outcomes = []
     if (seed) response[seed] = output
     if (operation === 'update') response.$update = []
     const result = (success, error) => {
@@ -128,6 +129,7 @@ export default async function execute(request = {}, payload = request, readSourc
         response.awareness = [...awareness]
         response.success = success
         if (error) response.error = error.validationErrors ?? [error.message]
+        mutationOutcomes.set(response, outcomes)
         return response
     }
 
@@ -184,6 +186,7 @@ export default async function execute(request = {}, payload = request, readSourc
             }
             for (const leaf of await tree.createLeaves(seed, values, origin)) {
                 output.push(leaf)
+                outcomes.push({ operation: 'create', record: leaf })
                 awareness.add(leaf.parent ?? this.uuid)
             }
             return result(true)
@@ -284,12 +287,16 @@ export default async function execute(request = {}, payload = request, readSourc
                         ? await validatedUpdate(leaf, input, global, origin, definitions, { tree: this, isUnique: tree.isUnique, request, operation, previous: leaf })
                         : await update(leaf, input, global, origin)
                     if (updated.mutation) response.$update.push(updated.mutation)
+                    outcomes.push(updated.mutation
+                        ? { operation: 'update', mutation: updated.mutation }
+                        : { operation: 'unchanged', uuid: leaf.uuid })
                     output.push(updated.object)
                     break
                 }
                 case 'delete': {
                     await tree.removeLeaf(leaf.uuid, origin)
                     output.push(leaf)
+                    outcomes.push({ operation: 'delete', uuid: leaf.uuid })
                     break
                 }
             }
@@ -348,6 +355,7 @@ export default async function execute(request = {}, payload = request, readSourc
                 if (definitions) await validate(candidate, definitions, { tree: this, isUnique: tree.isUnique, request, operation: 'create' })
                 const created = await tree.createLeaf(seed, candidate, origin)
                 output.push(created)
+                outcomes.push({ operation: 'upsert-create', record: created })
                 awareness.add(created.parent ?? this.uuid)
             }
         } else if (operation === 'update' && matched === 0 && !filter) {

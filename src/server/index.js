@@ -4,6 +4,7 @@ import planner from './trees/planner.js'
 import { Trees } from './trees/index.js'
 import { defaultConfiguration } from './configuration.js'
 import { databaseRuntimes } from './context.js'
+import { copyMutationOutcomes } from './trees/tree/context.js'
 
 export { Tree } from './trees/tree/index.js'
 
@@ -533,7 +534,7 @@ class DB {
             }
             request.execute = execute.slice(requestPrefix.length)
             const result = await this.trees.executeRequest(entry, request)
-            return outgoing = { ...result, execute }
+            return outgoing = copyMutationOutcomes(result, { ...result, execute })
         }
         catch (error) { return outgoing = { ...request, ...(request.execute !== execute && { execute }), success: false, error: [error.message],
             errorCode: error.code ?? 'DB_OPERATION_FAILED', retryable: error.retryable === true,
