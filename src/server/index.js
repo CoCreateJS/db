@@ -16,6 +16,9 @@ const shouldSendMutation = request => {
     if (typeof execute !== 'string' || !execute.startsWith(requestPrefix) || execute.startsWith('db.persistence.')) return false
     return mutationOperations.has(execute.slice(execute.lastIndexOf('.') + 1))
 }
+const isAwarenessRegistration = request =>
+    request.storage === 'system' && request.database === 'awareness' &&
+    request.cluster?.length === 0 && request.server?.length === 0 && request.worker?.length === 0
 
 function resolvedMutationPayloads(response, outcomes = []) {
     const [, target] = String(response.execute ?? '').split('.')
@@ -35,6 +38,11 @@ function resolvedMutationPayloads(response, outcomes = []) {
         const payload = { ...response, execute: `${requestPrefix}${target}.${operation}` }
         delete payload.filter
         delete payload.upsert
+        if (isAwarenessRegistration(response)) {
+            delete payload.awareness
+            if (Array.isArray(payload.object))
+                payload.object = payload.object.map(record => Object.fromEntries(Object.entries(record)))
+        }
         if (operation === 'update') {
             payload.$update = records
             // Logical listeners still receive the resolved public records in object.
@@ -140,18 +148,9 @@ async function createRuntime(server = {}, options = {}) {
             },
             server,
             getStorages: options.getStorages,
-            awarenessExecute: async request => {
-                if (!db) return { success: false, error: ['DB is initializing'] }
-                const result = await db.execute(request, { send: false })
-                if (result.success && typeof server.send === 'function' && !request.execute.endsWith('.read')) {
-                    const { awareness, ...payload } = result
-                    if (Array.isArray(payload.object)) {
-                        payload.object = payload.object.map(record => Object.fromEntries(Object.entries(record)))
-                    }
-                    try { await server.send({ ...payload, cluster: [], server: [], worker: [] }) } catch {}
-                }
-                return result
-            }
+            awarenessExecute: async request => db
+                ? db.execute(request)
+                : { success: false, error: ['DB is initializing'] }
         })
     }
     try {
@@ -574,8 +573,10 @@ class DB {
                 const dbExecute = typeof outgoing.execute === 'string' && outgoing.execute.startsWith(requestPrefix)
                 const operation = dbExecute ? outgoing.execute.slice(requestPrefix.length).split('.').at(-1) : undefined
                 if (dbExecute && mutationOperations.has(operation)) {
-                    for (const payload of resolvedMutationPayloads(outgoing, mutationOutcomes.get(outgoing)))
-                        await this.#server.send(payload)
+                    for (const payload of resolvedMutationPayloads(outgoing, mutationOutcomes.get(outgoing))) {
+                        try { await this.#server.send(payload) }
+                        catch (error) { if (!isAwarenessRegistration(outgoing)) throw error }
+                    }
                 } else await this.#server.send(outgoing)
             }
         }
