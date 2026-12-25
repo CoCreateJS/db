@@ -38,11 +38,7 @@ function resolvedMutationPayloads(response, outcomes = []) {
         const payload = { ...response, execute: `${requestPrefix}${target}.${operation}` }
         delete payload.filter
         delete payload.upsert
-        if (isAwarenessRegistration(response)) {
-            delete payload.awareness
-            if (Array.isArray(payload.object))
-                payload.object = payload.object.map(record => Object.fromEntries(Object.entries(record)))
-        }
+        if (isAwarenessRegistration(response)) delete payload.awareness
         if (operation === 'update') {
             payload.$update = records
             // Logical listeners still receive the resolved public records in object.
@@ -51,6 +47,8 @@ function resolvedMutationPayloads(response, outcomes = []) {
             payload.object = records
             delete payload.$update
         }
+        if (isAwarenessRegistration(response) && Array.isArray(payload.object))
+            payload.object = payload.object.map(record => Object.fromEntries(Object.entries(record)))
         return payload
     })
 }
