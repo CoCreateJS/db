@@ -36,6 +36,98 @@ test('DB execution sends by default and preserves explicit local-only execution'
     } finally { await db.trees.close() }
 })
 
+test('resolved mutation dispatch omits unchanged records and preserves resolved batch semantics', async () => {
+    const delivered = []
+    const db = await DB.init({ send: async request => delivered.push(JSON.parse(JSON.stringify(request))) }, {
+        prompt: false, persistence: false
+    })
+    const scope = { organizationId: 'resolved-dispatch-org', storage: 'test', database: 'app', array: 'items', uuid: 'resolved-request' }
+    try {
+        const created = await db.execute({ ...scope, execute: 'db.object.create', object: [
+            { uuid: 'resolved-a', group: 'filter', value: 1 },
+            { uuid: 'resolved-b', group: 'filter', value: 2 },
+            { uuid: 'filter-a', group: 'same', value: 4 },
+            { uuid: 'filter-b', group: 'same', value: 4 }
+        ] })
+        assert.equal(created.success, true, created.error?.join('; '))
+        await waitForIndex(databaseRuntimes.get(db))
+        assert.deepEqual(delivered.at(-1).object.map(({ uuid }) => uuid), ['resolved-a', 'resolved-b', 'filter-a', 'filter-b'])
+
+        delivered.length = 0
+        const uuidUnchanged = await db.execute({ ...scope, execute: 'db.object.update', object: { uuid: 'resolved-a', value: 1 } })
+        assert.equal(uuidUnchanged.success, true)
+        assert.equal(uuidUnchanged.object[0].value, 1)
+        assert.equal(uuidUnchanged.$update.length, 1)
+        assert.equal(delivered.length, 0)
+
+        const filterUnchanged = await db.execute({ ...scope, execute: 'db.object.update',
+            filter: { query: { group: 'same' }, limit: 0 }, object: { value: 4 } })
+        assert.equal(filterUnchanged.success, true)
+        assert.deepEqual(filterUnchanged.object.map(({ uuid }) => uuid), ['filter-a', 'filter-b'])
+        assert.equal(filterUnchanged.$update.length, 2)
+        assert.equal(delivered.length, 0)
+
+        const upsertUnchanged = await db.execute({ ...scope, execute: 'db.object.update', upsert: true,
+            object: { uuid: 'resolved-a', value: 1 } })
+        assert.equal(upsertUnchanged.success, true)
+        assert.equal(upsertUnchanged.$update.length, 1)
+        assert.equal(delivered.length, 0)
+
+        const mixed = await db.execute({ ...scope, execute: 'db.object.update', object: [
+            { uuid: 'resolved-a', value: 3 }, { uuid: 'resolved-b', value: 2 }
+        ] })
+        assert.equal(mixed.success, true)
+        assert.equal(mixed.object.length, 2)
+        assert.equal(mixed.$update.length, 2)
+        assert.deepEqual(delivered.at(-1).$update.map(({ uuid }) => uuid), ['resolved-a'])
+
+        const updatedOn = Date.now() + 1000
+        await db.execute({ ...scope, execute: 'db.object.update', $update: [
+            { uuid: 'resolved-b', value: 5, 'updated.on': updatedOn }
+        ] })
+        assert.equal(delivered.at(-1).$update[0].uuid, 'resolved-b')
+        assert.equal(delivered.at(-1).$update[0]['updated.on'], updatedOn)
+
+        const updatedMetadata = { on: updatedOn + 1, by: 'origin' }
+        await db.execute({ ...scope, execute: 'db.object.update', $update: [
+            { uuid: 'resolved-b', value: 6, updated: updatedMetadata }
+        ] })
+        assert.deepEqual(delivered.at(-1).$update[0].updated, updatedMetadata)
+
+        const upsertCreated = await db.execute({ ...scope, execute: 'db.object.update', upsert: true,
+            object: { uuid: 'resolved-upsert', value: 8 } })
+        assert.equal(upsertCreated.execute, 'db.object.update')
+        assert.equal(delivered.at(-1).execute, 'db.object.create')
+        assert.equal(delivered.at(-1).object[0].uuid, 'resolved-upsert')
+        assert.equal('upsert' in delivered.at(-1), false)
+
+        const noMatch = await db.execute({ ...scope, execute: 'db.object.update',
+            filter: { query: { group: 'missing' }, limit: 0 }, object: { value: 9 } })
+        assert.equal(noMatch.success, true)
+        assert.equal(delivered.at(-1).object[0].uuid, 'resolved-upsert')
+
+        for (const [uuid, array] of [['primary-alpha', 'alpha'], ['primary-beta', 'beta']])
+            await db.execute({ ...scope, array, execute: 'db.object.create', object: { uuid, marker: 'multi', value: 1 } })
+        await waitForIndex(databaseRuntimes.get(db))
+        const multiplePrimaries = await db.execute({ ...scope, array: undefined, execute: 'db.object.update',
+            filter: { query: { marker: 'multi' }, limit: 0 }, object: { value: 2 } })
+        assert.equal(multiplePrimaries.object.length, 2)
+        assert.deepEqual(delivered.at(-1).$update.map(({ uuid }) => uuid), ['primary-alpha', 'primary-beta'])
+
+        await db.execute({ ...scope, execute: 'db.object.create', object: [
+            { uuid: 'partial-a', value: 1 }, { uuid: 'partial-b', value: 1 }
+        ] })
+        const partial = await db.execute({ ...scope, execute: 'db.object.update', object: [
+            { uuid: 'partial-a', value: 2 }, { uuid: 'partial-b', $update: { $set: { uuid: 'forbidden' } } }
+        ] })
+        assert.equal(partial.success, false)
+        assert.deepEqual(delivered.at(-1).$update.map(({ uuid }) => uuid), ['partial-a'])
+        assert.equal(delivered.at(-1).uuid, scope.uuid)
+        assert.equal('filter' in delivered.at(-1), false)
+        assert.equal('upsert' in delivered.at(-1), false)
+    } finally { await db.trees.close() }
+})
+
 test('DB registers a single namespaced request listener', async () => {
     const server = new EventEmitter()
     const db = await DB.init(server, { prompt: false, persistence: false })
