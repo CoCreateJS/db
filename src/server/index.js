@@ -282,7 +282,7 @@ class DB {
                 request.response === true || typeof request.success === 'boolean') return request
             return this.execute(request)
         }
-        this.#server.on(requestEvent, this.#requestListener)
+        // this.#server.on(requestEvent, this.#requestListener)
         this.#server.on('clientDisconnected', async ({ organizationId, clientId, serverId, workerId }) => {
             if (!organizationId || !clientId || !serverId || workerId == null) return
             const result = await this.execute({
