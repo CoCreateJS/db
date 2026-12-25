@@ -35,7 +35,7 @@ function resolvedMutationPayloads(response, outcomes = []) {
         batch.records.push(record)
     }
     return batches.map(({ operation, records }) => {
-        const payload = { ...response, execute: `${requestPrefix}${target}.${operation}` }
+        const payload = { ...response, execute: `${requestPrefix}${target}.${operation}`, broadcastSender: false }
         delete payload.filter
         delete payload.upsert
         if (isAwarenessRegistration(response)) delete payload.awareness
