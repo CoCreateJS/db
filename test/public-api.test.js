@@ -21,7 +21,7 @@ test('DB execution sends by default and preserves explicit local-only execution'
         assert.equal(result.execute, 'db.object.create')
         assert.equal(result.uuid, 'request')
         assert.equal('response' in result, false)
-        assert.deepEqual(delivered, [result])
+        assert.deepEqual(delivered, [{ ...result, broadcastSender: false }])
         const read = await db.execute({ ...payload, execute: 'db.object.read', uuid: 'read-request', object: { uuid: 'transport-record' } })
         assert.equal(read.success, true)
         assert.equal(delivered.length, 1)
