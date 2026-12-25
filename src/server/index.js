@@ -9,7 +9,6 @@ import { copyMutationOutcomes, mutationOutcomes } from './trees/tree/context.js'
 export { Tree } from './trees/tree/index.js'
 
 const requestPrefix = 'db.'
-const requestEvent = "$startsWith('db.')"
 const mutationOperations = new Set(['create', 'update', 'delete', 'upsert'])
 const shouldSendMutation = request => {
     const execute = request?.execute
@@ -216,7 +215,6 @@ async function init(server = {}, options = {}) {
 class DB {
     #server
     #telemetryListener
-    #requestListener
     #treeOptions
     #timestamps = new Map()
     #hosts = new Map()
@@ -274,15 +272,9 @@ class DB {
     }
 
     listen() {
-        if (typeof this.#server.on !== 'function' || this.#requestListener) return
+        if (typeof this.#server.on !== 'function' || this.#telemetryListener) return
         this.#telemetryListener = message => this.#onTelemetry(message.data)
         this.#server.on('telemetry', this.#telemetryListener)
-        this.#requestListener = request => {
-            if (typeof request?.execute !== 'string' || !request.execute.startsWith(requestPrefix) ||
-                request.response === true || typeof request.success === 'boolean') return request
-            return this.execute(request)
-        }
-        // this.#server.on(requestEvent, this.#requestListener)
         this.#server.on('clientDisconnected', async ({ organizationId, clientId, serverId, workerId }) => {
             if (!organizationId || !clientId || !serverId || workerId == null) return
             const result = await this.execute({
