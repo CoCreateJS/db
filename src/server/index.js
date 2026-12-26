@@ -15,9 +15,10 @@ const shouldSendMutation = request => {
     if (typeof execute !== 'string' || !execute.startsWith(requestPrefix) || execute.startsWith('db.persistence.')) return false
     return mutationOperations.has(execute.slice(execute.lastIndexOf('.') + 1))
 }
-const isAwarenessRegistration = request =>
-    request.storage === 'system' && request.database === 'awareness' &&
-    request.cluster?.length === 0 && request.server?.length === 0 && request.worker?.length === 0
+const isAwarenessObjectsMutation = request => {
+    const array = typeof request.array === 'string' ? request.array : request.array?.name
+    return request.storage === 'system' && request.database === 'awareness' && array === 'objects'
+}
 
 function resolvedMutationPayloads(response, outcomes = []) {
     const [, target] = String(response.execute ?? '').split('.')
@@ -37,7 +38,6 @@ function resolvedMutationPayloads(response, outcomes = []) {
         const payload = { ...response, execute: `${requestPrefix}${target}.${operation}`, broadcastSender: false }
         delete payload.filter
         delete payload.upsert
-        if (isAwarenessRegistration(response)) delete payload.awareness
         if (operation === 'update') {
             payload.$update = records
             // Logical listeners still receive the resolved public records in object.
@@ -46,7 +46,7 @@ function resolvedMutationPayloads(response, outcomes = []) {
             payload.object = records
             delete payload.$update
         }
-        if (isAwarenessRegistration(response) && Array.isArray(payload.object))
+        if (isAwarenessObjectsMutation(response) && Array.isArray(payload.object))
             payload.object = payload.object.map(record => Object.fromEntries(Object.entries(record)))
         return payload
     })
@@ -564,8 +564,7 @@ class DB {
                 const operation = dbExecute ? outgoing.execute.slice(requestPrefix.length).split('.').at(-1) : undefined
                 if (dbExecute && mutationOperations.has(operation)) {
                     for (const payload of resolvedMutationPayloads(outgoing, mutationOutcomes.get(outgoing))) {
-                        try { await this.#server.send(payload) }
-                        catch (error) { if (!isAwarenessRegistration(outgoing)) throw error }
+                        await this.#server.send(payload)
                     }
                 } else await this.#server.send(outgoing)
             }
