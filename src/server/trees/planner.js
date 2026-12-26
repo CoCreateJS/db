@@ -19,8 +19,7 @@ function fieldLookup(fields) {
     const arrayMembers = new Map()
     for (const field of fields) {
         const key = path(field.key)
-        if (!exact.has(key)) exact.set(key, [])
-        exact.get(key).push(field)
+        exact.set(key, field)
         const dot = key.lastIndexOf('.')
         const parent = key.slice(0, dot)
         if (dot > 0 && /^\d+$/.test(key.slice(dot + 1))) {
@@ -54,11 +53,11 @@ function geoCandidate(key, condition, fields) {
     // Numeric coordinate bounds are necessary conditions for a geo match; the
     // exact shared predicate remains residual and verifies every candidate.
     const numericField = (fieldPath, minimum, maximum) => {
-        const sources = (fields.exact.get(path(fieldPath)) ?? []).filter(field => field.type === 'number')
-        if (!sources.length) return
+        const source = fields.exact.get(path(fieldPath))
+        if (!source) return
         const range = { $gte: minimum, $lte: maximum }
-        return { kind: 'field', key: path(fieldPath), condition: range, sources,
-            estimate: sources.reduce((sum, field) => sum + (field.count ?? Infinity), 0) / 16 }
+        return { kind: 'field', key: path(fieldPath), condition: { ...range, $type: 'number' }, sources: [source],
+            estimate: (source.count ?? Infinity) / 16 }
     }
     const latitudePaths = [`${key}.latitude`, `${key}.lat`, `${key}.coordinates.1`, `${key}.1`]
     const longitudePaths = [`${key}.longitude`, `${key}.lng`, `${key}.lon`, `${key}.coordinates.0`, `${key}.0`]
@@ -91,19 +90,14 @@ function vectorCandidate(key, condition, fields) {
     const candidates = []
     for (let i = 0; i < center.length; i++) {
         const keyPath = path(`${key}.${i}`)
-        const sources = (fields.exact.get(keyPath) ?? []).filter(field => field.type === 'number')
-        if (!sources.length) continue
+        const source = fields.exact.get(keyPath)
+        if (!source) continue
         // Expand outward to account for floating-point subtraction and rounding.
         const padding = Math.max(Math.abs(center[i]), radius) * Number.EPSILON * 8 + Number.MIN_VALUE
         const min = center[i] - radius - padding, max = center[i] + radius + padding
         if (!Number.isFinite(min) || !Number.isFinite(max)) continue
-        const estimate = sources.reduce((sum, field) => {
-            const span = field.max - field.min
-            const fraction = Number.isFinite(span) && span > 0
-                ? Math.min(1, (max - min) / span) : 1
-            return sum + (field.count ?? Infinity) * Math.max(fraction, Number.EPSILON)
-        }, 0)
-        candidates.push({ kind: 'field', key: keyPath, condition: { $gte: min, $lte: max }, sources, estimate })
+        candidates.push({ kind: 'field', key: keyPath, condition: { $gte: min, $lte: max, $type: 'number' },
+            sources: [source], estimate: source.count ?? Infinity })
     }
     candidates.sort((a, b) => a.estimate - b.estimate)
     return candidates.length ? every(candidates.slice(0, 4)) : undefined
@@ -133,14 +127,15 @@ function expression(query, fields) {
         }
         const fieldPath = path(key)
         for (let dot = fieldPath.lastIndexOf('.'); dot !== -1; dot = fieldPath.lastIndexOf('.', dot - 1)) {
-            if (fields.exact.get(fieldPath.slice(0, dot))?.some(field => field.type === 'object'))
+            if (fields.exact.has(fieldPath.slice(0, dot)))
                 return { kind: 'residual' }
             if (dot === 0) break
         }
         const members = condition && !Array.isArray(condition) && Object.hasOwn(condition, '$in')
             ? fields.arrayMembers.get(fieldPath) ?? [] : []
         if (fields.containers.has(fieldPath) && !members.length) return { kind: 'residual' }
-        const sources = [...(fields.exact.get(fieldPath) ?? []), ...members]
+        const exact = fields.exact.get(fieldPath)
+        const sources = [...(exact ? [exact] : []), ...members]
         const count = sources.reduce((sum, field) => sum + (field.count ?? Infinity), 0)
         const estimate = !scalar(condition) ? count : count / (typeof condition === 'boolean' ? 2 : 16)
         return { kind: 'field', key: fieldPath, condition, sources, estimate }

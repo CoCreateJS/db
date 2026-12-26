@@ -87,6 +87,35 @@ test('membership filters scan scalar and indexed array-element values', async ()
     } finally { await tree.close() }
 })
 
+test('mixed-type predicates use one field index and preserve Utils filtering and sorting', async () => {
+    const { tree, values, primary } = await fixture(42)
+    try {
+        const branch = await tree.getPrimaryBranch({ ...scope, execute: 'object.read' })
+        const mixedFields = branch.fields.filter(field => field.key === 'mixed')
+        assert.equal(mixedFields.length, 1)
+        assert.equal(Object.hasOwn(mixedFields[0], 'type'), false)
+
+        const filters = [
+            { query: { mixed: 2 } },
+            { query: { mixed: '2' } },
+            { query: { mixed: { $in: [null, true, 2, '2', false] } } },
+            { query: { $and: [{ rank: 2 }, { mixed: 2 }] } },
+            { query: { $and: [{ rank: 2 }, { mixed: { $in: [2, '2'] } }] } },
+            { query: { mixed: { $gte: 2, $lt: '10' } } },
+            { query: { mixed: { $type: ['number', 'null'] } } },
+            { sort: [{ key: 'mixed', direction: 'asc' }] },
+            { sort: [{ key: 'mixed', direction: 'desc' }] }
+        ]
+        for (const filter of filters) {
+            await tree.harvest({ uuid: primary })
+            const request = { ...filter, sort: filter.sort ?? [{ key: 'uuid', direction: 'asc' }], limit: 0 }
+            const result = await read(tree, request)
+            assert.equal(result.success, true, result.error?.join('; '))
+            assert.deepEqual(ids(result.object), ids(expected(values, request)), JSON.stringify(filter))
+        }
+    } finally { await tree.close() }
+})
+
 test('geospatial residuals compose with indexes and distance sorting paginates after ordering', async () => {
     const persistence = new MemoryDisk()
     const tree = await createTestTree({ persistence, config: { branch: { length: 8 }, root: { length: 8 } } })

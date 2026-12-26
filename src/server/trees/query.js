@@ -2,29 +2,7 @@ import { compileQuery, queryData, searchData, sortData, compileGroup, dotNotatio
 
 const path = key => key.replace(/\[(\d+)\]/g, '.$1').split('.').filter(Boolean).join('.')
 const scalar = value => value === null || ['string', 'number', 'boolean'].includes(typeof value)
-const type = value => value === null ? 'null' : typeof value
 const owns = (object, key) => object && typeof object === 'object' && Object.hasOwn(object, key)
-
-// Bounds only narrow types for which the shared predicate cannot match outside
-// the range. Other types are evaluated too, preserving Utils coercion semantics.
-function ranges(condition, sourceType) {
-    const equality = scalar(condition) ? { value: condition } : owns(condition, '$eq') && scalar(condition.$eq) ? { value: condition.$eq } : undefined
-    if (equality) return type(equality.value) === sourceType ? [[equality.value, equality.value]] : []
-    if (owns(condition, '$in')) {
-        const choices = Array.isArray(condition.$in) ? condition.$in : [condition.$in]
-        if (choices.every(scalar)) return [...new Set(choices)].filter(value => type(value) === sourceType).map(value => [value, value])
-    }
-    const lower = [], upper = []
-    for (const key of ['$gt', '$gte']) if (owns(condition, key)) lower.push(condition[key])
-    for (const key of ['$lt', '$lte']) if (owns(condition, key)) upper.push(condition[key])
-    const bounds = [...lower, ...upper]
-    if (bounds.length && bounds.every(value => type(value) === sourceType && scalar(value))) {
-        const min = lower.reduce((a, b) => a === undefined || b > a ? b : a, undefined)
-        const max = upper.reduce((a, b) => a === undefined || b < a ? b : a, undefined)
-        return min !== undefined && max !== undefined && min > max ? [] : [[min, max]]
-    }
-    return [[undefined, undefined]]
-}
 
 // Keep a bounded sorted prefix using the canonical Utils comparator.
 // Batch compaction avoids sorting on every insertion and preserves tie order.
@@ -57,23 +35,23 @@ export default async function* getLeaves(plan, operation) {
     const group = plan.group == null ? undefined : compileGroup(plan.group)
     const ownOperation = !operation
     operation ??= this.operation()
-    const rootRefs = plan.fields.filter(field => field.key === '_tree' && field.type === 'string')
-    const seedIndex = rootRefs.length ? this.readIndex('_tree', 'string') : undefined
-    const scan = async function* (key, type, min, max) {
-        const index = this.readIndex(key, type)
+    const rootRefs = plan.fields.filter(field => field.key === '_tree')
+    const seedIndex = rootRefs.length ? this.readIndex('_tree') : undefined
+    const scan = async function* (key, min, max) {
+        const index = this.readIndex(key)
         if (!index) return
-        await this.populateRoot(key, type)
+        await this.populateRoot(key)
         yield* index.scan(min, max)
     }.bind(this)
     const seedEntries = async function* () {
-        if (seedIndex) for await (const entry of scan('_tree', 'string', plan.target, plan.target)) yield entry.uuid
+        if (seedIndex) for await (const entry of scan('_tree', plan.target, plan.target)) yield entry.uuid
     }
     let universe
     const all = async () => {
         if (universe) return universe
         universe = new Set()
         if (seedIndex) {
-            for await (const entry of scan('_tree', 'string', plan.target, plan.target)) universe.add(entry.uuid)
+            for await (const entry of scan('_tree', plan.target, plan.target)) universe.add(entry.uuid)
         }
         return universe
     }
@@ -81,7 +59,7 @@ export default async function* getLeaves(plan, operation) {
         if (universe) return universe.has(uuid)
         if (!seedIndex) return false
         if (seedIndex.lookupResident(plan.target, uuid)) return true
-        await this.populateRoot('_tree', 'string')
+        await this.populateRoot('_tree')
         return seedIndex.lookup(plan.target, uuid)
     }
     const fieldEntries = async function* (node) {
@@ -96,12 +74,10 @@ export default async function* getLeaves(plan, operation) {
         const present = missing ? new Set() : undefined
         let previous = Symbol(), accepted = false
         for (const source of node.sources) {
-            for (const [min, max] of missing ? [[undefined, undefined]] : ranges(node.condition, source.type)) {
-                for await (const entry of scan(source.key, source.type, min, max)) {
-                    present?.add(entry.uuid)
-                    if (!Object.is(previous, entry.value)) { previous = entry.value; accepted = queryData({ value: entry.value }, condition) }
-                    if (accepted) yield entry.uuid
-                }
+            for await (const entry of scan(source.key)) {
+                present?.add(entry.uuid)
+                if (!Object.is(previous, entry.value)) { previous = entry.value; accepted = queryData({ value: entry.value }, condition) }
+                if (accepted) yield entry.uuid
             }
         }
         if (missing) for (const uuid of await all()) if (!present.has(uuid)) yield uuid
@@ -156,9 +132,8 @@ export default async function* getLeaves(plan, operation) {
             : owns(node.condition, '$in') ? (Array.isArray(node.condition.$in) ? node.condition.$in : [node.condition.$in]) : undefined
         if (equal?.every(scalar)) {
             for (const value of equal) for (const source of node.sources) {
-                if (source.type !== type(value)) continue
-                await this.populateRoot(source.key, source.type)
-                const index = this.readIndex(source.key, source.type)
+                await this.populateRoot(source.key)
+                const index = this.readIndex(source.key)
                 const entry = index.lookupResident(value, uuid) ?? await index.lookup(value, uuid)
                 if (entry && queryData({ value: entry.value }, { value: node.condition })) return true
             }
@@ -193,7 +168,7 @@ export default async function* getLeaves(plan, operation) {
     try {
         const catalog = rootRefs.length === 1 ? rootRefs[0] : undefined
         const rootCount = catalog?.count
-        // A catalog can index several root types. Its total applies when all entries have the requested type.
+        // The field-path catalog contains every indexed object in this array.
         if (!group && plan.countMatches && !plan.mutating && plan.expression.kind === 'all' &&
             plan.search === undefined && (rootCount === 0 || catalog?.min === plan.target && catalog?.max === plan.target) &&
             !this.pendingIndex.size &&
@@ -209,7 +184,7 @@ export default async function* getLeaves(plan, operation) {
             if (near !== undefined) return false
             const prefix = path(key) + '.'
             return !plan.fields.some(field => path(field.key).startsWith(prefix) ||
-                field.type === 'object' && path(key).startsWith(path(field.key) + '.'))
+                path(key).startsWith(path(field.key) + '.'))
         })
         const residual = !selected.exact || plan.search !== undefined
         const matches = residual || plan.sort.length && !sortCovered || this.pendingIndex.size ? compileQuery(plan.query) : undefined
@@ -241,14 +216,12 @@ export default async function* getLeaves(plan, operation) {
         }
         const groups = plan.group == null ? [] : Array.isArray(plan.group) ? plan.group : [plan.group]
         const groupKeys = groups.filter(({ limit = 1 }) => limit !== 0).map(({ key }) => key)
-        // Only reconstruct scalar, top-level grouping keys from settled indexes.
-        // Container and nested keys retain the document-based fallback.
+        // Reconstruct top-level groups from the unified field index.
         const groupCovered = groupKeys.length > 0 && !plan.mutating && !residual &&
             !this.pendingIndex.size && groupKeys.every(key =>
                 key === 'uuid' || (!/[.\[\]]/.test(key) &&
                     plan.fields.some(field => field.key === key) &&
-                    !plan.fields.some(field => path(field.key).startsWith(key + '.') ||
-                        field.key === key && !['string', 'number', 'boolean', 'null'].includes(field.type))))
+                    !plan.fields.some(field => path(field.key).startsWith(key + '.'))))
         let ordered = cursor
         let rows
         if (plan.sort.length) {
@@ -260,7 +233,7 @@ export default async function* getLeaves(plan, operation) {
                 const sortPath = path(key)
                 for (const source of plan.fields) {
                     if (path(source.key) !== sortPath) continue
-                    for await (const entry of scan(source.key, source.type)) {
+                    for await (const entry of scan(source.key)) {
                         const row = rows.get(entry.uuid)
                         if (row) dotNotationToObject({ [key]: entry.value }, row)
                     }
