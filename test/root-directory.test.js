@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Branches, BranchStorage } from '../src/server/trees/tree/branches.js'
+import { Branches, BranchStorage, compare } from '../src/server/trees/tree/branches.js'
 import Root from '../src/server/trees/tree/root.js'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -35,6 +35,55 @@ async function collect(index, min, max) {
     for await (const item of index.scan(min, max)) result.push(item.value)
     return result
 }
+
+test('mixed typed Branch values order, split, persist and restore distinctly', async t => {
+    const directory = await mkdtemp(join(tmpdir(), 'cocreate-root-mixed-types-'))
+    let persistence
+    t.after(async () => {
+        try { await persistence?.idle() }
+        finally { await rm(directory, { recursive: true, force: true }) }
+    })
+    persistence = await initPersistence({ directory, onError: error => { throw error } })
+    const local = persistedBranches(persistence)
+    const index = new Branches(4, local, 'value', 4, undefined, { independent: true })
+    const root = new Root(2, local).bindSource(index)
+    const values = [2, '2', 0, false, null, '10', true, [], {}]
+    const entries = values.map((value, i) => entry(value, `mixed-${i}`))
+    const expected = [null, false, true, 0, 2, '10', '2', [], {}]
+    const rootUuid = root.topBranch.uuid
+
+    assert.ok(compare(null, 0) < 0)
+    assert.ok(compare(false, 0) < 0)
+    assert.ok(compare(2, '2') < 0)
+    assert.ok(compare('10', '2') < 0)
+    for (let i = 0; i < expected.length; i++)
+        for (let j = i + 1; j < expected.length; j++)
+            assert.ok(compare(expected[i], expected[j]) < 0, `expected ${String(expected[i])} before ${String(expected[j])}`)
+
+    for (const item of entries) await index.insert(item)
+    assert.ok(root.topBranch.branches, 'mixed values trigger ordinary Root splitting')
+    assert.deepEqual(await collect(index), expected)
+    assert.deepEqual(await collect(index, 2, 2), [2])
+    assert.deepEqual(await collect(index, '2', '2'), ['2'])
+    for (const item of entries) assert.equal(await index.lookup(item.value, item.uuid), item)
+    assert.equal(root.topBranch.uuid, rootUuid)
+
+    await persistBranches(persistence, local, [index, root])
+    const coldLocal = persistedBranches(persistence)
+    const coldIndex = new Branches(4, coldLocal, 'value', 4, undefined, { independent: true })
+    const coldRoot = new Root(2, coldLocal, rootUuid)
+    await coldRoot.restoreSource(coldIndex, { uuid: rootUuid, ...root.metadata() })
+    assert.deepEqual(await collect(coldIndex), expected)
+    assert.deepEqual(await collect(coldIndex, 2, 2), [2])
+    assert.deepEqual(await collect(coldIndex, '2', '2'), ['2'])
+    for (const item of entries) {
+        const restored = await coldIndex.lookup(item.value, item.uuid)
+        assert.ok(restored)
+        assert.equal(typeof restored.value, typeof item.value)
+        assert.deepEqual(restored.value, item.value)
+    }
+    assert.equal(coldRoot.topBranch.uuid, rootUuid)
+})
 
 test('independent empty index, first insertion and recursive overflow', async () => {
     const { index, root } = fixture()

@@ -1,6 +1,6 @@
 import { uuid } from '@cocreate/utils'
 import { revision, touchRevision } from '../revision.js'
-import { restoreIndexEntry } from './leaves.js'
+import { restoreIndexEntry, type } from './leaves.js'
 
 const UUID = Symbol('indexUuid')
 function missingBranch(id, key) {
@@ -9,9 +9,16 @@ function missingBranch(id, key) {
     })
 }
 
+const typeOrder = new Map([
+    ['null', 0], ['boolean', 1], ['number', 2], ['string', 3], ['array', 4], ['object', 5]
+])
 export function compare(a,b) {
-    if (a !== null && typeof a === 'object') a = JSON.stringify(a)
-    if (b !== null && typeof b === 'object') b = JSON.stringify(b)
+    const aType = type(a), bType = type(b)
+    if (aType !== bType) return typeOrder.get(aType) - typeOrder.get(bType)
+    if (aType === 'array' || aType === 'object') {
+        a = JSON.stringify(a)
+        b = JSON.stringify(b)
+    }
     return a < b ? -1 : a > b ? 1 : 0
 }
 const entryUuid = entry => entry.sortUuid ?? entry.uuid
