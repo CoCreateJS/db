@@ -67,16 +67,73 @@ test('Awareness idle does not disable subsequent notifications', async () => {
     assert.equal(awareness.close, undefined)
 })
 
-test('Awareness excludes its logical hierarchy and shared top-level reads', async () => {
-    let attempts = 0
-    const awareness = initAwareness({ server: { id: 'test-server' },
-        awarenessExecute: async () => { attempts++; throw new Error('unexpected discovery') } })
-    const request = { organizationId: 'test-org', kind: 'branch', seed: 'tree', uuid: 'branch' }
-    awareness.notify({ ...request, operation: 'write', seeds: { storage: 'system', database: 'awareness', array: 'leaf' } })
-    awareness.notify({ ...request, operation: 'read', seeds: { storage: 'system' } })
-    awareness.notify({ ...request, operation: 'read', seeds: {} })
+test('Awareness registers its Sprout while suppressing Awareness Leaves and shared reads', async () => {
+    const registered = []
+    let awareness
+    awareness = initAwareness({ server: { id: 'test-server' },
+        awarenessExecute: async request => {
+            registered.push(request)
+            awareness.notify({ operation: 'write', kind: 'sprout', organizationId: 'test-org',
+                seed: 'objects', uuid: 'awareness-objects-sprout', seeds: systemSeeds })
+            awareness.notify({ operation: 'write', kind: 'leaf', organizationId: 'test-org',
+                seed: 'objects', uuid: 'registration',
+                seeds: { storage: 'system', database: 'awareness', array: 'objects' } })
+            return { success: true }
+        } })
+    const systemSeeds = { storage: 'system', database: 'awareness', array: 'objects' }
+    awareness.notify({ operation: 'write', kind: 'sprout', organizationId: 'test-org',
+        seed: 'objects', uuid: 'awareness-objects-sprout', seeds: systemSeeds })
+    awareness.notify({ operation: 'write', kind: 'leaf', organizationId: 'test-org',
+        seed: 'objects', uuid: 'awareness-leaf', seeds: systemSeeds })
+    awareness.notify({ operation: 'write', kind: 'sprout', organizationId: 'test-org',
+        seed: 'system', uuid: 'system', seeds: { storage: 'system' } })
+    awareness.notify({ operation: 'read', kind: 'sprout', organizationId: 'test-org',
+        seed: 'system', uuid: 'system', seeds: {} })
+    assert.equal(await awareness.idle(), true)
     assert.equal(await awareness.idle(), false)
-    assert.equal(attempts, 0)
+    awareness.notify({ operation: 'read', kind: 'sprout', organizationId: 'test-org',
+        seed: 'objects', uuid: 'awareness-objects-sprout', seeds: systemSeeds })
+    assert.equal(await awareness.idle(), false)
+    assert.equal(registered.length, 1)
+    assert.equal(registered[0].object.resourceId, 'awareness-objects-sprout')
+    assert.equal(registered[0].object.kind, 'sprout')
+    assert.equal(registered[0].organizationId, 'test-org')
+})
+
+test('Awareness Sprout registration keeps its UUID across repeated acquisition', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'cocreate-awareness-sprout-'))
+    const server = new EventEmitter()
+    server.id = 'awareness-sprout-server'
+    server.organizationId = 'awareness-sprout-org'
+    let db
+    try {
+        db = await DB.init(server, { prompt: false, config: { persistence: { path: directory } } })
+        const request = { operation: 'write', kind: 'sprout', organizationId: server.organizationId,
+            seed: 'objects', uuid: 'awareness-objects-sprout', path: '/system/awareness/objects',
+            seeds: { storage: 'system', database: 'awareness', array: 'objects' } }
+        const execute = value => db.execute(value)
+        await dbAwareness(execute, server, request)
+        await db.persistence?.idle()
+        const query = () => db.execute({ execute: 'db.object.read', organizationId: server.organizationId,
+            storage: 'system', database: 'awareness', array: 'objects',
+            filter: { query: { resourceId: request.uuid, seed: request.seed, kind: request.kind,
+                serverId: server.id, workerId: 0 }, limit: 0 } })
+        const first = await query()
+        assert.equal(first.success, true, first.error?.join('; '))
+        assert.equal(first.object.length, 1)
+        const registrationUuid = first.object[0].uuid
+
+        await dbAwareness(execute, server, request)
+        await db.persistence?.idle()
+        const second = await query()
+        assert.equal(second.success, true, second.error?.join('; '))
+        assert.equal(second.object.length, 1)
+        assert.equal(second.object[0].uuid, registrationUuid)
+    } finally {
+        await db?.trees?.close()
+        await db?.persistence?.idle()
+        await rm(directory, { recursive: true, force: true })
+    }
 })
 
 test('Root directory persistence writes do not create Awareness records', async () => {

@@ -8,6 +8,11 @@ function isAwarenessResource({ seeds }) {
         (seeds.database === undefined || seeds.database === awarenessAddress.database)
 }
 
+function isAwarenessSprout(request) {
+    return request.kind === 'sprout' && request.seeds?.storage === awarenessAddress.storage &&
+        request.seeds.database === awarenessAddress.database
+}
+
 // Resolving awareness itself traverses the shared top-level hierarchy.
 function isSharedHierarchyRead({ operation, seeds }) {
     return operation === 'read' && seeds && Object.keys(seeds).length === 0
@@ -19,7 +24,7 @@ export async function dbAwareness(execute, server, request) {
     if (!['read', 'write', 'delete'].includes(operation)) return
     const array = awarenessArray(request)
     if (!array) return
-    if (isSharedHierarchyRead(request) || isAwarenessResource(request)) return
+    if (isSharedHierarchyRead(request) || (isAwarenessResource(request) && !isAwarenessSprout(request))) return
     const serverId = String(server.id)
     const workerId = server.workerId ?? 0
     const query = { resourceId: uuid, seed, kind, serverId, workerId }
@@ -78,12 +83,26 @@ async function acquireAwareness(context, request) {
 export function initAwareness(options) {
     const awarenessContext = { awarenessExecute: options.awarenessExecute, awarenessServer: options.server }
     const notifications = new Set()
+    const registering = new Set()
+    const registered = new Set()
     function notify(request) {
         if (typeof awarenessContext.awarenessExecute !== 'function') return
-        if (isAwarenessResource(request) || isSharedHierarchyRead(request)) return
+        if ((isAwarenessResource(request) && !isAwarenessSprout(request)) || isSharedHierarchyRead(request)) return
+        const key = isAwarenessSprout(request) && JSON.stringify([
+            request.organizationId, request.seed, request.uuid,
+            awarenessContext.awarenessServer?.id, awarenessContext.awarenessServer?.workerId ?? 0
+        ])
+        if (key && (registering.has(key) || registered.has(key))) return
+        if (key) registering.add(key)
         let pending
-        pending = Promise.resolve().then(() => dbAwareness(awarenessContext.awarenessExecute, awarenessContext.awarenessServer, request))
-            .catch(options.onError ?? console.error).finally(() => notifications.delete(pending))
+        pending = Promise.resolve().then(async () => {
+            const result = await dbAwareness(awarenessContext.awarenessExecute, awarenessContext.awarenessServer, request)
+            if (key && result?.success) registered.add(key)
+        })
+            .catch(options.onError ?? console.error).finally(() => {
+                notifications.delete(pending)
+                if (key) registering.delete(key)
+            })
         notifications.add(pending)
     }
     return {
