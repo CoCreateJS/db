@@ -163,14 +163,23 @@ export default class Root extends Branches {
         const previousFirst = previous?.firstValue
         const previousLast = previous?.lastValue
         if (!active && !branch.length && previous) {
-            this.entryCount -= previous.length
-            previous.length = 0
-            branch.directoryEntry = previous
-            this.terminals.set(branch.uuid, branch)
-            await this.refresh(previous.index)
-            if (Object.is(this.minimum, previousFirst)) await this.refreshMinimum()
-            await this.updateMaximum(previousLast, undefined)
-            return
+            let surplus = false
+            for await (const reference of this.select()) {
+                if (reference.uuid === branch.uuid) continue
+                surplus = true
+                break
+            }
+            if (!surplus) {
+                this.entryCount -= previous.length
+                previous.length = 0
+                branch.directoryEntry = previous
+                this.terminals.set(branch.uuid, branch)
+                await this.refresh(previous.index)
+                if (Object.is(this.minimum, previousFirst)) await this.refreshMinimum()
+                await this.updateMaximum(previousLast, undefined)
+                this.source.changedBranches.delete(branch)
+                return
+            }
         }
         if (active && this.refreshTerminal(branch)) {
             await this.updateMaximum(previousLast, branch.lastValue)
@@ -205,6 +214,7 @@ export default class Root extends Branches {
             if (branch.length && (this.minimum === undefined || compare(branch.firstValue, this.minimum) < 0))
                 this.minimum = branch.firstValue
         }
+        if (!active && !branch.length && previous) this.source.local?.discard(branch)
         this.source.changedBranches.delete(branch)
         if (previousFirst !== undefined && Object.is(this.minimum, previousFirst) &&
             (!branch.directoryEntry || compare(branch.directoryEntry.firstValue, previousFirst) > 0))
