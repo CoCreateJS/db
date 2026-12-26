@@ -37,17 +37,20 @@ async function collect(index, min, max) {
 
 test('independent empty index, first insertion and recursive overflow', async () => {
     const { index, root } = fixture()
+    const rootUuid = root.topBranch.uuid
     assert.equal(index.topBranch, undefined)
     assert.deepEqual(await collect(index), [])
     for (let i = 1; i <= 80; i++) await index.insert(entry(i))
     assert.deepEqual(await collect(index, 25, 35), Array.from({length: 11}, (_, i) => i + 25))
     assert.deepEqual(root.metadata(), { count: 80, min: 1, max: 80 })
+    assert.equal(root.topBranch.uuid, rootUuid)
     assert.ok(root.topBranch.branches)
     for (const branch of root.terminals.values()) assert.equal(branch.parent, null)
 })
 
 test('duplicate values, lookup, movement and empty index recreation', async () => {
     const { index, root } = fixture()
+    const rootUuid = root.topBranch.uuid
     const entries = Array.from({length: 20}, (_, i) => entry(5, i))
     for (const item of entries) await index.insert(item)
     assert.equal((await collect(index, 5, 5)).length, 20)
@@ -56,13 +59,18 @@ test('duplicate values, lookup, movement and empty index recreation', async () =
     assert.equal(await index.lookup(6, 'missing'), undefined)
     await index.move(entries[0], 9, () => { entries[0].value = 9 })
     assert.equal(await index.lookup(9, entries[0].uuid), entries[0])
-    await Promise.all(entries.map(item => index.remove(item)))
+    for (const item of entries.slice(0, -1)) await index.remove(item)
+    const finalBranchUuid = entries.at(-1).index.uuid
+    await index.remove(entries.at(-1))
     assert.deepEqual(root.metadata(), { count: 0, min: undefined, max: undefined })
-    assert.equal(root.topBranch.branches, undefined)
-    assert.equal(root.topBranch.length, 0)
-    assert.equal(root.terminals.size, 0)
+    assert.equal(root.topBranch.uuid, rootUuid)
+    assert.ok(root.terminals.has(finalBranchUuid))
+    assert.equal(root.terminals.get(finalBranchUuid).length, 0)
     assert.deepEqual(await collect(index), [])
-    await index.insert(entry(42))
+    const replacement = entry(42)
+    await index.insert(replacement)
+    assert.equal(root.topBranch.uuid, rootUuid)
+    assert.equal(replacement.index.uuid, finalBranchUuid)
     assert.deepEqual(await collect(index), [42])
 })
 
