@@ -160,12 +160,12 @@ export class Branches {
             const entries = await this.recoverRoot?.()
             if (entries === undefined) throw missingBranch(this.topBranchUuid, this.key)
             const missingTopBranch = this.topBranch
-            this.topBranch = new Branch(null, this)
             this.local.remove(missingTopBranch)
+            this.topBranch = new Branch(null, this, { uuid: missingTopBranch.uuid })
             try {
                 this.initialized = true
                 for (const [id, value] of entries) {
-                    this.insert(restoreIndexEntry(undefined, this.topBranch, value, id))
+                    await this.insert(restoreIndexEntry(undefined, this.topBranch, value, id))
                 }
                 this.initialized = false
                 this.persistRoot()
