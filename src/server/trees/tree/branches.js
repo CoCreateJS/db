@@ -348,7 +348,7 @@ export class Branches {
     exceedsCapacity(node, count, capacity) {
         return count > capacity || (count > (node.branches ? 2 : 1) && this.capacity.bytes > 0 && node.bytes >= this.capacity.bytes)
     }
-    refreshInserted(node){
+    async refreshInserted(node){
         if (this.directory && !node.parent && !node.branches) {
             node.refreshBounds()
             if (this.exceedsCapacity(node, node.length, this.terminalLength))
@@ -357,6 +357,7 @@ export class Branches {
                 this.changedBranches.has(node) &&
                 this.directory.maximum !== undefined &&
                 this.directory.refreshTerminal(node)) {
+                await this.directory.refreshMinimumIfDirty?.()
                 if (compare(node.lastValue, this.directory.maximum) > 0)
                     this.directory.maximum = node.lastValue
                 return
@@ -388,6 +389,7 @@ export class Branches {
     }
     async split(node){
         const right=new Branch(node.parent,this)
+        const root = node === this.topBranch && !node.parent
         if(node.branches){
             const cut=Math.ceil(node.branches.length/2)
             for(let i=cut;i<node.branches.length;i++)await this.resolveChild(node,i)
@@ -411,7 +413,35 @@ export class Branches {
             node.parentUuid = right.parentUuid = null
             return
         }
-        if(!node.parent){const topBranch=new Branch(null,this);delete topBranch.entries;topBranch.branches=[node,right];topBranch.length=node.length+right.length;node.parent=right.parent=topBranch;node.parentUuid=right.parentUuid=topBranch.uuid;node.refreshBounds();right.refreshBounds();topBranch.refreshBounds();this.topBranch=topBranch}
+        if(root){
+            const left = new Branch(node, this)
+            if (node.branches) {
+                for (let i = 0; i < node.branches.length; i++) {
+                    const child = await this.resolveChild(node, i)
+                    child.parent = left
+                    child.parentUuid = left.uuid
+                    child.refreshBounds()
+                }
+                left.branches = node.branches
+                delete left.entries
+            } else {
+                left.entries = node.entries
+                for (const [, entries] of left.entries) for (const entry of entries) entry.index = left
+            }
+            left.length = node.length
+            left.firstValue = node.firstValue
+            left.lastValue = node.lastValue
+            left.firstUuid = node.firstUuid
+            left.lastUuid = node.lastUuid
+            left.refreshBounds()
+
+            node.branches = [left, right]
+            delete node.entries
+            left.parent = right.parent = node
+            left.parentUuid = right.parentUuid = node.uuid
+            node.refresh()
+        }
+        else if(!node.parent){const topBranch=new Branch(null,this);delete topBranch.entries;topBranch.branches=[node,right];topBranch.length=node.length+right.length;node.parent=right.parent=topBranch;node.parentUuid=right.parentUuid=topBranch.uuid;node.refreshBounds();right.refreshBounds();topBranch.refreshBounds();this.topBranch=topBranch}
         else {right.parent.branches.splice(right.parent.branches.indexOf(node)+1,0,right);right.parentUuid=right.parent.uuid}
     }
     remove(entry){
@@ -469,7 +499,6 @@ export class Branches {
             node.refreshBounds(false, bounds)
             if (!node.length) {
                 await this.directory.updateTerminal(node, false)
-                await this.local?.discard(node)
             } else if (this.changedBranches.size === 1 &&
                 this.changedBranches.has(node)) {
                 await this.directory.updateTerminal(node)
@@ -480,8 +509,11 @@ export class Branches {
         }
         let p=node
         while(p){p.refresh();const parent=p.parent;if(!p.length&&parent){parent.branches.splice(parent.branches.indexOf(p),1);await this.local?.discard(p);if(this.directory)this.changedBranches.add(p);if(!p.branches&&this.directory)await this.directory.updateTerminal(p, false);p.parent=null;p.parentUuid=null}p=parent}
-        while(this.topBranch.branches?.length===1){const old=this.topBranch;this.topBranch=await this.resolveChild(old,0);this.topBranch.parent=null;this.topBranch.parentUuid=null;this.topBranch.refreshBounds();await this.local?.discard(old)}
-        if(!this.topBranch.length){if(this.directory)await this.directory.updateTerminal(this.topBranch, false);await this.local?.discard(this.topBranch);this.topBranch=new Branch(null,this)}
+        if(!this.topBranch.length && this.topBranch.branches){
+            this.topBranch.branches = undefined
+            this.topBranch.entries = []
+            this.topBranch.refresh()
+        }
         await this.onBranchesChanged?.()
     }
     async move(entry,value,write){

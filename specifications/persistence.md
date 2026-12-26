@@ -73,9 +73,14 @@ these ownership rules to both writes and deletes:
 | `serverId` present | Yes | Yes | No |
 | Both IDs | Yes | Yes | No |
 
-Index changes are computed locally from each incoming mutation. Branch identities
-may be shared across workers; DB does not generate origin identifiers or perform
-origin detection.
+Index changes are computed locally from each incoming mutation. Root and Branch
+UUIDs identify persisted resources: mutations update their contents without
+replacing the resource identity. Root identity remains stable across index splits,
+collapses and empty states. An indexed field retains a Root and at least one
+Branch while the index exists; an empty terminal Branch remains available for
+reuse. Additional obsolete empty pages may be cleaned up in a separate lifecycle.
+Branch identities may be shared across workers; DB does not generate origin
+identifiers or perform origin detection.
 
 ## Retrieval and external targets
 

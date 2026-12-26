@@ -67,11 +67,59 @@ test('duplicate values, lookup, movement and empty index recreation', async () =
     assert.ok(root.terminals.has(finalBranchUuid))
     assert.equal(root.terminals.get(finalBranchUuid).length, 0)
     assert.deepEqual(await collect(index), [])
+    const retainedBranchUuids = new Set(root.terminals.keys())
     const replacement = entry(42)
     await index.insert(replacement)
     assert.equal(root.topBranch.uuid, rootUuid)
-    assert.equal(replacement.index.uuid, finalBranchUuid)
+    assert.ok(retainedBranchUuids.has(replacement.index.uuid))
     assert.deepEqual(await collect(index), [42])
+})
+
+test('persisted Root and its empty terminal Branch retain their identities', async t => {
+    const directory = await mkdtemp(join(tmpdir(), 'cocreate-stable-root-'))
+    let persistence, reopened
+    t.after(async () => {
+        try {
+            await persistence?.idle()
+            await reopened?.idle()
+        } finally { await rm(directory, { recursive: true, force: true }) }
+    })
+    persistence = await initPersistence({ directory, onError: error => { throw error } })
+    const local = persistedBranches(persistence)
+    const index = new Branches(8, local, 'value', 4, undefined, { independent: true })
+    const root = new Root(3, local).bindSource(index)
+    const rootUuid = root.topBranch.uuid
+    const items = Array.from({ length: 20 }, (_, i) => entry(i + 1, `item-${i}`))
+    for (const item of items) await index.insert(item)
+    const branchUuids = new Set(items.map(item => item.index.uuid))
+    assert.ok(branchUuids.size > 1)
+    assert.equal(root.topBranch.uuid, rootUuid)
+    await persistBranches(persistence, local, [index, root])
+
+    for (const item of items) await index.remove(item)
+    assert.equal(root.topBranch.uuid, rootUuid)
+    for (const branchUuid of branchUuids) {
+        assert.equal(root.terminals.get(branchUuid).uuid, branchUuid)
+        assert.equal(root.terminals.get(branchUuid).length, 0)
+    }
+    await persistBranches(persistence, local, [index, root])
+    await persistence.idle()
+
+    reopened = await initPersistence({ directory, onError: error => { throw error } })
+    const coldLocal = persistedBranches(reopened)
+    const coldIndex = new Branches(8, coldLocal, 'value', 4, undefined, { independent: true })
+    const coldRoot = new Root(3, coldLocal, rootUuid)
+    await coldRoot.restoreSource(coldIndex, { uuid: rootUuid, count: 0 })
+    assert.deepEqual(await collect(coldIndex), [])
+    const emptyReferences = await coldRoot.references()
+    assert.equal(emptyReferences.length, branchUuids.size)
+    assert.ok(emptyReferences.every(reference => branchUuids.has(reference.uuid) && reference.length === 0))
+
+    const replacement = entry(42, 'replacement')
+    await coldIndex.insert(replacement)
+    assert.equal(coldRoot.topBranch.uuid, rootUuid)
+    assert.ok(branchUuids.has(replacement.index.uuid))
+    assert.deepEqual(await collect(coldIndex), [42])
 })
 
 test('attached directory detaches existing terminals and routes boundary lookups', async () => {

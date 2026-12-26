@@ -9,6 +9,7 @@ export default class Root extends Branches {
         this.kind = 'root'
         this.terminals = new Map()
         this.entryCount = 0
+        this.minimum = undefined
     }
 
     serializeEntry({ uuid, length, firstValue, lastValue, firstUuid, lastUuid }) {
@@ -29,6 +30,7 @@ export default class Root extends Branches {
     async restoreSource(index, reference) {
         await this.initialize()
         this.entryCount = reference.count ?? 0
+        this.minimum = reference.min
         this.maximum = reference.max
         return this.bindSource(index)
     }
@@ -41,7 +43,7 @@ export default class Root extends Branches {
             if (node.branches) {
                 for (let i = 0; i < node.branches.length; i++)
                     await visit(await index.resolveChild(node, i))
-            } else if (node.length) {
+            } else {
                 node.parent = null
                 node.parentUuid = null
                 await this.updateTerminal(node)
@@ -112,6 +114,7 @@ export default class Root extends Branches {
         if (!previous || branch.branches || !branch.length ||
             !previous.index || previous.index.onDisk || !previous.index.entries)
             return false
+        const previousFirst = previous.firstValue
         const groups = previous.index.entries
         if (groups[0]?.[1][0] !== previous) {
             const i = lower(groups, previous.value, (group, value) =>
@@ -127,6 +130,8 @@ export default class Root extends Branches {
             previous.firstUuid !== branch.firstUuid
         if (boundaryChanged && !this.refreshFirstBoundary(previous, branch))
             return false
+        if (boundaryChanged && Object.is(this.minimum, previousFirst) &&
+            compare(branch.firstValue, previousFirst) > 0) this.minimumDirty = true
         const delta = branch.length - previous.length
         if (boundaryChanged || delta || !Object.is(previous.lastValue, branch.lastValue) ||
             previous.lastUuid !== branch.lastUuid) {
@@ -141,15 +146,37 @@ export default class Root extends Branches {
                 for (let node = previous.index.parent; node; node = node.parent)
                     node.refreshBounds()
         }
+        if (this.minimum === undefined || compare(branch.firstValue, this.minimum) < 0)
+            this.minimum = branch.firstValue
         this.source.changedBranches.delete(branch)
         return true
     }
 
+    async refreshMinimumIfDirty() {
+        if (!this.minimumDirty) return
+        this.minimumDirty = false
+        await this.refreshMinimum()
+    }
+
     async updateTerminal(branch, active = true) {
         const previous = branch.directoryEntry
+        const previousFirst = previous?.firstValue
         const previousLast = previous?.lastValue
+        if (!active && !branch.length && previous) {
+            this.entryCount -= previous.length
+            previous.length = 0
+            branch.directoryEntry = previous
+            this.terminals.set(branch.uuid, branch)
+            await this.refresh(previous.index)
+            if (Object.is(this.minimum, previousFirst)) await this.refreshMinimum()
+            await this.updateMaximum(previousLast, undefined)
+            return
+        }
         if (active && this.refreshTerminal(branch)) {
             await this.updateMaximum(previousLast, branch.lastValue)
+            await this.refreshMinimumIfDirty()
+            if (this.minimum === undefined || compare(branch.firstValue, this.minimum) < 0)
+                this.minimum = branch.firstValue
             return
         }
         if (previous) {
@@ -167,16 +194,21 @@ export default class Root extends Branches {
         }
         branch.directoryEntry = undefined
         this.terminals.delete(branch.uuid)
-        if (active && !branch.branches && branch.length) {
+        if (active && !branch.branches) {
             const reference = branch.reference()
             // Order equal values by the first UUID while retaining the terminal UUID.
             const directoryEntry = { ...reference, sortUuid: reference.firstUuid, value: reference.firstValue }
             await this.insert(directoryEntry)
             branch.directoryEntry = directoryEntry
-            if (!this.local) this.terminals.set(branch.uuid, branch)
+            this.terminals.set(branch.uuid, branch)
             this.entryCount += branch.directoryEntry.length
+            if (branch.length && (this.minimum === undefined || compare(branch.firstValue, this.minimum) < 0))
+                this.minimum = branch.firstValue
         }
         this.source.changedBranches.delete(branch)
+        if (previousFirst !== undefined && Object.is(this.minimum, previousFirst) &&
+            (!branch.directoryEntry || compare(branch.directoryEntry.firstValue, previousFirst) > 0))
+            await this.refreshMinimum()
         await this.updateMaximum(previousLast, branch.directoryEntry?.lastValue)
     }
 
@@ -196,9 +228,18 @@ export default class Root extends Branches {
     }
 
     async refreshMaximum() {
-        let node = await this.topBranch.toMemory()
-        while (node.branches) node = await this.resolveChild(node, node.branches.length - 1)
-        this.maximum = node.entries.at(-1)?.[1].at(-1)?.lastValue
+        this.maximum = undefined
+        for await (const reference of this.select())
+            if (reference.length) this.maximum = reference.lastValue
+    }
+
+    async refreshMinimum() {
+        this.minimum = undefined
+        for await (const reference of this.select()) {
+            if (!reference.length) continue
+            this.minimum = reference.firstValue
+            return
+        }
     }
 
     async reconcile() {
@@ -230,13 +271,10 @@ export default class Root extends Branches {
     }
 
     metadata() {
-        let node = this.topBranch
-        while (node?.branches) node = node.branches.at(-1)
-        const last = node?.entries?.at(-1)?.[1].at(-1)
         return {
             count: this.entryCount,
-            min: this.topBranch.firstValue,
-            max: last?.lastValue ?? (this.entryCount ? this.maximum : undefined)
+            min: this.entryCount ? this.minimum : undefined,
+            max: this.entryCount ? this.maximum : undefined
         }
     }
 
@@ -245,7 +283,7 @@ export default class Root extends Branches {
         const bind = branch => {
             if (!branch) throw Error(`Missing terminal branch ${reference.uuid}`)
             branch.directoryEntry = reference
-            if (!this.local) this.terminals.set(branch.uuid, branch)
+            this.terminals.set(branch.uuid, branch)
             return branch
         }
         const resident = this.source.local?.resident.get(reference.uuid) ?? this.terminals.get(reference.uuid)
