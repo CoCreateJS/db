@@ -36,25 +36,22 @@ test('DB execution sends by default and preserves explicit local-only execution'
     } finally { await db.trees.close() }
 })
 
-test('DB registers a single namespaced request listener', async () => {
+test('DB leaves namespaced request dispatch to Socket and preserves event notifications', async () => {
     const server = new EventEmitter()
     const db = await DB.init(server, { prompt: false, persistence: false })
     const event = "$startsWith('db.')"
+    const notifications = []
+    const request = { ...payload, execute: 'db.object.create', object: { uuid: 'namespaced', value: 1 } }
     try {
-        assert.equal(server.listenerCount(event), 1)
-        const [receive] = server.listeners(event)
-        const create = await receive({ ...payload, execute: 'db.object.create', object: { uuid: 'namespaced', value: 1 } })
-        assert.equal(create.success, true, create.error?.join('; '))
-        assert.equal(create.execute, 'db.object.create')
-        assert.equal(create.object[0].value, 1)
-
-        const response = { ...payload, execute: 'db.object.update', success: true, object: { uuid: 'namespaced', value: 2 } }
-        assert.equal(await receive(response), response)
-        const read = await db.execute({ ...payload, execute: 'object.read', object: { uuid: 'namespaced' } })
-        assert.equal(read.execute, 'object.read')
-        assert.equal(read.object[0].value, 1)
+        assert.equal(server.listenerCount(event), 0)
+        server.on('db.object.create', value => notifications.push(value))
+        server.emit('db.object.create', request)
+        assert.deepEqual(notifications, [request])
+        const read = await db.execute({ ...payload, execute: 'db.object.read', object: { uuid: 'namespaced' } }, { send: false })
+        assert.equal(read.success, true)
+        assert.equal(read.object.length, 0)
     } finally { await db.trees.close() }
-    assert.equal(server.listenerCount(event), 1)
+    assert.equal(server.listenerCount(event), 0)
 })
 
 test('DB.init is the only DB constructor and returns the thin public interface', async () => {
