@@ -1,5 +1,5 @@
 import { uuid, getValueFromObject } from '@cocreate/utils'
-import { createLeaf, initializeLeaf, bindIndexRestore, hasIndexEntry, attachIndexEntry, indexValues, type, deferLeaf, reconcileLeaf, removeIndexedEntry, removeIndexedEntries, setEvaluationPaths } from './tree/leaves.js'
+import { createLeaf, initializeLeaf, bindIndexRestore, hasIndexEntry, attachIndexEntry, indexValues, deferLeaf, reconcileLeaf, removeIndexedEntry, removeIndexedEntries, setEvaluationPaths } from './tree/leaves.js'
 import getLeaves from './query.js'
 import { Branches } from './tree/branches.js'
 import Root from './tree/root.js'
@@ -21,22 +21,18 @@ const cancelDefer = deferred => {
 }
 
 function indexTree(tree, branch, root, entry, local, leaves, rootRefs) {
-    const valueType = type(entry.value)
-    let types = tree.get(entry.key)
-    if (!types) tree.set(entry.key, types = new Map())
-    let index = types.get(valueType)
+    let index = tree.get(entry.key)
     if (!index) {
-        const rootRef = rootRefs.find(ref => ref.key === entry.key && ref.type === valueType)
+        const rootRef = rootRefs.find(ref => ref.key === entry.key)
         const rootDirectory = rootRef?.kind === 'root'
         index = new Branches(branch.length || Infinity, local, entry.key, branch.length || Infinity,
             rootDirectory ? undefined : rootRef?.uuid,
             { independent: !rootRef || rootDirectory })
         index.rootPolicy = root
         index.capacity.bytes = branch.bytes
-        types.set(valueType, index)
-        index.rootRef = rootRef ?? { key: entry.key, type: valueType, uuid: index.topBranch?.uuid }
+        tree.set(entry.key, index)
+        index.rootRef = rootRef ?? { key: entry.key, uuid: index.topBranch?.uuid }
         if (!rootRef) rootRefs.push(index.rootRef)
-        index.valueType = valueType
         index.resolveLeaf = async id => await leaves.get(id)
         if (!rootRef) {
             const directory = new Root(root, local).bindSource(index)
@@ -116,14 +112,14 @@ export async function createManager({ db, owner, branch = db.config.branch, root
         }
     }
     for (const rootRef of db.config.indexes) {
-        if (!rootRef || typeof rootRef.key !== 'string' || typeof rootRef.type !== 'string' || typeof rootRef.uuid !== 'string') throw Error('Invalid root reference')
+        if (!rootRef || typeof rootRef.key !== 'string' || typeof rootRef.uuid !== 'string') throw Error('Invalid root reference')
+        if (db.tree.has(rootRef.key)) throw Error(`Duplicate index root reference for "${rootRef.key}"`)
         const rootDirectory = rootRef.kind === 'root'
         const tree = new Branches(branch.length || Infinity, db.local, rootRef.key, branch.length || Infinity,
             rootDirectory ? undefined : rootRef.uuid, { independent: rootDirectory })
         tree.rootPolicy = root
         tree.capacity.bytes = branch.bytes
         tree.rootRef = rootRef
-        tree.valueType = rootRef.type
         tree.resolveLeaf = async id => await db.leaves.get(id)
         if (rootRef.key !== '_tree') {
             tree.recoverRoot = () => recoverIndex(rootRef)
@@ -132,10 +128,7 @@ export async function createManager({ db, owner, branch = db.config.branch, root
                 storeChanges(undefined, db.local.takeChanges(tree), configurationChanged())
             }
         }
-        const fields = db.tree
-        let types = fields.get(rootRef.key)
-        if (!types) fields.set(rootRef.key, types = new Map())
-        types.set(rootRef.type,tree)
+        db.tree.set(rootRef.key, tree)
     }
     const insert = entry => insertEntry(db.tree, branch, root, entry, db.local, db.leaves, db.config.indexes)
     async function insertEntries(entries) {
@@ -292,12 +285,12 @@ export async function createManager({ db, owner, branch = db.config.branch, root
     }
 
     function syncRootRefs() {
-        for (const types of db.tree.values())
-            for (const tree of types.values()) if (tree.initialized && (tree.directory || tree.topBranch)) syncRootRef(tree)
+        for (const tree of db.tree.values())
+            if (tree.initialized && (tree.directory || tree.topBranch)) syncRootRef(tree)
     }
 
     async function recoverIndex(ref) {
-        const catalog = readIndex('_tree', 'string')
+        const catalog = readIndex('_tree')
         if (!catalog ||
             !Number.isSafeInteger(ref.count) || !Number.isSafeInteger(catalog.rootRef.count)) return
         const ids = new Set()
@@ -311,7 +304,6 @@ export async function createManager({ db, owner, branch = db.config.branch, root
             const values = indexValues(leaf)
             if (!values.has(ref.key)) continue
             const value = values.get(ref.key)
-            if (type(value) !== ref.type) continue
             entries.push([id, value])
         }
         if (entries.length === ref.count) return entries
@@ -331,7 +323,7 @@ export async function createManager({ db, owner, branch = db.config.branch, root
 
     function getRootRefs(includeBranches = true) {
         return db.config.indexes.map(rootRef => {
-            const index = db.tree.get(rootRef.key)?.get(rootRef.type)
+            const index = db.tree.get(rootRef.key)
             const topBranch = index?.initialized ? index.topBranch : undefined
             if (index?.directory) return { ...rootRef, seed: owner.uuid,
                 ...index.directory.metadata(),
@@ -344,14 +336,14 @@ export async function createManager({ db, owner, branch = db.config.branch, root
         })
     }
 
-    function readIndex(key, valueType) { return db.tree.get(key)?.get(valueType) }
+    function readIndex(key) { return db.tree.get(key) }
 
     async function restoreIndexes(leaf, keys) {
         const values = keys === undefined ? indexValues(leaf) : undefined
         for (const key of keys ?? values.keys()) {
             if (key === 'uuid' || hasIndexEntry(leaf, key)) continue
             const value = values ? values.get(key) : getValueFromObject(leaf, key)
-            const index = readIndex(key, type(value))
+            const index = readIndex(key)
             if (!index) continue
             await attachDirectory(index)
             const entry = await index.lookup(value, leaf.uuid)
@@ -369,13 +361,13 @@ export async function createManager({ db, owner, branch = db.config.branch, root
         storeChanges(undefined, branches, config)
     }
 
-    async function visitRange(key, valueType, { min, max, branchUuid } = {}, visit) {
-        return visitRanges(key, valueType, [{ min, max, branchUuid }], visit)
+    async function visitRange(key, { min, max, branchUuid } = {}, visit) {
+        return visitRanges(key, [{ min, max, branchUuid }], visit)
     }
 
-    async function visitRanges(key, valueType, ranges, visit) {
+    async function visitRanges(key, ranges, visit) {
         if (typeof visit !== 'function') throw new TypeError('visit must be a function')
-        const index = db.tree.get(key)?.get(valueType)
+        const index = db.tree.get(key)
         if (!index || !ranges?.length) return 0
         await attachDirectory(index)
         let count = 0
@@ -506,7 +498,7 @@ export async function createManager({ db, owner, branch = db.config.branch, root
         visitRange, visitRanges, visitLeaves, getLeaves: getLeaves.bind(db), remove,
         async hasSeed(seed) {
             for (const leaf of Map.prototype.values.call(db.leaves)) if (leaf._tree === seed) return true
-            const index = readIndex('_tree', 'string')
+            const index = readIndex('_tree')
             if (index) {
                 await attachDirectory(index)
                 for await (const entry of index.scan(seed, seed)) if (!deleted.has(entry.uuid)) return true

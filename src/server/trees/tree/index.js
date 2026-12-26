@@ -169,8 +169,8 @@ export class Tree {
         return { target, parent: { uuid: this.uuid }, missing: false, fields: this.#manager.getRootRefs(includeBranches || this.planner !== planner) }
     }
 
-    async #populateRoot(key, type) {
-        const index = this.#database.tree.get(key)?.get(type)
+    async #populateRoot(key) {
+        const index = this.#database.tree.get(key)
         if (!index) return
         return attachDirectory(index)
     }
@@ -187,32 +187,30 @@ export class Tree {
         return result
     }
 
-    /** Resolve a branch UUID across the configured field/type indexes. */
+    /** Resolve a branch UUID across the configured field indexes. */
     async #getBranch(uuid) {
         if (typeof uuid !== 'string' || !uuid) throw new TypeError('Branch UUID is required')
-        for (const types of this.#database.tree.values()) {
-            for (const index of types.values()) {
-                await attachDirectory(index)
-                for (const reference of await index.directory.references())
-                    if (reference.uuid === uuid) return reference
-            }
+        for (const index of this.#database.tree.values()) {
+            await attachDirectory(index)
+            for (const reference of await index.directory.references())
+                if (reference.uuid === uuid) return reference
         }
         return undefined
     }
 
     /** Stream index entries in an inclusive value range without materializing them. */
-    async *#range(key, type, { min, max, branchUuid } = {}) {
-        const index = this.#database.tree.get(key)?.get(type)
+    async *#range(key, { min, max, branchUuid } = {}) {
+        const index = this.#database.tree.get(key)
         if (!index) return
-        await this.#populateRoot(key, type)
+        await this.#populateRoot(key)
         const branch = branchUuid ? await index.directory.findTerminal(branchUuid, min, max) : undefined
         if (branchUuid && !branch) return
         yield* index.scan(min, max, branch)
     }
 
     /** Read-only range stream. Use visitRange when the callback may mutate leaves. */
-    async *#rangeLeaves(key, type, range = {}) {
-        for await (const entry of this.#range(key, type, range)) {
+    async *#rangeLeaves(key, range = {}) {
+        for await (const entry of this.#range(key, range)) {
             const leaf = await this.#manager.getLeaf(entry.uuid)
             if (leaf) yield leaf
         }

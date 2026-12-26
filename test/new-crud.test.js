@@ -6,6 +6,22 @@ import { createTestTree, inspectTree } from '../test-support/tree.mjs'
 
 const path = { organizationId: 'crud-org', storage: 'test', database: 'app', array: 'items' }
 
+test('index configuration has one type-free RootRef per field path', async () => {
+    const tree = await createTestTree({ config: { branch: { length: 4 }, root: { length: 4 } } })
+    try {
+        const created = await tree.execute({
+            ...path, execute: 'object.create',
+            object: [{ mixed: 2 }, { mixed: '2' }, { mixed: 0 }, { mixed: false }, { mixed: null }]
+        })
+        assert.equal(created.success, true, created.error?.join('; '))
+        await waitForIndex(tree)
+
+        const refs = tree.config.indexes.filter(ref => ref.key === 'mixed')
+        assert.equal(refs.length, 1)
+        assert.equal(Object.hasOwn(refs[0], 'type'), false)
+    } finally { await tree.close() }
+})
+
 test('dotted updates create worker objects and remove obsolete parent index entries', async () => {
     const tree = await createTestTree()
     const parents = [undefined, null, 'stopped', 42, true, {}]
