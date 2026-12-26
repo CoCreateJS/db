@@ -388,8 +388,10 @@ export class Branches {
         await this.onBranchesChanged?.()
     }
     async split(node){
-        const right=new Branch(node.parent,this)
         const root = node === this.topBranch && !node.parent
+        if (!node.parent && !root && !(this.directory && !node.branches))
+            throw Error('Cannot split a detached index branch')
+        const right=new Branch(node.parent,this)
         if(node.branches){
             const cut=Math.ceil(node.branches.length/2)
             for(let i=cut;i<node.branches.length;i++)await this.resolveChild(node,i)
@@ -441,7 +443,6 @@ export class Branches {
             left.parentUuid = right.parentUuid = node.uuid
             node.refresh()
         }
-        else if(!node.parent){const topBranch=new Branch(null,this);delete topBranch.entries;topBranch.branches=[node,right];topBranch.length=node.length+right.length;node.parent=right.parent=topBranch;node.parentUuid=right.parentUuid=topBranch.uuid;node.refreshBounds();right.refreshBounds();topBranch.refreshBounds();this.topBranch=topBranch}
         else {right.parent.branches.splice(right.parent.branches.indexOf(node)+1,0,right);right.parentUuid=right.parent.uuid}
     }
     remove(entry){
