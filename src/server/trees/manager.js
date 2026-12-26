@@ -281,6 +281,8 @@ export async function createManager({ db, owner, branch = db.config.branch, root
         const topBranch = tree.directory ? tree.directory.topBranch : tree.topBranch
         const metadata = tree.directory ? tree.directory.metadata() :
             { count: topBranch.length, min: topBranch.firstValue, max: topBranch.lastValue }
+        if (ref.kind === 'root' && ref.uuid !== topBranch.uuid)
+            throw Error(`Root identity changed for ${ref.key}: ${ref.uuid} -> ${topBranch.uuid}`)
         if (ref.uuid !== topBranch.uuid || ref.count !== metadata.count ||
             !Object.is(ref.min, metadata.min) || !Object.is(ref.max, metadata.max)) {
             Object.assign(ref, { uuid: topBranch.uuid, ...(tree.directory && { kind: 'root' }), ...metadata })
