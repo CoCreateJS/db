@@ -25,6 +25,7 @@ function persistedBranches(persistence) {
 async function persistBranches(persistence, local, indexes) {
     const changes = Object.create(null)
     for (const index of indexes) Object.assign(changes, local.takeChanges(index))
+    Object.assign(changes, local.takeChanges())
     for (const [uuid, request] of Object.entries(changes))
         await persistence.execute({ ...persistenceIdentity, ...request, uuid })
     await persistence.idle()
@@ -96,12 +97,15 @@ test('persisted Root and its empty terminal Branch retain their identities', asy
     assert.equal(root.topBranch.uuid, rootUuid)
     await persistBranches(persistence, local, [index, root])
 
-    for (const item of items) await index.remove(item)
+    for (const item of items.slice(0, -1)) await index.remove(item)
+    const finalBranchUuid = items.at(-1).index.uuid
+    await index.remove(items.at(-1))
     assert.equal(root.topBranch.uuid, rootUuid)
-    for (const branchUuid of branchUuids) {
-        assert.equal(root.terminals.get(branchUuid).uuid, branchUuid)
-        assert.equal(root.terminals.get(branchUuid).length, 0)
-    }
+    assert.equal(root.terminals.size, 1)
+    assert.equal(root.terminals.get(finalBranchUuid).length, 0)
+    assert.equal((await root.references()).length, 1)
+    for (const branchUuid of branchUuids)
+        if (branchUuid !== finalBranchUuid) assert.ok(local.pendingDiscards.has(branchUuid))
     await persistBranches(persistence, local, [index, root])
     await persistence.idle()
 
@@ -112,14 +116,25 @@ test('persisted Root and its empty terminal Branch retain their identities', asy
     await coldRoot.restoreSource(coldIndex, { uuid: rootUuid, count: 0 })
     assert.deepEqual(await collect(coldIndex), [])
     const emptyReferences = await coldRoot.references()
-    assert.equal(emptyReferences.length, branchUuids.size)
-    assert.ok(emptyReferences.every(reference => branchUuids.has(reference.uuid) && reference.length === 0))
+    assert.equal(emptyReferences.length, 1)
+    assert.equal(emptyReferences[0].uuid, finalBranchUuid)
+    assert.equal(emptyReferences[0].length, 0)
+    for (const branchUuid of branchUuids)
+        if (branchUuid !== finalBranchUuid) assert.equal(await coldLocal.readByUuid(branchUuid), undefined)
 
     const replacement = entry(42, 'replacement')
     await coldIndex.insert(replacement)
     assert.equal(coldRoot.topBranch.uuid, rootUuid)
-    assert.ok(branchUuids.has(replacement.index.uuid))
+    assert.equal(replacement.index.uuid, finalBranchUuid)
     assert.deepEqual(await collect(coldIndex), [42])
+    for (let i = 0; i < 3; i++) {
+        await coldIndex.remove(replacement)
+        assert.equal((await coldRoot.references()).length, 1)
+        replacement.value++
+        await coldIndex.insert(replacement)
+        assert.equal(replacement.index.uuid, finalBranchUuid)
+        assert.equal(coldRoot.topBranch.uuid, rootUuid)
+    }
 })
 
 test('attached directory detaches existing terminals and routes boundary lookups', async () => {
