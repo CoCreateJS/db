@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import DB from '../src/server/index.js'
 import { dbAwareness, initAwareness } from '../src/server/persistence/awareness.js'
+import { encode } from '@cocreate/coson'
 
 test('Persistence idle observes awareness work spawned by final local persistence writes', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'cocreate-awareness-close-'))
@@ -112,13 +113,51 @@ test('successful Awareness CRUD sends to organization-wide server membership wit
         })
         assert.equal(result.success, true)
         await db.persistence?.idle()
-        const outgoing = sent.find(payload => payload.storage === 'system' && payload.database === 'awareness')
+        const outgoing = sent.find(payload => payload.storage === 'system' && payload.database === 'awareness' &&
+            (payload.array?.name === 'leaf' || payload.array === 'leaf'))
         assert.ok(outgoing)
         assert.equal(outgoing.organizationId, server.organizationId)
         assert.deepEqual([outgoing.cluster, outgoing.server, outgoing.worker], [[], [], []])
         assert.equal(Object.hasOwn(outgoing, 'awareness'), false)
-        assert.equal(Object.getOwnPropertySymbols(outgoing.object?.[0] ?? {}).some(symbol =>
-            Object.getOwnPropertyDescriptor(outgoing.object[0], symbol)?.enumerable), false)
+        const assertPlainReplay = replay => {
+            assert.ok(replay)
+            assert.equal(Object.hasOwn(replay, 'awareness'), false)
+            assert.deepEqual([replay.cluster, replay.server, replay.worker], [[], [], []])
+            for (const record of [...(replay.object ?? []), ...(replay.$update ?? [])]) {
+                assert.equal(Object.getOwnPropertySymbols(record).some(symbol =>
+                    Object.getOwnPropertyDescriptor(record, symbol)?.enumerable), false)
+            }
+            assert.doesNotThrow(() => encode(replay))
+        }
+        assertPlainReplay(outgoing)
+
+        const registrationUuid = outgoing.object[0].uuid
+        const beforeUpdate = sent.length
+        const changed = await db.execute({ organizationId: server.organizationId, storage: 'system', database: 'awareness',
+            array: 'leaf', execute: 'db.object.update', uuid: 'awareness-change-request',
+            cluster: [], server: [], worker: [], object: { uuid: registrationUuid, path: '/changed' } })
+        assert.equal(changed.success, true, changed.error?.join('; '))
+        const updateReplay = sent.slice(beforeUpdate).find(payload => payload.execute === 'db.object.update')
+        assertPlainReplay(updateReplay)
+        assert.equal(updateReplay.$update[0].uuid, registrationUuid)
+        assert.equal(updateReplay.filter, undefined)
+        assert.equal(updateReplay.upsert, undefined)
+
+        const beforeUnchanged = sent.length
+        const unchanged = await db.execute({ organizationId: server.organizationId, storage: 'system', database: 'awareness',
+            array: 'leaf', execute: 'db.object.update', uuid: 'awareness-unchanged-request',
+            cluster: [], server: [], worker: [], object: { uuid: registrationUuid, path: '/changed' } })
+        assert.equal(unchanged.success, true, unchanged.error?.join('; '))
+        assert.equal(sent.length, beforeUnchanged)
+
+        const beforeDelete = sent.length
+        const deleted = await db.execute({ organizationId: server.organizationId, storage: 'system', database: 'awareness',
+            array: 'leaf', execute: 'db.object.delete', uuid: 'awareness-delete-request',
+            cluster: [], server: [], worker: [], object: { uuid: registrationUuid } })
+        assert.equal(deleted.success, true, deleted.error?.join('; '))
+        const deleteReplay = sent.slice(beforeDelete).find(payload => payload.execute === 'db.object.delete')
+        assertPlainReplay(deleteReplay)
+        assert.equal(deleteReplay.object[0].uuid, registrationUuid)
     } finally {
         await db?.trees?.close()
         await db?.persistence?.idle()

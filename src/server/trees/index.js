@@ -3,7 +3,7 @@ import { touchRevision } from './revision.js'
 import { uuid, sortData, groupData, compileKey } from '@cocreate/utils'
 import { emptyPersistence } from '../persistence/index.js'
 import { Tree } from './tree/index.js'
-import { treeContexts } from './tree/context.js'
+import { copyMutationOutcomes, mutationOutcomes, treeContexts } from './tree/context.js'
 import { retrieveIdentity, find } from './tree/execute.js'
 import { getEvaluationPaths } from './tree/leaves.js'
 import { resolveValues } from '../../evaluate.js'
@@ -600,7 +600,7 @@ export class Trees {
                 delete filter.position
                 delete filter.key
                 const response = await this.#executeRequest(current, { ...payload, filter }, payload)
-                return positionResponse(response, seed, payload.filter, position)
+                return copyMutationOutcomes(response, positionResponse(response, seed, payload.filter, position))
             } catch (error) { return { ...payload, success: false, error: [error.message] } }
         })
     }
@@ -622,10 +622,14 @@ export class Trees {
         const filter = payload.filter?.isFilter === false ? undefined : payload.filter
         const start = filter?.startingIndex ?? filter?.index ?? 0
         const limit = filter ? filter.limit ?? 50 : 0
-        const empty = () => ({
-            ...payload, [target]: [], awareness: [], success: true,
-            ...(filter ? { filter: { ...filter, startingIndex: start, index: start, limit, count: 0 } } : {})
-        })
+        const empty = () => {
+            const response = {
+                ...payload, [target]: [], awareness: [], success: true,
+                ...(filter ? { filter: { ...filter, startingIndex: start, index: start, limit, count: 0 } } : {})
+            }
+            if (operation !== 'read') mutationOutcomes.set(response, [])
+            return response
+        }
         try {
             if (!['create', 'read', 'update', 'delete'].includes(operation)) throw new Error(`Unsupported CRUD operation: ${payload.execute}`)
             if (filter && (!Number.isSafeInteger(start) || start < 0 || !Number.isSafeInteger(limit) || limit < 0)) throw new Error('invalid pagination')
@@ -668,6 +672,7 @@ export class Trees {
                 if (evaluating && filter.group != null) selected = groupData(selected, filter.group)
                 const page = selected.slice(start, limit ? start + limit : undefined)
                 response = empty()
+                const outcomes = []
                 if (filter) {
                     response.filter.count = selected.length
                     response.filter.index = start + page.length
@@ -679,13 +684,18 @@ export class Trees {
                         if (operation === 'delete') await this.#assertRemovable(entry, leaf, primary.seeds)
                         const original = inputs.find(value => value.uuid === leaf.uuid) ?? inputs[0] ?? {}
                         const result = await this.#run(entry, primary, { ...payload, filter: undefined, [target]: { ...original, uuid: leaf.uuid } })
-                        if (!result.success) return result
+                        if (!result.success) {
+                            mutationOutcomes.set(result, [...outcomes, ...(mutationOutcomes.get(result) ?? [])])
+                            return result
+                        }
+                        outcomes.push(...(mutationOutcomes.get(result) ?? []))
                         response[target].push(...result[target])
                         if (result.$update) (response.$update ??= []).push(...result.$update)
                         response.awareness.push(...result.awareness)
                     }
                     if (operation === 'read') response.awareness.push((sources ? sources.get(leaf) : leaf).uuid)
                 }
+                if (operation !== 'read') mutationOutcomes.set(response, outcomes)
             }
             if (primaries.length > 1) response.awareness = [...new Set(response.awareness)]
             if (response.success && operation === 'delete') for (const leaf of response[target])

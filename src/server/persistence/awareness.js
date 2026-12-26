@@ -27,6 +27,7 @@ export async function dbAwareness(execute, server, request) {
         execute: operation === 'delete' ? 'db.object.delete' : 'db.object.update',
         organizationId, ...awarenessAddress,
         array: { name: array },
+        cluster: [], server: [], worker: [],
         filter: { query, limit: 0 },
         ...(operation === 'delete' ? {} : {
             upsert: true,

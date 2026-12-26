@@ -4,6 +4,7 @@ import planner from './trees/planner.js'
 import { Trees } from './trees/index.js'
 import { defaultConfiguration } from './configuration.js'
 import { databaseRuntimes } from './context.js'
+import { copyMutationOutcomes, mutationOutcomes } from './trees/tree/context.js'
 
 export { Tree } from './trees/tree/index.js'
 
@@ -13,6 +14,42 @@ const shouldSendMutation = request => {
     const execute = request?.execute
     if (typeof execute !== 'string' || !execute.startsWith(requestPrefix) || execute.startsWith('db.persistence.')) return false
     return mutationOperations.has(execute.slice(execute.lastIndexOf('.') + 1))
+}
+const isAwarenessRegistration = request =>
+    request.storage === 'system' && request.database === 'awareness' &&
+    request.cluster?.length === 0 && request.server?.length === 0 && request.worker?.length === 0
+
+function resolvedMutationPayloads(response, outcomes = []) {
+    const [, target] = String(response.execute ?? '').split('.')
+    const batches = []
+    for (const outcome of outcomes) {
+        const operation = outcome.operation === 'upsert-create' ? 'create' : outcome.operation
+        if (!['create', 'update', 'delete'].includes(operation)) continue
+        const record = operation === 'update' ? outcome.mutation : outcome.record
+        let batch = batches.at(-1)
+        if (!batch || batch.operation !== operation) {
+            batch = { operation, records: [] }
+            batches.push(batch)
+        }
+        batch.records.push(record)
+    }
+    return batches.map(({ operation, records }) => {
+        const payload = { ...response, execute: `${requestPrefix}${target}.${operation}`, broadcastSender: false }
+        delete payload.filter
+        delete payload.upsert
+        if (isAwarenessRegistration(response)) delete payload.awareness
+        if (operation === 'update') {
+            payload.$update = records
+            // Logical listeners still receive the resolved public records in object.
+        } else {
+            // Delete replay matches UUID, while existing logical listeners use the returned record fields.
+            payload.object = records
+            delete payload.$update
+        }
+        if (isAwarenessRegistration(response) && Array.isArray(payload.object))
+            payload.object = payload.object.map(record => Object.fromEntries(Object.entries(record)))
+        return payload
+    })
 }
 
 const modes = new Set(['adaptive', 'disk-first', 'disk-cache'])
@@ -108,18 +145,9 @@ async function createRuntime(server = {}, options = {}) {
             },
             server,
             getStorages: options.getStorages,
-            awarenessExecute: async request => {
-                if (!db) return { success: false, error: ['DB is initializing'] }
-                const result = await db.execute(request, { send: false })
-                if (result.success && typeof server.send === 'function' && !request.execute.endsWith('.read')) {
-                    const { awareness, ...payload } = result
-                    if (Array.isArray(payload.object)) {
-                        payload.object = payload.object.map(record => Object.fromEntries(Object.entries(record)))
-                    }
-                    try { await server.send({ ...payload, cluster: [], server: [], worker: [] }) } catch {}
-                }
-                return result
-            }
+            awarenessExecute: async request => db
+                ? db.execute(request)
+                : { success: false, error: ['DB is initializing'] }
         })
     }
     try {
@@ -525,13 +553,22 @@ class DB {
             }
             request.execute = execute.slice(requestPrefix.length)
             const result = await this.trees.executeRequest(entry, request)
-            return outgoing = { ...result, execute }
+            return outgoing = copyMutationOutcomes(result, { ...result, execute })
         }
         catch (error) { return outgoing = { ...request, ...(request.execute !== execute && { execute }), success: false, error: [error.message],
             errorCode: error.code ?? 'DB_OPERATION_FAILED', retryable: error.retryable === true,
             ...(error.capacity ? { capacity: error.capacity } : {}) } }
         finally {
-            if (send && outgoing && typeof this.#server.send === 'function') await this.#server.send(outgoing)
+            if (send && outgoing && typeof this.#server.send === 'function') {
+                const dbExecute = typeof outgoing.execute === 'string' && outgoing.execute.startsWith(requestPrefix)
+                const operation = dbExecute ? outgoing.execute.slice(requestPrefix.length).split('.').at(-1) : undefined
+                if (dbExecute && mutationOperations.has(operation)) {
+                    for (const payload of resolvedMutationPayloads(outgoing, mutationOutcomes.get(outgoing))) {
+                        try { await this.#server.send(payload) }
+                        catch (error) { if (!isAwarenessRegistration(outgoing)) throw error }
+                    }
+                } else await this.#server.send(outgoing)
+            }
         }
     }
 
