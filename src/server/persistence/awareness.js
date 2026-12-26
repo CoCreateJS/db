@@ -1,5 +1,5 @@
-const awarenessArrays = ['sprout', 'leaf']
-const awarenessArray = ({ kind }) => awarenessArrays.includes(kind) ? kind : undefined
+const awarenessKinds = ['sprout', 'leaf']
+const awarenessArray = ({ kind }) => awarenessKinds.includes(kind) ? 'objects' : undefined
 
 const awarenessAddress = Object.freeze({ storage: 'system', database: 'awareness' })
 
