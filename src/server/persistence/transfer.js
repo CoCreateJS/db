@@ -75,7 +75,7 @@ export async function visitResources(request, list, visit, read) {
                     pending = (async () => {
                         await visit(sprout)
                         const config = decode(await read({ ...sprout, operation: 'read', structured: true }))
-                        if (seeds.array) for (const { key } of config?.indexes ?? []) for (const kind of ['root', 'branch'])
+                        for (const { key } of config?.indexes ?? []) for (const kind of ['root', 'branch'])
                             await eachConcurrent(listResources(list, { ...sprout, kind, key }), uuid => visit({ ...sprout, kind, key, uuid }))
                         const leaves = []
                         await eachConcurrent(listResources(list, { ...sprout, kind: 'leaf' }), async leafUuid => {

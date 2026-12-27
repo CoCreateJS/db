@@ -60,6 +60,14 @@ test('filesystem export/import covers whole DB, organization scope, provider pag
     assert.deepEqual(new Set(provider.records.values()).size > 0, true)
     assert.ok(calls.some(call => call.organizationId === undefined && call.storage === 'archive'))
     assert.ok([...provider.records.keys()].some(key => JSON.parse(key)[2] === 'leaf'))
+    const structuralScopes = new Set([...provider.records.keys()].flatMap(key => {
+        const [organizationId, seed, kind] = JSON.parse(key)
+        return organizationId === 'organization-a' && (kind === 'root' || kind === 'branch') ? [seed] : []
+    }))
+    assert.ok(structuralScopes.has('organization-a/storage/sprout.json'), JSON.stringify([...structuralScopes]))
+    assert.ok(structuralScopes.has('organization-a/test/database/sprout.json'), JSON.stringify([...structuralScopes]))
+    assert.ok(structuralScopes.has('organization-a/test/app/array/sprout.json'), JSON.stringify([...structuralScopes]))
+    assert.ok(structuralScopes.has('organization-a/test/app/items/sprout.json'), JSON.stringify([...structuralScopes]))
 
     // A second scoped export uses the same provider resolver with organizationId present.
     const single = await source.execute({ execute: 'db.persistence.export', organizationId: 'organization-a', storage: 'archive-single' })

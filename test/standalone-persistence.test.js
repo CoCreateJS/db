@@ -38,6 +38,35 @@ test('canonical structural addresses preserve scope and exact field paths', () =
     assert.throws(() => address('root', 0, '.'.repeat(86)), /exceeds 255 encoded bytes/)
 })
 
+test('structural addresses list and restore at each named hierarchy depth without colliding with children', async t => {
+    const { persistence } = await fixture(t)
+    const scopes = [
+        {},
+        { storage: 'roots' },
+        { storage: 'roots', database: 'profile.name' },
+        { storage: 'roots', database: 'profile.name', array: '0.json' }
+    ]
+    for (const [index, seeds] of scopes.entries()) {
+        const scope = { organizationId: 'org', seeds }
+        const root = { operation: 'write', kind: 'root', uuid: 0, key: 'profile.name', ...scope, data: JSON.stringify({ depth: index }) }
+        const branch = { operation: 'write', kind: 'branch', uuid: `branch-${index}`, key: 'profile.name', ...scope, data: JSON.stringify({ depth: index }) }
+        await persistence.execute(root)
+        await persistence.execute(branch)
+        await persistence.idle()
+        assert.deepEqual(await persistence.execute({ ...root, operation: 'list' }), [0])
+        assert.deepEqual(await persistence.execute({ ...branch, operation: 'list' }), [`branch-${index}`])
+        assert.equal(await persistence.execute({ ...root, operation: 'read' }), root.data)
+        assert.equal(await persistence.execute({ ...branch, operation: 'read' }), branch.data)
+    }
+
+    const orgRoot = persistencePath({ operation: 'write', kind: 'root', organizationId: 'org', seeds: {}, key: 'storage', uuid: 0 })
+    const childSprout = persistencePath({ operation: 'write', kind: 'sprout', organizationId: 'org',
+        seeds: { storage: 'roots', database: 'storage', array: '0.json' } })
+    assert.equal(orgRoot, 'org/roots/storage/0.json')
+    assert.equal(childSprout, 'org/roots/storage/0%2Ejson/sprout.json')
+    assert.notEqual(orgRoot, childSprout)
+})
+
 test('named Sprout addresses support contiguous named hierarchy prefixes', () => {
     const address = seeds => persistencePath({ operation: 'read', kind: 'sprout', organizationId: 'org', seeds })
     assert.equal(address({ storage: 'storage' }), 'org/storage/sprout.json')
@@ -239,28 +268,36 @@ test('startup recovers current-format unmaterialized incoming log records', asyn
 test('oplog recovery retains field-scoped Root and Branch addresses', async t => {
     const directory = await mkdtemp(join(tmpdir(), 'cocreate-structural-recovery-'))
     t.after(() => rm(directory, { recursive: true, force: true }))
-    const scope = {
-        organizationId: 'org', seed: 'org/production/app/contacts/sprout.json',
-        seeds: { storage: 'production', database: 'app', array: 'contacts' },
-        key: 'profile.addresses[0].postalCode'
-    }
-    const requests = [
-        { ...scope, operation: 'write', kind: 'root', uuid: 0, data: '{"length":1}' },
-        { ...scope, operation: 'write', kind: 'branch', uuid: 0, data: '{"length":1}' }
+    const scopes = [
+        {},
+        { storage: 'production' },
+        { storage: 'production', database: 'app' },
+        { storage: 'production', database: 'app', array: 'contacts' }
     ]
-    const logDirectory = join(directory, 'org', 'production', 'app', 'contacts', 'log', '0')
-    await mkdir(logDirectory, { recursive: true })
-    const records = []
-    for (const item of requests) {
-        const { data: payload, ...metadataValue } = item
-        const metadata = Buffer.from(JSON.stringify(metadataValue))
-        const data = Buffer.from(payload)
-        const header = Buffer.alloc(9)
-        header.writeUInt32LE(metadata.length, 1)
-        header.writeUInt32LE(data.length, 5)
-        records.push(header, metadata, data)
+    const requests = []
+    for (const seeds of scopes) {
+        const owner = ['org', ...Object.values(seeds)]
+        const seed = seeds.storage === undefined ? 'org' : `${owner.join('/')}/sprout.json`
+        const scope = { organizationId: 'org', seed, seeds, key: 'profile.addresses[0].postalCode' }
+        const current = [
+            { ...scope, operation: 'write', kind: 'root', uuid: 0, data: '{"length":1}' },
+            { ...scope, operation: 'write', kind: 'branch', uuid: 0, data: '{"length":1}' }
+        ]
+        requests.push(...current)
+        const logDirectory = join(directory, ...owner, 'log', '0')
+        await mkdir(logDirectory, { recursive: true })
+        const records = []
+        for (const item of current) {
+            const { data: payload, ...metadataValue } = item
+            const metadata = Buffer.from(JSON.stringify(metadataValue))
+            const data = Buffer.from(payload)
+            const header = Buffer.alloc(9)
+            header.writeUInt32LE(metadata.length, 1)
+            header.writeUInt32LE(data.length, 5)
+            records.push(header, metadata, data)
+        }
+        await writeFile(join(logDirectory, 'incoming'), Buffer.concat(records))
     }
-    await writeFile(join(logDirectory, 'incoming'), Buffer.concat(records))
 
     const persistence = await init({ directory, onError: error => { throw error } })
     for (const request of requests)

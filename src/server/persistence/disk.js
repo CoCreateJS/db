@@ -11,9 +11,13 @@ function createStorage(access, {
     const logs = new Map()
     const closingHandles = new Set()
     let clearing
-    const scope = request => request.kind === 'file' || request.kind === 'sprouts'
-        ? join(dirname(resolvePath(request)), 'log')
-        : join(dirname(resolvePath({ ...request, operation: 'read', kind: 'sprout', uuid: request.seed })), 'log')
+    const scope = request => {
+        let owner = resolvePath(request)
+        const levels = request.kind === 'root' || request.kind === 'branch' ? 3 :
+            request.kind === 'leaf' ? 2 : 1
+        for (let i = 0; i < levels; i++) owner = dirname(owner)
+        return join(owner, 'log')
+    }
     const empty = filename => ({ filename, array: [], length: 0 })
     function serial(state, fn, request) {
         state.pendingOperations++
@@ -486,7 +490,6 @@ export function persistencePath(request) {
         assertComponent(`${id}.json`, 'leaf uuid')
         return `${owner}/leaves/${id}.json`
     }
-    if (names.length !== scopeNames.length) throw new TypeError('Disk resource requires storage, database, and array names')
     if (operation === 'list') {
         if (kind === 'root' || kind === 'branch') {
             if (typeof key !== 'string' || !key) throw new TypeError(`Disk ${kind} listing requires a field path`)
