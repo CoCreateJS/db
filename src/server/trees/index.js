@@ -45,6 +45,16 @@ function seedSchema(seeds) {
     return schema
 }
 
+function mergeSeedLayouts(target, source) {
+    const merged = { ...target }
+    for (const [name, value] of Object.entries(source)) {
+        merged[name] = Object.hasOwn(merged, name)
+            ? mergeSeedLayouts(merged[name], value)
+            : value
+    }
+    return merged
+}
+
 function reference(payload, seed) {
     const value = payload[seed.startsWith('$') ? seed.slice(1) : seed]
     if (typeof value === 'string' && value) return { name: value }
@@ -126,6 +136,8 @@ export class Trees {
         try {
             if (!treeContexts.has(tree)) await tree.init(config)
             const context = treeContexts.get(tree)
+            if (ownedLayout && config?.seeds && !context.matchesSeeds(config.seeds))
+                await context.configureSeeds(config.seeds)
             if (!this.#treeLayouts.has(tree)) context.onIndexed = error => this.#idle(entry, tree, error)
             this.#treeLayouts.set(tree, ownedLayout ? config?.seeds : undefined)
         }
@@ -270,7 +282,7 @@ export class Trees {
         // Disk-first and memory pressure still run the normal residency checks.
         if (!context || this.#treeLayouts.get(tree) !== layout || this.harvesting ||
             this.options.diskFirst || context.diskFirst) {
-            pending = this.#getTree(entry, uuid, config ?? this.#treeConfiguration(entry, seed, logicalSeeds), true)
+            pending = this.#getTree(entry, uuid, config ?? this.#treeConfiguration(entry, seed, logicalSeeds), operation !== 'configure')
             tree = tables.get(uuid) ?? await pending
         }
         tree.active++
@@ -439,10 +451,21 @@ export class Trees {
         if (layout) return layout
         const seed = entry.seeds[seedName]
         if (!seed) throw new Error(`Seed is not configured: ${seedName}`)
-        const parent = seed.parent
-        const seeds = parent === undefined ? { [seedName]: this.#seedNode(entry, seedName) } : this.#seedNode(entry, parent)
-        layout = { seeds, parent }
-        entry.seedLayouts.set(seedName, layout)
+        const path = this.#seedPath(entry, seedName)
+        const names = path.length < 3 ? [seedName] : Object.keys(entry.seeds).filter(name => {
+            const candidate = this.#seedPath(entry, name)
+            return candidate.length >= 3 && candidate.slice(0, 3).every((part, index) => part === path[index])
+        })
+        let seeds = {}
+        for (const name of names) {
+            const parent = entry.seeds[name].parent
+            const current = parent === undefined
+                ? { [name]: this.#seedNode(entry, name) }
+                : this.#seedNode(entry, parent)
+            seeds = mergeSeedLayouts(seeds, current)
+        }
+        for (const name of names) entry.seedLayouts.set(name, { seeds, parent: entry.seeds[name].parent })
+        layout = entry.seedLayouts.get(seedName)
         return layout
     }
 
