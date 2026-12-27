@@ -154,7 +154,7 @@ function lookupEntry(node, value, uuid) {
 }
 const firstOf=p=>({value:p.firstValue,uuid:p.firstUuid})
 export class Branches {
-    constructor(size=1024,local=null,key=null,leafSize=size,topBranchUuid,{independent=false}={}){if(size<2||leafSize<2)throw Error('index size');const hasTopBranch=topBranchUuid!==undefined&&topBranchUuid!==null;if(hasTopBranch&&!isStructuralId(topBranchUuid))throw new TypeError('Invalid structural identity');this.capacity={length:size,bytes:0};this.terminalLength=leafSize;this.local=local;this.key=key;this.topBranchUuid=topBranchUuid;this.topBranch=independent&&!hasTopBranch?undefined:new Branch(null,this,hasTopBranch?{uuid:topBranchUuid}:undefined);this.initialized=!hasTopBranch;this.changedBranches=new Set();this.mutations=Promise.resolve()}
+    constructor(size=1024,local=null,key=null,leafSize=size,topBranchUuid,{independent=false}={}){if(size<2||leafSize<2)throw Error('index size');const hasTopBranch=topBranchUuid!==undefined&&topBranchUuid!==null;if(hasTopBranch&&!isStructuralId(topBranchUuid))throw new TypeError('Invalid structural identity');this.capacity={length:size,bytes:0};this.terminalLength=leafSize;this.local=local;this.key=key;this.topBranchUuid=topBranchUuid;this.topBranch=independent&&!hasTopBranch?undefined:new Branch(null,this,{uuid:hasTopBranch?topBranchUuid:0});this.initialized=!hasTopBranch;this.changedBranches=new Set();this.mutations=Promise.resolve()}
     enqueueMutation(callback){const operation=this.mutations.then(callback);this.mutations=operation.catch(()=>{});return operation}
     async initialize() {
         if (this.initialized) return this
@@ -254,7 +254,7 @@ export class Branches {
         if (!this.initialized) await this.initialize()
         if (!node && this.directory) {
             node = await this.directory.locateTerminal(entry)
-            if (!node) node = new Branch(null, this)
+            if (!node) node = new Branch(null, this, { uuid: 0 })
         }
         node ??= this.topBranch
         if (node.onDisk) node = await node.toMemory()
@@ -336,8 +336,8 @@ export class Branches {
         if (!start && this.directory && this.initialized) {
             const terminal = this.directory.locateTerminal(entry)
             if (terminal?.then)
-                return terminal.then(node => this.insertAt(node ?? new Branch(null, this), entry))
-            return this.insertAt(terminal ?? new Branch(null, this), entry)
+                return terminal.then(node => this.insertAt(node ?? new Branch(null, this, { uuid: 0 }), entry))
+            return this.insertAt(terminal ?? new Branch(null, this, { uuid: 0 }), entry)
         }
         if (!start && this.directory) return this.locate(entry).then(node => this.insertAt(node, entry))
         const node=this.locateResident(entry,start??this.topBranch)
