@@ -442,36 +442,82 @@ function validateShape({ operation, kind, uuid } = {}) {
     if (operation === 'list' && ['organization', 'sprout', 'branch', 'root', 'leaf'].includes(kind)) return { directoryOperation: false, kind }
     const expectedKind = directoryOperation ? 'directory' : 'file'
     if (directoryOperation ? kind !== expectedKind : !fileKinds.has(kind)) throw new Error(`Disk ${operation} requires kind "${expectedKind}"`)
-    if (!directoryOperation && kind !== 'file' && kind !== 'sprouts' && (typeof uuid !== 'string' || !uuid))
+    if (!directoryOperation && ['root', 'branch'].includes(kind) &&
+        (!Number.isSafeInteger(uuid) || uuid < 0))
+        throw new TypeError(`Disk ${kind} requires a non-negative integer id`)
+    if (!directoryOperation && kind === 'leaf' && (typeof uuid !== 'string' || !uuid))
         throw new TypeError(`Disk ${kind} requires uuid`)
     return { directoryOperation, kind }
 }
 
 /** Validate and resolve the canonical relative persistence path. */
 export function persistencePath(request) {
-    const { operation, kind, uuid, organizationId, seed, path } = request
+    const { operation, kind, uuid, organizationId, seeds, key, path } = request
     const { directoryOperation } = validateShape(request)
     if (operation === 'clear') return undefined
     if (directoryOperation || kind === 'file') return relativePath(path, operation === 'list')
-    if (organizationId !== undefined && (typeof organizationId !== 'string' || !organizationId))
-        throw new TypeError('Disk organizationId must be a non-empty string')
-    const organization = organizationId === undefined ? '' : `${encodeComponent(organizationId)}/`
     if (operation === 'list' && kind === 'organization') return ''
-    if (operation === 'list' && kind === 'sprout') return organization
-    if (kind === 'sprouts') return `${organization}sprouts.json`
-    if (typeof seed !== 'string' || !seed) throw new TypeError('Disk seed, root, branch and leaf requests require seed')
-    const owner = `${organization}${encodeComponent(seed)}/`
-    if (operation === 'list') return owner + kind
-    if (kind === 'sprout') {
-        if (uuid !== seed) throw new Error('Seed uuid must equal seed')
-        return `${owner}sprout.json`
+    if (typeof organizationId !== 'string' || !organizationId)
+        throw new TypeError('Disk organizationId must be a non-empty string')
+    const organization = encodeComponent(organizationId, 'organizationId')
+    if (kind === 'sprouts') return `${organization}/sprouts.json`
+
+    const scopeNames = ['storage', 'database', 'array']
+    const names = scopeNames.map(name => seeds?.[name])
+    const completeScope = names.every(name => typeof name === 'string' && name.length > 0)
+    if (kind === 'sprout' && operation === 'list') {
+        let ended = false
+        const partial = []
+        for (const name of names) {
+            if (name === undefined) { ended = true; continue }
+            if (ended || typeof name !== 'string' || !name)
+                throw new TypeError('Disk Sprout listing requires a contiguous named scope')
+            partial.push(encodeComponent(name, 'Sprout scope'))
+        }
+        return [organization, ...partial].join('/')
     }
-    if (kind === 'branch' && uuid === seed) throw new Error('Use root kind for the root resource')
-    const id = kind === 'leaf' ? encodeUuid(uuid) : encodeComponent(uuid)
-    return `${owner}${kind}/${id}.json`
+    if (!completeScope) throw new TypeError('Disk resource requires storage, database, and array names')
+    const owner = [organization, ...names.map(name => encodeComponent(name, 'Sprout scope'))].join('/')
+    if (operation === 'list') {
+        if (kind === 'sprout') return owner
+        if (kind === 'root' || kind === 'branch') {
+            if (typeof key !== 'string' || !key) throw new TypeError(`Disk ${kind} listing requires a field path`)
+            return `${owner}/${kind === 'root' ? 'roots' : 'branches'}/${encodeComponent(key, 'field path')}`
+        }
+        if (kind === 'leaf') return `${owner}/leaves`
+    }
+    if (kind === 'sprout') return `${owner}/sprout.json`
+    if (kind === 'root' || kind === 'branch') {
+        if (typeof key !== 'string' || !key) throw new TypeError(`Disk ${kind} requires a field path`)
+        const field = encodeComponent(key, 'field path')
+        const id = String(uuid)
+        assertComponent(`${id}.json`, `${kind} id`)
+        return `${owner}/${kind === 'root' ? 'roots' : 'branches'}/${field}/${id}.json`
+    }
+    if (kind === 'leaf') {
+        const id = encodeUuid(uuid)
+        assertComponent(`${id}.json`, 'leaf uuid')
+        return `${owner}/leaves/${id}.json`
+    }
+    throw new Error(`Unsupported structural resource kind: ${kind}`)
 }
 
-const encodeComponent = value => encodeURIComponent(value).replaceAll('.', '%2E')
+const MAX_COMPONENT_LENGTH = 255
+function assertComponent(value, label) {
+    // Encoded components are ASCII, so JS length is their on-disk byte length.
+    if (value.length > MAX_COMPONENT_LENGTH)
+        throw new RangeError(`Disk ${label} exceeds ${MAX_COMPONENT_LENGTH} encoded bytes`)
+    return value
+}
+
+function encodeComponent(value, label = 'path component') {
+    if (typeof value !== 'string' || !value) throw new TypeError(`Disk ${label} must be a non-empty string`)
+    let encoded
+    try { encoded = encodeURIComponent(value).replaceAll('.', '%2E') }
+    catch { throw new TypeError(`Disk ${label} cannot be encoded as a path component`) }
+    return assertComponent(encoded, label)
+}
+
 const encodeUuid = value => typeof Buffer === 'function' ? Buffer.from(value).toString('hex') : Array.from(new TextEncoder().encode(value), byte => byte.toString(16).padStart(2, '0')).join('')
 
 /** Validate the shared relative-path contract without allocating path segments. */
@@ -518,6 +564,10 @@ export async function initDisk(options, onMaterialized) {
                         if (request.kind === 'leaf') {
                             if (!/^(?:[0-9a-f]{2})+$/.test(id)) continue
                             yield Buffer.from(id, 'hex').toString()
+                        } else if (request.kind === 'root' || request.kind === 'branch') {
+                            if (!/^(?:0|[1-9]\d*)$/.test(id)) continue
+                            const structuralId = Number(id)
+                            if (Number.isSafeInteger(structuralId)) yield structuralId
                         } else yield decodeURIComponent(id)
                     }
                 }
@@ -575,7 +625,7 @@ export async function initDisk(options, onMaterialized) {
         return result
     }, { ...options, resolvePath, errorLogPath: join(root, 'error.log') })
     async function discover(directory, depth = 0) {
-        if (depth > 3) return
+        if (depth > 4) return
         for await (const entry of await opendir(directory)) {
             if (!entry.isDirectory()) continue
             const child = join(directory, entry.name)

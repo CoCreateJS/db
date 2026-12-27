@@ -16,14 +16,45 @@ async function fixture(t, options = {}) {
 
 const leaf = (operation, data) => ({ operation, kind: 'leaf', organizationId: 'org', seed: 'tree', uuid: 'leaf', ...(data === undefined ? {} : { data }) })
 
-test('native Sprout and Root resources use distinct canonical paths', () => {
-    const path = (kind, uuid, seed = 'tree') => persistencePath({ operation: 'write', kind,
-        organizationId: 'org', seed, uuid })
-    assert.equal(path('sprouts', 'org', 'org'), 'org/sprouts.json')
-    assert.equal(path('sprout', 'tree'), 'org/tree/sprout.json')
-    assert.equal(path('root', 'directory'), 'org/tree/root/directory.json')
-    assert.equal(path('branch', 'branch'), 'org/tree/branch/branch.json')
-    assert.equal(path('leaf', '01234567-89ab-cdef-0123-456789abcdef'), 'org/tree/leaf/30313233343536372d383961622d636465662d303132332d343536373839616263646566.json')
+test('canonical structural addresses preserve scope and exact field paths', () => {
+    const scope = { organizationId: 'org', seeds: { storage: 'production', database: 'app', array: 'contacts' } }
+    const address = (kind, uuid, key) => persistencePath({ operation: 'write', kind, uuid, key, ...scope })
+    assert.equal(persistencePath({ operation: 'write', kind: 'sprouts', organizationId: 'org', uuid: 'org' }), 'org/sprouts.json')
+    assert.equal(address('sprout'), 'org/production/app/contacts/sprout.json')
+    assert.equal(address('root', 0, 'profile.name'), 'org/production/app/contacts/roots/profile%2Ename/0.json')
+    assert.equal(address('branch', 0, 'profile.name'), 'org/production/app/contacts/branches/profile%2Ename/0.json')
+    assert.equal(address('root', 12, 'items[3].name'), 'org/production/app/contacts/roots/items%5B3%5D%2Ename/12.json')
+    assert.equal(address('branch', 5, 'meta/% key?'), 'org/production/app/contacts/branches/meta%2F%25%20key%3F/5.json')
+    assert.equal(address('root', 2, 'café.🌊'), 'org/production/app/contacts/roots/caf%C3%A9%2E%F0%9F%8C%8A/2.json')
+    assert.equal(persistencePath({ operation: 'list', kind: 'branch', key: 'items[3].name', ...scope }),
+        'org/production/app/contacts/branches/items%5B3%5D%2Ename')
+    assert.equal(persistencePath({ operation: 'write', kind: 'leaf', uuid: '01234567-89ab-cdef-0123-456789abcdef', ...scope }),
+        'org/production/app/contacts/leaves/30313233343536372d383961622d636465662d303132332d343536373839616263646566.json')
+    assert.notEqual(persistencePath({ operation: 'write', kind: 'root', uuid: 0, key: 'name', ...scope }),
+        persistencePath({ operation: 'write', kind: 'branch', uuid: 0, key: 'name', ...scope }))
+    assert.notEqual(persistencePath({ operation: 'write', kind: 'root', uuid: 0, key: 'name', ...scope }),
+        persistencePath({ operation: 'write', kind: 'root', uuid: 0, key: 'name', ...scope, seeds: { ...scope.seeds, array: 'other' } }))
+    assert.throws(() => address('root', -1, 'name'), /non-negative integer id/)
+    assert.throws(() => address('branch', 1.5, 'name'), /non-negative integer id/)
+    assert.throws(() => address('root', 0, '.'.repeat(86)), /exceeds 255 encoded bytes/)
+})
+
+test('canonical structural listings return integer Root and Branch identities', async t => {
+    const { persistence } = await fixture(t)
+    const scope = { organizationId: 'org', seeds: { storage: 'production', database: 'app', array: 'contacts' } }
+    const root = { operation: 'write', kind: 'root', uuid: 0, key: 'profile.name', ...scope, data: '{"kind":"root"}' }
+    const branch = { operation: 'write', kind: 'branch', uuid: 0, key: 'profile.name', ...scope, data: '{"kind":"branch"}' }
+    const otherScope = { ...scope, seeds: { ...scope.seeds, array: 'other' } }
+    const otherRoot = { ...root, ...otherScope, data: '{"kind":"other-root"}' }
+    await persistence.execute(root)
+    await persistence.execute(branch)
+    await persistence.execute(otherRoot)
+    await persistence.idle()
+    assert.deepEqual(await persistence.execute({ operation: 'list', kind: 'root', key: 'profile.name', ...scope }), [0])
+    assert.deepEqual(await persistence.execute({ operation: 'list', kind: 'branch', key: 'profile.name', ...scope }), [0])
+    assert.equal(await persistence.execute({ ...root, operation: 'read' }), root.data)
+    assert.equal(await persistence.execute({ ...branch, operation: 'read' }), branch.data)
+    assert.equal(await persistence.execute({ ...otherRoot, operation: 'read' }), otherRoot.data)
 })
 
 
