@@ -80,6 +80,10 @@ export async function syncResources(request, { list, listExternal, execute, read
             if (local == null && external == null) return undefined
             return { local, external }
         },
+        async read(resource) {
+            const local = await execute(resource)
+            return local ?? await read({ ...resource, localOnly: true })
+        },
         async write({ operation, data, ...resource }) {
             const changes = reconcile(data.local, data.external, resource)
             if (changes.local !== undefined) {

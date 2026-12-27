@@ -6,11 +6,9 @@ import { visitResources } from '../src/server/persistence/transfer.js'
 import { hasListResult } from '../src/server/persistence/storage.js'
 
 const request = { organizationId: 'org' }
-async function* list({ kind }) {
-    const values = { organization: ['org'], sprout: ['tree'], root: ['directory'], branch: ['b'], leaf: ['l'] }
-    yield* values[kind] ?? []
-}
-const expected = ['sprouts', 'sprout', 'root', 'branch', 'leaf']
+const list = async ({ kind }) => kind === 'leaf' ? ['leaf-1'] : []
+const read = async resource => resource.kind === 'sprouts' ? { seeds: { storage: {} } } :
+    resource.kind === 'sprout' ? { indexes: [] } : resource.kind === 'leaf' ? { name: 'value' } : undefined
 
 test('list result detection accepts arrays and non-empty provider pages', () => {
     assert.equal(hasListResult([]), false)
@@ -24,30 +22,32 @@ test('export preserves native identities and transfers an organization sequentia
     const writes = []
     const result = await exportResources(request, {
         list,
-        execute: async resource => JSON.stringify({ path: `${resource.organizationId}/${resource.seed}/${resource.kind}/${resource.uuid}`, uuid: resource.uuid }),
+        execute: async resource => resource.kind === 'sprouts' ? JSON.stringify({ seeds: { storage: {} } }) :
+            resource.kind === 'sprout' ? JSON.stringify({ indexes: [] }) : JSON.stringify({ uuid: resource.uuid, name: 'value' }),
         write: async resource => { writes.push(resource) }
     })
-    assert.deepEqual(writes.map(resource => resource.kind), expected)
-    assert.equal(result.count, 5)
+    assert.deepEqual(writes.map(resource => resource.kind), ['sprouts', 'sprout', 'leaf'])
+    assert.equal(result.count, 3)
     assert.ok(writes.every(resource => resource.operation === 'write'))
-    assert.equal(JSON.parse(writes.at(-1).data).path, 'org/tree/leaf/l')
+    assert.equal(JSON.parse(writes.at(-1).data).uuid, 'leaf-1')
 })
 
 test('import preserves native identities and stops on rejected writes', async () => {
     const writes = []
     const adapters = {
         list,
-        read: async resource => JSON.stringify(resource.uuid),
+        read: async resource => resource.kind === 'sprouts' ? { seeds: { storage: {} } } :
+            resource.kind === 'sprout' ? { indexes: [] } : { uuid: resource.uuid, name: 'value' },
         execute: async resource => { writes.push(resource); return { accepted: true } }
     }
-    assert.equal((await importResources(request, adapters)).count, 5)
-    assert.deepEqual(writes.map(resource => resource.kind), expected)
+    assert.equal((await importResources(request, adapters)).count, 3)
+    assert.deepEqual(writes.map(resource => resource.kind), ['sprouts', 'sprout', 'leaf'])
     await assert.rejects(importResources(request, { ...adapters, execute: async () => ({ accepted: false }) }), /Import write failed/)
 })
 
 test('whole DB traversal consumes provider pages without buffering inventories and caps transfers at four', async () => {
     const organizations = ['org-a', 'org-b', 'org-c']
-    const ids = { sprout: ['tree'], root: ['root'], branch: ['branch-a', 'branch-b'], leaf: Array.from({ length: 300 }, (_, i) => `leaf-${i}`) }
+    const ids = { leaf: Array.from({ length: 300 }, (_, i) => `leaf-${i}`) }
     const calls = []
     async function listPages(request) {
         calls.push(request)
@@ -60,10 +60,9 @@ test('whole DB traversal consumes provider pages without buffering inventories a
         active++; peak = Math.max(peak, active)
         await new Promise(resolve => setTimeout(resolve, 1))
         active--; count++
-    })
-    assert.equal(count, 3 * (1 + 1 + 1 + 2 + 300))
+    }, read)
+    assert.equal(count, 3 * (1 + 1 + 300))
     assert.equal(peak, 4)
-    assert.ok(calls.some(call => call.kind === 'organization' && call.cursor === undefined))
     assert.ok(calls.some(call => call.kind === 'leaf' && call.cursor === 128))
     assert.ok(calls.every(call => call.operation === 'list' && call.limit === 128))
 })
@@ -72,20 +71,20 @@ test('single-organization scope does not enumerate organizations', async () => {
     const seen = []
     await visitResources({ organizationId: 'only' }, async request => {
         seen.push(request.kind)
-        return request.kind === 'sprout' ? ['tree'] : []
-    }, async () => {})
-    assert.deepEqual(seen, ['sprout', 'root', 'branch', 'leaf'])
+        return []
+    }, async () => {}, read)
+    assert.deepEqual(seen, ['leaf'])
 })
 
 test('transfer failures propagate after at most four in-flight resources', async () => {
     let active = 0, peak = 0, started = 0
     await assert.rejects(visitResources(request, async resource => resource.kind === 'leaf' ?
-        Array.from({ length: 100 }, (_, i) => `leaf-${i}`) : resource.kind === 'sprout' ? ['tree'] : [], async resource => {
+        Array.from({ length: 100 }, (_, i) => `leaf-${i}`) : [], async resource => {
         active++; started++; peak = Math.max(peak, active)
         if (resource.uuid === 'leaf-0') { active--; throw new Error('provider write failed') }
         await new Promise(resolve => setTimeout(resolve, 20))
         active--
-    }), /provider write failed/)
+    }, read), /provider write failed/)
     assert.ok(peak <= 4)
     assert.ok(started <= 4)
 })
@@ -94,10 +93,9 @@ test('transfer concurrency preserves falsy rejection reasons', async () => {
     for (const failure of [undefined, null, 0, false]) {
         let rejected = false, reason
         try {
-            await visitResources(request, async resource => resource.kind === 'sprout' ? ['tree'] :
-                resource.kind === 'leaf' ? ['leaf-0', 'leaf-1'] : [], async resource => {
+            await visitResources(request, async resource => resource.kind === 'leaf' ? ['leaf-0', 'leaf-1'] : [], async resource => {
                 if (resource.uuid === 'leaf-0') throw failure
-            })
+            }, read)
         } catch (error) { rejected = true; reason = error }
         assert.equal(rejected, true)
         assert.equal(reason, failure)
@@ -113,9 +111,40 @@ test('empty whole DB completes without transfers', async () => {
 
 test('empty organization transfers its organization Sprout and no child resources', async () => {
     const visited = []
-    await visitResources({ organizationId: 'empty-org' }, async request => {
-        assert.equal(request.kind, 'sprout')
-        return []
-    }, async resource => visited.push(resource))
+    await visitResources({ organizationId: 'empty-org' }, async () => [], async resource => visited.push(resource), async () => ({ seeds: {} }))
     assert.deepEqual(visited, [{ organizationId: 'empty-org', kind: 'sprouts', seed: 'empty-org', uuid: 'empty-org' }])
+})
+
+test('named Sprout transfer carries direct scopes through nested logical parents', async () => {
+    const definitions = { storage: {}, database: { parent: 'storage' }, array: { parent: 'database' }, object: { parent: 'array' } }
+    const names = new Map([
+        ['storage-leaf', 'production'], ['database-leaf', 'app'], ['array-leaf', 'items'], ['object-leaf', 'preserved-object']
+    ])
+    const roles = new Map([
+        ['storage-leaf', 'storage'], ['database-leaf', 'database'], ['array-leaf', 'array'], ['object-leaf', 'object']
+    ])
+    const scopeKind = ({ kind, seeds }) => `${kind}:${JSON.stringify(seeds)}`
+    const scopes = new Map([
+        ['leaf:{"storage":"storage"}', ['storage-leaf']],
+        ['leaf:{"storage":"production","database":"database"}', ['database-leaf']],
+        ['leaf:{"storage":"production","database":"app","array":"array"}', ['array-leaf']],
+        ['leaf:{"storage":"production","database":"app","array":"items"}', ['object-leaf']]
+    ])
+    const visited = []
+    await visitResources({ organizationId: 'org' }, async resource => scopes.get(scopeKind(resource)) ?? [],
+        async resource => visited.push(resource), async resource => {
+            if (resource.kind === 'sprouts') return { seeds: definitions }
+            if (resource.kind === 'sprout') return { indexes: [] }
+            if (resource.kind === 'leaf') return { uuid: resource.uuid, _tree: roles.get(resource.uuid), name: names.get(resource.uuid) }
+        })
+    const sprouts = visited.filter(resource => resource.kind === 'sprout')
+    assert.deepEqual(sprouts.map(({ uuid, seeds }) => [uuid, seeds]), [
+        ['org/storage/sprout.json', { storage: 'storage' }],
+        ['org/production/database/sprout.json', { storage: 'production', database: 'database' }],
+        ['org/production/app/array/sprout.json', { storage: 'production', database: 'app', array: 'array' }],
+        ['org/production/app/items/sprout.json', { storage: 'production', database: 'app', array: 'items' }]
+    ])
+    const object = visited.find(resource => resource.uuid === 'object-leaf')
+    assert.equal(object.seed, 'org/production/app/items/sprout.json')
+    assert.equal(object.seeds.array, 'items')
 })

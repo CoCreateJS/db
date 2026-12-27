@@ -10,6 +10,10 @@ import { waitForIndex } from './benchmarks/shared/wait-for-index.mjs'
 import { MemoryDisk } from '../test-support/memory-disk.mjs'
 
 const payload = { organizationId: 'public-org', storage: 'test', database: 'app', array: 'items' }
+const primaryTree = (runtime, organizationId, leaf) => {
+    for (const tree of runtime.trees.organizations.get(organizationId)?.trees.values() ?? [])
+        if (tree.config.parent === leaf.parent && Object.hasOwn(tree.config.seeds, leaf._tree)) return tree
+}
 
 test('DB execution sends by default and preserves explicit local-only execution', async () => {
     const delivered = []
@@ -195,7 +199,7 @@ test('DB.init is the only DB constructor and returns the thin public interface',
         assert.notEqual(tree, await db.organizations.get(payload.organizationId))
         const created = await db.execute({ ...payload, execute: 'object.create', object: { value: 1 } })
         assert.equal(created.success, true)
-        const primary = await databaseRuntimes.get(db).trees.get(payload.organizationId, created.object[0].parent)
+        const primary = primaryTree(databaseRuntimes.get(db), payload.organizationId, created.object[0])
         assert.ok(primary instanceof Tree)
         assert.equal((await primary.leaves.get(created.object[0].uuid)).value, 1)
         await waitForIndex(databaseRuntimes.get(db))
@@ -209,9 +213,9 @@ test('each primary Tree owns replaceable stateless execute and planner functions
         const created = await db.execute({ ...payload, execute: 'object.create', object: { value: 'planned' } })
         assert.equal(created.success, true)
         const organization = await db.organizations.get(payload.organizationId)
-        const tree = await databaseRuntimes.get(db).trees.get(payload.organizationId, created.object[0].parent)
+        const tree = primaryTree(databaseRuntimes.get(db), payload.organizationId, created.object[0])
         const neighbor = await db.execute({ ...payload, array: 'neighbor', execute: 'object.create', object: { value: 'other' } })
-        const other = await databaseRuntimes.get(db).trees.get(payload.organizationId, neighbor.object[0].parent)
+        const other = primaryTree(databaseRuntimes.get(db), payload.organizationId, neighbor.object[0])
         assert.notEqual(tree, other)
         assert.equal(tree.execute, other.execute)
         assert.equal(tree.planner, other.planner)
@@ -265,7 +269,7 @@ test('each worker context owns an independent local DB through the thin API', as
             assert.equal(created.success, true)
             const organization = await db.organizations.get(payload.organizationId)
             organizations.push(organization)
-            const tree = await databaseRuntimes.get(db).trees.get(payload.organizationId, created.object[0].parent)
+            const tree = primaryTree(databaseRuntimes.get(db), payload.organizationId, created.object[0])
             assert.ok(tree instanceof Tree)
             assert.equal((await tree.leaves.get('same-id')).value, value)
         }
@@ -293,7 +297,7 @@ test('concurrent organization lookups reuse one partition and closing releases i
 
         const result = await db.execute({ ...payload, organizationId: 'same-org', execute: 'object.create', object: {} })
         assert.equal(result.success, true, result.error?.join('; '))
-        assert.ok(partition.trees.has(result.object[0].parent))
+        assert.ok([...partition.trees.values()].some(tree => tree.config.parent === result.object[0].parent))
         await trees.close('same-org')
         assert.equal(trees.organizations.has('same-org'), false)
         assert.equal(partition.trees.size, 0)
@@ -331,7 +335,7 @@ test('resident reads preserve the request, pagination, and custom planner metada
         ] })
         assert.equal(created.success, true, created.error?.join('; '))
         await waitForIndex(runtime)
-        const primary = await runtime.trees.get(payload.organizationId, created.object[0].parent)
+        const primary = primaryTree(runtime, payload.organizationId, created.object[0])
         const filter = Object.freeze({ query: { 'profile.region': 'west', status: 'active' }, limit: 1 })
         const request = Object.freeze({ ...payload, execute: 'db.object.read', filter, timeStamp: 'provided' })
         const result = await db.execute(request)
@@ -368,7 +372,7 @@ test('Organization eviction waits for active runtime and scoped requests', async
         const created = await db.execute({ ...payload, execute: 'object.create', object: { name: 'held' } })
         assert.equal(created.success, true, created.error?.join('; '))
         const organization = await db.organizations.get(payload.organizationId)
-        const tree = await runtime.trees.get(payload.organizationId, created.object[0].parent)
+        const tree = primaryTree(runtime, payload.organizationId, created.object[0])
         const execute = tree.execute
         tree.execute = async function(request) {
             const gate = gates.get(request.uuid)
@@ -424,8 +428,8 @@ test('eviction removes idle Trees during concurrent CRUD and recreated organizat
         await flushPersistence()
 
         const partition = runtime.trees.organizations.get(scope.organizationId)
-        const activeTree = await runtime.trees.get(scope.organizationId, first.object[0].parent)
-        const idleTree = await runtime.trees.get(scope.organizationId, second.object[0].parent)
+        const activeTree = primaryTree(runtime, scope.organizationId, first.object[0])
+        const idleTree = primaryTree(runtime, scope.organizationId, second.object[0])
         assert.notEqual(activeTree, idleTree)
         const originalExecute = activeTree.execute
         let entered
@@ -497,7 +501,7 @@ test('Tree reads preserve UUID scope, awareness, and filtered page counts', asyn
         assert.equal(other.success, true)
         assert.deepEqual(other.object, [])
 
-        const tree = await runtime.trees.get(payload.organizationId, first.parent)
+        const tree = primaryTree(runtime, payload.organizationId, first)
         const planner = tree.planner
         let calls = 0
         tree.planner = async (...args) => { calls++; return planner(...args) }

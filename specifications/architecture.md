@@ -18,7 +18,7 @@ The Trees registry keeps one partition per organization UUID. Each partition kee
 groups Seed management and organization-scoped payload execution. The physical
 persistence resource and resolved path remain DB/Tree dependencies, separate from
 organization configuration.
-The context resolves a request's primary branch UUID from config.seeds and executes against the corresponding local Tree.
+The context resolves a request's primary Tree from the named Seed path and logical scope, then executes against the corresponding local Tree. Sprout addresses include the organization and named storage/database/array scope; logical hierarchy Leaves continue to retain their own UUIDs.
 Create/upsert can establish missing named ancestors; concurrent discovery shares
 pending creation. Each primary branch has an independent Tree, with its own
 leaves, indexes, index queue, execution and its indexing and persistence handoff. Nested
@@ -115,13 +115,13 @@ callbacks. Memory acknowledgement is not a crash-durability guarantee.
 
 Organization `sprouts` and Tree `sprout`, `root`, `branch` and `leaf` writes are owned by the
 local DB instance. Disk namespace selection remains the adapter/composer
-responsibility; shared-disk coordination is outside this change. The UUID layout under an encoded organization is:
+responsibility; shared-disk coordination is outside this change. Named Tree Sprouts use the encoded organization and named scope:
 
-- `sprouts.json` (`seeds`): organization Seed definitions, stored directly.
-- `<seed UUID>/sprout.json` (`seed`): Tree metadata and index references.
-- `<seed UUID>/root/<uuid>.json` (`root`): field/type index Root directories.
-- `<seed UUID>/branch/<index UUID>.json` (`branch`): index pages.
-- `<seed UUID>/leaf/<hex encoded leaf UUID>.json` (`leaf`): payloads.
+- `<org>/sprouts.json` (`seeds`): organization Seed definitions, stored directly.
+- `<org>/<storage>/<database>/<array>/sprout.json` (`sprout`): Tree metadata and index references; intermediate Trees use the corresponding contiguous named prefix.
+- `<org>/<storage>/<database>/<array>/roots/<field>/<integer>.json` (`root`): field index Root directories.
+- `<org>/<storage>/<database>/<array>/branches/<field>/<integer>.json` (`branch`): index pages.
+- `<org>/<storage>/<database>/<array>/leaves/<hex encoded leaf UUID>.json` (`leaf`): payloads; intermediate hierarchy Trees use their named scope prefix.
 
 Disk constructs this layout from the configured scope, organization, kind and
 resource UUID. DB passes no persistence paths or extensions. All built-in providers use the same relative persistence path. Other providers can

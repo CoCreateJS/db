@@ -463,41 +463,42 @@ export function persistencePath(request) {
     if (kind === 'sprouts') return `${organization}/sprouts.json`
 
     const scopeNames = ['storage', 'database', 'array']
-    const names = scopeNames.map(name => seeds?.[name])
-    const completeScope = names.every(name => typeof name === 'string' && name.length > 0)
-    if (kind === 'sprout' && operation === 'list') {
-        let ended = false
-        const partial = []
-        for (const name of names) {
-            if (name === undefined) { ended = true; continue }
-            if (ended || typeof name !== 'string' || !name)
-                throw new TypeError('Disk Sprout listing requires a contiguous named scope')
-            partial.push(encodeComponent(name, 'Sprout scope'))
-        }
-        return [organization, ...partial].join('/')
+    let ended = false
+    const names = []
+    for (const key of scopeNames) {
+        const name = seeds?.[key]
+        if (name === undefined) { ended = true; continue }
+        if (ended || typeof name !== 'string' || !name)
+            throw new TypeError(`Disk ${kind} requires a contiguous named scope`)
+        names.push(encodeComponent(name, 'Sprout scope'))
     }
-    if (!completeScope) throw new TypeError('Disk resource requires storage, database, and array names')
-    const owner = [organization, ...names.map(name => encodeComponent(name, 'Sprout scope'))].join('/')
+    if (kind === 'sprout') {
+        const owner = [organization, ...names].join('/')
+        if (operation === 'list') return owner
+        if (!names.length) throw new TypeError('Disk Sprout requires a named scope')
+        return `${owner}/sprout.json`
+    }
+    const owner = [organization, ...names].join('/')
+    if (kind === 'leaf') {
+        if (!names.length) throw new TypeError('Disk Leaf requires a named scope')
+        if (operation === 'list') return `${owner}/leaves`
+        const id = encodeUuid(uuid)
+        assertComponent(`${id}.json`, 'leaf uuid')
+        return `${owner}/leaves/${id}.json`
+    }
+    if (names.length !== scopeNames.length) throw new TypeError('Disk resource requires storage, database, and array names')
     if (operation === 'list') {
-        if (kind === 'sprout') return owner
         if (kind === 'root' || kind === 'branch') {
             if (typeof key !== 'string' || !key) throw new TypeError(`Disk ${kind} listing requires a field path`)
             return `${owner}/${kind === 'root' ? 'roots' : 'branches'}/${encodeComponent(key, 'field path')}`
         }
-        if (kind === 'leaf') return `${owner}/leaves`
     }
-    if (kind === 'sprout') return `${owner}/sprout.json`
     if (kind === 'root' || kind === 'branch') {
         if (typeof key !== 'string' || !key) throw new TypeError(`Disk ${kind} requires a field path`)
         const field = encodeComponent(key, 'field path')
         const id = String(uuid)
         assertComponent(`${id}.json`, `${kind} id`)
         return `${owner}/${kind === 'root' ? 'roots' : 'branches'}/${field}/${id}.json`
-    }
-    if (kind === 'leaf') {
-        const id = encodeUuid(uuid)
-        assertComponent(`${id}.json`, 'leaf uuid')
-        return `${owner}/leaves/${id}.json`
     }
     throw new Error(`Unsupported structural resource kind: ${kind}`)
 }

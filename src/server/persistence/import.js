@@ -10,6 +10,6 @@ export async function importResources(request, { list, read, execute }) {
         if (result?.accepted === false || result?.success === false)
             throw new Error('Import write failed: ' + resource.uuid)
         count++
-    })
+    }, resource => read({ ...resource, operation: 'read', structured: true }))
     return { count }
 }

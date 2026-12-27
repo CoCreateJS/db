@@ -466,20 +466,20 @@ class DB {
                     throw new Error('Unsupported persistence operation: ' + operation)
                 if (!this.persistence) throw new Error('Persistence is disabled')
                 if (operation === 'import' || operation === 'export' || operation === 'sync') {
-                    const { organizationId, seed, storage, server } = request
+                    const { organizationId, seed, seeds, storage, server } = request
                     if (operation !== 'sync' && seed !== undefined)
                         throw new Error('Persistence import and export support organizationId scope only')
                     const value = await this.persistence.execute({
-                        operation, organizationId, ...(operation === 'sync' ? { seed } : {}),
+                        operation, organizationId, ...(operation === 'sync' ? { seed, seeds } : {}),
                         storage, server, path: this.#treeOptions.path
                     })
                     return outgoing = { ...request, success: true, data: value }
                 }
-                const { organizationId, kind, seed, uuid, data, cursor, limit } = request
+                const { organizationId, kind, seed, seeds, uuid, key, data, cursor, limit } = request
                 const organizationListing = operation === 'list' && kind === 'organization'
                 if (!organizationListing && (typeof organizationId !== 'string' || !organizationId))
                     throw new TypeError('organizationId UUID is required')
-                const resource = { operation, organizationId, kind, seed, uuid, path: this.#treeOptions.path, localOnly: true,
+                const resource = { operation, organizationId, kind, seed, seeds, uuid, key, path: this.#treeOptions.path, localOnly: true,
                     ...(cursor === undefined ? {} : { cursor }), ...(limit === undefined ? {} : { limit }) }
                 if (operation === 'list') {
                     if (!['organization', 'sprout', 'branch', 'root', 'leaf'].includes(kind)) throw new Error('Unsupported persistence list kind')

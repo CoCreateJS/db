@@ -12,15 +12,15 @@ const unresolved = () => ({
     files: {}
 })
 
-test('organization resolves flat seed names to stable UUID and parent references', async () => {
+test('organization retains named Seed definitions and parent names', async () => {
     const organization = await createOrganization(new Trees(), 'seeds-contract', { seeds: unresolved() })
 
     const seeds = organization.seeds
     assert.deepEqual(Object.keys(seeds), ['storage', 'database', 'apis', 'files'])
-    for (const seed of Object.values(seeds)) assert.equal(typeof seed.uuid, 'string')
+    assert.deepEqual(seeds, unresolved())
     assert.equal(seeds.storage.parent, undefined)
-    assert.equal(seeds.database.parent, seeds.storage.uuid)
-    assert.equal(seeds.apis.parent, seeds.database.uuid)
+    assert.equal(seeds.database.parent, 'storage')
+    assert.equal(seeds.apis.parent, 'database')
     assert.equal(seeds.files.parent, undefined)
     assert.deepEqual(organization.db.seeds.get(), seeds)
     assert.equal('config' in organization, false)
@@ -30,7 +30,7 @@ test('organization rejects unknown and cyclic seed parents', async () => {
     const trees = new Trees()
     const initialize = seeds => createOrganization(trees, 'invalid-seeds', { seeds })
     await assert.rejects(initialize({ database: { parent: 'missing' } }), /Unknown parent seed/)
-    await assert.rejects(initialize({ storage: { database: {} } }), /Seed storage must contain only uuid and parent/)
+    await assert.rejects(initialize({ storage: { uuid: 'old-structural-id' } }), /Seed storage must contain only parent/)
     await assert.rejects(initialize({
         storage: { parent: 'database' },
         database: { parent: 'storage' }
@@ -64,16 +64,16 @@ test('flat seed entries preserve named parent creation and CRUD resolution', asy
         const read = await organization.db.execute({ ...envelope, execute: 'object.read', object: { uuid: created.object[0].uuid } })
         assert.equal(read.success, true, read.error?.join('; '))
         assert.equal(read.object[0].value, 'kept')
-        assert.equal(organization.seeds.database.parent, organization.seeds.storage.uuid)
+        assert.equal(organization.seeds.database.parent, 'storage')
         await assert.rejects(organization.db.seeds.execute({ operation: 'set', path: 'object', data: undefined }), /occupied seed/)
 
-        await organization.db.seeds.execute({ operation: 'set', path: 'event', data: { parent: organization.seeds.array.uuid } })
+        await organization.db.seeds.execute({ operation: 'set', path: 'event', data: { parent: 'array' } })
         const event = await organization.db.execute({
             organizationId: organizationId, storage: 'production', database: 'app', array: 'products',
             execute: 'event.create', event: { name: 'created-through-new-seed' }
         })
         assert.equal(event.success, true, event.error?.join('; '))
-        assert.ok(organization.seeds.event.uuid)
+        assert.deepEqual(organization.seeds.event, { parent: 'array' })
     } finally {
         await trees.close(organizationId)
     }
@@ -98,7 +98,12 @@ test('persisted seeds re-enter structural branches without a separate leaf catal
         execute: 'object.create', object: { uuid: 'cold-item', value: 42 }
     })
     assert.equal(created.success, true, created.error?.join('; '))
-    const seedUuids = Object.fromEntries(Object.entries(organization.seeds).map(([name, seed]) => [name, seed.uuid]))
+    assert.deepEqual(organization.seeds, seeds)
+    const namedTreeIds = [...trees.organizations.get(organizationId).trees.keys()]
+    assert.ok(namedTreeIds.includes(`${organizationId}/storage/sprout.json`))
+    assert.ok(namedTreeIds.includes(`${organizationId}/main/database/sprout.json`))
+    assert.ok(namedTreeIds.includes(`${organizationId}/main/app/array/sprout.json`))
+    assert.ok(namedTreeIds.includes(`${organizationId}/main/app/items/sprout.json`))
     await trees.close()
     await persistence.idle()
 
@@ -106,6 +111,77 @@ test('persisted seeds re-enter structural branches without a separate leaf catal
     const read = await organization.db.execute({ organizationId: organizationId, execute: 'object.read', object: { uuid: 'cold-item' } })
     assert.equal(read.success, true, read.error?.join('; '))
     assert.equal(read.object[0].value, 42)
-    assert.deepEqual(Object.fromEntries(Object.entries(organization.seeds).map(([name, seed]) => [name, seed.uuid])), seedUuids)
+    assert.deepEqual(organization.seeds, seeds)
+    assert.equal(read.object[0].uuid, 'cold-item')
+    assert.equal(read.object[0].parent, created.object[0].parent)
+    assert.deepEqual([...trees.organizations.get(organizationId).trees.keys()], namedTreeIds)
     await trees.close()
+})
+
+test('independent DB instances resolve the same named Sprout and preserve Leaf identity', async () => {
+    const organizationId = 'independent-named-sprout'
+    const persistence = new MemoryDisk()
+    const seeds = {
+        storage: {}, database: { parent: 'storage' }, array: { parent: 'database' }, object: { parent: 'array' }
+    }
+    const start = async () => {
+        const trees = new Trees({ persistence })
+        const organization = await createOrganization(trees, organizationId, { seeds })
+        return { organization, trees }
+    }
+
+    let { organization, trees } = await start()
+    const created = await organization.db.execute({
+        organizationId, storage: 'production', database: 'app', array: 'items',
+        execute: 'object.create', object: { uuid: 'independent-leaf', value: 'retained' }
+    })
+    assert.equal(created.success, true, created.error?.join('; '))
+    const sprout = `${organizationId}/production/app/items/sprout.json`
+    assert.ok(trees.organizations.get(organizationId).trees.has(sprout))
+    await trees.close()
+    await persistence.idle()
+
+    ;({ organization, trees } = await start())
+    try {
+        const read = await organization.db.execute({
+            organizationId, storage: 'production', database: 'app', array: 'items',
+            execute: 'object.read', object: { uuid: 'independent-leaf' }
+        })
+        assert.equal(read.success, true, read.error?.join('; '))
+        assert.equal(read.object[0].uuid, created.object[0].uuid)
+        assert.equal(read.object[0].parent, created.object[0].parent)
+        assert.ok(trees.organizations.get(organizationId).trees.has(sprout))
+        assert.deepEqual([...trees.organizations.get(organizationId).trees.keys()], [
+            `${organizationId}/storage/sprout.json`,
+            `${organizationId}/production/database/sprout.json`,
+            `${organizationId}/production/app/array/sprout.json`,
+            sprout
+        ])
+    } finally { await trees.close() }
+})
+
+test('named Sprout identities isolate identical array names across storage and database scopes', async () => {
+    const organizationId = 'named-sprout-scopes'
+    const trees = new Trees({ persistence: emptyPersistence })
+    const organization = await createOrganization(trees, organizationId, { seeds: {
+        storage: {}, database: { parent: 'storage' }, array: { parent: 'database' }, object: { parent: 'array' }
+    } })
+    const create = (storage, database) => organization.db.execute({
+        organizationId, storage, database, array: 'items', execute: 'object.create', object: { value: storage + '/' + database }
+    })
+    try {
+        const first = await create('production', 'app')
+        const second = await create('development', 'app')
+        const third = await create('production', 'docs')
+        for (const result of [first, second, third]) assert.equal(result.success, true, result.error?.join('; '))
+        const ids = [...trees.organizations.get(organizationId).trees.keys()]
+        const sproutIds = ids.filter(id => id.endsWith('/sprout.json'))
+        assert.equal(new Set(sproutIds).size, sproutIds.length)
+        assert.ok(ids.includes(`${organizationId}/production/app/items/sprout.json`))
+        assert.ok(ids.includes(`${organizationId}/development/app/items/sprout.json`))
+        assert.ok(ids.includes(`${organizationId}/production/docs/items/sprout.json`))
+        const values = [first.object[0], second.object[0], third.object[0]]
+        assert.equal(new Set(values.map(value => value.uuid)).size, 3)
+        assert.ok(values.every(value => typeof value.parent === 'string' && value.parent.length > 0))
+    } finally { await trees.close(organizationId) }
 })

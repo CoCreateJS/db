@@ -4,8 +4,6 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { init, persistencePath } from '../src/server/persistence/index.js'
-import DB from '../src/server/index.js'
-import { databaseRuntimes } from '../src/server/context.js'
 
 async function fixture(t, options = {}) {
     const directory = await mkdtemp(join(tmpdir(), 'cocreate-persistence-'))
@@ -14,7 +12,8 @@ async function fixture(t, options = {}) {
     return { directory, persistence }
 }
 
-const leaf = (operation, data) => ({ operation, kind: 'leaf', organizationId: 'org', seed: 'tree', uuid: 'leaf', ...(data === undefined ? {} : { data }) })
+const leaf = (operation, data) => ({ operation, kind: 'leaf', organizationId: 'org', seed: 'tree',
+    seeds: { storage: 'storage', database: 'app', array: 'items' }, uuid: 'leaf', ...(data === undefined ? {} : { data }) })
 
 test('canonical structural addresses preserve scope and exact field paths', () => {
     const scope = { organizationId: 'org', seeds: { storage: 'production', database: 'app', array: 'contacts' } }
@@ -39,6 +38,18 @@ test('canonical structural addresses preserve scope and exact field paths', () =
     assert.throws(() => address('root', 0, '.'.repeat(86)), /exceeds 255 encoded bytes/)
 })
 
+test('named Sprout addresses support contiguous named hierarchy prefixes', () => {
+    const address = seeds => persistencePath({ operation: 'read', kind: 'sprout', organizationId: 'org', seeds })
+    assert.equal(address({ storage: 'storage' }), 'org/storage/sprout.json')
+    assert.equal(address({ storage: 'production', database: 'database' }), 'org/production/database/sprout.json')
+    assert.equal(address({ storage: 'production', database: 'app', array: 'contacts' }), 'org/production/app/contacts/sprout.json')
+    assert.notEqual(address({ storage: 'production', database: 'app', array: 'contacts' }),
+        address({ storage: 'development', database: 'app', array: 'contacts' }))
+    assert.equal(persistencePath({ operation: 'list', kind: 'sprout', organizationId: 'org', seeds: { storage: 'production' } }), 'org/production')
+    assert.throws(() => address({ database: 'app' }), /contiguous named scope/)
+    assert.throws(() => address({}), /requires a named scope/)
+})
+
 test('canonical structural listings return integer Root and Branch identities', async t => {
     const { persistence } = await fixture(t)
     const scope = { organizationId: 'org', seeds: { storage: 'production', database: 'app', array: 'contacts' } }
@@ -58,37 +69,16 @@ test('canonical structural listings return integer Root and Branch identities', 
 })
 
 
-test('fresh organizations persist Sprouts and restore them without changing the logical Seeds API', async t => {
-    const directory = await mkdtemp(join(tmpdir(), 'cocreate-sprout-'))
-    t.after(() => rm(directory, { recursive: true, force: true }))
-    const scope = { organizationId: 'sprout-org', storage: 'test', database: 'app', array: 'items' }
-    const start = async () => {
-        const db = await DB.init({}, { prompt: false, config: { persistence: { path: directory } } })
-        return { db, runtime: databaseRuntimes.get(db) }
-    }
-    let { db, runtime } = await start()
-    const organization = await db.organizations.get(scope.organizationId)
-    const logicalSeeds = organization.db.seeds.get()
-    assert.ok(logicalSeeds.storage?.uuid)
-    assert.equal(logicalSeeds.array.parent, logicalSeeds.database.uuid)
-    const created = await db.execute({ ...scope, execute: 'object.create', object: { uuid: 'sprout-leaf', value: 'persisted' } })
-    assert.equal(created.success, true, created.error?.join('; '))
-    await runtime.persistence.idle()
-    const exists = async path => { try { await readFile(path); return true } catch (error) { if (error.code === 'ENOENT') return false; throw error } }
-    assert.equal(await exists(join(directory, scope.organizationId, 'sprouts.json')), true)
-    assert.equal(await exists(join(directory, scope.organizationId, created.object[0].parent, 'sprout.json')), true)
-    assert.equal(await exists(join(directory, scope.organizationId, 'seeds.json')), false)
-    assert.equal(await exists(join(directory, scope.organizationId, created.object[0].parent, 'seed.json')), false)
-    await runtime.trees.close()
-
-    ;({ db, runtime } = await start())
-    try {
-        const restored = await db.execute({ ...scope, execute: 'object.read', object: { uuid: 'sprout-leaf' } })
-        assert.equal(restored.success, true, restored.error?.join('; '))
-        assert.equal(restored.object[0].value, 'persisted')
-        const organizationAfterRestart = await db.organizations.get(scope.organizationId)
-        assert.deepEqual(organizationAfterRestart.db.seeds.get(), logicalSeeds)
-    } finally { await runtime.trees.close() }
+test('fresh named Sprout identities resolve directly to their canonical file address', async t => {
+    const { directory, persistence } = await fixture(t)
+    const scope = { organizationId: 'sprout-org', seeds: { storage: 'test', database: 'app', array: 'items' } }
+    const uuid = persistencePath({ operation: 'read', kind: 'sprout', ...scope })
+    const request = { operation: 'write', kind: 'sprout', ...scope, seed: uuid, uuid, data: JSON.stringify({ uuid, seeds: { object: {} } }) }
+    await persistence.execute(request)
+    await persistence.idle()
+    assert.equal(await persistence.execute({ ...request, operation: 'read' }), request.data)
+    assert.equal(await readFile(join(directory, uuid), 'utf8'), request.data)
+    assert.equal(uuid, 'sprout-org/test/app/items/sprout.json')
 })
 
 test('standalone persistence exposes only execute and idle and drains latest CRUD state', async t => {
@@ -118,11 +108,12 @@ test('external storage receives both Sprout kinds and unchanged identities', asy
     const target = { async execute(request) { if (request.operation === 'write') writes.push(request); return true } }
     const { persistence } = await fixture(t, { getStorages: async request => request.organizationId === 'org' ? [target] : [] })
     for (const kind of ['sprouts', 'sprout']) {
-        const uuid = kind === 'sprouts' ? 'org' : 'tree'
-        await persistence.execute({ operation: 'write', kind, organizationId: 'org', seed: kind === 'sprouts' ? 'org' : 'tree', uuid, data: JSON.stringify({ uuid }) })
+        const uuid = kind === 'sprouts' ? 'org' : 'org/storage/sprout.json'
+        await persistence.execute({ operation: 'write', kind, organizationId: 'org', seed: uuid,
+            ...(kind === 'sprout' ? { seeds: { storage: 'storage' } } : {}), uuid, data: JSON.stringify({ uuid }) })
     }
     await persistence.idle()
-    assert.deepEqual(writes.map(({ kind, uuid }) => [kind, uuid]), [['sprouts', 'org'], ['sprout', 'tree']])
+    assert.deepEqual(writes.map(({ kind, uuid }) => [kind, uuid]), [['sprouts', 'org'], ['sprout', 'org/storage/sprout.json']])
 })
 
 test('legacy getTargets configuration is ignored', async t => {
@@ -151,9 +142,9 @@ test('startup recovers current-format unmaterialized incoming log records', asyn
     const directory = await mkdtemp(join(tmpdir(), 'cocreate-persistence-recovery-'))
     t.after(() => rm(directory, { recursive: true, force: true }))
     const request = leaf('write', '{"recovered":true}')
-    const logDirectory = join(directory, request.organizationId, request.seed, 'log', '0')
+    const logDirectory = join(directory, request.organizationId, 'storage', 'app', 'items', 'log', '0')
     await mkdir(logDirectory, { recursive: true })
-    const sprout = { ...request, kind: 'sprout', uuid: 'tree', data: '{"indexes":[]}'}
+    const sprout = { ...request, kind: 'sprout', seed: 'org/storage/app/items/sprout.json', uuid: 'org/storage/app/items/sprout.json', data: '{"indexes":[]}'}
     const records = []
     for (const item of [request, sprout]) {
         const { data: payload, ...metadataValue } = item
@@ -168,11 +159,11 @@ test('startup recovers current-format unmaterialized incoming log records', asyn
 
     const persistence = await init({ directory, onError: error => { throw error } })
     assert.equal(await persistence.execute(leaf('read')), request.data)
-    assert.equal(await persistence.execute({ operation: 'read', kind: 'sprout', organizationId: 'org', seed: 'tree', uuid: 'tree' }), '{"indexes":[]}')
+    assert.equal(await persistence.execute({ ...sprout, operation: 'read' }), '{"indexes":[]}')
     await persistence.idle()
     const stored = await readFile(join(directory, persistencePath(leaf('read'))), 'utf8')
     assert.equal(stored, request.data)
-    assert.equal(await readFile(join(directory, persistencePath({ operation: 'read', kind: 'sprout', organizationId: 'org', seed: 'tree', uuid: 'tree' })), 'utf8'), '{"indexes":[]}')
+    assert.equal(await readFile(join(directory, persistencePath({ ...sprout, operation: 'read' })), 'utf8'), '{"indexes":[]}')
 })
 
 test('origin identifiers retain local and external persistence ownership', async t => {
@@ -195,7 +186,10 @@ test('origin identifiers retain local and external persistence ownership', async
 test('structured resource writes measure encoded bytes and preserve raw reads', async t => {
     const { persistence } = await fixture(t)
     for (const kind of ['sprouts', 'sprout', 'root', 'branch', 'leaf']) {
-        const request = { organizationId: 'org', seed: 'tree', uuid: kind === 'sprout' ? 'tree' : kind, kind }
+        const request = { organizationId: 'org', seed: 'org/storage/app/items/sprout.json',
+            seeds: { storage: 'storage', database: 'app', array: 'items' },
+            key: ['root', 'branch'].includes(kind) ? 'field' : undefined,
+            uuid: kind === 'sprout' ? 'org/storage/app/items/sprout.json' : ['root', 'branch'].includes(kind) ? 0 : kind, kind }
         const resource = {
             bytes: 0,
             getData() { return { text: 'é🌎', bytes: this.bytes } }

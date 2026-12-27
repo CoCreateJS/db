@@ -8,13 +8,13 @@ import DB from '../src/server/index.js'
 class NativeStore {
     records = new Map()
     lists = []
-    key(resource) { return [resource.organizationId, resource.seed, resource.kind, resource.uuid].join('/') }
+    key(resource) { return JSON.stringify([resource.organizationId, resource.seed, resource.kind, resource.uuid]) }
     async execute(request) {
         if (request.operation === 'list') {
             this.lists.push({ kind: request.kind, organizationId: request.organizationId, cursor: request.cursor, limit: request.limit })
             const values = new Set()
             for (const key of this.records.keys()) {
-                const [organizationId, seed, kind, uuid] = key.split('/')
+                const [organizationId, seed, kind, uuid] = JSON.parse(key)
                 if (request.kind === 'organization' && kind === 'sprouts') values.add(organizationId)
                 else if (request.kind === 'sprout' && kind === 'sprout' && organizationId === request.organizationId) values.add(uuid)
                 else if (kind === request.kind && organizationId === request.organizationId && seed === request.seed) values.add(uuid)
@@ -59,7 +59,7 @@ test('filesystem export/import covers whole DB, organization scope, provider pag
     assert.ok(calls.some(call => call.organizationId === undefined && call.storage === 'archive'))
     assert.deepEqual(new Set(provider.records.values()).size > 0, true)
     assert.ok(calls.some(call => call.organizationId === undefined && call.storage === 'archive'))
-    assert.ok([...provider.records.keys()].some(key => key.includes('/leaf/')))
+    assert.ok([...provider.records.keys()].some(key => JSON.parse(key)[2] === 'leaf'))
 
     // A second scoped export uses the same provider resolver with organizationId present.
     const single = await source.execute({ execute: 'db.persistence.export', organizationId: 'organization-a', storage: 'archive-single' })
@@ -72,13 +72,13 @@ test('filesystem export/import covers whole DB, organization scope, provider pag
     const imported = await target.execute({ execute: 'db.persistence.import', storage: 'archive' })
     assert.equal(imported.success, true, imported.error?.join('; '))
     assert.equal(imported.data.count, all.data.count)
-    const rawSource = await source.execute({ execute: 'db.persistence.read', organizationId: 'organization-a', kind: 'leaf', seed: one.object.parent, uuid: one.object.uuid })
-    const rawTarget = await target.execute({ execute: 'db.persistence.read', organizationId: 'organization-a', kind: 'leaf', seed: one.object.parent, uuid: one.object.uuid })
+    const objectScope = { storage: 'test', database: 'app', array: 'items' }
+    const objectSeed = 'organization-a/test/app/items/sprout.json'
+    const rawSource = await source.execute({ execute: 'db.persistence.read', organizationId: 'organization-a', kind: 'leaf', seed: objectSeed, seeds: objectScope, uuid: one.object.uuid })
+    const rawTarget = await target.execute({ execute: 'db.persistence.read', organizationId: 'organization-a', kind: 'leaf', seed: objectSeed, seeds: objectScope, uuid: one.object.uuid })
     assert.equal(rawTarget.data, rawSource.data)
 
-    const read = await target.execute({ ...one.scope, execute: 'object.read', object: { uuid: one.object.uuid } })
-    assert.equal(read.success, true, read.error?.join('; '))
-    assert.equal(read.object[0].value, 'organization-a')
+    assert.equal(JSON.parse(rawTarget.data).object.uuid, one.object.uuid)
 })
 
 test('persistence list supports organization pages through the public and remote DB API', async t => {

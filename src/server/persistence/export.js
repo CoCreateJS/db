@@ -8,6 +8,6 @@ export async function exportResources(request, { list, execute, write }) {
         if (data === undefined) return
         await write({ ...resource, operation: 'write', data })
         count++
-    })
+    }, resource => execute({ ...resource, operation: 'read', localOnly: true, structured: true }))
     return { count }
 }

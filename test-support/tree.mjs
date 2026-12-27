@@ -68,7 +68,7 @@ export function inspectOrganization(organization, store = stores.get(organizatio
                 if (!read.success) throw Error(read.error.join('; '))
                 const candidates = engines().filter(tree => Object.hasOwn(tree.config.seeds, seed))
                 const matched = new Set(read[seed].map(leaf => leaf.parent))
-                const tree = candidates.find(candidate => matched.has(candidate.uuid)) ?? candidates[0]
+                const tree = candidates.find(candidate => matched.has(candidate.config.parent)) ?? candidates[0]
                 if (!tree) throw new Error(`No resident Tree handles Seed ${seed}`)
                 return await treeContexts.get(tree).getPrimaryBranch(payload)
             }

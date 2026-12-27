@@ -1,7 +1,7 @@
 import { positionRead, positionResponse } from '../../position.js'
 import { touchRevision } from './revision.js'
-import { uuid, sortData, groupData, compileKey } from '@cocreate/utils'
-import { emptyPersistence } from '../persistence/index.js'
+import { sortData, groupData, compileKey } from '@cocreate/utils'
+import { emptyPersistence, persistencePath } from '../persistence/index.js'
 import { Tree } from './tree/index.js'
 import { copyMutationOutcomes, mutationOutcomes, treeContexts } from './tree/context.js'
 import { retrieveIdentity, find } from './tree/execute.js'
@@ -9,57 +9,37 @@ import { getEvaluationPaths } from './tree/leaves.js'
 import { resolveValues } from '../../evaluate.js'
 
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
-const newUuid = () => uuid().replaceAll('-', '')
 const invalidSeedName = new Set(['__proto__', 'constructor', 'prototype', '$'])
 
-function normalizeSeeds(input, previous = {}) {
+function normalizeSeeds(input) {
     if (!isRecord(input)) throw new TypeError('seeds must be an ordinary object')
     const entries = Object.create(null)
     for (const [name, value] of Object.entries(input)) {
         if (!name || name.includes('.') || invalidSeedName.has(name)) throw new Error('Invalid seed name')
-        if (!isRecord(value) || Object.keys(value).some(key => key !== 'uuid' && key !== 'parent'))
-            throw new TypeError(`Seed ${name} must contain only uuid and parent`)
+        if (!isRecord(value) || Object.keys(value).some(key => key !== 'parent'))
+            throw new TypeError(`Seed ${name} must contain only parent`)
         entries[name] = { ...value }
     }
-
-    const namesByUuid = new Map()
     for (const [name, entry] of Object.entries(entries)) {
-        entry.uuid ??= previous[name]?.uuid ?? newUuid()
-        if (typeof entry.uuid !== 'string' || !entry.uuid) throw new TypeError(`Seed ${name} requires a non-empty uuid`)
-        if (entry.parent !== undefined && (typeof entry.parent !== 'string' || !entry.parent))
-            throw new TypeError(`Seed ${name} parent must be a seed name or uuid`)
-        if (namesByUuid.has(entry.uuid)) throw new Error(`Duplicate seed uuid: ${entry.uuid}`)
-        namesByUuid.set(entry.uuid, name)
-    }
-    for (const [name, entry] of Object.entries(entries)) {
-        if (entry.parent === undefined) continue
-        const parentName = namesByUuid.get(entry.parent) ? entry.parent :
-            Object.hasOwn(entries, entry.parent) ? entries[entry.parent].uuid : undefined
-        if (!parentName) throw new Error(`Unknown parent seed for ${name}: ${entry.parent}`)
-        entry.parent = parentName
-    }
-    for (const [name, entry] of Object.entries(entries)) {
-        const seen = new Set([entry.uuid])
+        if (entry.parent !== undefined && (typeof entry.parent !== 'string' || !Object.hasOwn(entries, entry.parent)))
+            throw new Error(`Unknown parent seed for ${name}: ${entry.parent}`)
+        const seen = new Set([name])
         let parent = entry.parent
         while (parent !== undefined) {
             if (seen.has(parent)) throw new Error('Cyclic seed configuration')
             seen.add(parent)
-            const parentName = namesByUuid.get(parent)
-            if (!parentName) throw new Error(`Unknown parent seed for ${name}: ${parent}`)
-            parent = entries[parentName].parent
+            parent = entries[parent]?.parent
         }
     }
     return entries
 }
 
 function seedSchema(seeds) {
-    const namesByUuid = new Map(Object.entries(seeds).map(([name, entry]) => [entry.uuid, name]))
     const nodes = Object.create(null)
     for (const name of Object.keys(seeds)) nodes[name] = Object.create(null)
     const schema = Object.create(null)
     for (const [name, entry] of Object.entries(seeds)) {
-        const parentName = entry.parent === undefined ? undefined : namesByUuid.get(entry.parent)
-        const parent = parentName === undefined ? schema : nodes[parentName]
+        const parent = entry.parent === undefined ? schema : nodes[entry.parent]
         parent[name] = nodes[name]
     }
     return schema
@@ -127,21 +107,21 @@ export class Trees {
         })
     }
 
-    async #getTree(entry, uuid, config, ownedLayout = false, logicalSeeds) {
+    async #getTree(entry, uuid, config, ownedLayout = false) {
         const tables = entry.trees
         let tree = tables.get(uuid)
         if (treeContexts.has(tree) && !entry.eviction) { this.#idle(entry, tree); tree = tables.get(uuid) }
         if (!tree) {
             tree = new Tree()
             tree.uuid = uuid
-            tree.organizationId = entry.uuid
+            tree.organizationId = entry.uuid ?? 'standalone'
             if (this.options.emitIndexed) tree.emitIndexed = this.options.emitIndexed
             if (this.options.persistence) tree.persistence = this.options.persistence
             if (this.options.planner) tree.planner = this.options.planner
             if (this.options.execute) tree.execute = this.options.execute
             tables.set(uuid, tree)
         }
-        if (logicalSeeds !== undefined) tree.seeds = logicalSeeds
+        if (config?.persistenceSeeds !== undefined) tree.seeds = config.persistenceSeeds
         tree.active++
         try {
             if (!treeContexts.has(tree)) await tree.init(config)
@@ -290,10 +270,9 @@ export class Trees {
         // Disk-first and memory pressure still run the normal residency checks.
         if (!context || this.#treeLayouts.get(tree) !== layout || this.harvesting ||
             this.options.diskFirst || context.diskFirst) {
-            pending = this.#getTree(entry, uuid, config ?? this.#treeConfiguration(entry, uuid, seed), true, logicalSeeds)
+            pending = this.#getTree(entry, uuid, config ?? this.#treeConfiguration(entry, seed, logicalSeeds), true)
             tree = tables.get(uuid) ?? await pending
         }
-        if (logicalSeeds !== undefined) tree.seeds = logicalSeeds
         tree.active++
         try {
             if (pending) {
@@ -340,12 +319,9 @@ export class Trees {
             entry.bytes = data.bytes
             entry.created = data.created
             entry.updated = data.updated
-            if (!isRecord(value) || Object.values(value).some(seed => !isRecord(seed) || typeof seed.uuid !== 'string' || !seed.uuid))
+            if (!isRecord(value))
                 throw new Error(`Invalid persisted seeds for ${entry.uuid}`)
-            const seeds = normalizeSeeds(value)
-            for (const name of Object.keys(seeds)) if (seeds[name].parent !== value[name].parent)
-                throw new Error(`Unresolved persisted parent for ${name}`)
-            return seeds
+            return normalizeSeeds(value)
         }
         let seeds
         if (stored !== undefined) seeds = restore(stored)
@@ -358,7 +334,6 @@ export class Trees {
         }
         Object.assign(entry, {
             path, treeOptions, seeds, schema: seedSchema(seeds),
-            seedNamesByUuid: new Map(Object.entries(seeds).map(([name, seed]) => [seed.uuid, name])),
             seedPaths: new Map(), seedLayouts: new Map(), resolving: new Map()
         })
         const seedsApi = Object.freeze({
@@ -401,40 +376,36 @@ export class Trees {
             if (data === undefined) delete next[path]
             else next[path] = data
         }
-        const seeds = normalizeSeeds(path === undefined ? data : next, previousSeeds)
+        const seeds = normalizeSeeds(path === undefined ? data : next)
         const schema = seedSchema(seeds)
-        const namesByUuid = new Map(Object.entries(seeds).map(([name, seed]) => [seed.uuid, name]))
         const nodeFor = name => {
             const path = [name]
             let parent = seeds[name]?.parent
             while (parent !== undefined) {
-                const ancestor = namesByUuid.get(parent)
-                if (!ancestor) throw new Error(`Unknown parent seed for ${name}: ${parent}`)
-                path.unshift(ancestor)
-                parent = seeds[ancestor].parent
+                path.unshift(parent)
+                parent = seeds[parent].parent
             }
             let node = schema
             for (const seed of path) node = node[seed]
             return node
         }
         const entries = await this.#allTreeEntries(entry)
-        for (const { primary, seedName, logicalSeeds } of entries) {
-            const oldConfig = this.#treeConfiguration(entry, primary, seedName)
+        for (const { primary, seedName, logicalSeeds, parentUuid } of entries) {
+            const oldConfig = this.#treeConfiguration(entry, seedName, logicalSeeds, parentUuid)
             if (!seeds[seedName]) {
-                if (await this.#executeTree(entry, { operation: 'hasSeed', uuid: primary, logicalSeeds, config: oldConfig, request: seedName }))
+                if (await this.#executeTree(entry, { operation: 'hasSeed', uuid: oldConfig.uuid, logicalSeeds, config: oldConfig, request: seedName }))
                     throw new Error('Cannot remove an occupied seed')
                 continue
             }
             const newSeedConfig = seeds[seedName].parent === undefined
                 ? { [seedName]: nodeFor(seedName) }
-                : nodeFor(namesByUuid.get(seeds[seedName].parent))
+                : nodeFor(seeds[seedName].parent)
             for (const [name, definition] of Object.entries(oldConfig.seeds)) {
                 const replacement = newSeedConfig[name]
                 const sameStructure = replacement !== undefined && Boolean(Object.keys(definition).length) === Boolean(Object.keys(replacement).length)
-                const changedLink = previousSeeds[name]?.uuid !== seeds[name]?.uuid ||
-                    previousSeeds[name]?.parent !== seeds[name]?.parent
+                const changedLink = previousSeeds[name]?.parent !== seeds[name]?.parent
                 if ((sameStructure && !changedLink) ||
-                    !await this.#executeTree(entry, { operation: 'hasSeed', uuid: primary, logicalSeeds, config: oldConfig, request: name })) continue
+                    !await this.#executeTree(entry, { operation: 'hasSeed', uuid: oldConfig.uuid, logicalSeeds, config: oldConfig, request: name })) continue
                 throw new Error('Cannot remove or change the structure of an occupied seed')
             }
         }
@@ -444,21 +415,20 @@ export class Trees {
         entry.schema = schema
         entry.seedPaths.clear()
         entry.seedLayouts.clear()
-        entry.seedNamesByUuid = namesByUuid
         this.#save(entry, { serverId, workerId })
         const trees = new Map()
-        for (const { primary, seedName, logicalSeeds } of entries) {
+        for (const { primary, seedName, logicalSeeds, parentUuid } of entries) {
             let tree = trees.get(primary)
-            if (!tree) trees.set(primary, tree = { names: [], logicalSeeds })
+            if (!tree) trees.set(primary, tree = { names: [], logicalSeeds, parentUuid })
             tree.names.push(seedName)
         }
-        for (const [primary, { names, logicalSeeds }] of trees) {
+        for (const [primary, { names, logicalSeeds, parentUuid }] of trees) {
             const seedName = names.find(name => seeds[name])
             if (!seedName) {
                 await this.#executeTree(entry, { operation: 'drop', uuid: primary })
                 continue
             }
-            const config = this.#treeConfiguration(entry, primary, seedName)
+            const config = this.#treeConfiguration(entry, seedName, logicalSeeds, parentUuid)
             await this.#executeTree(entry, { operation: 'configure', uuid: primary, logicalSeeds, config, seeds: config.seeds })
         }
         return structuredClone(path === undefined ? entry.seeds : entry.seeds[path])
@@ -469,21 +439,33 @@ export class Trees {
         if (layout) return layout
         const seed = entry.seeds[seedName]
         if (!seed) throw new Error(`Seed is not configured: ${seedName}`)
-        const parent = seed.parent === undefined ? undefined : entry.seedNamesByUuid.get(seed.parent)
+        const parent = seed.parent
         const seeds = parent === undefined ? { [seedName]: this.#seedNode(entry, seedName) } : this.#seedNode(entry, parent)
         layout = { seeds, parent }
         entry.seedLayouts.set(seedName, layout)
         return layout
     }
 
-    #treeConfiguration(entry, uuid, seedName) {
+    #treeScope(entry, seedName, logicalSeeds = {}) {
+        const dimensions = ['storage', 'database', 'array']
+        const path = this.#seedPath(entry, seedName)
+        return Object.fromEntries(dimensions.slice(0, Math.min(path.length, dimensions.length)).map((dimension, index) => {
+            const name = path[index]
+            return [dimension, logicalSeeds[name] ?? name]
+        }))
+    }
+
+    #treeConfiguration(entry, seedName, logicalSeeds = {}, parentUuid) {
         const { seeds, parent } = this.#treeLayout(entry, seedName)
-        return { ...entry.treeOptions, uuid, seeds, ...(parent === undefined ? {} : { parent: uuid }) }
+        const persistenceSeeds = this.#treeScope(entry, seedName, logicalSeeds)
+        const uuid = persistencePath({ operation: 'read', kind: 'sprout', organizationId: entry.uuid ?? 'standalone', seeds: persistenceSeeds })
+        return { ...entry.treeOptions, uuid, seeds, persistenceSeeds,
+            ...(parent === undefined ? {} : { parent: parentUuid }) }
     }
 
     #run(entry, primary, request, seed = String(request.execute ?? '').split('.')[0], evaluationPayload = request, sources) {
-        const { uuid, seeds: logicalSeeds, indexDefinitions } = primary
-        return this.#executeTree(entry, { operation: 'execute', uuid, seed, request, logicalSeeds, indexDefinitions, evaluationPayload, sources })
+        const { uuid, seeds: logicalSeeds, indexDefinitions, config } = primary
+        return this.#executeTree(entry, { operation: 'execute', uuid, seed, request, logicalSeeds, config, indexDefinitions, evaluationPayload, sources })
     }
 
     #seedPath(entry, target) {
@@ -493,10 +475,8 @@ export class Trees {
         const path = [target]
         let parent = entry.seeds[target].parent
         while (parent !== undefined) {
-            const name = entry.seedNamesByUuid.get(parent)
-            if (!name) throw new Error(`Unknown parent seed for ${target}: ${parent}`)
-            path.unshift(name)
-            parent = entry.seeds[name].parent
+            path.unshift(parent)
+            parent = entry.seeds[parent].parent
         }
         entry.seedPaths.set(target, path)
         return path
@@ -510,24 +490,25 @@ export class Trees {
 
     async #findPrimaries(entry, payload, target, create, evaluationPayload) {
         const path = this.#seedPath(entry, target)
-        let primaries = [{ uuid: entry.seeds[path[0]].uuid, seeds: {} }]
+        const first = this.#treeConfiguration(entry, path[0])
+        let primaries = [{ uuid: first.uuid, seeds: {}, config: first }]
         for (let depth = 0; depth < path.length - 1; depth++) {
             const seed = path[depth]
             const ref = reference(payload, seed)
             if (!ref && create) throw new Error('Missing seed reference')
             let next
-            for (const { uuid: primary, seeds, indexDefinitions } of primaries) {
+            for (const { uuid: primary, seeds, indexDefinitions, config } of primaries) {
                 let leaves = []
                 if (ref?.name) {
-                    leaves = await this.#executeTree(entry, { operation: 'retrieve', uuid: primary, seed, logicalSeeds: seeds, request: { query: { name: ref.name } } })
+                    leaves = await this.#executeTree(entry, { operation: 'retrieve', uuid: primary, seed, logicalSeeds: seeds, config, request: { query: { name: ref.name } } })
                     if (leaves.length > 1) throw new Error(`Conflicting structural identity: ${seed}/${ref.name}`)
                 } else if (!ref) {
-                    const found = await this.#run(entry, { uuid: primary, seeds, indexDefinitions }, { execute: `${seed}.read`, filter: { query: {}, limit: 0 } })
+                    const found = await this.#run(entry, { uuid: primary, seeds, indexDefinitions, config }, { execute: `${seed}.read`, filter: { query: {}, limit: 0 } })
                     if (!found.success) throw new Error(found.error.join(', '))
                     leaves = found[seed]
                 }
                 if (!leaves.length && ref?.uuid) {
-                    const found = await this.#run(entry, { uuid: primary, seeds, indexDefinitions }, { execute: `${seed}.read`, [seed]: { uuid: ref.uuid } })
+                    const found = await this.#run(entry, { uuid: primary, seeds, indexDefinitions, config }, { execute: `${seed}.read`, [seed]: { uuid: ref.uuid } })
                     if (!found.success) throw new Error(found.error.join(', '))
                     leaves = found[seed]
                 }
@@ -537,11 +518,11 @@ export class Trees {
                     if (!pending) {
                         pending = (async () => {
                             // Another request may have created this seed after this request's first lookup.
-                            const existing = await this.#run(entry, { uuid: primary, seeds, indexDefinitions }, { execute: `${seed}.read`, [seed]: { name: ref.name } }, seed)
+                            const existing = await this.#run(entry, { uuid: primary, seeds, indexDefinitions, config }, { execute: `${seed}.read`, [seed]: { name: ref.name } }, seed)
                             if (!existing.success) throw new Error(existing.error.join(', '))
                             if (existing[seed].length > 1) throw new Error(`Conflicting structural identity: ${seed}/${ref.name}`)
                             if (existing[seed].length) return existing[seed]
-                            const result = await this.#run(entry, { uuid: primary, seeds, indexDefinitions }, { execute: `${seed}.create`, [seed]: { name: ref.name }, serverId: payload.serverId, workerId: payload.workerId,
+                            const result = await this.#run(entry, { uuid: primary, seeds, indexDefinitions, config }, { execute: `${seed}.create`, [seed]: { name: ref.name }, serverId: payload.serverId, workerId: payload.workerId,
                                 by: payload.by, userId: payload.userId, clientId: payload.clientId })
                             if (!result.success) throw new Error(result.error.join(', '))
                             return result[seed]
@@ -558,7 +539,9 @@ export class Trees {
                     : leaves
                 for (let i = 0; i < leaves.length; i++) {
                     const leaf = leaves[i]
-                    next.push({ uuid: leaf.uuid, seeds: { ...seeds, [seed]: leaf.name },
+                    const logicalSeeds = { ...seeds, [seed]: leaf.name }
+                    const child = this.#treeConfiguration(entry, path[depth + 1], logicalSeeds, leaf.uuid)
+                    next.push({ uuid: child.uuid, config: child, parentUuid: leaf.uuid, seeds: logicalSeeds,
                         indexDefinitions: validating ? resolved[i].indexes : undefined })
                 }
             }
@@ -569,17 +552,19 @@ export class Trees {
 
     async #allTreeEntries(entry) {
         const entries = []
-        const visit = async (seedName, primary, logicalSeeds = {}) => {
-            entries.push({ seedName, primary, logicalSeeds })
-            const result = await this.#run(entry, { uuid: primary, seeds: logicalSeeds }, { execute: `${seedName}.read`, filter: { query: {}, limit: 0 } })
+        const visit = async (seedName, logicalSeeds = {}, parentUuid) => {
+            const config = this.#treeConfiguration(entry, seedName, logicalSeeds, parentUuid)
+            const primary = config.uuid
+            entries.push({ seedName, primary, logicalSeeds, parentUuid })
+            const result = await this.#run(entry, { uuid: primary, seeds: logicalSeeds, parentUuid, config }, { execute: `${seedName}.read`, filter: { query: {}, limit: 0 } })
             if (!result.success) throw new Error(result.error.join(', '))
-            const seedUuid = entry.seeds[seedName].uuid
-            const children = Object.entries(entry.seeds).filter(([, seed]) => seed.parent === seedUuid)
+            const children = Object.entries(entry.seeds).filter(([, seed]) => seed.parent === seedName)
             const leaves = result[seedName]
-            for (const leaf of leaves) for (const [child] of children) await visit(child, leaf.uuid, { ...logicalSeeds, [seedName]: leaf.name })
+            for (const leaf of leaves) for (const [child] of children)
+                await visit(child, { ...logicalSeeds, [seedName]: leaf.name }, leaf.uuid)
         }
         for (const [name, seed] of Object.entries(entry.seeds))
-            if (seed.parent === undefined) await visit(name, seed.uuid)
+            if (seed.parent === undefined) await visit(name)
         return entries
     }
 
@@ -648,7 +633,7 @@ export class Trees {
             let response
             if (primaries.length === 1) {
                 const primary = primaries[0]
-                if (operation === 'delete' && Object.values(entry.seeds).some(seed => seed.parent === entry.seeds[target].uuid)) {
+                if (operation === 'delete' && Object.values(entry.seeds).some(seed => seed.parent === target)) {
                     const selected = await this.#run(entry, primary, { ...payload, execute: `${target}.read` })
                     if (!selected.success) return selected
                     for (const leaf of selected[target]) await this.#assertRemovable(entry, leaf, primary.seeds)
@@ -680,7 +665,7 @@ export class Trees {
                 for (const leaf of page) {
                     if (operation === 'read') response[target].push(leaf)
                     else {
-                        const primary = primaries.find(primary => primary.uuid === (leaf.parent ?? entry.seeds[target].uuid))
+                        const primary = primaries.find(primary => primary.parentUuid === leaf.parent)
                         if (operation === 'delete') await this.#assertRemovable(entry, leaf, primary.seeds)
                         const original = inputs.find(value => value.uuid === leaf.uuid) ?? inputs[0] ?? {}
                         const result = await this.#run(entry, primary, { ...payload, filter: undefined, [target]: { ...original, uuid: leaf.uuid } })
@@ -698,9 +683,15 @@ export class Trees {
                 if (operation !== 'read') mutationOutcomes.set(response, outcomes)
             }
             if (primaries.length > 1) response.awareness = [...new Set(response.awareness)]
-            if (response.success && operation === 'delete') for (const leaf of response[target])
-                if (Object.values(entry.seeds).some(seed => seed.parent === entry.seeds[target].uuid))
-                    await this.#executeTree(entry, { operation: 'drop', uuid: leaf.uuid })
+            if (response.success && operation === 'delete') for (const leaf of response[target]) {
+                const child = Object.entries(entry.seeds).find(([, seed]) => seed.parent === target)?.[0]
+                if (child) {
+                    const primary = primaries.find(primary => primary.parentUuid === leaf.parent)
+                    const logicalSeeds = { ...primary.seeds, [target]: leaf.name }
+                    const config = this.#treeConfiguration(entry, child, logicalSeeds, leaf.uuid)
+                    await this.#executeTree(entry, { operation: 'drop', uuid: config.uuid })
+                }
+            }
             return operation === 'read' ? await finishRead(response) : response
         } catch (error) { return { ...payload, success: false, error: [error.message] } }
     }
@@ -708,15 +699,19 @@ export class Trees {
     async #assertRemovable(entry, leaf, seeds) {
         const seed = entry.seeds[leaf._tree]
         if (!seed) return
-        const children = Object.entries(entry.seeds).filter(([, child]) => child.parent === seed.uuid)
+        const children = Object.entries(entry.seeds).filter(([, child]) => child.parent === leaf._tree)
         const logicalSeeds = { ...seeds, [leaf._tree]: leaf.name }
         for (const [name] of children) {
-            const result = await this.#run(entry, { uuid: leaf.uuid, seeds: logicalSeeds }, { execute: `${name}.read`, filter: { query: {}, limit: 0 } })
+            const config = this.#treeConfiguration(entry, name, logicalSeeds, leaf.uuid)
+            const result = await this.#run(entry, { uuid: config.uuid, seeds: logicalSeeds, parentUuid: leaf.uuid, config }, { execute: `${name}.read`, filter: { query: {}, limit: 0 } })
             if (!result.success) throw new Error(result.error.join(', '))
             if (result[name].length) throw new Error('Cannot delete a seed that still has child leaves')
         }
-        if (children.length && await this.#executeTree(entry, { operation: 'occupied', uuid: leaf.uuid, logicalSeeds, config: this.#treeConfiguration(entry, leaf.uuid, children[0][0]) }))
+        if (children.length) {
+            const config = this.#treeConfiguration(entry, children[0][0], logicalSeeds, leaf.uuid)
+            if (await this.#executeTree(entry, { operation: 'occupied', uuid: config.uuid, logicalSeeds, config }))
             throw new Error('Cannot delete a seed that still has child leaves')
+        }
     }
 
     async close(organizationId) {
