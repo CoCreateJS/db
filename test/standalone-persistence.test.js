@@ -35,7 +35,8 @@ test('canonical structural addresses preserve scope and exact field paths', () =
         persistencePath({ operation: 'write', kind: 'root', uuid: 0, key: 'name', ...scope, seeds: { ...scope.seeds, array: 'other' } }))
     assert.throws(() => address('root', -1, 'name'), /non-negative integer id/)
     assert.throws(() => address('branch', 1.5, 'name'), /non-negative integer id/)
-    assert.throws(() => address('root', 0, '.'.repeat(86)), /exceeds 255 encoded bytes/)
+    const longField = address('root', 0, '.'.repeat(86))
+    assert.equal(longField.split('/roots/')[1], `${'%2E'.repeat(85)}/%2E/0.json`)
 })
 
 test('structural addresses list and restore at each named hierarchy depth without colliding with children', async t => {

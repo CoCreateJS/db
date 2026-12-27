@@ -12,10 +12,7 @@ function createStorage(access, {
     const closingHandles = new Set()
     let clearing
     const scope = request => {
-        let owner = resolvePath(request)
-        const levels = request.kind === 'root' || request.kind === 'branch' ? 3 :
-            request.kind === 'leaf' ? 2 : 1
-        for (let i = 0; i < levels; i++) owner = dirname(owner)
+        const owner = resolvePath({ ...request, operation: 'list', kind: 'sprout' })
         return join(owner, 'log')
     }
     const empty = filename => ({ filename, array: [], length: 0 })
@@ -493,12 +490,12 @@ export function persistencePath(request) {
     if (operation === 'list') {
         if (kind === 'root' || kind === 'branch') {
             if (typeof key !== 'string' || !key) throw new TypeError(`Disk ${kind} listing requires a field path`)
-            return `${owner}/${kind === 'root' ? 'roots' : 'branches'}/${encodeComponent(key, 'field path')}`
+            return `${owner}/${kind === 'root' ? 'roots' : 'branches'}/${encodeFieldPath(key).join('/')}`
         }
     }
     if (kind === 'root' || kind === 'branch') {
         if (typeof key !== 'string' || !key) throw new TypeError(`Disk ${kind} requires a field path`)
-        const field = encodeComponent(key, 'field path')
+        const field = encodeFieldPath(key).join('/')
         const id = typeof uuid === 'number' ? String(uuid) : `u${encodeUuid(uuid)}`
         assertComponent(`${id}.json`, `${kind} id`)
         return `${owner}/${kind === 'root' ? 'roots' : 'branches'}/${field}/${id}.json`
@@ -515,11 +512,21 @@ function assertComponent(value, label) {
 }
 
 function encodeComponent(value, label = 'path component') {
+    return assertComponent(encodeValue(value, label), label)
+}
+
+function encodeFieldPath(value) {
+    const encoded = encodeValue(value, 'field path')
+    const components = []
+    for (let offset = 0; offset < encoded.length; offset += MAX_COMPONENT_LENGTH)
+        components.push(encoded.slice(offset, offset + MAX_COMPONENT_LENGTH))
+    return components
+}
+
+function encodeValue(value, label) {
     if (typeof value !== 'string' || !value) throw new TypeError(`Disk ${label} must be a non-empty string`)
-    let encoded
-    try { encoded = encodeURIComponent(value).replaceAll('.', '%2E') }
+    try { return encodeURIComponent(value).replaceAll('.', '%2E') }
     catch { throw new TypeError(`Disk ${label} cannot be encoded as a path component`) }
-    return assertComponent(encoded, label)
 }
 
 const encodeUuid = value => typeof Buffer === 'function' ? Buffer.from(value).toString('hex') : Array.from(new TextEncoder().encode(value), byte => byte.toString(16).padStart(2, '0')).join('')
@@ -549,9 +556,14 @@ export async function initDisk(options, onMaterialized) {
     }
     let sequence = 0
     const resolvePath = request => {
-        const key = persistencePath(request)
-        if (key === undefined) return
-        return join(['file', 'directory'].includes(request.kind) ? root : resolve(request.path ?? root), key)
+        try {
+            const key = persistencePath(request)
+            if (key === undefined) return
+            return join(['file', 'directory'].includes(request.kind) ? root : resolve(request.path ?? root), key)
+        } catch (error) {
+            try { (options.onError ?? console.error)(error, request) } catch {}
+            throw error
+        }
     }
     async function* list(request) {
         const path = resolvePath({ ...request, operation: 'list' })
