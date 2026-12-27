@@ -53,7 +53,7 @@ test('sync traverses the union of selected local and destination resources', asy
     const a = data(older, { name: 'old', local: true })
     const b = data(newer, { name: 'new', remote: true })
     const remoteOnly = JSON.stringify({ object: { uuid: 'remote-only', _tree: 'object', updated: { on: newer }, name: 'remote' } })
-    const localWrites = [], externalWrites = [], reads = []
+    const localWrites = [], externalWrites = [], reads = [], discoveryReads = []
     const result = await syncResources({ organizationId: 'org' }, {
         async *list(request) {
             assert.equal(request.organizationId, 'org')
@@ -68,24 +68,32 @@ test('sync traverses the union of selected local and destination resources', asy
             if (request.uuid === 'item') return a
         },
         async read(request) {
-            if (request.kind === 'sprouts') return JSON.stringify({ seeds: { object: {} } })
-            if (request.kind === 'sprout') return JSON.stringify({ indexes: [] })
+            if (request.kind === 'sprouts') return JSON.stringify({ seeds: { object: {} }, updated: { on: newer } })
+            if (request.kind === 'sprout') return JSON.stringify({ indexes: [], updated: { on: newer } })
             if (request.kind !== 'leaf') return undefined
-            reads.push(request)
+            if (request.structured) discoveryReads.push(request)
+            else reads.push(request)
             return request.uuid === 'remote-only' ? remoteOnly : b
         },
         async write(request) { externalWrites.push(request) },
         async writeLocal(request) { localWrites.push(request) }
     })
-    assert.deepEqual(result, { count: 2 })
-    assert.deepEqual(reads, [{ ...resource, operation: 'read', localOnly: true }, { ...resource, uuid: 'remote-only', operation: 'read', localOnly: true }])
-    assert.equal(localWrites.length, 2)
-    assert.equal(localWrites[1].uuid, 'remote-only')
-    assert.deepEqual(JSON.parse(localWrites[1].data), JSON.parse(remoteOnly))
-    assert.equal(externalWrites.length, 1)
-    assert.deepEqual(localWrites[0], externalWrites[0])
-    assert.equal(localWrites[0].operation, 'write')
-    assert.deepEqual(JSON.parse(localWrites[0].data), JSON.parse(data(newer, {
+    assert.deepEqual(result, { count: 4 })
+    assert.deepEqual(reads.map(({ organizationId, kind, uuid }) => ({ organizationId, kind, uuid })), [
+        resource, { ...resource, uuid: 'remote-only' }
+    ])
+    assert.ok(reads.every(request => request.seed === 'org/object/sprout.json' && request.seeds.storage === 'object'))
+    assert.equal(discoveryReads.length, 1)
+    assert.equal(discoveryReads[0].uuid, 'remote-only')
+    const localLeafWrites = localWrites.filter(request => request.kind === 'leaf')
+    const externalLeafWrites = externalWrites.filter(request => request.kind === 'leaf')
+    assert.equal(localLeafWrites.length, 2)
+    assert.equal(localLeafWrites.find(request => request.uuid === 'remote-only')?.operation, 'write')
+    assert.deepEqual(JSON.parse(localLeafWrites.find(request => request.uuid === 'remote-only').data), JSON.parse(remoteOnly))
+    assert.equal(externalLeafWrites.length, 1)
+    assert.deepEqual(localLeafWrites.find(request => request.uuid === 'item'), externalLeafWrites[0])
+    assert.equal(localLeafWrites.find(request => request.uuid === 'item').operation, 'write')
+    assert.deepEqual(JSON.parse(localLeafWrites.find(request => request.uuid === 'item').data), JSON.parse(data(newer, {
         name: 'new', local: true, remote: true
     })))
 })
