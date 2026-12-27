@@ -28,13 +28,16 @@ test('Persistence idle observes awareness work spawned by final local persistenc
     }
     try {
         await createMany(db, 'awareness-close-item', 8)
+        await db.persistence?.idle()
         await db.trees.close()
         await db.persistence?.idle()
         await createMany(db, 'awareness-after-eviction', 4)
+        await db.persistence?.idle()
         await db.trees.close()
         await db.persistence?.idle()
         db = await DB.init(server, options)
         await createMany(db, 'awareness-after-restart', 4)
+        await db.persistence?.idle()
         await db.trees.close()
         await db.persistence?.idle()
         assert.deepEqual(errors, [])
@@ -163,7 +166,19 @@ test('Awareness object Leaf CRUD propagates through its containing Sprout', asyn
     server.send = async payload => { sent.push(payload) }
     let db
     try {
+        const send = server.send
+        server.send = undefined
         db = await DB.init(server, { prompt: false, config: { persistence: { path: directory } } })
+        // Initialize the unified Awareness collection locally before enabling the mock transport.
+        const prepare = await db.execute({ organizationId: server.organizationId, storage: 'system', database: 'awareness',
+            array: 'objects', execute: 'object.create', object: { uuid: 'awareness-prepare' } })
+        assert.equal(prepare.success, true, prepare.error?.join('; '))
+        await db.persistence?.idle()
+        const cleanup = await db.execute({ organizationId: server.organizationId, storage: 'system', database: 'awareness',
+            array: 'objects', execute: 'object.delete', object: { uuid: 'awareness-prepare' } })
+        assert.equal(cleanup.success, true, cleanup.error?.join('; '))
+        await db.persistence?.idle()
+        server.send = send
         const result = await db.execute({
             organizationId: server.organizationId, storage: 'test', database: 'app', array: 'items',
             execute: 'object.create', object: { uuid: 'awareness-broadcast-item' }
@@ -194,6 +209,7 @@ test('Awareness object Leaf CRUD propagates through its containing Sprout', asyn
             array: 'objects', execute: 'db.object.update', uuid: 'awareness-change-request',
             object: { uuid: registrationUuid, path: '/changed' } })
         assert.equal(changed.success, true, changed.error?.join('; '))
+        await db.persistence?.idle()
         const updateReplay = sent.slice(beforeUpdate).find(payload => payload.execute === 'db.object.update' &&
             payload.$update?.some(record => record.uuid === registrationUuid))
         assertPlainReplay(updateReplay)
@@ -213,6 +229,7 @@ test('Awareness object Leaf CRUD propagates through its containing Sprout', asyn
             array: 'objects', execute: 'db.object.delete', uuid: 'awareness-delete-request',
             object: { uuid: registrationUuid } })
         assert.equal(deleted.success, true, deleted.error?.join('; '))
+        await db.persistence?.idle()
         const deleteReplay = sent.slice(beforeDelete).find(payload => payload.execute === 'db.object.delete')
         assertPlainReplay(deleteReplay)
         assert.equal(deleteReplay.object[0].uuid, registrationUuid)

@@ -123,7 +123,8 @@ test('CRUD UUID create checks and read/update/delete bypass index planning', asy
     const created = await tree.execute({ ...path, execute: 'object.create', object: { uuid: 'direct-path-leaf', value: 1 } })
     assert.equal(created.success, true, created.error?.join('; '))
 
-    const engine = inspectTree([...tree.trees.values()].find(value => value.config.parent === created.object[0].parent && Object.hasOwn(value.config.seeds, 'object')))
+    const uuid = [...tree.trees.keys()].find(value => value.endsWith('/test/app/items/sprout.json'))
+    const engine = inspectTree(tree.trees.get(uuid))
     const getPrimaryBranch = engine.getPrimaryBranch
     engine.getPrimaryBranch = async () => { throw new Error('UUID operation must bypass index planning') }
     try {

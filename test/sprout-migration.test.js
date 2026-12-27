@@ -19,12 +19,12 @@ test('representative legacy Seed files migrate by rename and restore without CRU
     let { db, runtime } = await start()
     const created = await db.execute({ ...scope, execute: 'object.create', object: { uuid: 'migration-leaf', value: 17 } })
     assert.equal(created.success, true, created.error?.join('; '))
-    const parent = created.object[0].parent
+    const sproutPath = join(directory, scope.organizationId, scope.storage, scope.database, scope.array)
     await runtime.persistence.idle()
     await runtime.trees.close()
 
     const org = join(directory, scope.organizationId)
-    const tree = join(org, parent)
+    const tree = sproutPath
     await rename(join(org, 'sprouts.json'), join(org, 'seeds.json'))
     await rename(join(tree, 'sprout.json'), join(tree, 'seed.json'))
     const identityBefore = JSON.parse(await readFile(join(org, 'seeds.json'), 'utf8'))
@@ -41,7 +41,6 @@ test('representative legacy Seed files migrate by rename and restore without CRU
         const restored = await db.execute({ ...scope, execute: 'object.read', object: { uuid: 'migration-leaf' } })
         assert.equal(restored.success, true, restored.error?.join('; '))
         assert.equal(restored.object[0].uuid, 'migration-leaf')
-        assert.equal(restored.object[0].parent, parent)
         assert.equal(restored.object[0].value, 17)
     } finally { await runtime.trees.close() }
 })

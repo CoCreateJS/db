@@ -108,12 +108,13 @@ test('persisted seeds re-enter structural branches without a separate leaf catal
     await persistence.idle()
 
     ;({ organization, trees } = await start())
-    const read = await organization.db.execute({ organizationId: organizationId, execute: 'object.read', object: { uuid: 'cold-item' } })
+    const read = await organization.db.execute({ organizationId, storage: 'main', database: 'app', array: 'items',
+        execute: 'object.read', object: { uuid: 'cold-item' } })
     assert.equal(read.success, true, read.error?.join('; '))
     assert.equal(read.object[0].value, 42)
     assert.deepEqual(organization.seeds, seeds)
     assert.equal(read.object[0].uuid, 'cold-item')
-    assert.equal(read.object[0].parent, created.object[0].parent)
+    assert.ok(namedTreeIds.includes(`${organizationId}/main/app/items/sprout.json`))
     assert.deepEqual([...trees.organizations.get(organizationId).trees.keys()], namedTreeIds)
     await trees.close()
 })
@@ -149,7 +150,6 @@ test('independent DB instances resolve the same named Sprout and preserve Leaf i
         })
         assert.equal(read.success, true, read.error?.join('; '))
         assert.equal(read.object[0].uuid, created.object[0].uuid)
-        assert.equal(read.object[0].parent, created.object[0].parent)
         assert.ok(trees.organizations.get(organizationId).trees.has(sprout))
         assert.deepEqual([...trees.organizations.get(organizationId).trees.keys()], [
             `${organizationId}/storage/sprout.json`,

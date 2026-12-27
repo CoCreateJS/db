@@ -72,7 +72,7 @@ test('arbitrary dynamic Seed names resolve generically at multiple depths', asyn
     assert.equal(creation.success, true, creation.error?.join('; '))
     await waitForIndex(db)
     const organization = await db.organizations.get('organization')
-    assert.equal(organization.seeds.$project_id.parent, organization.seeds.$tenant_id.uuid)
+    assert.equal(organization.seeds.$project_id.parent, '$tenant_id')
     assert.equal((await db.execute({ ...context, execute: 'object.read', object: { uuid: 'item' } })).object.length, 1)
     assert.equal((await db.execute({ ...context, tenant_id: 'other', execute: 'object.read', object: { uuid: 'item' } })).object.length, 0)
     assert.equal((await db.execute({ ...context, project_id: 'other', execute: 'object.read', object: { uuid: 'item' } })).object.length, 0)

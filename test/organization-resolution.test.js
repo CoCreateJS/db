@@ -16,7 +16,8 @@ test('DB resolves tenant seeds from the platform organization using payload orga
     const db = await createRuntime({ organizationId: platformId }, { persistence })
     try {
         const platform = await db.organizations.get(platformId)
-        assert.ok(platform.seeds.storage.uuid)
+        assert.ok(platform.seeds.storage)
+        assert.equal(platform.seeds.storage.parent, undefined)
         assert.equal('persistence' in platform, false)
         assert.equal('config' in platform, false)
         assert.equal('memory' in platform, false)
@@ -43,15 +44,16 @@ test('DB resolves tenant seeds from the platform organization using payload orga
         assert.notEqual(byHost, organization)
         assert.equal(byHost.uuid, organization.uuid)
         assert.equal(organization.uuid, tenantId)
-        assert.ok(organization.seeds.storage.uuid)
-        assert.ok(organization.seeds.object.uuid)
+        assert.equal(organization.seeds.storage.parent, undefined)
+        assert.equal(organization.seeds.object.parent, 'array')
         assert.equal('config' in organization, false)
         await waitForIndex(db)
         const platformRecord = await db.execute({
             organizationId: platformId, storage: 'production', database: 'app', array: 'organizations',
             execute: 'object.read', filter: { query: { uuid: tenantId }, limit: 1 }
         })
-        assert.ok(platformRecord.object[0]?.seeds?.object?.uuid, 'resolved seeds are saved to the platform organization record')
+        assert.equal(platformRecord.object[0]?.seeds?.object?.parent, 'array',
+            'named seed definitions are saved to the platform organization record')
 
         const missing = await db.execute({
             organizationId: 'unknown-tenant', storage: 'production', database: 'app', array: 'products',

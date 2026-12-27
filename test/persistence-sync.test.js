@@ -2,8 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { reconcile, syncResources } from '../src/server/persistence/sync.js'
 
-const resource = { organizationId: 'org', seed: 'tree', kind: 'leaf', uuid: 'item' }
-const data = (on, fields = {}) => JSON.stringify({ object: { uuid: 'item', updated: { on }, ...fields } })
+const resource = { organizationId: 'org', kind: 'leaf', uuid: 'item' }
+const data = (on, fields = {}) => JSON.stringify({ object: { uuid: 'item', _tree: 'object', updated: { on }, ...fields } })
 function assertChanges(actual, expected) {
     const parse = changes => Object.fromEntries(Object.entries(changes).map(([side, value]) => [side, JSON.parse(value)]))
     assert.deepEqual(parse(actual), parse(expected))
@@ -52,12 +52,11 @@ test('sync reports missing timestamps with resource identity and continues', t =
 test('sync traverses the union of selected local and destination resources', async () => {
     const a = data(older, { name: 'old', local: true })
     const b = data(newer, { name: 'new', remote: true })
-    const remoteOnly = JSON.stringify({ object: { uuid: 'remote-only', updated: { on: newer }, name: 'remote' } })
+    const remoteOnly = JSON.stringify({ object: { uuid: 'remote-only', _tree: 'object', updated: { on: newer }, name: 'remote' } })
     const localWrites = [], externalWrites = [], reads = []
-    const result = await syncResources({ organizationId: 'org', seed: 'tree' }, {
+    const result = await syncResources({ organizationId: 'org' }, {
         async *list(request) {
             assert.equal(request.organizationId, 'org')
-            assert.equal(request.seed, 'tree')
             if (request.kind === 'leaf') yield 'item'
         },
         async listExternal(request) {
@@ -69,6 +68,8 @@ test('sync traverses the union of selected local and destination resources', asy
             if (request.uuid === 'item') return a
         },
         async read(request) {
+            if (request.kind === 'sprouts') return JSON.stringify({ seeds: { object: {} } })
+            if (request.kind === 'sprout') return JSON.stringify({ indexes: [] })
             if (request.kind !== 'leaf') return undefined
             reads.push(request)
             return request.uuid === 'remote-only' ? remoteOnly : b

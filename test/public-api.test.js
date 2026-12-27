@@ -6,13 +6,14 @@ import * as api from '@cocreate/db'
 import { Tree as TreeSubpath } from '@cocreate/db/tree'
 import { treeContexts } from '../src/server/trees/tree/context.js'
 import { databaseRuntimes } from '../src/server/context.js'
+import { persistencePath } from '../src/server/persistence/index.js'
 import { waitForIndex } from './benchmarks/shared/wait-for-index.mjs'
 import { MemoryDisk } from '../test-support/memory-disk.mjs'
 
 const payload = { organizationId: 'public-org', storage: 'test', database: 'app', array: 'items' }
-const primaryTree = (runtime, organizationId, leaf) => {
-    for (const tree of runtime.trees.organizations.get(organizationId)?.trees.values() ?? [])
-        if (tree.config.parent === leaf.parent && Object.hasOwn(tree.config.seeds, leaf._tree)) return tree
+const primaryTree = (runtime, scope) => {
+    const uuid = persistencePath({ operation: 'read', kind: 'sprout', organizationId: scope.organizationId, seeds: scope })
+    return runtime.trees.organizations.get(scope.organizationId)?.trees.get(uuid)
 }
 
 test('DB execution sends by default and preserves explicit local-only execution', async () => {
@@ -199,7 +200,7 @@ test('DB.init is the only DB constructor and returns the thin public interface',
         assert.notEqual(tree, await db.organizations.get(payload.organizationId))
         const created = await db.execute({ ...payload, execute: 'object.create', object: { value: 1 } })
         assert.equal(created.success, true)
-        const primary = primaryTree(databaseRuntimes.get(db), payload.organizationId, created.object[0])
+        const primary = primaryTree(databaseRuntimes.get(db), payload)
         assert.ok(primary instanceof Tree)
         assert.equal((await primary.leaves.get(created.object[0].uuid)).value, 1)
         await waitForIndex(databaseRuntimes.get(db))
@@ -213,9 +214,9 @@ test('each primary Tree owns replaceable stateless execute and planner functions
         const created = await db.execute({ ...payload, execute: 'object.create', object: { value: 'planned' } })
         assert.equal(created.success, true)
         const organization = await db.organizations.get(payload.organizationId)
-        const tree = primaryTree(databaseRuntimes.get(db), payload.organizationId, created.object[0])
+        const tree = primaryTree(databaseRuntimes.get(db), payload)
         const neighbor = await db.execute({ ...payload, array: 'neighbor', execute: 'object.create', object: { value: 'other' } })
-        const other = primaryTree(databaseRuntimes.get(db), payload.organizationId, neighbor.object[0])
+        const other = primaryTree(databaseRuntimes.get(db), { ...payload, array: 'neighbor' })
         assert.notEqual(tree, other)
         assert.equal(tree.execute, other.execute)
         assert.equal(tree.planner, other.planner)
@@ -240,7 +241,9 @@ test('each primary Tree owns replaceable stateless execute and planner functions
 test('standalone Tree executes CRUD and exposes configuration flags', async () => {
     const tree = new Tree()
     tree.persistence = new MemoryDisk()
-    await tree.init({ uuid: 'standalone', seeds: { object: {} }, branch: { length: 4 }, root: { length: 8 }, diskFirst: true })
+    await tree.init({ uuid: 'standalone/test/app/items/sprout.json', organizationId: 'standalone',
+        persistenceSeeds: { storage: 'test', database: 'app', array: 'items' },
+        seeds: { object: {} }, branch: { length: 4 }, root: { length: 8 }, diskFirst: true })
     try {
         assert.deepEqual(tree.config.branch, { length: 4, bytes: 0 })
         assert.deepEqual(tree.config.root, { length: 8, bytes: 0 })
@@ -269,7 +272,7 @@ test('each worker context owns an independent local DB through the thin API', as
             assert.equal(created.success, true)
             const organization = await db.organizations.get(payload.organizationId)
             organizations.push(organization)
-            const tree = primaryTree(databaseRuntimes.get(db), payload.organizationId, created.object[0])
+            const tree = primaryTree(databaseRuntimes.get(db), payload)
             assert.ok(tree instanceof Tree)
             assert.equal((await tree.leaves.get('same-id')).value, value)
         }
@@ -335,7 +338,7 @@ test('resident reads preserve the request, pagination, and custom planner metada
         ] })
         assert.equal(created.success, true, created.error?.join('; '))
         await waitForIndex(runtime)
-        const primary = primaryTree(runtime, payload.organizationId, created.object[0])
+        const primary = primaryTree(runtime, payload)
         const filter = Object.freeze({ query: { 'profile.region': 'west', status: 'active' }, limit: 1 })
         const request = Object.freeze({ ...payload, execute: 'db.object.read', filter, timeStamp: 'provided' })
         const result = await db.execute(request)
@@ -372,7 +375,7 @@ test('Organization eviction waits for active runtime and scoped requests', async
         const created = await db.execute({ ...payload, execute: 'object.create', object: { name: 'held' } })
         assert.equal(created.success, true, created.error?.join('; '))
         const organization = await db.organizations.get(payload.organizationId)
-        const tree = primaryTree(runtime, payload.organizationId, created.object[0])
+        const tree = primaryTree(runtime, payload)
         const execute = tree.execute
         tree.execute = async function(request) {
             const gate = gates.get(request.uuid)
@@ -428,8 +431,8 @@ test('eviction removes idle Trees during concurrent CRUD and recreated organizat
         await flushPersistence()
 
         const partition = runtime.trees.organizations.get(scope.organizationId)
-        const activeTree = primaryTree(runtime, scope.organizationId, first.object[0])
-        const idleTree = primaryTree(runtime, scope.organizationId, second.object[0])
+        const activeTree = primaryTree(runtime, { ...scope, array: 'first' })
+        const idleTree = primaryTree(runtime, { ...scope, array: 'second' })
         assert.notEqual(activeTree, idleTree)
         const originalExecute = activeTree.execute
         let entered
@@ -501,7 +504,7 @@ test('Tree reads preserve UUID scope, awareness, and filtered page counts', asyn
         assert.equal(other.success, true)
         assert.deepEqual(other.object, [])
 
-        const tree = primaryTree(runtime, payload.organizationId, first)
+        const tree = primaryTree(runtime, payload)
         const planner = tree.planner
         let calls = 0
         tree.planner = async (...args) => { calls++; return planner(...args) }

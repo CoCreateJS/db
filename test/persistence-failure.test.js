@@ -10,7 +10,10 @@ import { init } from '../src/server/persistence/index.js'
 import DB from '../src/server/index.js'
 import { databaseRuntimes } from '../src/server/context.js'
 
-const leaf = (uuid, data) => ({ operation: 'write', kind: 'leaf', organizationId: 'org', seed: 'tree', uuid, data })
+const scope = { storage: 'test', database: 'app', array: 'items' }
+const sprout = organizationId => `${organizationId}/test/app/items/sprout.json`
+const leaf = (uuid, data, organizationId = 'org') => ({ operation: 'write', kind: 'leaf', organizationId,
+    seed: sprout(organizationId), seeds: scope, uuid, data })
 
 function records(bytes) {
     const result = []
@@ -257,12 +260,11 @@ test('runtime reporting exposes identifiers only and terminal failure disables h
         throw new Error('injected archive failure')
     })
     try {
-        const request = { operation: 'write', kind: 'leaf', organizationId: 'org-id', seed: 'seed-id',
-            uuid: 'leaf-id', data: 'PRIVATE DOCUMENT CONTENT', token: 'PRIVATE TOKEN',
+        const request = { ...leaf('leaf-id', 'PRIVATE DOCUMENT CONTENT', 'org-id'), token: 'PRIVATE TOKEN',
             object: { secret: 'PRIVATE OBJECT' } }
         assert.equal((await runtime.persistence.execute(request)).accepted, false)
         assert.deepEqual(reports[0], ['error', 'injected archive failure', {
-            organizationId: 'org-id', seed: 'seed-id', kind: 'leaf', uuid: 'leaf-id', operation: 'write'
+            organizationId: 'org-id', seed: sprout('org-id'), kind: 'leaf', uuid: 'leaf-id', operation: 'write'
         }])
         assert.deepEqual(Object.keys(reports[1][2]).sort(), ['kind', 'operation', 'organizationId', 'seed', 'uuid'])
         const serializedReports = JSON.stringify(reports)
@@ -308,7 +310,7 @@ test('custom callbacks and console fallback receive only safe errors and allowli
         assert.ok(callbackReports[0].error instanceof Error)
         assert.equal(callbackReports[0].error.message, 'Persistence operation failed')
         assert.deepEqual(callbackReports[0].metadata, {
-            organizationId: 'org', seed: 'tree', kind: 'leaf', uuid: 'callback-resource', operation: 'write'
+            organizationId: 'org', seed: sprout('org'), kind: 'leaf', uuid: 'callback-resource', operation: 'write'
         })
         const callbackText = JSON.stringify(callbackReports)
         for (const privateValue of ['PRIVATE PAYLOAD', 'PRIVATE TOKEN', 'PRIVATE OBJECT'])
@@ -327,7 +329,7 @@ test('custom callbacks and console fallback receive only safe errors and allowli
             token: 'PRIVATE CONSOLE TOKEN' })).archived, true)
         assert.equal(consoleReports[0][0], 'Persistence operation failed')
         assert.deepEqual(consoleReports[0][1], {
-            organizationId: 'org', seed: 'tree', kind: 'leaf', uuid: 'console-resource', operation: 'write'
+            organizationId: 'org', seed: sprout('org'), kind: 'leaf', uuid: 'console-resource', operation: 'write'
         })
         assert.equal(JSON.stringify(consoleReports).includes('PRIVATE CONSOLE'), false)
         try { await fallbackRuntime.trees.close() } catch {}

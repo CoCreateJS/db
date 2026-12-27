@@ -9,7 +9,7 @@ export async function createTestTree(options = {}) {
     const store = new Trees({ persistence })
     const organizationConfig = { ...defaultConfiguration(), ...(config ?? {}),
         seeds: config?.seeds ?? treeOptions.seeds ?? defaultConfiguration().seeds }
-    const organization = await createOrganization(store, undefined, organizationConfig, { treeOptions })
+    const organization = await createOrganization(store, 'standalone', organizationConfig, { treeOptions })
     stores.set(organization, store)
     return inspectOrganization(organization)
 }

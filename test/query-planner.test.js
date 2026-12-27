@@ -4,9 +4,11 @@ import assert from 'node:assert/strict'
 import { queryData, sortData, searchData } from '@cocreate/utils'
 import { createTestTree } from '../test-support/tree.mjs'
 import { leafPath, MemoryDisk } from '../test-support/memory-disk.mjs'
+import { persistencePath } from '../src/server/persistence/index.js'
 import { waitForIndex } from './benchmarks/shared/wait-for-index.mjs'
 
-const scope = { storage: 'bench', database: 'app', array: 'items' }
+const scope = { organizationId: 'standalone', storage: 'bench', database: 'app', array: 'items' }
+const namedSprout = scope => persistencePath({ operation: 'read', kind: 'sprout', organizationId: scope.organizationId, seeds: scope })
 async function fixture(count = 96, vector = false) {
     const persistence = new MemoryDisk()
     const tree = await createTestTree({ persistence, config: { branch: { length: 8 }, root: { length: 8 } } })
@@ -21,7 +23,7 @@ async function fixture(count = 96, vector = false) {
     const response = await tree.execute({ ...scope, execute: 'object.create', object: values })
     assert.equal(response.success, true, response.error?.join('; '))
     await waitForIndex(tree)
-    return { persistence, tree, values, primary: response.object[0].parent }
+    return { persistence, tree, values, primary: namedSprout(scope) }
 }
 const read = (tree, filter) => tree.execute({ ...scope, execute: 'object.read', filter })
 const ids = records => records.map(record => record.uuid)
@@ -198,7 +200,7 @@ test('cold indexed query hydrates only the requested page and never writes or re
     const { tree, persistence, values, primary } = await fixture(120)
     try {
         await tree.harvest({ uuid: primary })
-        const paths = new Set(values.map(value => leafPath(value.uuid, primary, primary)))
+        const paths = new Set(values.map(value => leafPath(value.uuid, scope)))
         const accessed = [], execute = persistence.access.bind(persistence)
         persistence.access = async request => { accessed.push(request); return execute(request) }
         const filter = { query: { rank: { $gte: 90 }, team: 'blue' }, sort: [{ key: 'score', direction: 'desc' }, { key: 'rank', direction: 'asc' }], index: 1, limit: 3 }
@@ -240,7 +242,7 @@ test('cold UUID reads leave the queue empty; later scalar updates and deletes ke
 
 test('active reads protect their primary Tree, concurrent counts release independently, and errors release pins', async () => {
     const { tree, persistence, primary, values } = await fixture(32)
-    const neighbor = (await tree.execute({ ...scope, array: 'neighbor', execute: 'object.create', object: { rank: 0 } })).object[0]
+    await tree.execute({ ...scope, array: 'neighbor', execute: 'object.create', object: { rank: 0 } })
     await waitForIndex(tree)
     await tree.harvest({ uuid: primary })
         let release, entered
@@ -258,7 +260,7 @@ test('active reads protect their primary Tree, concurrent counts release indepen
         const other = await tree.execute({ ...scope, execute: 'object.read', object: { uuid: values[1].uuid } })
         assert.equal(other.success, true)
         assert.deepEqual(await tree.harvest({ uuid: primary }), { count: 0 })
-        assert.deepEqual(await tree.harvest({ uuid: neighbor.parent }), { count: 1 })
+        assert.deepEqual(await tree.harvest({ uuid: namedSprout({ ...scope, array: 'neighbor' }) }), { count: 1 })
         release()
         assert.equal((await slow).success, true)
         const invalid = await read(tree, { query: {}, index: -1, limit: 1 })
@@ -309,7 +311,7 @@ test('root-only and equality scans stop at their page without restoring other co
     try {
         for (const query of [{}, { team: 'blue' }]) {
             await tree.harvest({ uuid: primary })
-            const files = new Set(values.map(value => leafPath(value.uuid, primary, primary)))
+            const files = new Set(values.map(value => leafPath(value.uuid, scope)))
             const accessed = [], execute = persistence.access.bind(persistence)
             persistence.access = async request => { accessed.push(request); return execute(request) }
             const result = await read(tree, { query, index: 2, limit: 3 })
@@ -367,7 +369,7 @@ test('empty containers remain distinct from missing fields for indexed predicate
     const created = await tree.execute({ ...scope, execute: 'object.create', object: values })
     assert.equal(created.success, true, created.error?.join('; '))
     await waitForIndex(tree)
-    const primary = created.object[0].parent
+    const primary = namedSprout(scope)
     try {
         for (const query of [
             { cell: { $exists: true } }, { cell: { $exists: false } }, { cell: { $gte: 0 } },
@@ -395,7 +397,7 @@ test('filtered mutations retain their UUID selection while background indexing m
     try {
         await tree.harvest({ uuid: primary })
         const execute = persistence.access.bind(persistence)
-        const leaves = new Set(values.map(value => leafPath(value.uuid, primary, primary)))
+        const leaves = new Set(values.map(value => leafPath(value.uuid, scope)))
         persistence.access = async request => {
             if (request.operation === 'read' && leaves.has(request.path)) await new Promise(resolve => setImmediate(resolve))
             return execute(request)
@@ -421,8 +423,8 @@ test('unwrapped index cursors keep mixed-Seed scope and exact counts hot and col
         const index = await tree.execute({ ...scope, execute: 'index.create', index: { uuid: 'other-root', team: 'same', rank: 99 } })
         assert.equal(index.success, true, index.error?.join('; '))
         await waitForIndex(tree)
-        const primary = created.object[0].parent
-        assert.equal(index.index[0].parent, primary)
+        const primary = namedSprout(scope)
+        assert.equal(index.index[0].parent, created.object[0].parent)
 
         for (const cold of [false, true]) {
             if (cold) assert.deepEqual(await tree.harvest({ uuid: primary }), { count: 1 })

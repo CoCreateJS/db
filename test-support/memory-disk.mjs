@@ -1,16 +1,24 @@
-const keyOf = request => [request.organizationId ?? '', request.seed ?? '', request.kind, request.uuid ?? ''].join('/')
+import { persistencePath } from '../src/server/persistence/index.js'
 
-export const leafPath = (uuid, organizationId, primary) => `${organizationId ?? ''}/${primary ?? ''}/leaf/${uuid}`
+const keyOf = request => request.path ?? persistencePath(request)
+export const leafPath = (uuid, scope) => persistencePath({ operation: 'read', kind: 'leaf', organizationId: scope.organizationId,
+    seeds: scope, uuid })
 
 /** Small synchronous persistence port for DB and Tree tests. It has no DB-facing queue API. */
 export class MemoryDisk {
     constructor(config) {
         this.files = new Map()
         this.events = []
+        this.pending = new Set()
         if (config !== undefined) this.files.set('seeds/', structuredClone(config.seeds ?? config))
     }
 
-    async execute(request) { return this.access(request) }
+    execute(request) {
+        const pending = this.access(request)
+        this.pending.add(pending)
+        pending.then(() => this.pending.delete(pending), () => this.pending.delete(pending))
+        return pending
+    }
 
     async access(request) {
         const { operation, kind } = request
@@ -20,11 +28,7 @@ export class MemoryDisk {
             return [...this.files.keys()].filter(key => key.startsWith(prefix)).map(key => key.slice(prefix.length)).filter(Boolean)
         }
         const key = keyOf(request)
-        const seed = request.seed
-        request.path ??= kind === 'leaf' ? leafPath(request.uuid, request.organizationId, seed) :
-            kind === 'branch' || kind === 'root' ? `${request.organizationId ?? ''}/${seed ?? ''}/${kind}/${request.uuid}` :
-            kind === 'sprout' ? `${request.organizationId ?? ''}/${seed ?? ''}/sprout.json` :
-            kind === 'sprouts' ? `${request.organizationId ?? ''}/sprouts.json` : undefined
+        request.path = key
         this.events.push(`${kind}-${operation}`)
         if (operation === 'read') {
             const source = this.files.get(key)
@@ -50,7 +54,18 @@ export class MemoryDisk {
         return undefined
     }
 
-    async idle() {}
-    hasLeaf(uuid) { return [...this.files.keys()].some(path => path.endsWith(`/leaf/${uuid}`)) }
-    readLeaf(uuid) { return [...this.files].find(([path]) => path.endsWith(`/leaf/${uuid}`))?.[1] }
+    async idle() {
+        while (this.pending.size) {
+            const results = await Promise.allSettled([...this.pending])
+            const failure = results.find(result => result.status === 'rejected')
+            if (failure) throw failure.reason
+        }
+    }
+    hasLeaf(uuid) { return this.readLeaf(uuid) !== undefined }
+    readLeaf(uuid) {
+        for (const value of this.files.values()) {
+            if (typeof value !== 'string') continue
+            try { if (JSON.parse(value)?.object?.uuid === uuid) return value } catch {}
+        }
+    }
 }
