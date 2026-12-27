@@ -13,7 +13,8 @@ function fixture() {
     return { index, root }
 }
 const entry = (value, id = value) => ({ value, uuid: String(id).padStart(8, '0') })
-const persistenceIdentity = { organizationId: 'root-test-org', seed: 'root-test-seed' }
+const persistenceIdentity = { organizationId: 'root-test-org', seed: 'root-test-seed',
+    seeds: { storage: 'root-test-storage', database: 'root-test-database', array: 'root-test-array' } }
 function persistedBranches(persistence) {
     return new BranchStorage(request => persistence.execute({ ...persistenceIdentity, ...request,
         ...(request.operation === 'read' ? { structured: true } : {}) }),
@@ -199,18 +200,19 @@ test('duplicate values, lookup, movement and empty index recreation', async () =
     await index.move(entries[0], 9, () => { entries[0].value = 9 })
     assert.equal(await index.lookup(9, entries[0].uuid), entries[0])
     for (const item of entries.slice(0, -1)) await index.remove(item)
-    const finalBranchUuid = entries.at(-1).index.uuid
+    const retainedBranchUuid = 0
     await index.remove(entries.at(-1))
     assert.deepEqual(root.metadata(), { count: 0, min: undefined, max: undefined })
     assert.equal(root.topBranch.uuid, rootUuid)
-    assert.ok(root.terminals.has(finalBranchUuid))
-    assert.equal(root.terminals.get(finalBranchUuid).length, 0)
+    assert.ok(root.terminals.has(retainedBranchUuid))
+    assert.equal(root.terminals.get(retainedBranchUuid).length, 0)
     assert.deepEqual(await collect(index), [])
     const retainedBranchUuids = new Set(root.terminals.keys())
     const replacement = entry(42)
     await index.insert(replacement)
     assert.equal(root.topBranch.uuid, rootUuid)
     assert.ok(retainedBranchUuids.has(replacement.index.uuid))
+    assert.equal(replacement.index.uuid, retainedBranchUuid)
     assert.deepEqual(await collect(index), [42])
 })
 
@@ -236,14 +238,14 @@ test('persisted Root and its empty terminal Branch retain their identities', asy
     await persistBranches(persistence, local, [index, root])
 
     for (const item of items.slice(0, -1)) await index.remove(item)
-    const finalBranchUuid = items.at(-1).index.uuid
+    const retainedBranchUuid = 0
     await index.remove(items.at(-1))
     assert.equal(root.topBranch.uuid, rootUuid)
     assert.equal(root.terminals.size, 1)
-    assert.equal(root.terminals.get(finalBranchUuid).length, 0)
+    assert.equal(root.terminals.get(retainedBranchUuid).length, 0)
     assert.equal((await root.references()).length, 1)
     for (const branchUuid of branchUuids)
-        if (branchUuid !== finalBranchUuid) assert.ok(local.isDiscarded(index, branchUuid))
+        if (branchUuid !== retainedBranchUuid) assert.ok(local.isDiscarded(index, branchUuid))
     await persistBranches(persistence, local, [index, root])
     await persistence.idle()
 
@@ -255,22 +257,22 @@ test('persisted Root and its empty terminal Branch retain their identities', asy
     assert.deepEqual(await collect(coldIndex), [])
     const emptyReferences = await coldRoot.references()
     assert.equal(emptyReferences.length, 1)
-    assert.equal(emptyReferences[0].uuid, finalBranchUuid)
+    assert.equal(emptyReferences[0].uuid, retainedBranchUuid)
     assert.equal(emptyReferences[0].length, 0)
     for (const branchUuid of branchUuids)
-        if (branchUuid !== finalBranchUuid) assert.equal(await coldLocal.readByUuid(coldIndex, branchUuid), undefined)
+        if (branchUuid !== retainedBranchUuid) assert.equal(await coldLocal.readByUuid(coldIndex, branchUuid), undefined)
 
     const replacement = entry(42, 'replacement')
     await coldIndex.insert(replacement)
     assert.equal(coldRoot.topBranch.uuid, rootUuid)
-    assert.equal(replacement.index.uuid, finalBranchUuid)
+    assert.equal(replacement.index.uuid, retainedBranchUuid)
     assert.deepEqual(await collect(coldIndex), [42])
     for (let i = 0; i < 3; i++) {
         await coldIndex.remove(replacement)
         assert.equal((await coldRoot.references()).length, 1)
         replacement.value++
         await coldIndex.insert(replacement)
-        assert.equal(replacement.index.uuid, finalBranchUuid)
+        assert.equal(replacement.index.uuid, retainedBranchUuid)
         assert.equal(coldRoot.topBranch.uuid, rootUuid)
     }
 })
