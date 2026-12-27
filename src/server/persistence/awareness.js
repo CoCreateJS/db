@@ -46,10 +46,14 @@ export async function dbAwareness(execute, server, request) {
 async function acquireAwareness(context, request) {
     const execute = context.awarenessExecute
     const server = context.awarenessServer
-    const { organizationId, kind, seed, uuid } = request
+    const { organizationId, kind, seed, uuid, seeds, path, key } = request
     const array = awarenessArray(request)
     if (!array || typeof server?.send !== 'function') return
-    const payload = { execute: 'db.persistence.read', organizationId, kind, seed, uuid, localOnly: true }
+    const payload = { execute: 'db.persistence.read', organizationId, kind, seed, uuid,
+        ...(seeds === undefined ? {} : { seeds }),
+        ...(path === undefined ? {} : { path }),
+        ...(key === undefined ? {} : { key }),
+        localOnly: true }
     if (!isSharedHierarchyRead(request) && !isAwarenessResource(request) && typeof execute === 'function' && server.id != null) {
         try {
             const result = await execute({

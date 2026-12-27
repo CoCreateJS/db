@@ -219,22 +219,6 @@ export class Branches {
             if(ref instanceof Branch&&ref.branches){const found=await this.findUuid(id,ref);if(found)return found}
         }
     }
-    async findUuidDeep(id,node=this.topBranch){
-        if (this.directory) {
-            const resident = this.local?.get(this, id) ?? this.directory.terminals.get(id)
-            return resident?.tree === this && !resident.onDisk ? resident : undefined
-        }
-        if(node.uuid===id)return await node.toMemory()
-        node=await node.toMemory()
-        if(!node.branches)return undefined
-        for(let i=0;i<node.branches.length;i++){
-            const ref=node.branches[i]
-            if (ref.uuid === id) return this.resolveChild(node, i)
-            const child=await this.resolveChild(node,i)
-            const found=await this.findUuidDeep(id,child)
-            if(found)return found
-        }
-    }
     async loadUuid(id){
         await this.initialize()
         const resident=await this.findUuid(id)
