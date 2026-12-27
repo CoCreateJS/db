@@ -443,8 +443,8 @@ function validateShape({ operation, kind, uuid } = {}) {
     const expectedKind = directoryOperation ? 'directory' : 'file'
     if (directoryOperation ? kind !== expectedKind : !fileKinds.has(kind)) throw new Error(`Disk ${operation} requires kind "${expectedKind}"`)
     if (!directoryOperation && ['root', 'branch'].includes(kind) &&
-        (!Number.isSafeInteger(uuid) || uuid < 0))
-        throw new TypeError(`Disk ${kind} requires a non-negative integer id`)
+        !(Number.isSafeInteger(uuid) && uuid >= 0) && !(typeof uuid === 'string' && uuid.length))
+        throw new TypeError(`Disk ${kind} requires a non-negative integer id or UUID`)
     if (!directoryOperation && kind === 'leaf' && (typeof uuid !== 'string' || !uuid))
         throw new TypeError(`Disk ${kind} requires uuid`)
     return { directoryOperation, kind }
@@ -496,7 +496,7 @@ export function persistencePath(request) {
     if (kind === 'root' || kind === 'branch') {
         if (typeof key !== 'string' || !key) throw new TypeError(`Disk ${kind} requires a field path`)
         const field = encodeComponent(key, 'field path')
-        const id = String(uuid)
+        const id = typeof uuid === 'number' ? String(uuid) : `u${encodeUuid(uuid)}`
         assertComponent(`${id}.json`, `${kind} id`)
         return `${owner}/${kind === 'root' ? 'roots' : 'branches'}/${field}/${id}.json`
     }
@@ -566,9 +566,12 @@ export async function initDisk(options, onMaterialized) {
                             if (!/^(?:[0-9a-f]{2})+$/.test(id)) continue
                             yield Buffer.from(id, 'hex').toString()
                         } else if (request.kind === 'root' || request.kind === 'branch') {
-                            if (!/^(?:0|[1-9]\d*)$/.test(id)) continue
-                            const structuralId = Number(id)
-                            if (Number.isSafeInteger(structuralId)) yield structuralId
+                            if (/^(?:0|[1-9]\d*)$/.test(id)) {
+                                const structuralId = Number(id)
+                                if (Number.isSafeInteger(structuralId)) yield structuralId
+                            } else if (id.startsWith('u') && /^(?:[0-9a-f]{2})+$/.test(id.slice(1))) {
+                                yield Buffer.from(id.slice(1), 'hex').toString()
+                            }
                         } else yield decodeURIComponent(id)
                     }
                 }
