@@ -2,7 +2,7 @@ import execute from './execute.js'
 import planner from '../planner.js'
 import { treeContexts } from './context.js'
 import { Leaves, updateLeaf } from './leaves.js'
-import { BranchStorage } from './branches.js'
+import { BranchStorage, isStructuralId } from './branches.js'
 import { createManager, attachDirectory } from '../manager.js'
 import { emptyPersistence } from '../../persistence/index.js'
 
@@ -39,6 +39,15 @@ export class Tree {
     }
 
     #initializing
+    async #getBranch(key, id) {
+        if (typeof key !== 'string' || !key || !isStructuralId(id))
+            throw new TypeError('Field path and structural identity are required')
+        const index = this.#database.tree.get(key)
+        if (!index) return undefined
+        await attachDirectory(index)
+        return index.directory.findTerminal(id)
+    }
+
     init(options = {}) {
         return this.#initializing ??= this.#initialize(options)
     }
@@ -188,24 +197,14 @@ export class Tree {
         return result
     }
 
-    /** Resolve a branch UUID across the configured field indexes. */
-    async #getBranch(uuid) {
-        if (typeof uuid !== 'string' || !uuid) throw new TypeError('Branch UUID is required')
-        for (const index of this.#database.tree.values()) {
-            await attachDirectory(index)
-            for (const reference of await index.directory.references())
-                if (reference.uuid === uuid) return reference
-        }
-        return undefined
-    }
-
     /** Stream index entries in an inclusive value range without materializing them. */
     async *#range(key, { min, max, branchUuid } = {}) {
         const index = this.#database.tree.get(key)
         if (!index) return
         await this.#populateRoot(key)
-        const branch = branchUuid ? await index.directory.findTerminal(branchUuid, min, max) : undefined
-        if (branchUuid && !branch) return
+        const selected = branchUuid !== undefined && branchUuid !== null
+        const branch = selected ? await index.directory.findTerminal(branchUuid, min, max) : undefined
+        if (selected && !branch) return
         yield* index.scan(min, max, branch)
     }
 

@@ -296,7 +296,7 @@ export default class Root extends Branches {
             this.terminals.set(branch.uuid, branch)
             return branch
         }
-        const resident = this.source.local?.resident.get(reference.uuid) ?? this.terminals.get(reference.uuid)
+        const resident = this.source.local?.get(this.source, reference.uuid) ?? this.terminals.get(reference.uuid)
         if (resident?.tree === this.source && !resident.onDisk) return bind(resident)
         return this.source.loadUuid(reference.uuid).then(bind)
     }

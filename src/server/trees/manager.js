@@ -1,7 +1,7 @@
 import { uuid, getValueFromObject } from '@cocreate/utils'
 import { createLeaf, initializeLeaf, bindIndexRestore, hasIndexEntry, attachIndexEntry, indexValues, deferLeaf, reconcileLeaf, removeIndexedEntry, removeIndexedEntries, setEvaluationPaths } from './tree/leaves.js'
 import getLeaves from './query.js'
-import { Branches } from './tree/branches.js'
+import { Branches, isStructuralId } from './tree/branches.js'
 import Root from './tree/root.js'
 import { revision, touchRevision } from './revision.js'
 
@@ -105,14 +105,14 @@ export async function createManager({ db, owner, branch = db.config.branch, root
     }
     function storeChanges(leaves, branches, config) {
         for (const uuid in leaves) submit({ ...leaves[uuid], kind: 'leaf', uuid })
-        for (const uuid in branches) submit({ kind: 'branch', ...branches[uuid], uuid })
+        for (const change of branches ?? []) submit(change)
         if (config) {
             db.config.updated = { on: Date.now() }
             submit({ operation: 'write', kind: 'sprout', uuid: owner.uuid, revision: touchRevision(db.config), data: db.config })
         }
     }
     for (const rootRef of db.config.indexes) {
-        if (!rootRef || typeof rootRef.key !== 'string' || typeof rootRef.uuid !== 'string') throw Error('Invalid root reference')
+        if (!rootRef || typeof rootRef.key !== 'string' || !isStructuralId(rootRef.uuid)) throw Error('Invalid root reference')
         if (db.tree.has(rootRef.key)) throw Error(`Duplicate index root reference for "${rootRef.key}"`)
         const rootDirectory = rootRef.kind === 'root'
         const tree = new Branches(branch.length || Infinity, db.local, rootRef.key, branch.length || Infinity,
@@ -372,10 +372,11 @@ export async function createManager({ db, owner, branch = db.config.branch, root
         await attachDirectory(index)
         let count = 0
         for (const range of ranges) {
-            const branch = range.branchUuid
+            const selected = range.branchUuid !== undefined && range.branchUuid !== null
+            const branch = selected
                 ? await index.directory.findTerminal(range.branchUuid, range.min, range.max)
                 : undefined
-            if (range.branchUuid && !branch) continue
+            if (selected && !branch) continue
             for await (const entry of index.scan(range.min, range.max, branch)) {
                 const leaf = await getLeaf(entry.uuid)
                 if (!leaf || deleted.has(entry.uuid)) continue

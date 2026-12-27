@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Branches, BranchStorage, compare } from '../src/server/trees/tree/branches.js'
+import { Branches, BranchStorage, compare, isStructuralId } from '../src/server/trees/tree/branches.js'
 import Root from '../src/server/trees/tree/root.js'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -23,11 +23,9 @@ function persistedBranches(persistence) {
         })
 }
 async function persistBranches(persistence, local, indexes) {
-    const changes = Object.create(null)
-    for (const index of indexes) Object.assign(changes, local.takeChanges(index))
-    Object.assign(changes, local.takeChanges())
-    for (const [uuid, request] of Object.entries(changes))
-        await persistence.execute({ ...persistenceIdentity, ...request, uuid })
+    const changes = indexes.flatMap(index => local.takeChanges(index)).concat(local.takeChanges())
+    for (const request of changes)
+        await persistence.execute({ ...persistenceIdentity, ...request })
     await persistence.idle()
 }
 async function collect(index, min, max) {
@@ -105,15 +103,75 @@ test('Root and Branch persistence requests retain their exact field key', async 
 
     for (const tree of [root, branch]) tree.topBranch.refresh()
     const writes = local.takeChanges()
-    assert.deepEqual(Object.values(writes).map(({ operation, kind, key: field }) => [operation, kind, field]).sort(), [
+    assert.deepEqual(writes.map(({ operation, kind, key: field }) => [operation, kind, field]).sort(), [
         ['write', 'branch', key], ['write', 'root', key]
     ])
 
     for (const tree of [root, branch]) local.discard(tree.topBranch)
     const deletes = local.takeChanges()
-    assert.deepEqual(Object.values(deletes).map(({ operation, kind, key: field }) => [operation, kind, field]).sort(), [
+    assert.deepEqual(deletes.map(({ operation, kind, key: field }) => [operation, kind, field]).sort(), [
         ['delete', 'branch', key], ['delete', 'root', key]
     ])
+})
+
+test('structural identities are scoped by owner tree, kind, field and Sprout', async () => {
+    const local = new BranchStorage(async () => undefined, () => undefined)
+    const branch = new Branches(4, local, 'profile.address', 4, 0)
+    branch.kind = 'branch'
+    const root = new Root(4, local, 0, 'profile.address')
+    const otherField = new Branches(4, local, 'settings', 4, 0)
+    otherField.kind = 'branch'
+    const otherSproutLocal = new BranchStorage(async () => undefined, () => undefined)
+    const otherSprout = new Branches(4, otherSproutLocal, 'profile.address', 4, 0)
+
+    assert.equal(isStructuralId(0), true)
+    assert.equal(isStructuralId(-1), false)
+    assert.equal(local.get(branch, 0), branch.topBranch)
+    assert.equal(local.get(root, 0), root.topBranch)
+    assert.equal(local.get(otherField, 0), otherField.topBranch)
+    assert.equal(otherSproutLocal.get(otherSprout, 0), otherSprout.topBranch)
+    assert.equal(local.residentCount, 3)
+    assert.equal(otherSproutLocal.residentCount, 1)
+
+    for (const tree of [branch, root, otherField]) tree.topBranch.refresh()
+    const writes = local.takeChanges()
+    assert.equal(writes.length, 3)
+    assert.deepEqual(writes.map(({ uuid, kind, key }) => [uuid, kind, key]).sort((a, b) =>
+        `${a[1]}:${a[2]}`.localeCompare(`${b[1]}:${b[2]}`)), [
+        [0, 'branch', 'profile.address'],
+        [0, 'branch', 'settings'],
+        [0, 'root', 'profile.address']
+    ])
+
+    for (const tree of [branch, root, otherField]) local.discard(tree.topBranch)
+    assert.equal(local.isDiscarded(branch, 0), true)
+    assert.equal(local.isDiscarded(root, 0), true)
+    assert.equal(local.isDiscarded(otherField, 0), true)
+    assert.equal(local.isDiscarded(otherSprout, 0), false)
+    assert.deepEqual(local.takeChanges().map(({ uuid, operation, kind, key }) =>
+        [uuid, operation, kind, key]).sort((a, b) => `${a[2]}:${a[3]}`.localeCompare(`${b[2]}:${b[3]}`)), [
+        [0, 'delete', 'branch', 'profile.address'],
+        [0, 'delete', 'branch', 'settings'],
+        [0, 'delete', 'root', 'profile.address']
+    ])
+})
+
+test('structural identity zero resolves from persisted parent references', async () => {
+    const records = new Map([
+        [0, { parent: null, branches: [], length: 0 }],
+        [7, { parent: 0, previous: 0, next: 0, entries: [], length: 0 }]
+    ])
+    const local = new BranchStorage(async ({ operation, uuid }) => operation === 'read' ? records.get(uuid) : undefined,
+        () => undefined)
+    const tree = new Branches(4, local, 'profile.address', 4, 0)
+
+    const child = await tree.loadUuid(7)
+    assert.equal(child.parent, tree.topBranch)
+    assert.equal(child.parentUuid, 0)
+    assert.equal((await child.getPrevious()).uuid, 0)
+    assert.equal((await child.getNext()).uuid, 0)
+    assert.equal(local.get(tree, 0), tree.topBranch)
+    assert.equal(local.get(tree, 7), child)
 })
 
 test('independent empty index, first insertion and recursive overflow', async () => {
@@ -185,7 +243,7 @@ test('persisted Root and its empty terminal Branch retain their identities', asy
     assert.equal(root.terminals.get(finalBranchUuid).length, 0)
     assert.equal((await root.references()).length, 1)
     for (const branchUuid of branchUuids)
-        if (branchUuid !== finalBranchUuid) assert.ok(local.pendingDiscards.has(branchUuid))
+        if (branchUuid !== finalBranchUuid) assert.ok(local.isDiscarded(index, branchUuid))
     await persistBranches(persistence, local, [index, root])
     await persistence.idle()
 
@@ -200,7 +258,7 @@ test('persisted Root and its empty terminal Branch retain their identities', asy
     assert.equal(emptyReferences[0].uuid, finalBranchUuid)
     assert.equal(emptyReferences[0].length, 0)
     for (const branchUuid of branchUuids)
-        if (branchUuid !== finalBranchUuid) assert.equal(await coldLocal.readByUuid(branchUuid), undefined)
+        if (branchUuid !== finalBranchUuid) assert.equal(await coldLocal.readByUuid(coldIndex, branchUuid), undefined)
 
     const replacement = entry(42, 'replacement')
     await coldIndex.insert(replacement)
@@ -338,7 +396,7 @@ test('persisted byte metadata triggers natural Branch and Root splits and keeps 
 
     await index.insert(entry(5, 'a'))
     await persistBranches(persistence, local, [index, root])
-    const terminal = [...local.resident.values()].find(branch => branch.tree === index && !branch.branches)
+    const terminal = [...local.values(index)].find(branch => !branch.branches)
     assert.ok(terminal?.bytes > 1, 'the persistence serializer recorded actual Branch bytes')
     assert.ok(root.topBranch.bytes > 1, 'the persistence serializer recorded actual Root bytes')
     assert.equal(terminal.branches, undefined, 'one oversized entry remains a singleton')
