@@ -164,12 +164,14 @@ export default class Root extends Branches {
         const previousLast = previous?.lastValue
         if (!active && !branch.length && previous) {
             let surplus = false
-            for await (const reference of this.select()) {
-                if (reference.uuid === branch.uuid) continue
-                surplus = true
-                break
+            if (branch.uuid !== 0) {
+                for await (const reference of this.select()) {
+                    if (reference.uuid === branch.uuid) continue
+                    surplus = true
+                    break
+                }
             }
-            if (!surplus) {
+            if (branch.uuid === 0 || !surplus) {
                 this.entryCount -= previous.length
                 previous.length = 0
                 branch.directoryEntry = previous
