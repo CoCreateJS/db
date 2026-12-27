@@ -148,3 +148,39 @@ test('named Sprout transfer carries direct scopes through nested logical parents
     assert.equal(object.seed, 'org/production/app/items/sprout.json')
     assert.equal(object.seeds.array, 'items')
 })
+
+test('structural transfer carries the exact field path and named Sprout scope', async () => {
+    const field = 'profile.addresses[0].postalCode'
+    const scope = { storage: 'production', database: 'app', array: 'contacts' }
+    const listed = []
+    const transferred = []
+    await visitResources({ organizationId: 'org' }, async resource => {
+        listed.push(resource)
+        if (resource.kind === 'root' || resource.kind === 'branch') return [0]
+        if (resource.kind !== 'leaf') return []
+        if (resource.seeds.storage === 'storage') return ['storage-leaf']
+        if (resource.seeds.database === 'database') return ['database-leaf']
+        if (resource.seeds.array === 'array') return ['array-leaf']
+        return []
+    }, async resource => transferred.push(resource), async resource => resource.kind === 'sprouts' ? {
+        seeds: {
+            storage: {}, database: { parent: 'storage' }, array: { parent: 'database' }, object: { parent: 'array' }
+        }
+    } : resource.kind === 'sprout' ? { indexes: resource.seeds.array === 'contacts' ? [{ key: field }] : [] } :
+        resource.kind === 'leaf' ? ({
+            'storage-leaf': { _tree: 'storage', name: 'production' },
+            'database-leaf': { _tree: 'database', name: 'app' },
+            'array-leaf': { _tree: 'array', name: 'contacts' }
+        })[resource.uuid] : undefined)
+
+    for (const kind of ['root', 'branch']) {
+        const request = listed.find(resource => resource.kind === kind)
+        assert.equal(request.key, field)
+        assert.deepEqual(request.seeds, scope)
+        assert.equal(request.seed, 'org/production/app/contacts/sprout.json')
+        const payload = transferred.find(resource => resource.kind === kind)
+        assert.equal(payload.key, field)
+        assert.deepEqual(payload.seeds, scope)
+        assert.equal(payload.seed, request.seed)
+    }
+})

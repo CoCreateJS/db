@@ -116,6 +116,76 @@ test('external storage receives both Sprout kinds and unchanged identities', asy
     assert.deepEqual(writes.map(({ kind, uuid }) => [kind, uuid]), [['sprouts', 'org'], ['sprout', 'org/storage/sprout.json']])
 })
 
+test('external structural storage receives the field path and named Sprout scope', async t => {
+    const writes = []
+    const target = { async execute(request) { if (request.operation === 'write') writes.push(request); return { accepted: true } } }
+    const { persistence } = await fixture(t, { getStorages: async () => [target] })
+    const request = {
+        operation: 'write', kind: 'branch', organizationId: 'org',
+        seed: 'org/production/app/contacts/sprout.json',
+        seeds: { storage: 'production', database: 'app', array: 'contacts' },
+        key: 'profile.addresses[0].postalCode', uuid: 0, data: '{"length":0}'
+    }
+    await persistence.execute(request)
+    await persistence.idle()
+    assert.equal(writes.length, 1)
+    assert.equal(writes[0].key, request.key)
+    assert.equal(writes[0].seed, request.seed)
+    assert.deepEqual(writes[0].seeds, request.seeds)
+    assert.equal(writes[0].uuid, request.uuid)
+})
+
+test('remote structural transfer receives the field path and named Sprout scope', async t => {
+    const sent = []
+    const { persistence } = await fixture(t, { server: { async send(request) {
+        sent.push(request)
+        return { success: true, data: { accepted: true } }
+    } } })
+    const organizationId = 'remote-structural-scope'
+    const definitions = {
+        storage: {}, database: { parent: 'storage' }, array: { parent: 'database' }, object: { parent: 'array' }
+    }
+    const scopes = [
+        { storage: 'storage' },
+        { storage: 'production', database: 'database' },
+        { storage: 'production', database: 'app', array: 'array' },
+        { storage: 'production', database: 'app', array: 'contacts' }
+    ]
+    const write = resource => persistence.execute({ operation: 'write', ...resource })
+    await write({ kind: 'sprouts', organizationId, seed: organizationId, uuid: organizationId,
+        data: JSON.stringify({ seeds: definitions }) })
+    for (const seeds of scopes) {
+        const uuid = persistencePath({ operation: 'read', kind: 'sprout', organizationId, seeds })
+        await write({ kind: 'sprout', organizationId, seed: uuid, seeds, uuid,
+            data: JSON.stringify({ indexes: seeds.array === 'contacts' ? [{ key: 'profile.name' }] : [] }) })
+    }
+    const leaves = [
+        { seeds: scopes[0], uuid: 'storage-leaf', object: { _tree: 'storage', name: 'production' } },
+        { seeds: scopes[1], uuid: 'database-leaf', object: { _tree: 'database', name: 'app' } },
+        { seeds: scopes[2], uuid: 'array-leaf', object: { _tree: 'array', name: 'contacts' } }
+    ]
+    for (const leaf of leaves) {
+        const seed = persistencePath({ operation: 'read', kind: 'sprout', organizationId, seeds: leaf.seeds })
+        await write({ kind: 'leaf', organizationId, seed, seeds: leaf.seeds, uuid: leaf.uuid,
+            data: JSON.stringify(leaf.object) })
+    }
+    const structuralScope = scopes[3]
+    const structuralSeed = persistencePath({ operation: 'read', kind: 'sprout', organizationId, seeds: structuralScope })
+    for (const kind of ['root', 'branch']) await write({ kind, organizationId, seed: structuralSeed,
+        seeds: structuralScope, key: 'profile.name', uuid: 0, data: JSON.stringify({ length: 0 }) })
+
+    const exported = await persistence.execute({ operation: 'export', organizationId, server: 'remote' })
+    assert.ok(exported.count > 0)
+    for (const kind of ['root', 'branch']) {
+        const request = sent.find(value => value.kind === kind)
+        assert.equal(request.execute, 'db.persistence.write')
+        assert.equal(request.key, 'profile.name')
+        assert.equal(request.seed, structuralSeed)
+        assert.deepEqual(request.seeds, structuralScope)
+        assert.equal(request.uuid, 0)
+    }
+})
+
 test('legacy getTargets configuration is ignored', async t => {
     const calls = []
     const target = { async execute(request) { calls.push(request); return true } }
@@ -164,6 +234,37 @@ test('startup recovers current-format unmaterialized incoming log records', asyn
     const stored = await readFile(join(directory, persistencePath(leaf('read'))), 'utf8')
     assert.equal(stored, request.data)
     assert.equal(await readFile(join(directory, persistencePath({ ...sprout, operation: 'read' })), 'utf8'), '{"indexes":[]}')
+})
+
+test('oplog recovery retains field-scoped Root and Branch addresses', async t => {
+    const directory = await mkdtemp(join(tmpdir(), 'cocreate-structural-recovery-'))
+    t.after(() => rm(directory, { recursive: true, force: true }))
+    const scope = {
+        organizationId: 'org', seed: 'org/production/app/contacts/sprout.json',
+        seeds: { storage: 'production', database: 'app', array: 'contacts' },
+        key: 'profile.addresses[0].postalCode'
+    }
+    const requests = [
+        { ...scope, operation: 'write', kind: 'root', uuid: 0, data: '{"length":1}' },
+        { ...scope, operation: 'write', kind: 'branch', uuid: 0, data: '{"length":1}' }
+    ]
+    const logDirectory = join(directory, 'org', 'production', 'app', 'contacts', 'log', '0')
+    await mkdir(logDirectory, { recursive: true })
+    const records = []
+    for (const item of requests) {
+        const { data: payload, ...metadataValue } = item
+        const metadata = Buffer.from(JSON.stringify(metadataValue))
+        const data = Buffer.from(payload)
+        const header = Buffer.alloc(9)
+        header.writeUInt32LE(metadata.length, 1)
+        header.writeUInt32LE(data.length, 5)
+        records.push(header, metadata, data)
+    }
+    await writeFile(join(logDirectory, 'incoming'), Buffer.concat(records))
+
+    const persistence = await init({ directory, onError: error => { throw error } })
+    for (const request of requests)
+        assert.equal(await persistence.execute({ ...request, operation: 'read' }), request.data)
 })
 
 test('origin identifiers retain local and external persistence ownership', async t => {

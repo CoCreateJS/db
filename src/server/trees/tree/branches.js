@@ -158,7 +158,7 @@ export class Branches {
     async initialize() {
         if (this.initialized) return this
         this.initializing ??= (async () => {
-            const data = await this.local.readByUuid(this.topBranchUuid, this.kind)
+            const data = await this.local.readByUuid(this.topBranchUuid, this.kind, this.key)
             if (data !== undefined) {
                 this.topBranch.restore(data)
                 this.initialized = true
@@ -196,7 +196,7 @@ export class Branches {
         const ref=parent.branches[index]
         if(ref instanceof Branch)return ref.toMemory()
         if(!ref||typeof ref.uuid!=='string')throw Error('Invalid child index reference')
-        const data=await this.local?.readByUuid(ref.uuid, this.kind)
+        const data=await this.local?.readByUuid(ref.uuid, this.kind, this.key)
         if (data === undefined) throw missingBranch(ref.uuid, this.key)
         if(parent.branches[index] instanceof Branch)return parent.branches[index].toMemory()
         const node=new Branch(parent,this,{uuid:ref.uuid})
@@ -240,7 +240,7 @@ export class Branches {
         if(resident)return resident
         if(!this.local)return undefined
         let data
-        try{data=await this.local.readByUuid(id, this.kind)}catch(error){if(error.code==='ENOENT'||error.name==='NotFoundError')return undefined;throw error}
+        try{data=await this.local.readByUuid(id, this.kind, this.key)}catch(error){if(error.code==='ENOENT'||error.name==='NotFoundError')return undefined;throw error}
         if(!data)return undefined
         const parent=data.parent?(await this.findUuid(data.parent)??await this.loadUuid(data.parent)):null
         const node=new Branch(parent,this,{uuid:id})
@@ -616,23 +616,24 @@ export class BranchStorage {
     takeChanges(tree) {
         const changes = Object.create(null)
         if (!tree) {
-            for (const [uuid, kind] of this.pendingDiscards) changes[uuid] = { operation: 'delete', kind }
+            for (const [uuid, resource] of this.pendingDiscards) changes[uuid] = { operation: 'delete', ...resource }
             this.pendingDiscards.clear()
         }
         for (const index of this.dirty) {
             if (tree && index.tree !== tree) continue
             this.dirty.delete(index)
             if (this.resident.get(index.uuid) !== index) continue
-            changes[index.uuid] = { operation: 'write', kind: index.tree.kind ?? this.kind, revision: index[revision], data: index }
+            changes[index.uuid] = { operation: 'write', kind: index.tree.kind ?? this.kind,
+                key: index.tree.key, revision: index[revision], data: index }
         }
         return changes
     }
 
-    read(index) { return this.readByUuid(index.uuid, index.tree.kind) }
+    read(index) { return this.readByUuid(index.uuid, index.tree.kind, index.tree.key) }
 
-    async readByUuid(id, kind = this.kind) {
+    async readByUuid(id, kind = this.kind, key) {
         if (this.pendingDiscards.has(id)) return undefined
-        const data = await this.persistence({ operation: 'read', kind, uuid: id })
+        const data = await this.persistence({ operation: 'read', kind, key, uuid: id })
         this.reads++
         return data ?? undefined
     }
@@ -640,7 +641,7 @@ export class BranchStorage {
     discard(index) {
         this.remove(index)
         this.dirty.delete(index)
-        this.pendingDiscards.set(index.uuid, index.tree.kind ?? this.kind)
+        this.pendingDiscards.set(index.uuid, { kind: index.tree.kind ?? this.kind, key: index.tree.key })
         index.onDisk = false
     }
 }

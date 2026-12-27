@@ -185,3 +185,35 @@ test('named Sprout identities isolate identical array names across storage and d
         assert.ok(values.every(value => typeof value.parent === 'string' && value.parent.length > 0))
     } finally { await trees.close(organizationId) }
 })
+
+test('Tree index changes carry field keys with their named Sprout scope', async () => {
+    const organizationId = 'field-scoped-tree-persistence'
+    const requests = []
+    const persistence = {
+        async execute(request) {
+            requests.push({ ...request })
+            return request.operation === 'read' ? undefined : { accepted: true }
+        },
+        async idle() {}
+    }
+    const trees = new Trees({ persistence })
+    const organization = await createOrganization(trees, organizationId, { seeds: {
+        storage: {}, database: { parent: 'storage' }, array: { parent: 'database' },
+        object: { parent: 'array' }, index: { parent: 'array' }
+    } })
+    const field = 'profile.addresses[0].postalCode'
+    try {
+        const created = await organization.db.execute({
+            organizationId, storage: 'production', database: 'app', array: 'contacts',
+            execute: 'object.create', object: { profile: { addresses: [{ postalCode: 'A1' }] } }
+        })
+        assert.equal(created.success, true, created.error?.join('; '))
+        await trees.close(organizationId)
+        for (const kind of ['root', 'branch']) {
+            const request = requests.find(value => value.kind === kind && value.key === field)
+            assert.ok(request, `expected a ${kind} write for ${field}`)
+            assert.deepEqual(request.seeds, { storage: 'production', database: 'app', array: 'contacts' })
+            assert.equal(request.seed, `${organizationId}/production/app/contacts/sprout.json`)
+        }
+    } finally { await trees.close(organizationId) }
+})

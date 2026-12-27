@@ -2,9 +2,9 @@ import { Branches, lower, order, compare } from './branches.js'
 
 // Root directory entries reference terminal index branches, not document leaves.
 export default class Root extends Branches {
-    constructor(policy = { length: 5120, bytes: 0 }, local = null, rootUuid) {
+    constructor(policy = { length: 5120, bytes: 0 }, local = null, rootUuid, key) {
         const length = typeof policy === 'number' ? policy : policy.length || Infinity
-        super(length, local, 'firstValue', length, rootUuid)
+        super(length, local, key, length, rootUuid)
         this.capacity.bytes = policy.bytes ?? 0
         this.kind = 'root'
         this.terminals = new Map()

@@ -46,7 +46,7 @@ test('mixed typed Branch values order, split, persist and restore distinctly', a
     persistence = await initPersistence({ directory, onError: error => { throw error } })
     const local = persistedBranches(persistence)
     const index = new Branches(4, local, 'value', 4, undefined, { independent: true })
-    const root = new Root(2, local).bindSource(index)
+    const root = new Root(2, local, undefined, 'value').bindSource(index)
     const values = [2, '2', 0, false, null, '10', true, [], {}]
     const entries = values.map((value, i) => entry(value, `mixed-${i}`))
     const expected = [null, false, true, 0, 2, '10', '2', [], {}]
@@ -71,7 +71,7 @@ test('mixed typed Branch values order, split, persist and restore distinctly', a
     await persistBranches(persistence, local, [index, root])
     const coldLocal = persistedBranches(persistence)
     const coldIndex = new Branches(4, coldLocal, 'value', 4, undefined, { independent: true })
-    const coldRoot = new Root(2, coldLocal, rootUuid)
+    const coldRoot = new Root(2, coldLocal, rootUuid, 'value')
     await coldRoot.restoreSource(coldIndex, { uuid: rootUuid, ...root.metadata() })
     assert.deepEqual(await collect(coldIndex), expected)
     assert.deepEqual(await collect(coldIndex, 2, 2), [2])
@@ -83,6 +83,37 @@ test('mixed typed Branch values order, split, persist and restore distinctly', a
         assert.deepEqual(restored.value, item.value)
     }
     assert.equal(coldRoot.topBranch.uuid, rootUuid)
+})
+
+test('Root and Branch persistence requests retain their exact field key', async () => {
+    const requests = []
+    const local = new BranchStorage(async request => {
+        requests.push(request)
+        return request.operation === 'read' ? { entries: [], length: 0 } : { accepted: true }
+    }, () => undefined)
+    const key = 'profile.addresses[0].postalCode'
+    const branch = new Branches(4, local, key, 4, 'branch-id')
+    branch.kind = 'branch'
+    const root = new Root(4, local, 'root-id', key)
+
+    assert.equal(root.key, key)
+    await root.initialize()
+    await branch.initialize()
+    assert.deepEqual(requests.splice(0).map(({ operation, kind, key: field }) => [operation, kind, field]), [
+        ['read', 'root', key], ['read', 'branch', key]
+    ])
+
+    for (const tree of [root, branch]) tree.topBranch.refresh()
+    const writes = local.takeChanges()
+    assert.deepEqual(Object.values(writes).map(({ operation, kind, key: field }) => [operation, kind, field]).sort(), [
+        ['write', 'branch', key], ['write', 'root', key]
+    ])
+
+    for (const tree of [root, branch]) local.discard(tree.topBranch)
+    const deletes = local.takeChanges()
+    assert.deepEqual(Object.values(deletes).map(({ operation, kind, key: field }) => [operation, kind, field]).sort(), [
+        ['delete', 'branch', key], ['delete', 'root', key]
+    ])
 })
 
 test('independent empty index, first insertion and recursive overflow', async () => {
@@ -137,7 +168,7 @@ test('persisted Root and its empty terminal Branch retain their identities', asy
     persistence = await initPersistence({ directory, onError: error => { throw error } })
     const local = persistedBranches(persistence)
     const index = new Branches(8, local, 'value', 4, undefined, { independent: true })
-    const root = new Root(3, local).bindSource(index)
+    const root = new Root(3, local, undefined, 'value').bindSource(index)
     const rootUuid = root.topBranch.uuid
     const items = Array.from({ length: 20 }, (_, i) => entry(i + 1, `item-${i}`))
     for (const item of items) await index.insert(item)
@@ -161,7 +192,7 @@ test('persisted Root and its empty terminal Branch retain their identities', asy
     reopened = await initPersistence({ directory, onError: error => { throw error } })
     const coldLocal = persistedBranches(reopened)
     const coldIndex = new Branches(8, coldLocal, 'value', 4, undefined, { independent: true })
-    const coldRoot = new Root(3, coldLocal, rootUuid)
+    const coldRoot = new Root(3, coldLocal, rootUuid, 'value')
     await coldRoot.restoreSource(coldIndex, { uuid: rootUuid, count: 0 })
     assert.deepEqual(await collect(coldIndex), [])
     const emptyReferences = await coldRoot.references()
@@ -303,7 +334,7 @@ test('persisted byte metadata triggers natural Branch and Root splits and keeps 
     const local = persistedBranches(persistence)
     const index = new Branches(100, local, 'value', 100, undefined, { independent: true })
     index.capacity.bytes = 1
-    const root = new Root({ length: 100, bytes: 1 }, local).bindSource(index)
+    const root = new Root({ length: 100, bytes: 1 }, local, undefined, 'value').bindSource(index)
 
     await index.insert(entry(5, 'a'))
     await persistBranches(persistence, local, [index, root])
@@ -333,7 +364,7 @@ test('combined length and byte limits split on the first reached threshold', asy
     const byteLocal = persistedBranches(persistence)
     const byteFirst = new Branches(100, byteLocal, 'byte-first', 100, undefined, { independent: true })
     byteFirst.capacity.bytes = 1
-    const byteRoot = new Root({ length: 100, bytes: 0 }, byteLocal).bindSource(byteFirst)
+    const byteRoot = new Root({ length: 100, bytes: 0 }, byteLocal, undefined, 'byte-first').bindSource(byteFirst)
     await byteFirst.insert(entry(1, 'a'))
     await persistBranches(persistence, byteLocal, [byteFirst, byteRoot])
     await byteFirst.insert(entry(2, 'b'))
@@ -342,7 +373,7 @@ test('combined length and byte limits split on the first reached threshold', asy
     const lengthLocal = persistedBranches(persistence)
     const lengthFirst = new Branches(100, lengthLocal, 'length-first', 2, undefined, { independent: true })
     lengthFirst.capacity.bytes = 1_000_000
-    const lengthRoot = new Root({ length: 100, bytes: 0 }, lengthLocal).bindSource(lengthFirst)
+    const lengthRoot = new Root({ length: 100, bytes: 0 }, lengthLocal, undefined, 'length-first').bindSource(lengthFirst)
     await lengthFirst.insert(entry(1, 'a'))
     await persistBranches(persistence, lengthLocal, [lengthFirst, lengthRoot])
     await lengthFirst.insert(entry(2, 'b'))
@@ -361,7 +392,7 @@ test('cold Root pages preserve duplicate boundary ordering and exact UUID lookup
     persistence = await initPersistence({ directory, onError: error => { throw error } })
     const local = persistedBranches(persistence)
     const index = new Branches(3, local, 'value', 3)
-    const root = new Root(3, local).bindSource(index)
+    const root = new Root(3, local, undefined, 'value').bindSource(index)
     const entries = Array.from({ length: 60 }, (_, i) => entry(5, `id-${String(i).padStart(3, '0')}`))
     for (const item of entries) {
         await index.insert(item)
@@ -371,7 +402,7 @@ test('cold Root pages preserve duplicate boundary ordering and exact UUID lookup
     const coldLocal = persistedBranches(persistence)
     const coldIndex = new Branches(3, coldLocal, 'value', 3, index.topBranch.uuid)
     await coldIndex.initialize()
-    const coldRoot = new Root(3, coldLocal, root.topBranch.uuid)
+    const coldRoot = new Root(3, coldLocal, root.topBranch.uuid, 'value')
     await coldRoot.restoreSource(coldIndex, { uuid: root.topBranch.uuid, count: root.entryCount, max: root.maximum })
     const found = []
     for await (const item of coldIndex.scan(5, 5)) found.push(item.uuid)
@@ -506,7 +537,7 @@ test('persisted interior Root child boundary updates even when parent bounds sta
     persistence = await initPersistence({ directory, onError: error => { throw error } })
     const local = persistedBranches(persistence)
     const index = new Branches(8, local, 'value', 4, undefined, { independent: true })
-    const root = new Root(3, local).bindSource(index)
+    const root = new Root(3, local, undefined, 'value').bindSource(index)
     const items = Array.from({ length: 400 }, (_, i) => entry(i))
     for (const item of items) await index.insert(item)
     await persistBranches(persistence, local, [index, root])
@@ -533,7 +564,7 @@ test('persisted interior Root child boundary updates even when parent bounds sta
     reopened = await initPersistence({ directory, onError: error => { throw error } })
     const coldLocal = persistedBranches(reopened)
     const coldIndex = new Branches(8, coldLocal, 'value', 4, undefined, { independent: true })
-    const coldRoot = new Root(3, coldLocal, root.topBranch.uuid)
+    const coldRoot = new Root(3, coldLocal, root.topBranch.uuid, 'value')
     await coldRoot.restoreSource(coldIndex, { count: root.entryCount, max: root.maximum })
     const coldParent = await coldRoot.loadUuid(parent.uuid)
     const child = coldParent.branches.find(child => child.uuid === page.uuid)
