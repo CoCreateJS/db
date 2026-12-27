@@ -276,7 +276,7 @@ export class Trees {
         }
         let tree = tables.get(uuid)
         let context = treeContexts.get(tree)
-        const layout = config?.seeds ?? this.#treeLayout(entry, seed).seeds
+        const layout = config?.seeds ?? this.#treeLayout(entry, seed, logicalSeeds).seeds
         let pending
         // A resident Tree with the current schema can be pinned immediately.
         // Disk-first and memory pressure still run the normal residency checks.
@@ -412,7 +412,8 @@ export class Trees {
             const newSeedConfig = seeds[seedName].parent === undefined
                 ? { [seedName]: nodeFor(seedName) }
                 : nodeFor(seeds[seedName].parent)
-            for (const [name, definition] of Object.entries(oldConfig.seeds)) {
+            const previousLayout = this.#seedLayout(entry, seedName).seeds
+            for (const [name, definition] of Object.entries(previousLayout)) {
                 const replacement = newSeedConfig[name]
                 const sameStructure = replacement !== undefined && Boolean(Object.keys(definition).length) === Boolean(Object.keys(replacement).length)
                 const changedLink = previousSeeds[name]?.parent !== seeds[name]?.parent
@@ -429,44 +430,65 @@ export class Trees {
         entry.seedLayouts.clear()
         this.#save(entry, { serverId, workerId })
         const trees = new Map()
-        for (const { primary, seedName, logicalSeeds, parentUuid } of entries) {
+        for (const treeEntry of entries) {
+            const { primary } = treeEntry
             let tree = trees.get(primary)
-            if (!tree) trees.set(primary, tree = { names: [], logicalSeeds, parentUuid })
-            tree.names.push(seedName)
+            if (!tree) trees.set(primary, tree = [])
+            tree.push(treeEntry)
         }
-        for (const [primary, { names, logicalSeeds, parentUuid }] of trees) {
-            const seedName = names.find(name => seeds[name])
-            if (!seedName) {
+        for (const [primary, treeEntries] of trees) {
+            const active = treeEntries.filter(({ seedName }) => seeds[seedName])
+            if (!active.length) {
                 await this.#executeTree(entry, { operation: 'drop', uuid: primary })
                 continue
             }
-            const config = this.#treeConfiguration(entry, seedName, logicalSeeds, parentUuid)
-            await this.#executeTree(entry, { operation: 'configure', uuid: primary, logicalSeeds, config, seeds: config.seeds })
+            const [{ seedName, logicalSeeds, parentUuid }, ...otherEntries] = active
+            let config = this.#treeConfiguration(entry, seedName, logicalSeeds, parentUuid)
+            let combinedSeeds = config.seeds
+            for (const current of otherEntries) {
+                const next = this.#treeConfiguration(entry, current.seedName, current.logicalSeeds, current.parentUuid)
+                combinedSeeds = mergeSeedLayouts(combinedSeeds, next.seeds)
+            }
+            config = { ...config, seeds: combinedSeeds }
+            await this.#executeTree(entry, { operation: 'configure', uuid: primary, logicalSeeds, config, seeds: combinedSeeds })
         }
         return structuredClone(path === undefined ? entry.seeds : entry.seeds[path])
     }
 
-    #treeLayout(entry, seedName) {
-        let layout = entry.seedLayouts.get(seedName)
-        if (layout) return layout
+    #treeLayout(entry, seedName, logicalSeeds = {}, referenceName) {
         const seed = entry.seeds[seedName]
         if (!seed) throw new Error(`Seed is not configured: ${seedName}`)
         const path = this.#seedPath(entry, seedName)
+        const persistenceSeeds = this.#treeScope(entry, seedName, logicalSeeds)
+        const key = name => JSON.stringify([name, persistenceSeeds, referenceName])
+        let layout = entry.seedLayouts.get(key(seedName))
+        if (layout) return layout
         const names = path.length < 3 ? [seedName] : Object.keys(entry.seeds).filter(name => {
             const candidate = this.#seedPath(entry, name)
-            return candidate.length >= 3 && candidate.slice(0, 3).every((part, index) => part === path[index])
+            if (candidate.length < 3 || !candidate.slice(0, 3).every((part, index) => part === path[index])) return false
+            if (name === seedName) return true
+            if (path.length === 3) return referenceName === path[2] && candidate.length > 3
+            if (candidate.length === 3) return logicalSeeds[path[2]] === path[2]
+            return candidate.length > 3
         })
         let seeds = {}
         for (const name of names) {
-            const parent = entry.seeds[name].parent
-            const current = parent === undefined
-                ? { [name]: this.#seedNode(entry, name) }
-                : this.#seedNode(entry, parent)
-            seeds = mergeSeedLayouts(seeds, current)
+            seeds = mergeSeedLayouts(seeds, this.#seedLayout(entry, name).seeds)
         }
-        for (const name of names) entry.seedLayouts.set(name, { seeds, parent: entry.seeds[name].parent })
-        layout = entry.seedLayouts.get(seedName)
+        for (const name of names)
+            entry.seedLayouts.set(key(name), { seeds, parent: entry.seeds[name].parent })
+        layout = entry.seedLayouts.get(key(seedName))
         return layout
+    }
+
+    #seedLayout(entry, seedName) {
+        const seed = entry.seeds[seedName]
+        if (!seed) throw new Error(`Seed is not configured: ${seedName}`)
+        const parent = seed.parent
+        const seeds = parent === undefined
+            ? { [seedName]: this.#seedNode(entry, seedName) }
+            : this.#seedNode(entry, parent)
+        return { seeds, parent }
     }
 
     #treeScope(entry, seedName, logicalSeeds = {}) {
@@ -478,9 +500,9 @@ export class Trees {
         }))
     }
 
-    #treeConfiguration(entry, seedName, logicalSeeds = {}, parentUuid) {
-        const { seeds, parent } = this.#treeLayout(entry, seedName)
+    #treeConfiguration(entry, seedName, logicalSeeds = {}, parentUuid, referenceName) {
         const persistenceSeeds = this.#treeScope(entry, seedName, logicalSeeds)
+        const { seeds, parent } = this.#treeLayout(entry, seedName, logicalSeeds, referenceName)
         const uuid = persistencePath({ operation: 'read', kind: 'sprout', organizationId: entry.uuid ?? 'standalone', seeds: persistenceSeeds })
         return { ...entry.treeOptions, uuid, seeds, persistenceSeeds,
             ...(parent === undefined ? {} : { parent: parentUuid }) }
@@ -521,17 +543,20 @@ export class Trees {
             if (!ref && create) throw new Error('Missing seed reference')
             let next
             for (const { uuid: primary, seeds, indexDefinitions, config } of primaries) {
+                const treeConfig = ref?.name
+                    ? this.#treeConfiguration(entry, seed, seeds, config?.parent, ref.name)
+                    : config
                 let leaves = []
                 if (ref?.name) {
-                    leaves = await this.#executeTree(entry, { operation: 'retrieve', uuid: primary, seed, logicalSeeds: seeds, config, request: { query: { name: ref.name } } })
+                    leaves = await this.#executeTree(entry, { operation: 'retrieve', uuid: primary, seed, logicalSeeds: seeds, config: treeConfig, request: { query: { name: ref.name } } })
                     if (leaves.length > 1) throw new Error(`Conflicting structural identity: ${seed}/${ref.name}`)
                 } else if (!ref) {
-                    const found = await this.#run(entry, { uuid: primary, seeds, indexDefinitions, config }, { execute: `${seed}.read`, filter: { query: {}, limit: 0 } })
+                    const found = await this.#run(entry, { uuid: primary, seeds, indexDefinitions, config: treeConfig }, { execute: `${seed}.read`, filter: { query: {}, limit: 0 } })
                     if (!found.success) throw new Error(found.error.join(', '))
                     leaves = found[seed]
                 }
                 if (!leaves.length && ref?.uuid) {
-                    const found = await this.#run(entry, { uuid: primary, seeds, indexDefinitions, config }, { execute: `${seed}.read`, [seed]: { uuid: ref.uuid } })
+                    const found = await this.#run(entry, { uuid: primary, seeds, indexDefinitions, config: treeConfig }, { execute: `${seed}.read`, [seed]: { uuid: ref.uuid } })
                     if (!found.success) throw new Error(found.error.join(', '))
                     leaves = found[seed]
                 }
@@ -541,11 +566,11 @@ export class Trees {
                     if (!pending) {
                         pending = (async () => {
                             // Another request may have created this seed after this request's first lookup.
-                            const existing = await this.#run(entry, { uuid: primary, seeds, indexDefinitions, config }, { execute: `${seed}.read`, [seed]: { name: ref.name } }, seed)
+                            const existing = await this.#run(entry, { uuid: primary, seeds, indexDefinitions, config: treeConfig }, { execute: `${seed}.read`, [seed]: { name: ref.name } }, seed)
                             if (!existing.success) throw new Error(existing.error.join(', '))
                             if (existing[seed].length > 1) throw new Error(`Conflicting structural identity: ${seed}/${ref.name}`)
                             if (existing[seed].length) return existing[seed]
-                            const result = await this.#run(entry, { uuid: primary, seeds, indexDefinitions, config }, { execute: `${seed}.create`, [seed]: { name: ref.name }, serverId: payload.serverId, workerId: payload.workerId,
+                            const result = await this.#run(entry, { uuid: primary, seeds, indexDefinitions, config: treeConfig }, { execute: `${seed}.create`, [seed]: { name: ref.name }, serverId: payload.serverId, workerId: payload.workerId,
                                 by: payload.by, userId: payload.userId, clientId: payload.clientId })
                             if (!result.success) throw new Error(result.error.join(', '))
                             return result[seed]
