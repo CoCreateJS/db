@@ -186,7 +186,7 @@ async function executeTree(db, seed, operation, values, payload, filter, ingest,
 }
 
 function failure(payload, error) {
-    return { ...payload, awareness: [], success: false, error: [error.message] }
+    return { ...payload, success: false, error: [error.message] }
 }
 
 /** Browser replica. config.seeds selects a Tree within each logical scope. */
@@ -197,31 +197,6 @@ export async function init({ config, seeds = { storage: {}, database: {}, array:
     const organizations = new Map()
     const pending = new Set()
     let closing
-    let listeningSocket
-
-    async function removeAwareness({ organizationId, clientId, serverId, workerId }) {
-        if (!organizationId || !clientId || !serverId || workerId == null) return
-        for (const socket of listeningSocket?.socketsByUrl?.values() ?? []) {
-            if (socket.connected && socket.organizationId === organizationId &&
-                socket.serverId === serverId && socket.workerId === workerId) return
-        }
-        const result = await executeRequest({
-            execute: 'db.object.delete',
-            organizationId,
-            storage: 'system',
-            database: 'awareness',
-            array: 'clients',
-            filter: { query: { clientId, serverId, workerId }, limit: 0 }
-        })
-        if (!result.success) console.error(result.error)
-    }
-
-    function listen(socket) {
-        if (!hasLocalStorage || closing || !socket?.on || listeningSocket === socket) return
-        listeningSocket?.off?.('disconnect', removeAwareness)
-        listeningSocket = socket
-        socket.on('disconnect', removeAwareness)
-    }
 
     function organization(id) {
         let initialization = organizations.get(id)
@@ -282,7 +257,7 @@ export async function init({ config, seeds = { storage: {}, database: {}, array:
             const db = await openTree(partition, key)
             const result = await executeTree(db, seed, operation, values, payload, filter, ingest, partition.config.seeds)
             const response = {
-                ...payload, [seed]: result.leaves, awareness: [...new Set(result.leaves.map(leaf => leaf.uuid))], success: true,
+                ...payload, [seed]: result.leaves, success: true,
                 ...(filter ? { filter: { ...filter, startingIndex: result.start,
                     index: result.start + result.leaves.length, limit: result.limit, count: result.count } } : {})
             }
@@ -297,48 +272,8 @@ export async function init({ config, seeds = { storage: {}, database: {}, array:
         try { return await task } finally { pending.delete(task) }
     }
 
-    async function getMissingAwareness({ organizationId, awareness, serverId, workerId }, socket) {
-        const result = await executeRequest({
-            execute: 'db.object.read',
-            organizationId,
-            storage: 'system',
-            database: 'awareness',
-            array: 'clients',
-            filter: {
-                query: { clientId: socket.clientId, serverId, workerId, resourceId: { $in: awareness } },
-                limit: 0
-            }
-        })
-        if (!result.success) return []
-        const registered = new Set(result.object.map(object => object.resourceId))
-        return [...new Set(awareness)].filter(uuid => !registered.has(uuid))
-    }
-
-    async function registerAwareness(response, socket) {
-        const missing = await getMissingAwareness(response, socket)
-        if (!missing.length) return
-        const result = await socket.send({
-            execute: 'db.object.create',
-            organizationId: response.organizationId,
-            storage: 'system',
-            database: 'awareness',
-            array: 'clients',
-            broadcast: false,
-            object: missing.map(resourceId => ({
-                resourceId,
-                clientId: socket.clientId,
-                clusterId: response.clusterId,
-                serverId: response.serverId,
-                workerId: response.workerId
-            }))
-        })
-        if (result?.success)
-            await executeRequest(localScope(result, socket), true)
-    }
-
     function close() {
         return closing ??= (async () => {
-            listeningSocket?.off?.('disconnect', removeAwareness)
             await Promise.all(pending)
             for (const { status, value } of await Promise.allSettled(organizations.values())) {
                 if (status !== 'fulfilled') continue
@@ -353,7 +288,6 @@ export async function init({ config, seeds = { storage: {}, database: {}, array:
         if (!payload) return null
 
         const socket = transport ?? getSocket()
-        listen(socket)
         const incoming = options.send === true ||
             (socket && payload.clientId != null && payload.clientId !== socket.clientId)
         if (incoming) {
@@ -392,12 +326,10 @@ export async function init({ config, seeds = { storage: {}, database: {}, array:
         const response = await socket.send(requestPayload)
         if (hasLocalStorage && response?.success === true && dbMethod.test(response.execute)) {
             await executeRequest(localScope(response, socket), true)
-            if (response.awareness?.length) await registerAwareness(response, socket)
         }
         return response
     }
 
-    listen(transport ?? getSocket())
     const client = { execute, ingest: payload => hasLocalStorage
         ? executeRequest(localScope(payload, transport ?? getSocket()), true) : Promise.resolve(payload), close }
     if (typeof window !== 'undefined') {
