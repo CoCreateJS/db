@@ -18,107 +18,6 @@ function exactAddress(address) {
     ]))
 }
 
-const scopeDimensions = Object.freeze({
-    storage: [],
-    database: ['storage'],
-    array: ['storage', 'database'],
-    object: ['storage', 'database', 'array']
-})
-
-function scopeAddress(payload, resource) {
-    const address = {}
-    for (const key of scopeDimensions[resource]) {
-        const value = key === 'array' && typeof payload.array === 'object'
-            ? payload.array?.name : payload[key]
-        if (value !== undefined) address[key] = value
-    }
-    return address
-}
-
-function recordIds(value) {
-    const records = Array.isArray(value) ? value : value && typeof value === 'object' ? [value] : []
-    return [...new Set(records.map(record => record?.uuid).filter(uuid => typeof uuid === 'string' && uuid))]
-}
-
-function queryIds(value) {
-    if (typeof value === 'string' && value) return [value]
-    if (value && typeof value === 'object') {
-        if (typeof value.$eq === 'string' && value.$eq) return [value.$eq]
-        if (Array.isArray(value.$in)) return [...new Set(value.$in.filter(uuid => typeof uuid === 'string' && uuid))]
-    }
-    return []
-}
-
-function scopeName(value) {
-    if (typeof value === 'string' && value) return value
-    return typeof value?.name === 'string' && value.name ? value.name : undefined
-}
-
-function readAddress(payload, resource) {
-    if (resource === 'persistence') {
-        if (!['sprout', 'leaf'].includes(payload.kind)) return
-        return resourceAddress({ kind: payload.kind, uuid: payload.uuid, seeds: payload.seeds })
-    }
-    const address = scopeAddress(payload, resource)
-    if (resource !== 'object') {
-        const name = scopeName(payload[resource])
-        if (name !== undefined) {
-            address[resource] = name
-            return address
-        }
-    }
-    const ids = [
-        ...recordIds(payload[resource]),
-        ...queryIds(payload.filter?.query?.uuid)
-    ]
-    const unique = [...new Set(ids)]
-    if (unique.length) address.object = { $in: unique }
-    return address
-}
-
-/** Return native holders matching the resolved resource addresses in a DB payload. */
-export async function getAwareness(execute, payload = {}) {
-    if (typeof execute !== 'function') throw new TypeError('Awareness query requires DB execute')
-    const match = /^db\.(storage|database|array|object)\.(create|read|update|delete)$/.exec(payload.execute ?? '')
-    const persistenceRead = payload.execute === 'db.persistence.read'
-    if (!match && !persistenceRead) return []
-
-    let address
-    if (persistenceRead) address = readAddress(payload, 'persistence')
-    else {
-        const [, resource, operation] = match
-        if (operation === 'create') address = scopeAddress(payload, resource)
-        else if (operation === 'read') address = readAddress(payload, resource)
-        else {
-            // Mutation dispatch receives resolved batches: creates have a create
-            // method; updates and deletes carry the affected Leaf UUIDs.
-            if (payload.upsert === true) throw new Error('Awareness discovery requires a resolved upsert outcome')
-            const records = operation === 'update' ? payload.$update ?? payload.object : payload.object
-            const ids = recordIds(records)
-            if (!ids.length) return []
-            address = scopeAddress(payload, resource)
-            address.object = { $in: ids }
-        }
-    }
-    if (!address) return []
-
-    const result = await execute({
-        execute: 'db.object.read',
-        organizationId: payload.organizationId,
-        ...(payload.host === undefined ? {} : { host: payload.host }),
-        storage: 'system',
-        database: 'awareness',
-        array: 'objects',
-        filter: { query: exactAddress(address), limit: 0 }
-    })
-    if (!result?.success) {
-        const error = new Error(result?.error?.join?.(', ') || 'Awareness query failed')
-        error.result = result
-        throw error
-    }
-    return Array.isArray(result.object) ? result.object : []
-}
-
 function isAwarenessResource({ seeds }) {
     return seeds?.storage === awarenessAddress.storage &&
         (seeds.database === undefined || seeds.database === awarenessAddress.database)
@@ -170,28 +69,24 @@ export async function dbAwareness(execute, server, request) {
 
 // Discover peers through ordinary CRUD without resolving a separate identity registry.
 async function acquireAwareness(context, request) {
-    const execute = context.awarenessExecute
     const server = context.awarenessServer
     const { organizationId, kind, seed, uuid, seeds, path, key } = request
     const array = awarenessArray(request)
-    if (!array || typeof server?.send !== 'function') return
-    const payload = { execute: 'db.persistence.read', organizationId, kind, seed, uuid,
+    if (!array || typeof server?.send !== 'function' || typeof server.send.getAwareness !== 'function') return
+    const payload = { organizationId, ...resourceAddress(request) }
+    const resourcePayload = { execute: 'db.persistence.read', organizationId, kind, seed, uuid,
         ...(seeds === undefined ? {} : { seeds }),
         ...(path === undefined ? {} : { path }),
         ...(key === undefined ? {} : { key }),
         localOnly: true }
-    if (!isSharedHierarchyRead(request) && !isAwarenessResource(request) && typeof execute === 'function' && server.id != null) {
+    if (!isSharedHierarchyRead(request) && !isAwarenessResource(request) && server.id != null) {
         try {
-            const result = await execute({
-                execute: 'db.object.read', organizationId, ...awarenessAddress,
-                array: { name: array },
-                        filter: { query: { seed, resourceId: uuid, kind }, limit: 0 }
-            })
-            for (const location of result?.success ? result.object ?? [] : []) {
+            const locations = await server.send.getAwareness(payload)
+            for (const location of locations) {
                 if (location.serverId == null || String(location.serverId) === String(server.id)) continue
                 try {
                     const response = await server.send({
-                        ...payload, server: location.serverId,
+                        ...resourcePayload, server: location.serverId,
                         ...(location.clusterId == null ? {} : { cluster: location.clusterId }),
                         ...(location.workerId == null ? {} : { worker: location.workerId })
                     })
@@ -202,7 +97,7 @@ async function acquireAwareness(context, request) {
     }
     if (server.host) {
         try {
-            const response = await server.send({ ...payload, host: server.host })
+            const response = await server.send({ ...resourcePayload, host: server.host })
             if (response?.success === true && typeof response.data === 'string' && response.data !== '') return response.data
         } catch {}
     }
