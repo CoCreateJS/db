@@ -102,11 +102,6 @@ function addAwareness(leaf, awareness, parent = false) {
     if (parent && leaf.parent !== undefined) awareness.add(leaf.parent)
 }
 
-function isAwarenessObjectsRequest(request) {
-    const array = typeof request.array === 'string' ? request.array : request.array?.name
-    return request.storage === 'system' && request.database === 'awareness' && array === 'objects'
-}
-
 /** Default stateless execution path, called as tree.execute(payload). */
 export default async function execute(request = {}, payload = request, readSources) {
     const tree = treeContexts.get(this)
@@ -308,7 +303,7 @@ export default async function execute(request = {}, payload = request, readSourc
                 }
             }
             if (operation === 'read') addAwareness(leaf, awareness, true)
-            else awareness.add(isAwarenessObjectsRequest(request) ? this.uuid : leaf.uuid)
+            else awareness.add(leaf.uuid)
             returned++
             if (returned >= limit) stopped = true
         }

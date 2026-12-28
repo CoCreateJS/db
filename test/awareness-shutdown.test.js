@@ -197,11 +197,11 @@ test('Awareness object Leaf CRUD propagates through its containing Sprout', asyn
         assert.ok(outgoing)
         assert.equal(outgoing.organizationId, server.organizationId)
         assert.deepEqual([outgoing.cluster, outgoing.server, outgoing.worker], [undefined, undefined, undefined])
-        assert.deepEqual(outgoing.awareness, [awarenessSprout])
+        assert.equal(outgoing.awareness, undefined)
         const assertPlainReplay = replay => {
             assert.ok(replay)
             assert.deepEqual([replay.cluster, replay.server, replay.worker], [undefined, undefined, undefined])
-            assert.deepEqual(replay.awareness, [awarenessSprout])
+            assert.equal(replay.awareness, undefined)
             for (const record of [...(replay.object ?? []), ...(replay.$update ?? [])]) {
                 assert.equal(Object.getOwnPropertySymbols(record).some(symbol =>
                     Object.getOwnPropertyDescriptor(record, symbol)?.enumerable), false)
