@@ -29,11 +29,12 @@ drain awareness notifications, then closes resident Trees to drain final
 indexing handoffs. Persistence remains able to accept those final writes.
 
 The Node persistence engine keeps per-primary incoming and processing oplogs for
-each worker. It reads pending log resources before local files and can use known
-server awareness, hostname fallback and generic external targets after local
-misses. No provider-specific integration is built in; the default target resolver
-returns no targets. External writes begin after local materialization confirms the
-file contents.
+each worker. It reads pending log resources before local files and can ask Send
+to discover native holders by canonical resource address before trying hostname
+fallback and generic external targets. The persistence descriptor used for a
+resource read remains separate from that Awareness query. No provider-specific
+integration is built in; the default target resolver returns no targets.
+External writes begin after local materialization confirms the file contents.
 
 Storage can be disabled with `persistence: false`. Standalone Trees are memory-only
 unless their host supplies a persistence object exposing `execute(payload)`.
@@ -46,7 +47,7 @@ See [persistence](../specifications/persistence.md),
 
 ### Position reads
 
-Use `filter.position` with a read to resolve UUIDs to absolute, zero-based positions in the ordinary filtered, sorted, grouped and paginated result. Supply an object keyed by UUID; input values are ignored. The response returns the resolved map in `filter.position`, an empty seed array and empty awareness. Missing or out-of-window UUIDs resolve to `null`. The window starts at `startingIndex ?? index ?? 0`, includes at most `limit` results (default 50), and is unbounded from that offset when `limit` is 0. The response cursor remains at the effective starting offset. Projection does not affect positions. Position metadata is not a replica snapshot. Mutation operations do not support this option.
+Use `filter.position` with a read to resolve UUIDs to absolute, zero-based positions in the ordinary filtered, sorted, grouped and paginated result. Supply an object keyed by UUID; input values are ignored. The response returns the resolved map in `filter.position`. Missing or out-of-window UUIDs resolve to `null`. The window starts at `startingIndex ?? index ?? 0`, includes at most `limit` results (default 50), and is unbounded from that offset when `limit` is 0. The response cursor remains at the effective starting offset. Projection does not affect positions. Position metadata is not a replica snapshot. Mutation operations do not support this option.
 
 ```js
 const response = await db.execute({

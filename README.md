@@ -8,7 +8,7 @@ The tree selector is stored as `_tree`; application documents may use `root` as 
 
 CoCreateDB runs as a local database in both browser clients and Node.js servers. CoCreate CRUD and communication layers can connect those database instances into a distributed application. Each instance owns its local state; the client and server can therefore perform local database work without treating the browser as only a remote UI or cache.
 
-> Development status: persistence receives seeds, seed, root, branch and leaf operations. Server DB supports persisted resource awareness and direct resource acquisition through the existing peer transport; broader reconciliation and production integration remain separate work. This is not yet a production release.
+> Development status: Node persistence materializes named Sprouts, Roots, Branches and Leaves. Eligible Sprout and Leaf materialization participates in the canonical Awareness lifecycle described in [the Awareness specification](specifications/awareness.md). Native distributed convergence remains subject to integration validation; this is not yet a production release.
 
 ## Features
 
@@ -33,7 +33,7 @@ Application code imports the same `@cocreate/db` entry in both environments. The
 | Node server | Built-in persistence using the filesystem by default | Adaptive by default; existing disk-first and disk-cache settings use persistence |
 | Node worker | Owns its DB instance and local Trees | Executes CRUD, planning, indexing, writes and harvesting directly |
 
-The DB engine supplies local CRUD, UUID identity, Seeds, indexes and residency. Client-server transport, awareness, recipient selection, synchronization and remote acquisition belong to the surrounding CoCreate CRUD, Socket, IPC, Mesh and Workflow layers. They can use the DB instances to build a distributed database, but importing this package alone does not establish connections or replicate changes automatically. See [runtime integration](#runtime-integration) and [the architecture specification](specifications/architecture.md).
+The DB engine supplies local CRUD, UUID identity, Seed configuration, indexes and residency. Persistence maintains canonical native resource registrations and uses Send's indexed discovery during peer acquisition. Send resolves native holders and logical client subscriptions; Socket owns live connections and transport. Importing DB alone does not establish network connections or guarantee distributed convergence. See [runtime integration](#runtime-integration), [canonical Awareness](specifications/awareness.md) and [the architecture specification](specifications/architecture.md).
 
 ## Getting started
 
@@ -283,9 +283,9 @@ The browser DB client uses the existing `window.CoCreate.socket` service when av
 
 ### Persistence and awareness
 
-Public resource operations use `db.execute({ execute: 'db.persistence.read', organizationId, seed, kind, uuid })`. The same namespace supports `write`, `delete`, `has`, `list`, `import`, `export` and `sync`. Import and export select either the entire DB by omitting `organizationId` or one organization by providing it; they preserve native resource files and do not reconstruct documents or indexes. Explicit sync reconciles the union of local and destination resources within selected Seeds using `updated.on` or falling back to `created.on`. Leaves merge fields; structural resources retain the complete newer representation. Transfers are bounded and paginated but are not atomic snapshots; quiesce and drain participating instances when consistent transfer is required. Sync does not replicate automatically, propagate deletions or rebuild indexes. See the persistence specification for transfer limitations and recovery behavior.
+Public resource operations use `db.execute({ execute: 'db.persistence.read', organizationId, seed, kind, uuid })`. The same namespace supports `write`, `delete`, `has`, `list`, `import`, `export` and `sync`. Import and export select either the entire DB by omitting `organizationId` or one organization by providing it; they preserve native resource files and do not reconstruct documents or indexes. Explicit sync reconciles the union of local and destination resources within selected named Sprout scopes using `updated.on` or falling back to `created.on`. Leaves merge fields; structural resources retain the complete newer representation. Transfers are bounded and paginated but are not atomic snapshots; quiesce and drain participating instances when consistent transfer is required. Sync does not replicate automatically, propagate deletions or rebuild indexes. See the persistence specification for transfer limitations and recovery behavior.
 
-The native resource kinds are `seeds`, `seed`, `root`, `branch` and `leaf`. Awareness uses `seeds`, `seed`, `branch` and `leaf` under `system/awareness`. A seed is a logical hierarchy or Tree metadata record; a root is the field/type index directory and is excluded from Awareness.
+The persistence resource descriptor and the Awareness address are separate contracts. Persistence uses resource kinds and named Sprout scope; Awareness records use the applicable logical `storage`, `database`, and `array` names, plus `object` for an individual Leaf UUID. Root and Branch are internal structural resources and are not separately registered. The Awareness collections are `system / awareness / objects` for native resource holders and `system / awareness / clients` for logical client access.
 
 Tree hands serialized resource operations to `persistence.execute(request)`. The
 persistence engine snapshots write data, owns operation logs and filesystem
@@ -295,7 +295,7 @@ materialization before evicting a Tree. CRUD responses acknowledge in-memory
 changes, not crash durability. `db.trees.close()` waits for indexing handoff; persistence independently processes accepted work. External storage is opt-in through generic targets and runs
 after local materialization confirms the resource bytes.
 
-These integration designs are documented in [persistence](specifications/persistence.md) and [CRUD awareness](specifications/awareness.md). External orchestration, complete acquired-leaf hydration, durable ordering and deduplication are not implemented by this engine checkpoint.
+See [persistence](specifications/persistence.md) and [canonical Awareness](specifications/awareness.md) for registration, acquisition and routing boundaries. Persistence descriptors are not Send discovery metadata. Send deduplicates equivalent holder destinations; it does not make the underlying upserts unique.
 
 ## Tests and benchmarks
 
@@ -378,9 +378,8 @@ the caller's responsibility. There is no root-level request evaluation stage.
   stored document, indexes or persistence. Explicit DB operations are
   required for durable changes.
 - Sorting, grouping and pagination follow evaluation, including global
-  selection across multiple primaries. Awareness uses original resource
-  identities for returned objects, not transformed UUIDs. Projection
-  applies to the selected response objects.
+  selection across multiple primaries. Projection applies to the selected
+  response objects.
 - Async expressions are awaited; errors use the existing DB error response.
   Evaluation is rejected for non-read operations. Ordinary reads do not
   incur evaluation cloning.
@@ -430,7 +429,8 @@ sorting, grouping and pagination use persisted values for stored-field-only
 reads. Computed values do not create indexes or change those operations.
 Projection follows resolution. There is no new raw-read option; callers that
 need the original expression can inspect the stored Leaf through existing
-resource APIs. Awareness continues to reference the original Leaf identity.
+resource APIs. Native Awareness addresses use the original logical resource
+scope and Leaf UUID; evaluation does not rewrite stored identities.
 
 Browser evaluation and performance validation are deferred. Expressions can
 access privileged server capabilities. Only trusted expressions should be

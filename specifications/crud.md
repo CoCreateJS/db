@@ -16,9 +16,7 @@ DB owns organization resolution. Its startup Seeds initialize the platform conte
 
 Server modules can call `db.getOrganization({ host })` or `db.getOrganization({ uuid })` directly. It uses the same resolver as `db.organizations.get()` and returns `{ serverOrganization: false, error }` on lookup failure for existing server callers.
 
-Responses preserve envelope properties and return `success`, an `awareness` array of UUID references, and an array under the target Seed. The DB owns reference calculation only; it does not store recipient registrations or deliver messages. Caller-supplied `awareness` is discarded. Failures include `error` messages. No transactional rollback is promised for a multi-object request.
-
-Each returned leaf contributes its UUID. A filtered request also contributes the UUID of the resolved parent branch, including when the filter returns no leaves. This parent is selected by the CRUD Seed: for example, an object query refers to its containing array, while an array query refers to its containing database. Create, update and delete results contribute the parent branch UUID of each affected leaf so branch-aware recipients can receive mutations. A direct UUID read contributes the leaf UUID without its parent branch. References are deduplicated, and `organizationId` remains a separate top-level scope.
+Responses preserve ordinary envelope properties and return `success` plus an array under the target Seed. Failures include `error` messages. CRUD responses do not carry Awareness selector metadata; Send derives discovery from the operation and resolved resource identities. No transactional rollback is promised for a multi-object request.
 
 - Create: returns created leaves; filters are rejected. Missing named ancestors may be created.
 - Read: returns local matching leaves; missing targets may return an empty successful array.
@@ -40,7 +38,7 @@ Grouping uses the shared Utils equality and path semantics.
 `filter.key` projects read responses after pagination. It accepts a path,
 an array of inclusion paths, or an object of paths mapped to 1 (include)
 or 0 (exclude). Mixed inclusion and exclusion are rejected. Projection does
-not change stored records or Awareness references. Projected remote reads
+not change stored records. Projected remote reads
 are not ingested as complete client replica snapshots. Mutation requests
 with key projection are rejected.
 
@@ -48,4 +46,4 @@ A dotted assignment such as `{ "worker2.pid": 123 }` creates the parent object i
 
 ## External workflows
 
-CRUD calls DB then a configurable workflow. Direct UUID reads consult volatile DB awareness after local memory and persistence miss; other remote lookup, authorization and durability workflows remain external. A local empty result is not proof of global absence. Remote create/update/delete routing requires explicit execution ownership; do not blindly race mutations across nodes. See [mutations](mutations.md) and [awareness](awareness.md).
+CRUD calls DB then a configurable workflow. Direct UUID reads can acquire a missing resource through persistence using Send's canonical native-holder discovery after local memory and disk miss; other remote lookup, authorization and durability workflows remain external. A local empty result is not proof of global absence. Remote create/update/delete routing requires explicit execution ownership; do not blindly race mutations across nodes. See [mutations](mutations.md) and [canonical Awareness](awareness.md).

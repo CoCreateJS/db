@@ -10,7 +10,7 @@ These documents describe the staged engine contract and external integration req
 - [Mutations](mutations.md): application and update responses.
 - [Reconciliation](reconciliation.md): planned conflict handling.
 - [Replication](replication.md): external mutation delivery.
-- [CRUD awareness](awareness.md): UUID references and recipient routing.
+- [Canonical Awareness](awareness.md): resource addresses, native holders, logical client registrations and Send routing.
 - [Persistence](persistence.md): Tree resource boundary and adapter-owned policy.
 - [Edge cases](edge-cases.md): conformance and outstanding requirements.
 

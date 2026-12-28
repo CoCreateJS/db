@@ -1,9 +1,28 @@
 # Replication and communication
 
-## Current and planned behavior
+DB executes CRUD against its local Trees. When its ordinary resolved mutation
+is dispatched through Send, Send discovers native holders from canonical
+`system / awareness / objects` registrations and logical client subscriptions
+from `system / awareness / clients`. Socket transports the selected message and
+owns live connection handling. These responsibilities do not use an attached
+Awareness selector or CRUD response metadata.
 
-Use the normal CRUD response/envelope for clients and peers. Update operators represent mutation intent; complete updated snapshots are useful for persistence. DB keeps volatile server and worker data locations in its organization-scoped `awareness` CRUD array. Awareness changes use ordinary CRUD responses and `server.send()` distribution. Socket, IPC and Mesh continue to own recipient routing and connection lifecycle; DB does not replace their recipient maps.
+Persistence uses Send's public `getAwareness(payload)` method to look up native
+holders for resource acquisition after a local miss. The discovery payload uses
+logical `storage`, `database`, `array`, and Leaf `object` UUID components. The
+separate persistence read sent to a selected holder retains its persistence
+descriptor.
 
-Receiving nodes apply mutations against local data, preserving identity and preventing duplicate relative operations and re-origination loops. Acquisition of a complete leaf is restored through local CRUD. Subscribe/materialize races require a version or equivalent reconciliation mechanism. Automatic replay and global query acquisition are not implemented.
+Native registration records distinguish server-level persisted availability
+from worker-level ownership. Logical client records describe access to a
+resource and are registered by server DB execution, not by the browser. See
+[canonical Awareness](awareness.md) for address matching, eligibility, and
+lifecycle details.
 
-Direct UUID reads can acquire a missing object from aware servers/workers or the existing bootstrap/broadcast route. Mutations still need defined execution ownership and correlation. Shared transport encoding must preserve supported values and operators. See [awareness](awareness.md), [reconciliation](reconciliation.md) and [persistence](persistence.md).
+Registration upserts are ordinary CRUD and are not atomic query-and-create
+operations. Concurrent registration can produce duplicate canonical identities;
+Send deduplicates equivalent destinations but does not repair those records.
+Multi-record upsert does not guarantee that every missing record is created.
+Native distributed convergence and reconnect/disconnect ordering remain subject
+to integration validation. Availability records do not provide transactional
+replication, conflict resolution, or a global durability guarantee.

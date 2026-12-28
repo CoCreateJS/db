@@ -2,15 +2,16 @@
 
 DB owns CRUD, query planning, indexes, Root/Branch generation, memory weights and
 Tree eviction. Persistence owns operation logs, local files, invalidation,
-materialization, awareness discovery and optional external targets. Their resource
-boundary is one call:
+materialization, native Awareness registration, peer-acquisition requests and
+optional external targets. Send owns canonical Awareness query construction and
+destination resolution. Their resource boundary is one call:
 
 ```js
 await persistence.execute({
     operation: 'write', // read, write, delete, has, list, clear, invalidate
-    kind: 'leaf',       // seeds, seed, root, branch, leaf; directory for clear
+    kind: 'leaf',       // sprouts, sprout, root, branch, leaf; organization is a list scope
     organizationId,
-    seed,               // named Sprout address for Tree resources
+    seed,               // owning Sprout UUID used by persistence bookkeeping
     seeds,              // contiguous named storage/database/array scope
     uuid,
     path,               // configured storage scope
@@ -26,7 +27,7 @@ disable later operations.
 
 ## Operation logs and recovery
 
-Each Seed and worker has incoming, process and stage logs. Writes and
+Each named Tree Sprout and worker has incoming, process and stage logs. Writes and
 deletes snapshot their payload into the incoming log before `execute` acknowledges
 the handoff. When a primary is idle, incoming rotates to processing. New requests
 append to the new incoming log while processing continues. The processing log is
@@ -50,17 +51,19 @@ the request is being appended, awaiting processing, materialized or already on
 disk. Cold reads use the log before the filesystem and hydrate only the needed
 Tree resources. DB eviction does not inspect persistence state or wait for I/O.
 
-The filesystem layout is derived from logical identities and configured scope:
+The filesystem layout is derived from logical identities and configured scope.
+These persistence addresses are separate from the canonical Awareness query
+address:
 
 - `<organization>/sprouts.json` stores organization Seed definitions.
-- `<organization>/<seed>/sprout.json` stores Tree metadata and index references.
-- `<organization>/<seed>/root/<uuid>.json` stores field/type index Root directories.
-- `<organization>/<seed>/branch/<uuid>.json` stores index branches.
-- `<organization>/<seed>/leaf/<hex-uuid>.json` stores Leaf documents.
-- `<organization>/<seed>/log/<worker>/incoming`, `process` and `stage` hold pending operations.
-- `<organization>/<seed>/log/error` archives failed records. Organization Seeds configuration has its own organization-level log directory.
+- `<organization>/<storage>/<database>/<array>/sprout.json` stores named Tree metadata and index references.
+- `<organization>/<storage>/<database>/<array>/roots/<encoded-field-path>/<id>.json` stores field Root resources.
+- `<organization>/<storage>/<database>/<array>/branches/<encoded-field-path>/<id>.json` stores field Branch resources.
+- `<organization>/<storage>/<database>/<array>/leaves/<encoded-uuid>.json` stores Leaf documents.
+- `<organization>/<storage>/<database>/<array>/log/<worker>/incoming`, `process` and `stage` hold pending operations.
+- `<organization>/<storage>/<database>/<array>/log/error` archives failed records. Organization Seed configuration has its own organization-level log directory.
 
-Browser IndexedDB configuration migrates the former `roots` key to `seeds` and preserves its UUIDs. Canonical files from the former `roots.json`, `<tree>/root.json` and `rootBranch` layout are not migrated automatically. Oplog recovery translates legacy queued owner fields and resource kinds, but it does not move or rewrite existing files. External persistence providers must adopt the `seed` owner field, the five native kinds, and the current resource paths.
+Browser IndexedDB configuration migrates the former `roots` key to `seeds` and preserves its UUIDs. Canonical files from the former `roots.json`, `<tree>/root.json` and `rootBranch` layout are not migrated automatically. Oplog recovery translates legacy queued owner fields and resource kinds, but it does not move or rewrite existing files. Persistence descriptors use `sprouts` for organization Seed definitions, `sprout` for a named Tree, and `root`, `branch`, or `leaf` for its resources. These descriptor fields and physical paths are not Awareness registration properties.
 
 ## Mutation ownership
 
@@ -86,10 +89,18 @@ identifiers or perform origin detection.
 ## Retrieval and external targets
 
 For resource reads, the engine checks local operation logs, then local files,
-known awareness peers, hostname routing and generic external targets. A remote
-response is cached only if a second atomic local check still finds no newer log
+asks `server.send.getAwareness({ organizationId, ...resourceAddress })` for
+canonical native holders, then tries hostname routing and generic external
+targets. `resourceAddress` contains only applicable logical `storage`,
+`database`, `array`, and Leaf `object` UUID fields. The subsequent acquisition
+uses the persistence descriptor (`kind`, owning Sprout `seed` UUID, resource
+UUID, and applicable named `seeds`/path properties); that descriptor is not sent as the Awareness query
+contract. Peer acquisition is marked `localOnly` at the receiving persistence
+boundary to prevent another remote acquisition attempt. A remote response is
+cached only if a second atomic local check still finds no newer log
 operation or file. This prevents delayed remote contents from replacing local
-updates or deletes. Awareness requests are tagged to prevent recursive discovery.
+updates or deletes. The follow-up persistence request uses `localOnly` to prevent
+recursive remote acquisition; it is not an Awareness selector or discovery field.
 
 `getStorages(payload)` supplies external storages; its default result is an empty
 array. A storage implements `execute(payload)`. `getTargets` is not supported.
