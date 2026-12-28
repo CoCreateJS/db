@@ -136,6 +136,19 @@ function valuesAtTargets(object, targets, evaluate) {
     }
     return result
 }
+
+function assertStructuralNameUnchanged(object, patch) {
+    if (!object[STRUCTURAL]) return patch
+    const candidate = structuredClone(object)
+    if (createUpdate(candidate, structuredClone(patch)) !== false && candidate.name !== object.name)
+        throw Error('Seed rename not supported yet')
+    if (Object.hasOwn(patch, 'name')) {
+        const { name, ...update } = patch
+        return update
+    }
+    return patch
+}
+
 export function* residentIndexEntries(object) {
     for (const entry of Object.values(object[INDEX])) {
         if (entry instanceof Entry) yield entry
@@ -342,7 +355,6 @@ async function updateScalarLeaf(object,patch,targets,origin,reconciliation){
     for(const path of targets){
         const first=path.split(/[.[]/,1)[0]
         if(['uuid','parent','_tree'].includes(first))throw Error('immutable identity')
-        if(object[STRUCTURAL]&&first==='name')throw Error('Seed rename not supported yet')
     }
     targets = [...new Set([...targets, 'updated'])]
     if (object[RESTORE]) await object[RESTORE]([...valuesAtTargets(object, targets).keys()])
@@ -383,6 +395,7 @@ async function updateScalarLeaf(object,patch,targets,origin,reconciliation){
 }
 export async function updateLeaf(object,patch,origin,reconciliation){
     if(await object[Symbol.for("cocreate.isLiveLeaf")]?.()===false)throw Error("Leaf not found")
+    patch = assertStructuralNameUnchanged(object, patch)
     const targets=scalarUpdateTargets(object,patch)
     if(targets)return await updateScalarLeaf(object,patch,targets,origin,reconciliation)
     await object.getIndex()
@@ -400,7 +413,6 @@ export async function updateLeaf(object,patch,origin,reconciliation){
         for (const path of paths) {
             const first=path.replace(/\[(\d+)\]/g,'.$1').split('.')[0]
             if(['uuid','parent','_tree'].includes(first))throw Error('immutable identity')
-            if(object[STRUCTURAL]&&first==='name')throw Error('Seed rename not supported yet')
         }
     }
     const current = paths(object)
