@@ -97,13 +97,8 @@ export async function retrieveIdentity(tree, seed, ref) {
     }
 }
 
-function addAwareness(leaf, awareness, parent = false) {
-    awareness.add(leaf.uuid)
-    if (parent && leaf.parent !== undefined) awareness.add(leaf.parent)
-}
-
 /** Default stateless execution path, called as tree.execute(payload). */
-export default async function execute(request = {}, payload = request, readSources) {
+export default async function execute(request = {}, payload = request) {
     const tree = treeContexts.get(this)
     const definitions = this.indexDefinitions
     const origin = { serverId: request.serverId, workerId: request.workerId,
@@ -111,7 +106,6 @@ export default async function execute(request = {}, payload = request, readSourc
     let pagination, project
     const response = { ...request }
     delete response.awareness
-    const awareness = new Set()
     const [seed, operation] = String(request.execute ?? '').split('.')
     const activity = tree.operation()
     const output = []
@@ -126,7 +120,6 @@ export default async function execute(request = {}, payload = request, readSourc
             limit: pagination.limit,
             count: pagination.count
         }
-        response.awareness = [...awareness]
         response.success = success
         if (error) response.error = error.validationErrors ?? [error.message]
         mutationOutcomes.set(response, outcomes)
@@ -156,7 +149,6 @@ export default async function execute(request = {}, payload = request, readSourc
             if (leaf) {
                 const object = await readObject(leaf, filter, payload)
                 if (object) output.push(project ? project(object) : object)
-                addAwareness(leaf, awareness, true)
                 return result(true)
             }
             if (ref?.uuid) return result(true)
@@ -187,7 +179,6 @@ export default async function execute(request = {}, payload = request, readSourc
             for (const leaf of await tree.createLeaves(seed, values, origin)) {
                 output.push(leaf)
                 outcomes.push({ operation: 'create', record: leaf })
-                awareness.add(this.uuid)
             }
             return result(true)
         }
@@ -227,14 +218,11 @@ export default async function execute(request = {}, payload = request, readSourc
                         predicates: [...(ref.query ? [ref.query] : []), filterQuery], filter: nativeFilter, visit })
             } else await find(tree, { seed, request, scope, query: filterQuery, activity, filter: nativeFilter, visit })
             let objects = selected.map(item => item.object)
-            const sources = readSources ?? new Map()
-            for (const { object, leaf } of selected) sources.set(object, leaf)
             if (filter.sort?.length) sortData(objects, [...filter.sort, { key: 'uuid', direction: 'asc' }])
             if (filter.group != null) objects = groupData(objects, filter.group)
             pagination.count = objects.length
             for (const object of objects.slice(start, start + limit)) {
                 output.push(project ? project(object) : object)
-                addAwareness(sources.get(object), awareness, true)
             }
             return result(true)
         }
@@ -243,7 +231,6 @@ export default async function execute(request = {}, payload = request, readSourc
                 !filter.sort?.length && filter.group == null && filter.search == null && filter.key == null) {
                 await find(tree, { seed, request, scope, query: filterQuery, filter, activity, visit: leaf => {
                     output.push(leaf)
-                    addAwareness(leaf, awareness, true)
                 } })
                 pagination.count = output.length
                 return result(true)
@@ -258,7 +245,6 @@ export default async function execute(request = {}, payload = request, readSourc
                 if (output.length >= limit) continue
                 const object = await readObject(leaf, filter, payload)
                 output.push(project ? project(object) : object)
-                addAwareness(leaf, awareness, true)
             }
             pagination.count = Math.max(matched, plan.count ?? plan.matched ?? 0)
             return result(true)
@@ -302,8 +288,6 @@ export default async function execute(request = {}, payload = request, readSourc
                     break
                 }
             }
-            if (operation === 'read') addAwareness(leaf, awareness, true)
-            else awareness.add(leaf.uuid)
             returned++
             if (returned >= limit) stopped = true
         }
@@ -358,7 +342,6 @@ export default async function execute(request = {}, payload = request, readSourc
                 const created = await tree.createLeaf(seed, candidate, origin)
                 output.push(created)
                 outcomes.push({ operation: 'upsert-create', record: created })
-                awareness.add(this.uuid)
             }
         } else if (operation === 'update' && matched === 0 && !filter) {
             throw new Error(refs.length ? `${seed} not found` : `${seed}.update requires identity or filter`)

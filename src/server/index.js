@@ -20,7 +20,6 @@ const isAwarenessObjectsMutation = request => {
     const array = typeof request.array === 'string' ? request.array : request.array?.name
     return request.storage === 'system' && request.database === 'awareness' && array === 'objects'
 }
-
 function resolvedMutationPayloads(response, outcomes = []) {
     const [, target] = String(response.execute ?? '').split('.')
     const batches = []
@@ -37,7 +36,6 @@ function resolvedMutationPayloads(response, outcomes = []) {
     }
     return batches.map(({ operation, records }) => {
         const payload = { ...response, execute: `${requestPrefix}${target}.${operation}`, broadcastSender: false }
-        delete payload.awareness
         delete payload.filter
         delete payload.upsert
         if (operation === 'update') {
@@ -493,6 +491,7 @@ class DB {
     async execute(request, options = {}) {
         const send = options.send ?? shouldSendMutation(request)
         request = { ...request }
+        delete request.awareness
         if (send) delete request.response
         let outgoing
         request.timeStamp ||= new Date().toISOString()

@@ -479,7 +479,7 @@ test('eviction removes idle Trees during concurrent CRUD and recreated organizat
     }
 })
 
-test('Tree reads preserve UUID scope, awareness, and filtered page counts', async () => {
+test('Tree reads preserve UUID scope and filtered page counts without Awareness response metadata', async () => {
     const db = await DB.init({}, { prompt: false, persistence: false })
     const runtime = databaseRuntimes.get(db)
     try {
@@ -499,7 +499,7 @@ test('Tree reads preserve UUID scope, awareness, and filtered page counts', asyn
         const batch = await db.execute({ ...request, object: [{ uuid: first.uuid }] })
         assert.deepEqual(direct, batch)
         assert.equal(direct.object[0], first)
-        assert.ok(!direct.awareness.includes('discard'))
+        assert.equal(Object.hasOwn(direct, 'awareness'), false)
         const other = await db.execute({ ...request, object: { uuid: neighbor.object[0].uuid } })
         assert.equal(other.success, true)
         assert.deepEqual(other.object, [])
@@ -514,8 +514,7 @@ test('Tree reads preserve UUID scope, awareness, and filtered page counts', asyn
         assert.equal(page.success, true)
         assert.deepEqual(page.object.map(row => row.uuid), ['read-two'])
         assert.deepEqual(page.filter, { ...filter, startingIndex: 0, index: 1, count: 2 })
-        assert.equal(page.awareness.includes('read-two'), true)
-        assert.equal(page.awareness.includes('discard'), false)
+        assert.equal(Object.hasOwn(page, 'awareness'), false)
         assert.equal(calls, 1)
     } finally { await db.trees.close() }
 })

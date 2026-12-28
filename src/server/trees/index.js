@@ -284,7 +284,7 @@ export class Trees {
         this.scheduleHarvest()
     }
 
-    async #executeTree(entry, { operation, uuid, config, request, seeds, seed, logicalSeeds, indexDefinitions, evaluationPayload, sources }) {
+    async #executeTree(entry, { operation, uuid, config, request, seeds, seed, logicalSeeds, indexDefinitions, evaluationPayload }) {
         const tables = entry.trees
         if (operation === 'drop') {
             const tree = tables.get(uuid)
@@ -311,7 +311,7 @@ export class Trees {
             switch (operation) {
                 case 'execute': {
                     tree.indexDefinitions = indexDefinitions
-                    return await tree.execute(request, evaluationPayload, sources)
+                    return await tree.execute(request, evaluationPayload)
                 }
                 case 'retrieve': {
                     const activity = context.operation()
@@ -525,9 +525,9 @@ export class Trees {
             ...(parent === undefined ? {} : { parent: parentUuid }) }
     }
 
-    #run(entry, primary, request, seed = String(request.execute ?? '').split('.')[0], evaluationPayload = request, sources) {
+    #run(entry, primary, request, seed = String(request.execute ?? '').split('.')[0], evaluationPayload = request) {
         const { uuid, seeds: logicalSeeds, indexDefinitions, config } = primary
-        return this.#executeTree(entry, { operation: 'execute', uuid, seed, request, logicalSeeds, config, indexDefinitions, evaluationPayload, sources })
+        return this.#executeTree(entry, { operation: 'execute', uuid, seed, request, logicalSeeds, config, indexDefinitions, evaluationPayload })
     }
 
     #seedPath(entry, target) {
@@ -711,7 +711,7 @@ export class Trees {
         const limit = filter ? filter.limit ?? 50 : 0
         const empty = () => {
             const response = {
-                ...payload, [target]: [], awareness: [], success: true,
+                ...payload, [target]: [], success: true,
                 ...(filter ? { filter: { ...filter, startingIndex: start, index: start, limit, count: 0 } } : {})
             }
             if (operation !== 'read') mutationOutcomes.set(response, [])
@@ -751,9 +751,8 @@ export class Trees {
                 if (!filter && !inputs.length) return empty()
                 let selected = []
                 const evaluating = operation === 'read' && filter?.evaluate !== undefined
-                const sources = evaluating ? new Map() : undefined
                 const results = await Promise.all(primaries.map(id => this.#run(entry, id, { ...payload,
-                    execute: `${target}.read`, filter: { ...filter, key: undefined, ...(evaluating ? { sort: [], group: undefined } : { evaluate: undefined }), startingIndex: 0, index: 0, limit: 0 } }, target, evaluationPayload, sources)))
+                    execute: `${target}.read`, filter: { ...filter, key: undefined, ...(evaluating ? { sort: [], group: undefined } : { evaluate: undefined }), startingIndex: 0, index: 0, limit: 0 } }, target, evaluationPayload)))
                 for (const result of results) {
                     if (!result.success) return result
                     selected.push(...result[target])
@@ -781,13 +780,10 @@ export class Trees {
                         outcomes.push(...(mutationOutcomes.get(result) ?? []))
                         response[target].push(...result[target])
                         if (result.$update) (response.$update ??= []).push(...result.$update)
-                        response.awareness.push(...result.awareness)
                     }
-                    if (operation === 'read') response.awareness.push((sources ? sources.get(leaf) : leaf).uuid)
                 }
                 if (operation !== 'read') mutationOutcomes.set(response, outcomes)
             }
-            if (primaries.length > 1) response.awareness = [...new Set(response.awareness)]
             if (response.success && operation === 'delete') for (const leaf of response[target]) {
                 const child = Object.entries(entry.seeds).find(([, seed]) => seed.parent === target)?.[0]
                 if (child) {

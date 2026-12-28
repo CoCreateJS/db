@@ -3,11 +3,8 @@ import assert from 'node:assert/strict'
 import { createTestTree } from '../test-support/tree.mjs'
 import { MemoryDisk } from '../test-support/memory-disk.mjs'
 import { waitForIndex } from './benchmarks/shared/wait-for-index.mjs'
-import { persistencePath } from '../src/server/persistence/index.js'
 
 const path = { organizationId: 'identity-org', storage: 'test', database: 'app', array: 'items' }
-const sproutUuid = persistencePath({ operation: 'read', kind: 'sprout', organizationId: 'standalone',
-    seeds: { storage: path.storage, database: path.database, array: path.array } })
 const execute = (tree, method, object, extra = {}) => tree.execute({ ...path, execute: `object.${method}`, object, ...extra })
 
 test('UUID is the only generated document identity', async () => {
@@ -18,28 +15,26 @@ test('UUID is the only generated document identity', async () => {
         assert.ok(created.object.every(leaf => /^[a-f0-9]{32}$/.test(leaf.uuid)))
         assert.equal(Object.hasOwn(created.object[0], '_id'), false)
         assert.equal(created.object[1]._id, null)
-        assert.deepEqual(created.awareness, [sproutUuid])
-        assert.notEqual(created.awareness[0], created.object[0].parent)
     } finally { await tree.close(); await persistence.idle() }
 })
 
-test('ordinary updates and deletes select Leaf holders while upserts select the Sprout only when creating', async () => {
+test('ordinary creates, updates, deletes, and upserts preserve resolved Leaf identities', async () => {
     const persistence = new MemoryDisk(), tree = await createTestTree({ persistence })
     try {
         const created = await execute(tree, 'create', { uuid: 'selector-leaf', value: 1 })
-        assert.deepEqual(created.awareness, [sproutUuid])
+        assert.equal(created.object[0].uuid, 'selector-leaf')
 
         const updated = await execute(tree, 'update', { uuid: 'selector-leaf', value: 2 })
-        assert.deepEqual(updated.awareness, ['selector-leaf'])
+        assert.equal(updated.object[0].uuid, 'selector-leaf')
 
         const upserted = await execute(tree, 'update', { uuid: 'selector-upsert', value: 3 }, { upsert: true })
-        assert.deepEqual(upserted.awareness, [sproutUuid])
+        assert.equal(upserted.object[0].uuid, 'selector-upsert')
 
         const upsertUpdated = await execute(tree, 'update', { uuid: 'selector-upsert', value: 4 }, { upsert: true })
-        assert.deepEqual(upsertUpdated.awareness, ['selector-upsert'])
+        assert.equal(upsertUpdated.object[0].uuid, 'selector-upsert')
 
         const deleted = await execute(tree, 'delete', { uuid: 'selector-leaf' })
-        assert.deepEqual(deleted.awareness, ['selector-leaf'])
+        assert.equal(deleted.object[0].uuid, 'selector-leaf')
     } finally { await tree.close(); await persistence.idle() }
 })
 
@@ -77,10 +72,6 @@ test('overlapping UUID upserts resolve to one resident leaf without duplicate id
         assert.equal(read.object.length, 1)
         const [leaf] = read.object
         assert.ok(leaf.parent)
-        for (const result of results) {
-            const expected = result.$update?.length ? result.$update.map(value => value.uuid) : [sproutUuid]
-            assert.deepEqual(result.awareness, expected)
-        }
-        assert.ok(results.every(result => !result.awareness?.includes(leaf.parent)))
+        assert.ok(results.every(result => result.object[0].uuid === leaf.uuid))
     } finally { await tree.close(); await persistence.idle() }
 })
