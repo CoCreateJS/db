@@ -2,6 +2,7 @@ import { dotNotationToObject } from '@cocreate/utils'
 import { init as initializePersistence } from './persistence/index.js'
 import planner from './trees/planner.js'
 import { Trees } from './trees/index.js'
+import { exactAddress } from './persistence/awareness.js'
 import { defaultConfiguration } from './configuration.js'
 import { databaseRuntimes } from './context.js'
 import { copyMutationOutcomes, mutationOutcomes } from './trees/tree/context.js'
@@ -276,7 +277,7 @@ class DB {
         if (typeof this.#server.on !== 'function' || this.#telemetryListener) return
         this.#telemetryListener = message => this.#onTelemetry(message.data)
         this.#server.on('telemetry', this.#telemetryListener)
-        this.#server.on('clientDisconnected', async ({ organizationId, clientId, serverId, workerId }) => {
+        this.#server.on('clientDisconnected', async ({ organizationId, clientId, clusterId, serverId, workerId }) => {
             if (!organizationId || !clientId || !serverId || workerId == null) return
             const result = await this.execute({
                 execute: 'db.object.delete',
@@ -284,7 +285,7 @@ class DB {
                 storage: 'system',
                 database: 'awareness',
                 array: 'clients',
-                filter: { query: { clientId, serverId, workerId }, limit: 0 }
+                filter: { query: { clientId, serverId, workerId, clusterId: clusterId ?? { $exists: false } }, limit: 0 }
             })
             if (!result.success) throw new Error(result.error?.join('; ') || 'Client awareness cleanup failed')
         })
@@ -449,6 +450,46 @@ class DB {
         return this.trees.options.diskFirst
     }
 
+    #registerClientAccess(request, addresses) {
+        const serverId = this.#server.id
+        const workerId = this.#server.workerId
+        const clusterId = this.#server.clusterId
+        if (typeof request.clientId !== 'string' || !request.clientId || serverId == null || workerId == null ||
+            request.serverId != null || request.workerId != null || request.clusterId != null ||
+            addresses.some(address => address.storage === 'system' && address.database === 'awareness')) return
+
+        const holder = {
+            clientId: request.clientId,
+            ...(clusterId == null ? {} : { clusterId }),
+            serverId: String(serverId),
+            workerId
+        }
+        const report = error => {
+            try {
+                const result = typeof this.#server.log === 'function'
+                    ? this.#server.log('error', error.message, { organizationId: request.organizationId })
+                    : console.error(error)
+                result?.catch?.(() => {})
+            } catch {}
+        }
+        void Promise.all(addresses.map(async address => {
+            const identity = {
+                ...exactAddress(address),
+                ...holder,
+                ...(clusterId == null ? { clusterId: { $exists: false } } : {})
+            }
+            const result = await this.execute({
+                execute: 'db.object.update',
+                organizationId: request.organizationId,
+                storage: 'system', database: 'awareness', array: 'clients',
+                filter: { query: identity, limit: 0 },
+                upsert: true,
+                object: { ...address, ...holder }
+            }, { send: false })
+            if (!result?.success) throw new Error(result?.error?.join?.('; ') || 'Client Awareness registration failed')
+        })).catch(report)
+    }
+
     async execute(request, options = {}) {
         const send = options.send ?? shouldSendMutation(request)
         request = { ...request }
@@ -550,10 +591,12 @@ class DB {
                 throw new Error(`Unable to resolve storage and database${target}; provide them explicitly or configure the organization host mapping`)
             }
             if (typeof execute !== 'string' || !execute.startsWith(requestPrefix)) {
-                return outgoing = await this.trees.executeRequest(entry, request)
+                return outgoing = await this.trees.executeRequest(entry, request, request,
+                    (payload, addresses) => this.#registerClientAccess(payload, addresses))
             }
             request.execute = execute.slice(requestPrefix.length)
-            const result = await this.trees.executeRequest(entry, request)
+            const result = await this.trees.executeRequest(entry, request, request,
+                (payload, addresses) => this.#registerClientAccess(payload, addresses))
             return outgoing = copyMutationOutcomes(result, { ...result, execute })
         }
         catch (error) { return outgoing = { ...request, ...(request.execute !== execute && { execute }), success: false, error: [error.message],

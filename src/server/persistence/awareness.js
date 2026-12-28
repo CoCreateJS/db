@@ -4,7 +4,7 @@ const awarenessArray = ({ kind }) => awarenessKinds.includes(kind) ? 'objects' :
 const awarenessAddress = Object.freeze({ storage: 'system', database: 'awareness' })
 const addressKeys = ['storage', 'database', 'array', 'object']
 
-function resourceAddress({ kind, uuid, seeds }) {
+export function resourceAddress({ kind, uuid, seeds }) {
     const address = Object.fromEntries(addressKeys.slice(0, 3)
         .filter(key => seeds?.[key] !== undefined)
         .map(key => [key, seeds[key]]))
@@ -12,7 +12,7 @@ function resourceAddress({ kind, uuid, seeds }) {
     return address
 }
 
-function exactAddress(address) {
+export function exactAddress(address) {
     return Object.fromEntries(addressKeys.map(key => [key,
         Object.hasOwn(address, key) ? address[key] : { $exists: false }
     ]))

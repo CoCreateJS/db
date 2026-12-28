@@ -7,9 +7,26 @@ import { copyMutationOutcomes, mutationOutcomes, treeContexts } from './tree/con
 import { retrieveIdentity, find } from './tree/execute.js'
 import { getEvaluationPaths } from './tree/leaves.js'
 import { resolveValues } from '../../evaluate.js'
+import { resourceAddress } from '../persistence/awareness.js'
 
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 const invalidSeedName = new Set(['__proto__', 'constructor', 'prototype', '$'])
+const clientAddressDimensions = {
+    storage: [],
+    database: ['storage'],
+    array: ['storage', 'database'],
+    object: ['storage', 'database', 'array']
+}
+const clientParentSeed = { database: 'storage', array: 'database', object: 'array' }
+
+function clientAddress(seed, seeds, uuid) {
+    const dimensions = clientAddressDimensions[seed]
+    if (!dimensions) return undefined
+    const scope = Object.fromEntries(dimensions
+        .filter(key => seeds?.[key] !== undefined)
+        .map(key => [key, seeds[key]]))
+    return resourceAddress({ kind: uuid === undefined ? 'sprout' : 'leaf', uuid, seeds: scope })
+}
 
 function normalizeSeeds(input) {
     if (!isRecord(input)) throw new TypeError('seeds must be an ordinary object')
@@ -622,9 +639,9 @@ export class Trees {
         return this.#withOrganization(entry, () => operation(entry))
     }
 
-    executeRequest(entry, payload = {}) {
+    executeRequest(entry, payload = {}, evaluationPayload = payload, onClientAccess) {
         if (payload.filter?.position === undefined || payload.filter.isFilter === false)
-            return this.#acquireOrganization(entry, current => this.#executeRequest(current, payload))
+            return this.#acquireOrganization(entry, current => this.#executeRequest(current, payload, evaluationPayload, onClientAccess))
         return this.#acquireOrganization(entry, async current => {
             const [seed, operation] = String(payload.execute ?? '').split('.')
             try {
@@ -632,7 +649,7 @@ export class Trees {
                 const filter = { ...payload.filter }
                 delete filter.position
                 delete filter.key
-                const response = await this.#executeRequest(current, { ...payload, filter }, payload)
+                const response = await this.#executeRequest(current, { ...payload, filter }, payload, onClientAccess)
                 return copyMutationOutcomes(response, positionResponse(response, seed, payload.filter, position))
             } catch (error) { return { ...payload, success: false, error: [error.message] } }
         })
@@ -650,7 +667,44 @@ export class Trees {
         return response
     }
 
-    async #executeRequest(entry, payload, evaluationPayload = payload) {
+    #notifyClientAccess(callback, payload, target, operation, primaries, response, originalPayload = payload) {
+        if (typeof callback !== 'function' || !response?.success || originalPayload.filter?.position !== undefined) return
+        const addresses = new Map()
+        const addAddress = address => {
+            if (address) addresses.set(JSON.stringify(address), address)
+        }
+        const primaryFor = leaf => primaries.find(primary => primary.parentUuid === leaf?.parent) ?? primaries[0]
+        const addLeaf = leaf => {
+            const primary = primaryFor(leaf)
+            if (!primary || leaf?.uuid === undefined) return
+            addAddress(clientAddress(target, primary.seeds, leaf.uuid))
+            const parentSeed = clientParentSeed[target]
+            if (parentSeed && leaf.parent !== undefined)
+                addAddress(clientAddress(parentSeed, primary.seeds, leaf.parent))
+        }
+
+        if (operation === 'read') {
+            for (const leaf of response[target] ?? []) addLeaf(leaf)
+        } else {
+            const outcomes = mutationOutcomes.get(response) ?? []
+            outcomes.forEach((outcome, index) => {
+                if (outcome.operation === 'create' || outcome.operation === 'upsert-create') {
+                    const leaf = outcome.record ?? response[target]?.[index]
+                    const primary = primaryFor(leaf)
+                    if (primary) addAddress(clientAddress(target, primary.seeds))
+                } else {
+                    const leaf = outcome.record ?? response[target]?.[index] ?? outcome.mutation
+                    if (leaf?.uuid !== undefined) {
+                        const primary = primaryFor(leaf)
+                        if (primary) addAddress(clientAddress(target, primary.seeds, leaf.uuid))
+                    }
+                }
+            })
+        }
+        if (addresses.size) callback(payload, [...addresses.values()])
+    }
+
+    async #executeRequest(entry, payload, evaluationPayload = payload, onClientAccess) {
         const [target, operation] = String(payload.execute ?? '').split('.')
         const filter = payload.filter?.isFilter === false ? undefined : payload.filter
         const start = filter?.startingIndex ?? filter?.index ?? 0
@@ -675,8 +729,11 @@ export class Trees {
             const create = operation === 'create' || payload.upsert === true
             const primaries = await this.#findPrimaries(entry, payload, target, create, evaluationPayload)
             if (!primaries.length) return empty()
-            if (operation === 'read' && !payload.upsert && primaries.length === 1)
-                return await finishRead(await this.#run(entry, primaries[0], readPayload, target, evaluationPayload))
+            if (operation === 'read' && !payload.upsert && primaries.length === 1) {
+                const response = await this.#run(entry, primaries[0], readPayload, target, evaluationPayload)
+                this.#notifyClientAccess(onClientAccess, payload, target, operation, primaries, response, evaluationPayload)
+                return await finishRead(response)
+            }
             const inputs = payload[target] === undefined ? [] : Array.isArray(payload[target]) ? payload[target] : [payload[target]]
             let response
             if (primaries.length === 1) {
@@ -740,6 +797,7 @@ export class Trees {
                     await this.#executeTree(entry, { operation: 'drop', uuid: config.uuid })
                 }
             }
+            this.#notifyClientAccess(onClientAccess, payload, target, operation, primaries, response, evaluationPayload)
             return operation === 'read' ? await finishRead(response) : response
         } catch (error) { return { ...payload, success: false, error: [error.message] } }
     }
