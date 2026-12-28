@@ -192,7 +192,7 @@ export default async function execute(request = {}, payload = request, readSourc
             for (const leaf of await tree.createLeaves(seed, values, origin)) {
                 output.push(leaf)
                 outcomes.push({ operation: 'create', record: leaf })
-                awareness.add(leaf.parent ?? this.uuid)
+                awareness.add(this.uuid)
             }
             return result(true)
         }
@@ -308,8 +308,7 @@ export default async function execute(request = {}, payload = request, readSourc
                 }
             }
             if (operation === 'read') addAwareness(leaf, awareness, true)
-            else awareness.add(isAwarenessObjectsRequest(request) || (operation === 'update' && request.upsert === true)
-                ? leaf.parent ?? this.uuid : leaf.uuid)
+            else awareness.add(isAwarenessObjectsRequest(request) ? this.uuid : leaf.uuid)
             returned++
             if (returned >= limit) stopped = true
         }
@@ -364,7 +363,7 @@ export default async function execute(request = {}, payload = request, readSourc
                 const created = await tree.createLeaf(seed, candidate, origin)
                 output.push(created)
                 outcomes.push({ operation: 'upsert-create', record: created })
-                awareness.add(created.parent ?? this.uuid)
+                awareness.add(this.uuid)
             }
         } else if (operation === 'update' && matched === 0 && !filter) {
             throw new Error(refs.length ? `${seed} not found` : `${seed}.update requires identity or filter`)

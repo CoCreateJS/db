@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import DB from '../src/server/index.js'
 import { dbAwareness, initAwareness } from '../src/server/persistence/awareness.js'
+import { persistencePath } from '../src/server/persistence/index.js'
 import { encode } from '@cocreate/coson'
 
 test('Persistence idle observes awareness work spawned by final local persistence writes', async () => {
@@ -163,6 +164,8 @@ test('Awareness object Leaf CRUD propagates through its containing Sprout', asyn
     server.id = 'awareness-broadcast-server'
     server.workerId = 1
     server.organizationId = 'awareness-broadcast-org'
+    const awarenessSprout = persistencePath({ operation: 'read', kind: 'sprout',
+        organizationId: server.organizationId, seeds: { storage: 'system', database: 'awareness', array: 'objects' } })
     server.send = async payload => { sent.push(payload) }
     let db
     try {
@@ -178,6 +181,10 @@ test('Awareness object Leaf CRUD propagates through its containing Sprout', asyn
             array: 'objects', execute: 'object.delete', object: { uuid: 'awareness-prepare' } })
         assert.equal(cleanup.success, true, cleanup.error?.join('; '))
         await db.persistence?.idle()
+        const holders = await db.execute({ organizationId: server.organizationId, storage: 'system', database: 'awareness',
+            array: 'objects', execute: 'db.object.read', filter: { query: { resourceId: awarenessSprout, kind: 'sprout' }, limit: 0 } })
+        assert.equal(holders.success, true, holders.error?.join('; '))
+        assert.ok(holders.object.some(holder => holder.resourceId === awarenessSprout))
         server.send = send
         const result = await db.execute({
             organizationId: server.organizationId, storage: 'test', database: 'app', array: 'items',
@@ -190,11 +197,11 @@ test('Awareness object Leaf CRUD propagates through its containing Sprout', asyn
         assert.ok(outgoing)
         assert.equal(outgoing.organizationId, server.organizationId)
         assert.deepEqual([outgoing.cluster, outgoing.server, outgoing.worker], [undefined, undefined, undefined])
-        assert.deepEqual(outgoing.awareness, [outgoing.object[0].parent])
+        assert.deepEqual(outgoing.awareness, [awarenessSprout])
         const assertPlainReplay = replay => {
             assert.ok(replay)
             assert.deepEqual([replay.cluster, replay.server, replay.worker], [undefined, undefined, undefined])
-            assert.deepEqual(replay.awareness, [outgoing.object[0].parent])
+            assert.deepEqual(replay.awareness, [awarenessSprout])
             for (const record of [...(replay.object ?? []), ...(replay.$update ?? [])]) {
                 assert.equal(Object.getOwnPropertySymbols(record).some(symbol =>
                     Object.getOwnPropertyDescriptor(record, symbol)?.enumerable), false)
