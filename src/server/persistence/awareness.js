@@ -2,6 +2,21 @@ const awarenessKinds = ['sprout', 'leaf']
 const awarenessArray = ({ kind }) => awarenessKinds.includes(kind) ? 'objects' : undefined
 
 const awarenessAddress = Object.freeze({ storage: 'system', database: 'awareness' })
+const addressKeys = ['storage', 'database', 'array', 'object']
+
+function resourceAddress({ kind, uuid, seeds }) {
+    const address = Object.fromEntries(addressKeys.slice(0, 3)
+        .filter(key => seeds?.[key] !== undefined)
+        .map(key => [key, seeds[key]]))
+    if (kind === 'leaf') address.object = uuid
+    return address
+}
+
+function exactAddress(address) {
+    return Object.fromEntries(addressKeys.map(key => [key,
+        Object.hasOwn(address, key) ? address[key] : { $exists: false }
+    ]))
+}
 
 function isAwarenessResource({ seeds }) {
     return seeds?.storage === awarenessAddress.storage &&
@@ -27,7 +42,8 @@ export async function dbAwareness(execute, server, request) {
     if (isSharedHierarchyRead(request) || (isAwarenessResource(request) && !isAwarenessSprout(request))) return
     const serverId = String(server.id)
     const workerId = server.workerId ?? 0
-    const query = { resourceId: uuid, seed, kind, serverId, workerId }
+    const address = resourceAddress(request)
+    const query = { ...exactAddress(address), serverId, workerId }
     const result = await execute({
         execute: operation === 'delete' ? 'db.object.delete' : 'db.object.update',
         organizationId, ...awarenessAddress,
@@ -36,7 +52,8 @@ export async function dbAwareness(execute, server, request) {
         ...(operation === 'delete' ? {} : {
             awaitIndex: true,
             upsert: true,
-            object: { ...query, path, ...(server.clusterId == null ? {} : { clusterId: server.clusterId }) }
+            object: { ...address, serverId, workerId, resourceId: uuid, seed, kind, path,
+                ...(server.clusterId == null ? {} : { clusterId: server.clusterId }) }
         })
     })
     if (!result?.success) throw new Error(result?.error?.join?.(', ') || 'Awareness CRUD failed')
