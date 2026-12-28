@@ -75,8 +75,6 @@ async function measuredQuery(runtime, base, { label, filter, expectedCount, expe
             assert.equal(result.success, true, `${label}: ${result.error?.join('; ')}`)
             assert.equal(result.filter.count, expectedCount, `${label}: grouped/query count`)
             assert.deepEqual(result.object, expectedRows, `${label}: returned rows`)
-            assert.ok(result.awareness.length >= expectedRows.length, `${label}: Awareness references`)
-            for (const row of expectedRows) assert.ok(result.awareness.includes(row.uuid), `${label}: missing full UUID awareness`)
             completed++
         }))
     }

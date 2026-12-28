@@ -6,7 +6,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import DB from '../src/server/index.js'
 import { dbAwareness, initAwareness } from '../src/server/persistence/awareness.js'
-import { persistencePath } from '../src/server/persistence/index.js'
 import { encode } from '@cocreate/coson'
 
 test('Persistence idle observes awareness work spawned by final local persistence writes', async () => {
@@ -99,8 +98,13 @@ test('Awareness registers its Sprout while suppressing Awareness Leaves and shar
         seed: 'objects', uuid: 'awareness-objects-sprout', seeds: systemSeeds })
     assert.equal(await awareness.idle(), false)
     assert.equal(registered.length, 1)
-    assert.equal(registered[0].object.resourceId, 'awareness-objects-sprout')
-    assert.equal(registered[0].object.kind, 'sprout')
+    assert.deepEqual(registered[0].object, {
+        storage: 'system', database: 'awareness', array: 'objects', serverId: 'test-server'
+    })
+    assert.deepEqual(registered[0].filter.query, {
+        storage: 'system', database: 'awareness', array: 'objects', object: { $exists: false },
+        serverId: 'test-server', clusterId: { $exists: false }, workerId: { $exists: false }
+    })
     assert.equal(registered[0].organizationId, 'test-org')
 })
 
@@ -108,6 +112,7 @@ test('Awareness Sprout registration keeps its UUID across repeated acquisition',
     const directory = await mkdtemp(join(tmpdir(), 'cocreate-awareness-sprout-'))
     const server = new EventEmitter()
     server.id = 'awareness-sprout-server'
+    server.workerId = 0
     server.organizationId = 'awareness-sprout-org'
     let db
     try {
@@ -120,8 +125,8 @@ test('Awareness Sprout registration keeps its UUID across repeated acquisition',
         await db.persistence?.idle()
         const query = () => db.execute({ execute: 'db.object.read', organizationId: server.organizationId,
             storage: 'system', database: 'awareness', array: 'objects',
-            filter: { query: { resourceId: request.uuid, seed: request.seed, kind: request.kind,
-                serverId: server.id, workerId: 0 }, limit: 0 } })
+            filter: { query: { storage: 'system', database: 'awareness', array: 'objects',
+                object: { $exists: false }, serverId: server.id, clusterId: { $exists: false }, workerId: 0 }, limit: 0 } })
         const first = await query()
         assert.equal(first.success, true, first.error?.join('; '))
         assert.equal(first.object.length, 1)
@@ -149,12 +154,14 @@ test('Root directory persistence writes do not create Awareness records', async 
     assert.equal(attempts, 0)
 })
 
-test('Awareness assigns the primary process worker zero when no worker ID is set', async () => {
+test('Awareness preserves an absent worker identity separately from worker zero', async () => {
     let request
     await dbAwareness(async value => { request = value; return { success: true } }, { id: 'primary-server' }, {
-        operation: 'write', kind: 'leaf', organizationId: 'test-org', seed: 'tree', uuid: 'leaf'
+        operation: 'write', kind: 'leaf', organizationId: 'test-org', seed: 'tree', uuid: 'leaf',
+        seeds: { storage: 'dev', database: 'app', array: 'items' }
     })
-    assert.equal(request.object.workerId, 0)
+    assert.equal(Object.hasOwn(request.object, 'workerId'), false)
+    assert.equal(request.filter.query.workerId.$exists, false)
 })
 
 test('Awareness object Leaf CRUD propagates through its containing Sprout', async () => {
@@ -164,8 +171,6 @@ test('Awareness object Leaf CRUD propagates through its containing Sprout', asyn
     server.id = 'awareness-broadcast-server'
     server.workerId = 1
     server.organizationId = 'awareness-broadcast-org'
-    const awarenessSprout = persistencePath({ operation: 'read', kind: 'sprout',
-        organizationId: server.organizationId, seeds: { storage: 'system', database: 'awareness', array: 'objects' } })
     server.send = async payload => { sent.push(payload) }
     let db
     try {
@@ -182,9 +187,12 @@ test('Awareness object Leaf CRUD propagates through its containing Sprout', asyn
         assert.equal(cleanup.success, true, cleanup.error?.join('; '))
         await db.persistence?.idle()
         const holders = await db.execute({ organizationId: server.organizationId, storage: 'system', database: 'awareness',
-            array: 'objects', execute: 'db.object.read', filter: { query: { resourceId: awarenessSprout, kind: 'sprout' }, limit: 0 } })
+            array: 'objects', execute: 'db.object.read', filter: { query: { storage: 'system', database: 'awareness',
+                array: 'objects', object: { $exists: false }, serverId: server.id,
+                clusterId: { $exists: false }, workerId: server.workerId }, limit: 0 } })
         assert.equal(holders.success, true, holders.error?.join('; '))
-        assert.ok(holders.object.some(holder => holder.resourceId === awarenessSprout))
+        assert.ok(holders.object.some(holder => holder.storage === 'system' && holder.database === 'awareness' &&
+            holder.array === 'objects' && !Object.hasOwn(holder, 'object') && holder.workerId === server.workerId))
         server.send = send
         const result = await db.execute({
             organizationId: server.organizationId, storage: 'test', database: 'app', array: 'items',
@@ -214,7 +222,7 @@ test('Awareness object Leaf CRUD propagates through its containing Sprout', asyn
         const beforeUpdate = sent.length
         const changed = await db.execute({ organizationId: server.organizationId, storage: 'system', database: 'awareness',
             array: 'objects', execute: 'db.object.update', uuid: 'awareness-change-request',
-            object: { uuid: registrationUuid, path: '/changed' } })
+            object: { uuid: registrationUuid, note: 'changed' } })
         assert.equal(changed.success, true, changed.error?.join('; '))
         await db.persistence?.idle()
         const updateReplay = sent.slice(beforeUpdate).find(payload => payload.execute === 'db.object.update' &&
@@ -227,7 +235,7 @@ test('Awareness object Leaf CRUD propagates through its containing Sprout', asyn
         const beforeUnchanged = sent.length
         const unchanged = await db.execute({ organizationId: server.organizationId, storage: 'system', database: 'awareness',
             array: 'objects', execute: 'db.object.update', uuid: 'awareness-unchanged-request',
-            object: { uuid: registrationUuid, path: '/changed' } })
+            object: { uuid: registrationUuid, note: 'changed' } })
         assert.equal(unchanged.success, true, unchanged.error?.join('; '))
         assert.equal(sent.length, beforeUnchanged)
 
@@ -249,14 +257,23 @@ test('Awareness object Leaf CRUD propagates through its containing Sprout', asyn
 
 test('Awareness registers and retrieves Sprout and Leaf resources through objects', async () => {
     const registered = []
+    const discoveries = []
+    const acquisitions = []
     const awarenessExecute = async request => {
         registered.push(request)
         return { success: true, object: [{ serverId: 'peer', workerId: 3, clusterId: 'cluster' }] }
     }
-    const server = { id: 'local', host: 'local.example', send: async request => ({ success: true, data: JSON.stringify(request) }) }
+    const server = { id: 'local', workerId: 0, host: 'local.example',
+        send: async request => { acquisitions.push(request); return { success: true, data: JSON.stringify(request) } } }
+    server.send.getAwareness = async payload => {
+        discoveries.push(payload)
+        return [{ serverId: 'peer', workerId: 3, clusterId: 'cluster' }]
+    }
     const awareness = initAwareness({ server, awarenessExecute })
     for (const kind of ['sprout', 'leaf']) {
-        const request = { operation: 'write', kind, organizationId: 'org', seed: 'tree', uuid: `${kind}-uuid`, path: '/db' }
+        const scope = { storage: 'dev', database: 'app', array: 'items' }
+        const request = { operation: 'write', kind, organizationId: 'org', seed: 'tree', uuid: `${kind}-uuid`,
+            path: '/db', seeds: scope }
         const result = await dbAwareness(awarenessExecute, server, request)
         assert.equal(result.success, true)
         const registration = registered.at(-1)
@@ -265,15 +282,19 @@ test('Awareness registers and retrieves Sprout and Leaf resources through object
         assert.equal(registration.cluster, undefined)
         assert.equal(registration.server, undefined)
         assert.equal(registration.worker, undefined)
+        const address = { ...scope, ...(kind === 'leaf' ? { object: `${kind}-uuid` } : {}) }
         assert.deepEqual(registration.filter.query, {
-            resourceId: `${kind}-uuid`, seed: 'tree', kind, serverId: 'local', workerId: 0
+            ...address,
+            ...(kind === 'sprout' ? { object: { $exists: false } } : {}),
+            serverId: 'local', clusterId: { $exists: false }, workerId: 0
         })
 
         const value = await awareness.acquire({ ...request, operation: 'read' })
-        const discovery = registered.at(-1)
-        assert.equal(discovery.array.name, 'objects')
-        assert.equal(discovery.organizationId, 'org')
-        assert.deepEqual(discovery.filter.query, { seed: 'tree', resourceId: `${kind}-uuid`, kind })
+        assert.deepEqual(discoveries.at(-1), { organizationId: 'org', ...address })
+        assert.deepEqual(acquisitions.at(-1), {
+            execute: 'db.persistence.read', organizationId: 'org', kind, seed: 'tree', uuid: `${kind}-uuid`,
+            seeds: scope, path: '/db', localOnly: true, server: 'peer', cluster: 'cluster', worker: 3
+        })
         const remote = JSON.parse(value)
         assert.equal(remote.kind, kind)
         assert.equal(remote.server, 'peer')
@@ -291,14 +312,19 @@ test('only Sprout and Leaf persistence resources generate Awareness registration
     for (const kind of ['sprout', 'leaf']) {
         for (const operation of ['write', 'read', 'delete']) {
             const result = await dbAwareness(awarenessExecute, server, {
-                operation, kind, organizationId: 'org', seed: 'tree', uuid: `${kind}-${operation}`
+                operation, kind, organizationId: 'org', seed: 'tree', uuid: `${kind}-${operation}`,
+                seeds: { storage: 'dev', database: 'app', array: 'items' }
             })
             assert.equal(result.success, true)
             assert.equal(registered.at(-1).array.name, 'objects')
             assert.equal(registered.at(-1).organizationId, 'org')
             assert.deepEqual(registered.at(-1).filter.query, {
-                resourceId: `${kind}-${operation}`, seed: 'tree', kind, serverId: 'local-server', workerId: 0
+                storage: 'dev', database: 'app', array: 'items',
+                ...(kind === 'leaf' ? { object: `${kind}-${operation}` } : { object: { $exists: false } }),
+                serverId: 'local-server', clusterId: { $exists: false }, workerId: { $exists: false }
             })
+            for (const key of ['resourceId', 'seed', 'kind', 'path'])
+                assert.equal(Object.hasOwn(registered.at(-1).object ?? {}, key), false)
             assert.equal(registered.at(-1).execute, operation === 'delete' ? 'db.object.delete' : 'db.object.update')
         }
     }
