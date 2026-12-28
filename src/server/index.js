@@ -1,5 +1,6 @@
 import { dotNotationToObject } from '@cocreate/utils'
 import { init as initializePersistence } from './persistence/index.js'
+import { getAwareness as queryAwareness } from './persistence/awareness.js'
 import planner from './trees/planner.js'
 import { Trees } from './trees/index.js'
 import { defaultConfiguration } from './configuration.js'
@@ -569,6 +570,10 @@ class DB {
                 } else await this.#server.send(outgoing)
             }
         }
+    }
+
+    async getAwareness(payload) {
+        return queryAwareness(request => this.execute(request, { send: false }), payload)
     }
 
     // Internal diagnostics only; CRUD never waits for filesystem materialization.
