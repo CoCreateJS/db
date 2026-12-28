@@ -482,6 +482,7 @@ class DB {
                 storage: 'system', database: 'awareness', array: 'clients',
                 filter: { query: identity, limit: 0 },
                 upsert: true,
+                awaitIndex: true,
                 object: { ...address, ...holder }
             }, { send: false })
             if (!result?.success) throw new Error(result?.error?.join?.('; ') || 'Client Awareness registration failed')
