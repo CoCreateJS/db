@@ -136,15 +136,23 @@ function isSharedHierarchyRead({ operation, seeds }) {
 
 export async function dbAwareness(execute, server, request) {
     if (typeof execute !== 'function' || server?.id == null || !request.organizationId) return
-    const { operation, kind, uuid, seed, organizationId, path } = request
+    const { operation, organizationId } = request
     if (!['read', 'write', 'delete'].includes(operation)) return
     const array = awarenessArray(request)
     if (!array) return
     if (isSharedHierarchyRead(request) || (isAwarenessResource(request) && !isAwarenessSprout(request))) return
-    const serverId = String(server.id)
-    const workerId = server.workerId ?? 0
     const address = resourceAddress(request)
-    const query = { ...exactAddress(address), serverId, workerId }
+    const holder = {
+        serverId: String(server.id),
+        ...(server.clusterId == null ? {} : { clusterId: server.clusterId }),
+        ...(server.workerId == null ? {} : { workerId: server.workerId })
+    }
+    const query = {
+        ...exactAddress(address),
+        serverId: holder.serverId,
+        clusterId: holder.clusterId ?? { $exists: false },
+        workerId: holder.workerId ?? { $exists: false }
+    }
     const result = await execute({
         execute: operation === 'delete' ? 'db.object.delete' : 'db.object.update',
         organizationId, ...awarenessAddress,
@@ -153,8 +161,7 @@ export async function dbAwareness(execute, server, request) {
         ...(operation === 'delete' ? {} : {
             awaitIndex: true,
             upsert: true,
-            object: { ...address, serverId, workerId, resourceId: uuid, seed, kind, path,
-                ...(server.clusterId == null ? {} : { clusterId: server.clusterId }) }
+            object: { ...address, ...holder }
         })
     })
     if (!result?.success) throw new Error(result?.error?.join?.(', ') || 'Awareness CRUD failed')
@@ -212,7 +219,9 @@ export function initAwareness(options) {
         if ((isAwarenessResource(request) && !isAwarenessSprout(request)) || isSharedHierarchyRead(request)) return
         const key = isAwarenessSprout(request) && JSON.stringify([
             request.organizationId, request.seed, request.uuid,
-            awarenessContext.awarenessServer?.id, awarenessContext.awarenessServer?.workerId ?? 0
+            awarenessContext.awarenessServer?.id,
+            awarenessContext.awarenessServer?.clusterId ?? null,
+            awarenessContext.awarenessServer?.workerId ?? null
         ])
         if (key && (registering.has(key) || registered.has(key))) return
         if (key) registering.add(key)
