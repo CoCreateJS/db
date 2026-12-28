@@ -565,7 +565,7 @@ test('client CRUD subscriptions follow projected, grouped, upserted, and resolve
     }
 })
 
-test('client registration eligibility and partial mutation outcomes use the successful overall response', async () => {
+test('client registration follows accepted mutation outcomes in partially unsuccessful batches', async () => {
     const sent = []
     const server = new EventEmitter()
     Object.assign(server, { id: 'client-eligibility-server', workerId: 0,
@@ -600,10 +600,26 @@ test('client registration eligibility and partial mutation outcomes use the succ
             { uuid: 'partial-client-b', $update: { $set: { uuid: 'forbidden' } } }
         ] })
         assert.equal(partial.success, false)
-        assert.equal(calls.length, 0)
+        assert.equal(Object.hasOwn(partial, 'awareness'), false)
+        await settleClientRegistrations(calls)
+        assert.equal(calls.length, 1)
+        assert.deepEqual(calls[0].request.object, {
+            storage: 'dev', database: 'app', array: 'items', object: 'partial-client-a',
+            clientId: 'browser-client', serverId: server.id, workerId: 0
+        })
+        assert.equal(calls[0].request.upsert, true)
+        assert.equal(calls[0].request.awaitIndex, true)
+        assert.deepEqual(calls[0].options, { send: false })
         const dispatched = sent.slice(beforePartial).find(payload => payload.execute === 'db.object.update')
         assert.ok(dispatched)
         assert.deepEqual(dispatched.$update.map(record => record.uuid), ['partial-client-a'])
+
+        const beforeRejected = calls.length
+        const rejected = await db.execute({ ...scope, clientId: 'browser-client', execute: 'db.object.update',
+            object: { uuid: 'partial-client-b', $update: { $set: { uuid: 'still-forbidden' } } } })
+        assert.equal(rejected.success, false)
+        await settleClientRegistrations(calls, beforeRejected)
+        assert.equal(calls.length, beforeRejected)
     } finally {
         await db.trees.close()
     }

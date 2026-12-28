@@ -668,7 +668,9 @@ export class Trees {
     }
 
     #notifyClientAccess(callback, payload, target, operation, primaries, response, originalPayload = payload) {
-        if (typeof callback !== 'function' || !response?.success || originalPayload.filter?.position !== undefined) return
+        const outcomes = operation === 'read' ? undefined : mutationOutcomes.get(response) ?? []
+        if (typeof callback !== 'function' || originalPayload.filter?.position !== undefined ||
+            (operation === 'read' ? !response?.success : !response?.success && !outcomes.length)) return
         const addresses = new Map()
         const addAddress = address => {
             if (address) addresses.set(JSON.stringify(address), address)
@@ -686,7 +688,6 @@ export class Trees {
         if (operation === 'read') {
             for (const leaf of response[target] ?? []) addLeaf(leaf)
         } else {
-            const outcomes = mutationOutcomes.get(response) ?? []
             outcomes.forEach((outcome, index) => {
                 if (outcome.operation === 'create' || outcome.operation === 'upsert-create') {
                     const leaf = outcome.record ?? response[target]?.[index]
