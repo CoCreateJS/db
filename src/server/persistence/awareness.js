@@ -34,6 +34,7 @@ export async function dbAwareness(execute, server, request) {
         array: { name: array },
         filter: { query, limit: 0 },
         ...(operation === 'delete' ? {} : {
+            awaitIndex: true,
             upsert: true,
             object: { ...query, path, ...(server.clusterId == null ? {} : { clusterId: server.clusterId }) }
         })
