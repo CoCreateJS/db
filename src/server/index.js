@@ -36,6 +36,7 @@ function resolvedMutationPayloads(response, outcomes = []) {
     }
     return batches.map(({ operation, records }) => {
         const payload = { ...response, execute: `${requestPrefix}${target}.${operation}`, broadcastSender: false }
+        delete payload.request
         delete payload.filter
         delete payload.upsert
         if (operation === 'update') {
