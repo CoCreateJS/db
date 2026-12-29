@@ -3,6 +3,7 @@ const awarenessArray = ({ kind }) => awarenessKinds.includes(kind) ? 'objects' :
 
 const awarenessAddress = Object.freeze({ storage: 'system', database: 'awareness' })
 const addressKeys = ['storage', 'database', 'array', 'object']
+const participantKeys = ['clusterId', 'serverId', 'workerId', 'clientId']
 
 export function resourceAddress({ kind, uuid, seeds }) {
     const address = Object.fromEntries(addressKeys.slice(0, 3)
@@ -16,6 +17,37 @@ export function exactAddress(address) {
     return Object.fromEntries(addressKeys.map(key => [key,
         Object.hasOwn(address, key) ? address[key] : { $exists: false }
     ]))
+}
+
+function exactParticipant(participant) {
+    return Object.fromEntries(participantKeys.map(key => [key,
+        Object.hasOwn(participant, key) ? participant[key] : { $exists: false }
+    ]))
+}
+
+export async function registerAwareness(execute, {
+    organizationId, address, participant, operation = 'upsert'
+}, { send, separator = ', ', errorMessage = 'Awareness CRUD failed' } = {}) {
+    if (typeof execute !== 'function' || !organizationId) return
+    if (!['upsert', 'delete'].includes(operation)) throw new Error(`Unsupported Awareness operation: ${operation}`)
+    const resourceAddress = address ?? {}
+    const query = {
+        ...(address === undefined ? {} : exactAddress(resourceAddress)),
+        ...exactParticipant(participant)
+    }
+    const result = await execute({
+        execute: operation === 'delete' ? 'db.object.delete' : 'db.object.update',
+        organizationId, ...awarenessAddress,
+        array: 'objects',
+        filter: { query, limit: 0 },
+        ...(operation === 'delete' ? {} : {
+            awaitIndex: true,
+            upsert: true,
+            object: { ...resourceAddress, ...participant }
+        })
+    }, send === undefined ? undefined : { send })
+    if (!result?.success) throw new Error(result?.error?.join?.(separator) || errorMessage)
+    return result
 }
 
 function isAwarenessResource({ seeds }) {
@@ -41,30 +73,15 @@ export async function dbAwareness(execute, server, request) {
     if (!array) return
     if (isSharedHierarchyRead(request) || (isAwarenessResource(request) && !isAwarenessSprout(request))) return
     const address = resourceAddress(request)
-    const holder = {
+    const participant = {
         serverId: String(server.id),
         ...(server.clusterId == null ? {} : { clusterId: server.clusterId }),
         ...(server.workerId == null ? {} : { workerId: server.workerId })
     }
-    const query = {
-        ...exactAddress(address),
-        serverId: holder.serverId,
-        clusterId: holder.clusterId ?? { $exists: false },
-        workerId: holder.workerId ?? { $exists: false }
-    }
-    const result = await execute({
-        execute: operation === 'delete' ? 'db.object.delete' : 'db.object.update',
-        organizationId, ...awarenessAddress,
-        array: { name: array },
-        filter: { query, limit: 0 },
-        ...(operation === 'delete' ? {} : {
-            awaitIndex: true,
-            upsert: true,
-            object: { ...address, ...holder }
-        })
+    return registerAwareness(execute, {
+        organizationId, address, participant,
+        operation: operation === 'delete' ? 'delete' : 'upsert'
     })
-    if (!result?.success) throw new Error(result?.error?.join?.(', ') || 'Awareness CRUD failed')
-    return result
 }
 
 // Discover peers through ordinary CRUD without resolving a separate identity registry.

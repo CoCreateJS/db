@@ -2,7 +2,7 @@ import { dotNotationToObject } from '@cocreate/utils'
 import { init as initializePersistence } from './persistence/index.js'
 import planner from './trees/planner.js'
 import { Trees } from './trees/index.js'
-import { exactAddress } from './persistence/awareness.js'
+import { registerAwareness } from './persistence/awareness.js'
 import { defaultConfiguration } from './configuration.js'
 import { databaseRuntimes } from './context.js'
 import { copyMutationOutcomes, mutationOutcomes } from './trees/tree/context.js'
@@ -277,15 +277,12 @@ class DB {
         this.#server.on('telemetry', this.#telemetryListener)
         this.#server.on('clientDisconnected', async ({ organizationId, clientId, clusterId, serverId, workerId }) => {
             if (!organizationId || !clientId || !serverId || workerId == null) return
-            const result = await this.execute({
-                execute: 'db.object.delete',
+            await registerAwareness((request, options) => this.execute(request, options), {
                 organizationId,
-                storage: 'system',
-                database: 'awareness',
-                array: 'clients',
-                filter: { query: { clientId, serverId, workerId, clusterId: clusterId ?? { $exists: false } }, limit: 0 }
-            })
-            if (!result.success) throw new Error(result.error?.join('; ') || 'Client awareness cleanup failed')
+                participant: { clientId, serverId: String(serverId), workerId,
+                    ...(clusterId == null ? {} : { clusterId }) },
+                operation: 'delete'
+            }, { separator: '; ', errorMessage: 'Client awareness cleanup failed' })
         })
     }
 
@@ -470,23 +467,11 @@ class DB {
                 result?.catch?.(() => {})
             } catch {}
         }
-        void Promise.all(addresses.map(async address => {
-            const identity = {
-                ...exactAddress(address),
-                ...holder,
-                ...(clusterId == null ? { clusterId: { $exists: false } } : {})
-            }
-            const result = await this.execute({
-                execute: 'db.object.update',
-                organizationId: request.organizationId,
-                storage: 'system', database: 'awareness', array: 'clients',
-                filter: { query: identity, limit: 0 },
-                upsert: true,
-                awaitIndex: true,
-                object: { ...address, ...holder }
-            }, { send: false })
-            if (!result?.success) throw new Error(result?.error?.join?.('; ') || 'Client Awareness registration failed')
-        })).catch(report)
+        void Promise.all(addresses.map(address => registerAwareness(
+            (payload, options) => this.execute(payload, options),
+            { organizationId: request.organizationId, address, participant: holder },
+            { send: false, separator: '; ', errorMessage: 'Client Awareness registration failed' }
+        ))).catch(report)
     }
 
     async execute(request, options = {}) {

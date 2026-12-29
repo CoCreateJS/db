@@ -15,7 +15,8 @@ function observeClientRegistrations(db) {
     const calls = []
     runtime.execute = (request, options) => {
         const result = execute(request, options)
-        if (request.storage === 'system' && request.database === 'awareness' && request.array === 'clients')
+        if (request.storage === 'system' && request.database === 'awareness' && request.array === 'objects' &&
+            (request.object?.clientId !== undefined || request.filter?.query?.clientId !== undefined))
             calls.push({ request: structuredClone(request), options, result })
         return result
     }
@@ -38,7 +39,7 @@ const exactClientQuery = (address, holder) => ({
 })
 
 const readClientRegistrations = (db, organizationId, query) => db.execute({
-    execute: 'db.object.read', organizationId, storage: 'system', database: 'awareness', array: 'clients',
+    execute: 'db.object.read', organizationId, storage: 'system', database: 'awareness', array: 'objects',
     filter: { query, limit: 0 }
 }, { send: false })
 
@@ -137,7 +138,8 @@ test('Awareness registers its Sprout while suppressing Awareness Leaves and shar
     })
     assert.deepEqual(registered[0].filter.query, {
         storage: 'system', database: 'awareness', array: 'objects', object: { $exists: false },
-        serverId: 'test-server', clusterId: { $exists: false }, workerId: { $exists: false }
+        serverId: 'test-server', clusterId: { $exists: false }, workerId: { $exists: false },
+        clientId: { $exists: false }
     })
     assert.equal(registered[0].organizationId, 'test-org')
 })
@@ -311,7 +313,7 @@ test('Awareness registers and retrieves Sprout and Leaf resources through object
         const result = await dbAwareness(awarenessExecute, server, request)
         assert.equal(result.success, true)
         const registration = registered.at(-1)
-        assert.equal(registration.array.name, 'objects')
+        assert.equal(registration.array, 'objects')
         assert.equal(registration.organizationId, 'org')
         assert.equal(registration.cluster, undefined)
         assert.equal(registration.server, undefined)
@@ -320,7 +322,8 @@ test('Awareness registers and retrieves Sprout and Leaf resources through object
         assert.deepEqual(registration.filter.query, {
             ...address,
             ...(kind === 'sprout' ? { object: { $exists: false } } : {}),
-            serverId: 'local', clusterId: { $exists: false }, workerId: 0
+            serverId: 'local', clusterId: { $exists: false }, workerId: 0,
+            clientId: { $exists: false }
         })
 
         const value = await awareness.acquire({ ...request, operation: 'read' })
@@ -350,12 +353,13 @@ test('only Sprout and Leaf persistence resources generate Awareness registration
                 seeds: { storage: 'dev', database: 'app', array: 'items' }
             })
             assert.equal(result.success, true)
-            assert.equal(registered.at(-1).array.name, 'objects')
+            assert.equal(registered.at(-1).array, 'objects')
             assert.equal(registered.at(-1).organizationId, 'org')
             assert.deepEqual(registered.at(-1).filter.query, {
                 storage: 'dev', database: 'app', array: 'items',
                 ...(kind === 'leaf' ? { object: `${kind}-${operation}` } : { object: { $exists: false } }),
-                serverId: 'local-server', clusterId: { $exists: false }, workerId: { $exists: false }
+                serverId: 'local-server', clusterId: { $exists: false }, workerId: { $exists: false },
+                clientId: { $exists: false }
             })
             for (const key of ['resourceId', 'seed', 'kind', 'path'])
                 assert.equal(Object.hasOwn(registered.at(-1).object ?? {}, key), false)
@@ -580,7 +584,7 @@ test('client registration follows accepted mutation outcomes in partially unsucc
             execute: 'db.object.create', object: { uuid: 'peer-record' } }, { send: false })
         assert.equal(peer.success, true)
         const awareness = await db.execute({ organizationId: scope.organizationId, clientId: 'browser-client',
-            storage: 'system', database: 'awareness', array: 'clients', execute: 'db.object.create',
+            storage: 'system', database: 'awareness', array: 'objects', execute: 'db.object.create',
             object: { uuid: 'awareness-record' } }, { send: false })
         assert.equal(awareness.success, true, awareness.error?.join('; '))
         const failed = await db.execute({ ...scope, clientId: 'browser-client', execute: 'db.object.create',
@@ -675,7 +679,7 @@ test('clientDisconnected removes only matching client and process registrations'
     try {
         assert.equal(server.listenerCount('clientDisconnected'), 1)
         for (const [org, record] of records.map((record, index) => [index === records.length - 1 ? otherOrganizationId : organizationId, record])) {
-            const result = await db.execute({ organizationId: org, storage: 'system', database: 'awareness', array: 'clients',
+            const result = await db.execute({ organizationId: org, storage: 'system', database: 'awareness', array: 'objects',
                 execute: 'db.object.create', awaitIndex: true, object: record }, { send: false })
             assert.equal(result.success, true, result.error?.join('; '))
         }
@@ -686,7 +690,7 @@ test('clientDisconnected removes only matching client and process registrations'
         runtime.execute = (request, options) => {
             const result = execute(request, options)
             if (request.execute === 'db.object.delete' && request.storage === 'system' &&
-                request.database === 'awareness' && request.array === 'clients' &&
+                request.database === 'awareness' && request.array === 'objects' &&
                 request.filter?.query?.clientId === 'disconnect-client') cleanup = { request: structuredClone(request), result }
             return result
         }
@@ -699,14 +703,14 @@ test('clientDisconnected removes only matching client and process registrations'
         const removed = await cleanup.result
         assert.equal(removed.success, true, removed.error?.join('; '))
 
-        const remaining = await db.execute({ organizationId, storage: 'system', database: 'awareness', array: 'clients',
+        const remaining = await db.execute({ organizationId, storage: 'system', database: 'awareness', array: 'objects',
             execute: 'db.object.read', object: records.slice(0, -1).map(({ uuid }) => ({ uuid })) }, { send: false })
         assert.equal(remaining.success, true, remaining.error?.join('; '))
         assert.deepEqual(remaining.object.map(record => record.uuid).sort(), [
             'disconnect-absent-cluster', 'disconnect-other-client', 'disconnect-other-cluster',
             'disconnect-other-server', 'disconnect-other-worker'
         ])
-        const otherOrg = await db.execute({ organizationId: otherOrganizationId, storage: 'system', database: 'awareness', array: 'clients',
+        const otherOrg = await db.execute({ organizationId: otherOrganizationId, storage: 'system', database: 'awareness', array: 'objects',
             execute: 'db.object.read', object: { uuid: 'disconnect-other-org' } }, { send: false })
         assert.equal(otherOrg.object.length, 1)
     } finally {
