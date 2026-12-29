@@ -25,6 +25,27 @@ function exactParticipant(participant) {
     ]))
 }
 
+function participantIdentity(server) {
+    return {
+        serverId: String(server.id),
+        ...(server.clusterId == null ? {} : { clusterId: server.clusterId }),
+        ...(server.workerId == null ? {} : { workerId: server.workerId })
+    }
+}
+
+function identityValues(keys, values) {
+    return keys.map(key => Object.hasOwn(values, key)
+        ? [key, true, typeof values[key], values[key]]
+        : [key, false])
+}
+
+function registrationKey(organizationId, address, participant) {
+    return JSON.stringify([organizationId,
+        identityValues(addressKeys, address),
+        identityValues(participantKeys, participant)
+    ])
+}
+
 export async function registerAwareness(execute, {
     organizationId, address, participant, operation = 'upsert'
 }, { send, separator = ', ', errorMessage = 'Awareness CRUD failed' } = {}) {
@@ -73,11 +94,7 @@ export async function dbAwareness(execute, server, request) {
     if (!array) return
     if (isSharedHierarchyRead(request) || (isAwarenessResource(request) && !isAwarenessSprout(request))) return
     const address = resourceAddress(request)
-    const participant = {
-        serverId: String(server.id),
-        ...(server.clusterId == null ? {} : { clusterId: server.clusterId }),
-        ...(server.workerId == null ? {} : { workerId: server.workerId })
-    }
+    const participant = participantIdentity(server)
     return registerAwareness(execute, {
         organizationId, address, participant,
         operation: operation === 'delete' ? 'delete' : 'upsert'
@@ -129,12 +146,12 @@ export function initAwareness(options) {
     function notify(request) {
         if (typeof awarenessContext.awarenessExecute !== 'function') return
         if ((isAwarenessResource(request) && !isAwarenessSprout(request)) || isSharedHierarchyRead(request)) return
-        const key = isAwarenessSprout(request) && JSON.stringify([
-            request.organizationId, request.seed, request.uuid,
-            awarenessContext.awarenessServer?.id,
-            awarenessContext.awarenessServer?.clusterId ?? null,
-            awarenessContext.awarenessServer?.workerId ?? null
-        ])
+        const key = ['read', 'write', 'delete'].includes(request.operation) &&
+            (request.operation !== 'delete' || isAwarenessSprout(request)) &&
+            awarenessArray(request) && request.organizationId && awarenessContext.awarenessServer?.id != null
+            ? registrationKey(request.organizationId, resourceAddress(request),
+                participantIdentity(awarenessContext.awarenessServer))
+            : undefined
         if (key && (registering.has(key) || registered.has(key))) return
         if (key) registering.add(key)
         let pending
