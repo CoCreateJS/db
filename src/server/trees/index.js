@@ -1,6 +1,6 @@
 import { positionRead, positionResponse } from '../../position.js'
 import { touchRevision } from './revision.js'
-import { sortData, groupData, compileKey } from '@cocreate/utils'
+import { sortData, groupData, compileKey, createUpdate } from '@cocreate/utils'
 import { normalizeReadSliceQuery } from './query.js'
 import { emptyPersistence, persistencePath } from '../persistence/index.js'
 import { Tree } from './tree/index.js'
@@ -656,12 +656,16 @@ export class Trees {
         })
     }
 
-    async #finishRead(response, target, evaluationPayload, project, filter, originalQuery) {
+    async #finishRead(response, target, evaluationPayload, project, filter, originalQuery, sliceUpdate) {
         if (!response.success) return response
         for (let i = 0; i < response[target].length; i++) {
             const leaf = response[target][i]
             const paths = getEvaluationPaths(leaf) ?? []
-            const object = paths.length ? await resolveValues(structuredClone(leaf), paths, evaluationPayload) : leaf
+            let object = leaf
+            if (paths.length) object = await resolveValues(structuredClone(leaf), paths, evaluationPayload)
+            else if (sliceUpdate && filter?.evaluate === undefined) object = structuredClone(leaf)
+            if (sliceUpdate && createUpdate(object, sliceUpdate) === false)
+                throw new Error('Invalid read $slice')
             response[target][i] = project ? project(object) : object
         }
         if (project && response.filter) response.filter.key = filter.key
@@ -729,12 +733,14 @@ export class Trees {
             const project = operation === 'read' && filter?.key != null ? compileKey(filter.key) : undefined
             const normalizedQuery = operation === 'read' && filter?.query !== undefined
                 ? normalizeReadSliceQuery(filter.query) : undefined
+            const sliceUpdate = normalizedQuery?.slices.size
+                ? { $slice: Object.fromEntries(normalizedQuery.slices) } : undefined
             const readFilter = normalizedQuery?.slices.size
                 ? { ...filter, query: normalizedQuery.query } : filter
             const readPayload = project || normalizedQuery?.slices.size
                 ? { ...payload, filter: { ...readFilter, ...(project ? { key: undefined } : {}) } } : payload
             const finishRead = response => this.#finishRead(response, target, evaluationPayload, project, filter,
-                normalizedQuery?.slices.size ? filter.query : undefined)
+                normalizedQuery?.slices.size ? filter.query : undefined, sliceUpdate)
             const create = operation === 'create' || payload.upsert === true
             const primaries = await this.#findPrimaries(entry, payload, target, create, evaluationPayload)
             if (!primaries.length) return empty()

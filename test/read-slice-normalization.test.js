@@ -87,10 +87,61 @@ test('DB read matching receives the normalized predicate without mutating the re
         const original = structuredClone(request)
         const response = await tree.execute(request)
         assert.equal(response.success, true, response.error?.join('; '))
-        assert.deepEqual(response.object, [{ source: [1, 2, 3] }], JSON.stringify(response))
+        assert.deepEqual(response.object, [{ source: [1] }], JSON.stringify(response))
         assert.deepEqual(response.filter.query, original.filter.query)
         assert.deepEqual(response.filter.key, original.filter.key)
         assert.deepEqual(request, original)
+        const stored = await tree.execute({ execute: 'object.read', organizationId: 'standalone', storage: 'test', database: 'app', array: 'items',
+            object: { uuid: 'slice-normalize-match' } })
+        assert.deepEqual(stored.object[0].source, [1, 2, 3])
+    } finally {
+        await tree.close()
+    }
+})
+
+test('read slices apply to detached nested paths before key projection', async () => {
+    const tree = await createTestTree()
+    try {
+        const created = await tree.execute({ execute: 'object.create', organizationId: 'standalone', storage: 'test', database: 'app', array: 'items',
+            object: { uuid: 'slice-detached-nested', source: [1, 2, 3], nested: { text: 'abcdef', keep: true } } })
+        assert.equal(created.success, true, created.error?.join('; '))
+        await waitForIndex(tree)
+        const request = {
+            execute: 'object.read', organizationId: 'standalone', storage: 'test', database: 'app', array: 'items',
+            filter: { query: { source: { $slice: [-2] }, 'nested.text': { $slice: [1, 4] } },
+                key: { source: 1, 'nested.text': 1 } }
+        }
+        const original = structuredClone(request)
+        const response = await tree.execute(request)
+        assert.equal(response.success, true, response.error?.join('; '))
+        assert.deepEqual(response.object, [{ source: [2, 3], nested: { text: 'bcd' } }])
+        assert.deepEqual(response.filter.query, original.filter.query)
+        assert.deepEqual(response.filter.key, original.filter.key)
+        assert.deepEqual(request, original)
+
+        const stored = await tree.execute({ execute: 'object.read', organizationId: 'standalone', storage: 'test', database: 'app', array: 'items',
+            object: { uuid: 'slice-detached-nested' } })
+        assert.deepEqual(stored.object[0].source, [1, 2, 3])
+        assert.deepEqual(stored.object[0].nested, { text: 'abcdef', keep: true })
+    } finally {
+        await tree.close()
+    }
+})
+
+test('unsupported read slice targets fail using the DB error envelope without changing the Leaf', async () => {
+    const tree = await createTestTree()
+    try {
+        const created = await tree.execute({ execute: 'object.create', organizationId: 'standalone', storage: 'test', database: 'app', array: 'items',
+            object: { uuid: 'slice-invalid-target', source: 12 } })
+        assert.equal(created.success, true, created.error?.join('; '))
+        const response = await tree.execute({ execute: 'object.read', organizationId: 'standalone', storage: 'test', database: 'app', array: 'items',
+            object: { uuid: 'slice-invalid-target' }, filter: { query: { source: { $slice: [0, 1] } } } })
+        assert.equal(response.success, false)
+        assert.deepEqual(response.error, ['Invalid read $slice'])
+        const stored = await tree.execute({ execute: 'object.read', organizationId: 'standalone', storage: 'test', database: 'app', array: 'items',
+            object: { uuid: 'slice-invalid-target' } })
+        assert.equal(stored.success, true, stored.error?.join('; '))
+        assert.equal(stored.object[0].source, 12)
     } finally {
         await tree.close()
     }
