@@ -70,7 +70,7 @@ test('array insertion keeps expression metadata aligned with shifted indices', a
     const [leaf] = await create(tree, { items: [{ price: { $evaluate: { $add: [1, 2] } } }] })
     assert.deepEqual(leaf.getData().evaluate, ['items[0].price'])
     const updated = await tree.execute({ ...route, execute: 'object.update', object: {
-        uuid: leaf.uuid, '$splice.items[0]': { price: { $evaluate: { $add: [10, 20] } } }
+        uuid: leaf.uuid, '$splice.items': [0, 0, { price: { $evaluate: { $add: [10, 20] } } }]
     } })
     assert.equal(updated.success, true, updated.error?.join('; '))
     assert.deepEqual(leaf.getData().evaluate, ['items[0].price', 'items[1].price'])
