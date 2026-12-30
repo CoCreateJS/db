@@ -1,8 +1,80 @@
-import { compileQuery, queryData, searchData, sortData, compileGroup, dotNotationToObject } from '@cocreate/utils'
+import { compileQuery, queryData, searchData, sortData, compileGroup, dotNotationToObject, isEqualArray } from '@cocreate/utils'
 
 const path = key => key.replace(/\[(\d+)\]/g, '.$1').split('.').filter(Boolean).join('.')
 const scalar = value => value === null || ['string', 'number', 'boolean'].includes(typeof value)
 const owns = (object, key) => object && typeof object === 'object' && Object.hasOwn(object, key)
+
+const omittedQueryField = Symbol('omittedQueryField')
+
+function containsSlice(value, seen = new WeakSet()) {
+    if (!value || typeof value !== 'object' || seen.has(value)) return false
+    seen.add(value)
+    if (Object.hasOwn(value, '$slice')) return true
+    return Object.values(value).some(child => containsSlice(child, seen))
+}
+
+/** Remove read-side slice modifiers before the Boolean query reaches planning. */
+export function normalizeReadSliceQuery(query) {
+    const slices = new Map()
+
+    const addSlice = (field, args) => {
+        if (!Array.isArray(args)) throw new TypeError('$slice query arguments must be an array')
+        const key = path(field)
+        if (!key) throw new TypeError('$slice query requires a field path')
+        for (const [existing, previous] of slices) {
+            if (existing === key) {
+                if (!isEqualArray(previous, args)) throw new TypeError(`Conflicting $slice modifiers for field: ${key}`)
+                return
+            }
+            if (existing.startsWith(key + '.') || key.startsWith(existing + '.'))
+                throw new TypeError(`Overlapping $slice paths: ${existing} and ${key}`)
+        }
+        slices.set(key, args)
+    }
+
+    const fieldCondition = (condition, field) => {
+        if (condition === null || typeof condition !== 'object' || Array.isArray(condition) ||
+            condition instanceof Date || condition instanceof RegExp)
+            return { value: condition, removed: false }
+        const keys = Object.keys(condition)
+        if (!keys.length) return { value: condition, removed: false }
+        const result = {}
+        let removed = false
+        for (const key of keys) {
+            const value = condition[key]
+            if (key === '$slice') {
+                addSlice(field, value)
+                removed = true
+            } else if (!key.startsWith('$')) {
+                const nested = fieldCondition(value, field ? `${field}.${key}` : key)
+                removed ||= nested.removed
+                if (nested.value !== omittedQueryField) result[key] = nested.value
+            } else result[key] = value
+        }
+        return { value: removed && !Object.keys(result).length ? omittedQueryField : result, removed }
+    }
+
+    const normalize = value => {
+        if (Array.isArray(value)) return value.map(part => normalize(part))
+        if (value === null || typeof value !== 'object' || value instanceof Date || value instanceof RegExp)
+            return value
+        const result = {}
+        for (const [key, condition] of Object.entries(value)) {
+            if (key === '$and') result[key] = Array.isArray(condition) ? condition.map(normalize) : condition
+            else if (key === '$or' || key === '$nor') {
+                if (containsSlice(condition)) throw new TypeError('$slice is not supported inside $or or $nor')
+                result[key] = condition
+            } else if (!key.startsWith('$')) {
+                const normalized = fieldCondition(condition, key)
+                if (normalized.value !== omittedQueryField) result[key] = normalized.value
+            } else result[key] = condition
+        }
+        return result
+    }
+
+    const normalized = normalize(query)
+    return { query: slices.size ? normalized : query, slices }
+}
 
 // Keep a bounded sorted prefix using the canonical Utils comparator.
 // Batch compaction avoids sorting on every insertion and preserves tie order.

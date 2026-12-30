@@ -1,6 +1,7 @@
 import { positionRead, positionResponse } from '../../position.js'
 import { touchRevision } from './revision.js'
 import { sortData, groupData, compileKey } from '@cocreate/utils'
+import { normalizeReadSliceQuery } from './query.js'
 import { emptyPersistence, persistencePath } from '../persistence/index.js'
 import { Tree } from './tree/index.js'
 import { copyMutationOutcomes, mutationOutcomes, treeContexts } from './tree/context.js'
@@ -655,7 +656,7 @@ export class Trees {
         })
     }
 
-    async #finishRead(response, target, evaluationPayload, project, filter) {
+    async #finishRead(response, target, evaluationPayload, project, filter, originalQuery) {
         if (!response.success) return response
         for (let i = 0; i < response[target].length; i++) {
             const leaf = response[target][i]
@@ -664,6 +665,7 @@ export class Trees {
             response[target][i] = project ? project(object) : object
         }
         if (project && response.filter) response.filter.key = filter.key
+        if (originalQuery !== undefined && response.filter) response.filter.query = originalQuery
         return response
     }
 
@@ -725,8 +727,14 @@ export class Trees {
             if (filter?.evaluate !== undefined && operation !== 'read')
                 throw new Error('Filter evaluation is only supported for reads')
             const project = operation === 'read' && filter?.key != null ? compileKey(filter.key) : undefined
-            const readPayload = project ? { ...payload, filter: { ...filter, key: undefined } } : payload
-            const finishRead = response => this.#finishRead(response, target, evaluationPayload, project, filter)
+            const normalizedQuery = operation === 'read' && filter?.query !== undefined
+                ? normalizeReadSliceQuery(filter.query) : undefined
+            const readFilter = normalizedQuery?.slices.size
+                ? { ...filter, query: normalizedQuery.query } : filter
+            const readPayload = project || normalizedQuery?.slices.size
+                ? { ...payload, filter: { ...readFilter, ...(project ? { key: undefined } : {}) } } : payload
+            const finishRead = response => this.#finishRead(response, target, evaluationPayload, project, filter,
+                normalizedQuery?.slices.size ? filter.query : undefined)
             const create = operation === 'create' || payload.upsert === true
             const primaries = await this.#findPrimaries(entry, payload, target, create, evaluationPayload)
             if (!primaries.length) return empty()
@@ -752,8 +760,8 @@ export class Trees {
                 if (!filter && !inputs.length) return empty()
                 let selected = []
                 const evaluating = operation === 'read' && filter?.evaluate !== undefined
-                const results = await Promise.all(primaries.map(id => this.#run(entry, id, { ...payload,
-                    execute: `${target}.read`, filter: { ...filter, key: undefined, ...(evaluating ? { sort: [], group: undefined } : { evaluate: undefined }), startingIndex: 0, index: 0, limit: 0 } }, target, evaluationPayload)))
+                const results = await Promise.all(primaries.map(id => this.#run(entry, id, { ...readPayload,
+                    execute: `${target}.read`, filter: { ...readFilter, key: undefined, ...(evaluating ? { sort: [], group: undefined } : { evaluate: undefined }), startingIndex: 0, index: 0, limit: 0 } }, target, evaluationPayload)))
                 for (const result of results) {
                     if (!result.success) return result
                     selected.push(...result[target])
