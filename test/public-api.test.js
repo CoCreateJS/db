@@ -41,6 +41,15 @@ test('DB execution sends by default and preserves explicit local-only execution'
     } finally { await db.trees.close() }
 })
 
+test('public persistence dispatch does not expose internal binary resources', async () => {
+    const db = await DB.init({}, { prompt: false, persistence: new MemoryDisk() })
+    try {
+        const response = await db.execute({ ...payload, execute: 'db.persistence.read', kind: 'binary', uuid: 'client-supplied' }, { send: false })
+        assert.equal(response.success, false)
+        assert.match(response.error?.[0] ?? '', /Unsupported persistence resource kind/)
+    } finally { await db.trees.close(); await db.persistence.idle() }
+})
+
 test('resolved mutation dispatch omits unchanged records and preserves resolved batch semantics', async () => {
     const delivered = []
     const db = await DB.init({ send: async request => delivered.push(JSON.parse(JSON.stringify(request))) }, {

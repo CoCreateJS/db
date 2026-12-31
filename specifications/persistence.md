@@ -60,10 +60,11 @@ address:
 - `<organization>/<storage>/<database>/<array>/roots/<encoded-field-path>/<id>.json` stores field Root resources.
 - `<organization>/<storage>/<database>/<array>/branches/<encoded-field-path>/<id>.json` stores field Branch resources.
 - `<organization>/<storage>/<database>/<array>/leaves/<encoded-uuid>.json` stores Leaf documents.
+- `<organization>/<storage>/<database>/<array>/binary/<encoded-uuid>` stores an internal opaque binary resource as raw bytes.
 - `<organization>/<storage>/<database>/<array>/log/<worker>/incoming`, `process` and `stage` hold pending operations.
 - `<organization>/<storage>/<database>/<array>/log/error` archives failed records. Organization Seed configuration has its own organization-level log directory.
 
-Browser IndexedDB configuration migrates the former `roots` key to `seeds` and preserves its UUIDs. Canonical files from the former `roots.json`, `<tree>/root.json` and `rootBranch` layout are not migrated automatically. Oplog recovery translates legacy queued owner fields and resource kinds, but it does not move or rewrite existing files. Persistence descriptors use `sprouts` for organization Seed definitions, `sprout` for a named Tree, and `root`, `branch`, or `leaf` for its resources. These descriptor fields and physical paths are not Awareness registration properties.
+Browser IndexedDB configuration migrates the former `roots` key to `seeds` and preserves its UUIDs. Canonical files from the former `roots.json`, `<tree>/root.json` and `rootBranch` layout are not migrated automatically. Oplog recovery translates legacy queued owner fields and resource kinds, but it does not move or rewrite existing files. Persistence descriptors use `sprouts` for organization Seed definitions, `sprout` for a named Tree, `root`, `branch`, or `leaf` for its resources, and `binary` for an internal raw-byte resource. Binary descriptors require the complete organization, storage, database and array scope plus the independent binary UUID. Binary resources use the existing Disk operation log and materialization path; they are not exposed by the public persistence dispatcher or included in transfer and external-storage publishing. Logical ownership by a Leaf is not represented in the physical path. These descriptor fields and physical paths are not Awareness registration properties.
 
 ## Mutation ownership
 

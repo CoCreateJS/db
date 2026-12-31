@@ -433,7 +433,7 @@ function createStorage(access, {
 }
 
 
-const fileKinds = new Set(['file', 'leaf', 'branch', 'root', 'sprout', 'sprouts'])
+const fileKinds = new Set(['file', 'binary', 'leaf', 'branch', 'root', 'sprout', 'sprouts'])
 const operations = new Set(['read', 'write', 'delete', 'has', 'list', 'clear', 'invalidate'])
 
 function validateShape({ operation, kind, uuid } = {}) {
@@ -448,6 +448,8 @@ function validateShape({ operation, kind, uuid } = {}) {
         throw new TypeError(`Disk ${kind} requires a non-negative integer id or UUID`)
     if (!directoryOperation && kind === 'leaf' && (typeof uuid !== 'string' || !uuid))
         throw new TypeError(`Disk ${kind} requires uuid`)
+    if (!directoryOperation && kind === 'binary' && (typeof uuid !== 'string' || !uuid))
+        throw new TypeError('Disk binary requires uuid')
     return { directoryOperation, kind }
 }
 
@@ -473,6 +475,8 @@ export function persistencePath(request) {
             throw new TypeError(`Disk ${kind} requires a contiguous named scope`)
         names.push(encodeComponent(name, 'Sprout scope'))
     }
+    if (kind === 'binary' && names.length !== scopeNames.length)
+        throw new TypeError('Disk binary requires storage, database, and array scope')
     if (kind === 'sprout') {
         const owner = [organization, ...names].join('/')
         if (operation === 'list') return owner
@@ -480,6 +484,7 @@ export function persistencePath(request) {
         return `${owner}/sprout.json`
     }
     const owner = [organization, ...names].join('/')
+    if (kind === 'binary') return `${owner}/binary/${assertComponent(encodeUuid(uuid), 'binary uuid')}`
     if (kind === 'leaf') {
         if (!names.length) throw new TypeError('Disk Leaf requires a named scope')
         if (operation === 'list') return `${owner}/leaves`
