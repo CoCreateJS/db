@@ -109,6 +109,119 @@ test('binary resources preserve bytes through accepted reads, drain, replacement
     await restarted.idle()
 })
 
+test('file and binary resources persist complete standard ArrayBuffer views', async t => {
+    const { directory, persistence } = await fixture(t)
+    const workingDirectory = await mkdtemp(join(tmpdir(), 'cocreate-binary-cwd-'))
+    const originalDirectory = process.cwd()
+    process.chdir(workingDirectory)
+    try {
+        const typed = (Constructor, values) => {
+            const bytesPerElement = Constructor.BYTES_PER_ELEMENT
+            const backing = new ArrayBuffer(bytesPerElement * 5)
+            const view = new Constructor(backing, bytesPerElement, values.length)
+            values.forEach((value, index) => { view[index] = value })
+            return view
+        }
+        const views = [
+            ['uint8', typed(Uint8Array, [1, 250])],
+            ['uint8-clamped', typed(Uint8ClampedArray, [1, 300])],
+            ['int8', typed(Int8Array, [-1, 99])],
+            ['uint16', typed(Uint16Array, [0x1234, 0xabcd])],
+            ['int16', typed(Int16Array, [-2, 0x1234])],
+            ['uint32', typed(Uint32Array, [0x12345678, 0x90abcdef])],
+            ['int32', typed(Int32Array, [-2, 0x12345678])],
+            ['float32', typed(Float32Array, [1.5, -2.25])],
+            ['float64', typed(Float64Array, [Math.PI, -1.25])],
+            ['bigint64', typed(BigInt64Array, [-2n, 0x0102030405060708n])],
+            ['biguint64', typed(BigUint64Array, [0x0102030405060708n, 0xfedcba9876543210n])]
+        ]
+        const dataViewBuffer = new ArrayBuffer(24)
+        const dataView = new DataView(dataViewBuffer, 3, 13)
+        dataView.setUint16(1, 0x1234, true)
+        dataView.setFloat32(4, -2.5, true)
+        views.push(['dataview', dataView])
+        const bufferBacking = new ArrayBuffer(20)
+        new Uint8Array(bufferBacking).set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
+        views.push(['buffer', Buffer.from(bufferBacking, 3, 7)])
+        views.push(['arraybuffer', Uint8Array.from([3, 1, 4, 1, 5, 9]).buffer])
+        views.push(['empty-view', new Uint16Array(new ArrayBuffer(12), 2, 0)])
+        views.push(['empty-arraybuffer', new ArrayBuffer(0)])
+        const shared = new ArrayBuffer(32)
+        const firstSharedView = new Uint8Array(shared, 3, 5)
+        const secondSharedView = new Uint16Array(shared, 10, 2)
+        firstSharedView.set([7, 6, 5, 4, 3])
+        secondSharedView.set([0x1234, 0xabcd])
+        views.push(['shared-first', firstSharedView], ['shared-second', secondSharedView])
+
+        const cases = []
+        for (const kind of ['file', 'binary']) {
+            for (const [name, value] of views) {
+                const uuid = `${kind}-${name}`
+                const request = kind === 'binary'
+                    ? binary('write', uuid, value)
+                    : { ...scope, operation: 'write', kind: 'file', path: `raw/${uuid}`, data: value }
+                const expected = value instanceof ArrayBuffer
+                    ? Buffer.from(new Uint8Array(value))
+                    : Buffer.from(new Uint8Array(value.buffer, value.byteOffset, value.byteLength))
+                const view = value instanceof ArrayBuffer
+                    ? Buffer.from(value)
+                    : Buffer.from(value.buffer, value.byteOffset, value.byteLength)
+                if (ArrayBuffer.isView(value)) {
+                    assert.equal(view.buffer, value.buffer)
+                    assert.equal(view.byteOffset, value.byteOffset)
+                    assert.equal(view.byteLength, value.byteLength)
+                }
+                assert.equal((await persistence.execute(request)).accepted, true)
+                assert.deepEqual(Buffer.from(await persistence.execute({ ...request, operation: 'read', bytes: true })), expected)
+                cases.push({ request, expected })
+            }
+        }
+        await persistence.idle()
+        for (const { request, expected } of cases)
+            assert.deepEqual(await readFile(join(directory, diskPath(request))), expected)
+
+        const restarted = await init({ directory, onError: error => { throw error } })
+        for (const { request, expected } of cases)
+            assert.deepEqual(Buffer.from(await restarted.execute({ ...request, operation: 'read', bytes: true })), expected)
+        await restarted.idle()
+    } finally {
+        process.chdir(originalDirectory)
+        await rm(workingDirectory, { recursive: true, force: true })
+    }
+})
+
+test('byte-view writes retain queued mutation timing and snapshot bytes at acceptance', async t => {
+    const { directory, persistence } = await fixture(t)
+    const immediate = Uint8Array.from([1, 2, 3])
+    const immediateWrite = persistence.execute(binary('write', 'immediate', immediate))
+    immediate.fill(0x31)
+    assert.equal((await immediateWrite).accepted, true)
+    immediate.fill(0x42)
+    assert.deepEqual(Buffer.from(await persistence.execute({ ...binary('read', 'immediate'), bytes: true })), Buffer.from([0x31, 0x31, 0x31]))
+
+    const firstWrite = persistence.execute(binary('write', 'queue-first', Buffer.alloc(1024 * 1024, 0x11)))
+    const queued = Uint8Array.from([4, 5, 6])
+    const queuedWrite = persistence.execute(binary('write', 'queue-second', queued))
+    queued.fill(0x52)
+    assert.equal((await firstWrite).accepted, true)
+    assert.equal((await queuedWrite).accepted, true)
+    queued.fill(0x63)
+    assert.deepEqual(Buffer.from(await persistence.execute({ ...binary('read', 'queue-second'), bytes: true })), Buffer.from([0x52, 0x52, 0x52]))
+    await persistence.idle()
+    assert.deepEqual(await readFile(join(directory, diskPath(binary('read', 'immediate')))), Buffer.from([0x31, 0x31, 0x31]))
+    assert.deepEqual(await readFile(join(directory, diskPath(binary('read', 'queue-second')))), Buffer.from([0x52, 0x52, 0x52]))
+
+    if (typeof SharedArrayBuffer !== 'undefined') {
+        const shared = new Uint8Array(new SharedArrayBuffer(3))
+        shared.set([7, 8, 9])
+        const sharedWrite = persistence.execute(binary('write', 'shared-buffer-legacy', shared))
+        shared.fill(0x71)
+        assert.equal((await sharedWrite).accepted, true)
+        shared.fill(0x72)
+        assert.deepEqual(Buffer.from(await persistence.execute({ ...binary('read', 'shared-buffer-legacy'), bytes: true })), Buffer.from([0x71, 0x71, 0x71]))
+    }
+})
+
 test('binary operation-log recovery materializes accepted raw bytes without a wrapper', async t => {
     const directory = await mkdtemp(join(tmpdir(), 'cocreate-binary-recovery-'))
     t.after(() => rm(directory, { recursive: true, force: true }))

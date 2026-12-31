@@ -376,8 +376,13 @@ function createStorage(access, {
                 } catch (error) { if (!isMissingDiskError(error)) throw error }
             }
             let data
-            if (typeof value === 'string' || ArrayBuffer.isView(value) || value instanceof ArrayBuffer)
-                data = Buffer.from(value)
+            if (typeof value === 'string') data = Buffer.from(value)
+            else if (ArrayBuffer.isView(value)) {
+                const { buffer, byteOffset, byteLength } = value
+                data = typeof SharedArrayBuffer !== 'undefined' && buffer instanceof SharedArrayBuffer
+                    ? Buffer.from(value)
+                    : Buffer.from(buffer, byteOffset, byteLength)
+            } else if (value instanceof ArrayBuffer) data = Buffer.from(value)
             else if (value && ['sprouts', 'sprout', 'root', 'branch', 'leaf'].includes(resource.kind)) {
                 data = Buffer.from(JSON.stringify(typeof value.getData === 'function' ? await value.getData() : value))
                 if (typeof value.setBytes === 'function') value.setBytes(data.length)
