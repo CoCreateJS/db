@@ -406,7 +406,7 @@ export async function createManager({ db, owner, branch = db.config.branch, root
     const structural = seed => Object.keys(db.config.seeds[seed] ?? {}).length > 0
     const treeOf = value => value._tree ?? value.root
     const belongs = value => value.parent === db.config.parent && Object.hasOwn(db.config.seeds, treeOf(value))
-    function prepareCreate(seed, value, origin) {
+    function prepareCreate(seed, value, origin, incomingBinaries) {
         if (!isRecord(value)) throw new TypeError(`${seed} must contain an object`)
         const suppliedUuid = value.uuid != null
         value._tree = seed
@@ -422,16 +422,17 @@ export async function createManager({ db, owner, branch = db.config.branch, root
         value.created.on ??= Date.now()
         if (origin?.by != null) value.created.by ??= origin.by
         const evaluationPaths = []
-        const initialValues = indexValues(value, '', evaluationPaths)
+        const initialValues = indexValues(value, '', evaluationPaths, incomingBinaries)
         setEvaluationPaths(value, evaluationPaths)
         return initialValues
     }
-    async function create(seed, value, origin, initialValues, suppliedUuid) {
+    async function create(seed, value, origin, initialValues, suppliedUuid, incomingBinaries) {
         if (initialValues === undefined) {
             suppliedUuid = isRecord(value) && value.uuid != null
-            initialValues = prepareCreate(seed, value, origin)
+            initialValues = prepareCreate(seed, value, origin, incomingBinaries)
         }
         else if (!(initialValues instanceof Map)) throw new TypeError('invalid prepared Leaf index values')
+        if (incomingBinaries?.binaries?.length) throw new Error('Binary resource persistence is not supported yet')
         const isSeed = structural(seed)
         if (isSeed && (typeof value.name !== 'string' || !value.name || residentSeed(seed, value.name))) throw Error('Invalid or duplicate seed name')
         if (deleted.has(value.uuid) || suppliedUuid && Map.prototype.has.call(db.leaves, value.uuid)) throw new Error(`Leaf UUID already exists: ${value.uuid}`)
@@ -495,13 +496,21 @@ export async function createManager({ db, owner, branch = db.config.branch, root
         return true
     }
 
-    async function createMany(seed, values, origin) {
+    async function createMany(seed, values, origin, incomingBinaries, suppliedUuids) {
         if (!Object.hasOwn(db.config.seeds, seed)) throw new Error(`Seed is not configured: ${seed}`)
+        const prepared = []
+        let hasBinaryResources = false
+        for (let index = 0; index < values.length; index++) {
+            const value = values[index]
+            const binaries = incomingBinaries?.get(index) ?? false
+            if (binaries && binaries.binaries.length) hasBinaryResources = true
+            prepared.push(prepareCreate(seed, value, origin, binaries))
+        }
+        if (hasBinaryResources) throw new Error('Binary resource persistence is not supported yet')
         const leaves = []
-        for (const value of values) {
-            const suppliedUuid = isRecord(value) && value.uuid != null
-            const initialValues = prepareCreate(seed, value, origin)
-            leaves.push(await create(seed, value, origin, initialValues, suppliedUuid))
+        for (let index = 0; index < values.length; index++) {
+            const value = values[index]
+            leaves.push(await create(seed, value, origin, prepared[index], suppliedUuids?.has(value.uuid), incomingBinaries?.get(index) ?? false))
         }
         return leaves
     }

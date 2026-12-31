@@ -1,8 +1,9 @@
 import { evaluate } from '@cocreate/evaluate'
 import { applyUpdate, createUpdate, queryData, searchData, sortData, groupData, compileKey } from '@cocreate/utils'
-import { getEvaluationPaths, updateLeaf } from './leaves.js'
+import { getEvaluationPaths, indexValues, updateLeaf } from './leaves.js'
 import { resolveValues } from '../../../evaluate.js'
 import { mutationOutcomes, treeContexts } from './context.js'
+import { normalizeObjectBinaries } from '../binary.js'
 import validateIndexes from '../validators.js'
 
 const methods = new Set(['create', 'read', 'update', 'delete'])
@@ -82,6 +83,24 @@ function inputs(value, seed) {
     return result
 }
 
+function normalizeIncoming(values) {
+    let binaries
+    for (let index = 0; index < values.length; index++) {
+        const value = values[index]
+        const normalized = normalizeObjectBinaries(value)
+        if (normalized !== value) {
+            binaries ??= new Map()
+            binaries.set(index, normalized)
+        }
+    }
+    return binaries
+}
+
+function authorizeIncoming(value, binaries) {
+    indexValues(value, '', undefined, binaries ?? false)
+    if (binaries?.binaries.length) throw new Error('Binary resource persistence is not supported yet')
+}
+
 function identity(seed, value) {
     if (typeof value.uuid === 'string' && value.uuid) return { uuid: value.uuid }
     if (seed !== 'object' && typeof value.name === 'string' && value.name) return { query: { name: value.name } }
@@ -138,7 +157,7 @@ export default async function execute(request = {}, payload = request) {
         if (filter?.group != null) groupData([], filter.group)
         const replay = operation === 'update' && Array.isArray(request.$update)
         const input = replay ? request.$update : request[seed]
-        const global = replay ? undefined : request.$update
+        let global = replay ? undefined : request.$update
         if (replay && (filter || request.upsert || input.some(value => !isRecord(value) || typeof value.uuid !== 'string' || !value.uuid)))
             throw new Error('Mutation replay requires UUIDs without filters or upsert')
         let residentChecked = false
@@ -154,11 +173,23 @@ export default async function execute(request = {}, payload = request) {
             if (ref?.uuid) return result(true)
         }
         const values = inputs(input, seed)
+        let incomingBinaries
+        if (!replay && operation === 'update') {
+            incomingBinaries = normalizeIncoming(values)
+            for (let index = 0; index < values.length; index++)
+                authorizeIncoming(values[index], incomingBinaries?.get(index))
+            if (isRecord(global)) {
+                const normalized = normalizeObjectBinaries(global)
+                if (normalized !== global) global = normalized.object
+                authorizeIncoming(global, normalized === global ? undefined : normalized)
+            }
+        }
         if (operation === 'create' && filter) throw new Error('Filters are not supported for create')
         if (seed === 'object' && operation === 'update' && !values.length && !global)
             return result(true)
 
         if (operation === 'create') {
+            incomingBinaries = normalizeIncoming(values)
             const supplied = new Set()
             for (const value of values) {
                 if (value.uuid) {
@@ -176,7 +207,7 @@ export default async function execute(request = {}, payload = request) {
                     errors.push(...await validateIndexes(value, definitions, { tree: this, isUnique: tree.isUnique, request, operation }))
                 rejectValidation(errors)
             }
-            for (const leaf of await tree.createLeaves(seed, values, origin)) {
+            for (const leaf of await tree.createLeaves(seed, values, origin, incomingBinaries, supplied)) {
                 output.push(leaf)
                 outcomes.push({ operation: 'create', record: leaf })
             }
@@ -339,7 +370,9 @@ export default async function execute(request = {}, payload = request) {
                     throw new Error('Invalid update')
                 if (uuid !== undefined) candidate.uuid = uuid
                 if (definitions) await validate(candidate, definitions, { tree: this, isUnique: tree.isUnique, request, operation: 'create' })
-                const created = await tree.createLeaf(seed, candidate, origin)
+                const binaries = incomingBinaries?.get(0)
+                const candidateBinaries = binaries ? { object: candidate, binaries: binaries.binaries } : false
+                const created = await tree.createLeaf(seed, candidate, origin, undefined, undefined, candidateBinaries)
                 output.push(created)
                 outcomes.push({ operation: 'upsert-create', record: created })
             }

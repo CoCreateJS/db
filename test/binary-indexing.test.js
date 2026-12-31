@@ -6,6 +6,7 @@ import { createTestTree } from '../test-support/tree.mjs'
 import { MemoryDisk } from '../test-support/memory-disk.mjs'
 import { waitForIndex } from './benchmarks/shared/wait-for-index.mjs'
 import { persistencePath } from '../src/server/persistence/index.js'
+import { treeContexts } from '../src/server/trees/tree/context.js'
 
 const scope = { organizationId: 'standalone', storage: 'test', database: 'app', array: 'items' }
 const binary = uuid => ({ $binary: uuid })
@@ -45,11 +46,16 @@ test('index construction, cold reconstruction, updates and removal keep binary r
     const primary = persistencePath({ operation: 'read', kind: 'sprout', ...scope,
         seeds: { storage: scope.storage, database: scope.database, array: scope.array } })
     try {
-        const created = await tree.execute({ ...scope, execute: 'object.create', awaitIndex: true, object: {
+        const bootstrap = await tree.execute({ ...scope, execute: 'object.create', object: { uuid: 'binary-index-bootstrap' } })
+        assert.equal(bootstrap.success, true, bootstrap.error?.join('; '))
+        const engine = tree.getTree(primary)
+        await treeContexts.get(engine).createLeaf('object', {
             uuid, name: 'photo', image: { src: binary('persistent-image-uuid'), width: 1920 },
             attachments: [{ name: 'file', src: binary('persistent-file-uuid') }]
-        } })
-        assert.equal(created.success, true, created.error?.join('; '))
+        })
+        await waitForIndex(tree)
+        const bootstrapDelete = await tree.execute({ ...scope, execute: 'object.delete', object: { uuid: 'binary-index-bootstrap' } })
+        assert.equal(bootstrapDelete.success, true, bootstrapDelete.error?.join('; '))
         await waitForIndex(tree)
 
         let fields = await tree.getPrimaryBranch({ ...scope, execute: 'object.read' })

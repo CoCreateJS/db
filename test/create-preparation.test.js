@@ -81,3 +81,157 @@ test('duplicate supplied UUIDs reject a batch before Leaf publication', async ()
         assert.deepEqual(existing.object, [])
     } finally { await tree.close() }
 })
+
+test('incoming references are authorized before any Leaf or index is published', async () => {
+    const persistence = new MemoryDisk()
+    const tree = await createTestTree({ persistence })
+    try {
+        await waitForIndex(tree)
+        await persistence.idle()
+        const result = await tree.execute({ ...scope, execute: 'object.create', object: [
+            { uuid: 'preflight-ordinary', label: 'must remain unpublished' },
+            { uuid: 'preflight-unauthorized', src: { $binary: 'client-reference' } }
+        ] })
+
+        assert.equal(result.success, false)
+        assert.match(result.error.join('; '), /unauthorized persistent binary reference/)
+        assert.deepEqual(result.object, [])
+        await waitForIndex(tree)
+        await persistence.idle()
+        assert.equal(tree.pendingIndexCount, 0)
+        assert.equal(persistence.readLeaf('preflight-ordinary'), undefined)
+        assert.equal(persistence.readLeaf('preflight-unauthorized'), undefined)
+        for (const uuid of ['preflight-ordinary', 'preflight-unauthorized']) {
+            const read = await tree.execute({ ...scope, execute: 'object.read', object: { uuid } })
+            assert.deepEqual(read.object, [])
+        }
+        const malformed = await tree.execute({ ...scope, execute: 'object.create', object: [
+            { uuid: 'malformed-batch-ordinary', label: 'must remain unpublished' },
+            { uuid: 'malformed-batch-binary', src: { $binary: 0 }, $binary: [new Uint8Array([1]), new Uint8Array([2])] }
+        ] })
+        assert.equal(malformed.success, false)
+        assert.match(malformed.error.join('; '), /unreferenced object binary section/)
+        await waitForIndex(tree)
+        await persistence.idle()
+        assert.equal(persistence.readLeaf('malformed-batch-ordinary'), undefined)
+        assert.equal(persistence.readLeaf('malformed-batch-binary'), undefined)
+        const numeric = await tree.execute({ ...scope, execute: 'object.create', object: [
+            { uuid: 'numeric-batch-ordinary', label: 'must remain unpublished' },
+            { uuid: 'numeric-batch-binary', src: { $binary: 0 } }
+        ] })
+        assert.equal(numeric.success, false)
+        assert.match(numeric.error.join('; '), /invalid persistent binary reference/)
+        await waitForIndex(tree)
+        await persistence.idle()
+        assert.equal(persistence.readLeaf('numeric-batch-ordinary'), undefined)
+        assert.equal(persistence.readLeaf('numeric-batch-binary'), undefined)
+        assert.equal(persistence.events.some(event => event.startsWith('binary-')), false)
+    } finally {
+        await tree.close()
+        await persistence.idle()
+    }
+})
+
+test('valid binary inputs normalize and authorize but cannot publish before persistence support', async () => {
+    const persistence = new MemoryDisk()
+    const tree = await createTestTree({ persistence })
+    try {
+        const firstBytes = new Uint8Array([1, 2, 3])
+        const backing = new ArrayBuffer(9)
+        const secondBytes = new Uint8Array(backing, 3, 4)
+        secondBytes.set([4, 5, 6, 7])
+        const input = {
+            uuid: 'binary-not-published',
+            files: [{ src: { $binary: 0 } }, { preview: { $binary: 0 }, source: { $binary: 1 } }],
+            $binary: [firstBytes, secondBytes]
+        }
+        const result = await tree.execute({ ...scope, execute: 'object.create', object: input })
+
+        assert.equal(result.success, false)
+        assert.match(result.error.join('; '), /Binary resource persistence is not supported yet/)
+        assert.equal(Object.hasOwn(input, '$binary'), false)
+        assert.equal(input.files[0].src.$binary, input.files[1].preview.$binary)
+        assert.notEqual(input.files[0].src.$binary, input.files[1].source.$binary)
+        assert.deepEqual([...secondBytes], [4, 5, 6, 7])
+        assert.deepEqual(result.object, [])
+        await waitForIndex(tree)
+        await persistence.idle()
+        assert.equal(tree.pendingIndexCount, 0)
+        assert.equal(persistence.readLeaf('binary-not-published'), undefined)
+        assert.equal(persistence.events.some(event => event.startsWith('binary-')), false)
+    } finally {
+        await tree.close()
+        await persistence.idle()
+    }
+})
+
+test('mixed batches with valid binary resources reject before ordinary Leaf publication', async () => {
+    const persistence = new MemoryDisk()
+    const tree = await createTestTree({ persistence })
+    try {
+        const ordinary = { uuid: 'mixed-ordinary', label: 'not published' }
+        const binary = { uuid: 'mixed-binary', src: { $binary: 0 }, $binary: [new Uint8Array([8])] }
+        const result = await tree.execute({ ...scope, execute: 'object.create', object: [ordinary, binary] })
+
+        assert.equal(result.success, false)
+        assert.match(result.error.join('; '), /Binary resource persistence is not supported yet/)
+        assert.deepEqual(result.object, [])
+        await waitForIndex(tree)
+        await persistence.idle()
+        assert.equal(tree.pendingIndexCount, 0)
+        for (const uuid of ['mixed-ordinary', 'mixed-binary']) {
+            const read = await tree.execute({ ...scope, execute: 'object.read', object: { uuid } })
+            assert.deepEqual(read.object, [])
+        }
+        await persistence.idle()
+        assert.equal(persistence.events.some(event => event.startsWith('binary-')), false)
+    } finally {
+        await tree.close()
+        await persistence.idle()
+    }
+})
+
+test('upserts preserve ordinary creation and reject unauthorized binary references before mutation', async () => {
+    const tree = await createTestTree()
+    try {
+        const ordinary = await tree.execute({ ...scope, execute: 'object.update', upsert: true,
+            object: { uuid: 'ordinary-upsert', value: 1 } })
+        assert.equal(ordinary.success, true, ordinary.error?.join('; '))
+
+        const before = await tree.execute({ ...scope, execute: 'object.create', object: {
+            uuid: 'upsert-existing', value: 'unchanged'
+        } })
+        assert.equal(before.success, true, before.error?.join('; '))
+
+        for (const uuid of ['unsafe-upsert-new', 'upsert-existing']) {
+            const result = await tree.execute({ ...scope, execute: 'object.update', upsert: true,
+                object: { uuid, src: { $binary: 'untrusted-reference' } } })
+            assert.equal(result.success, false)
+            assert.match(result.error.join('; '), /unauthorized persistent binary reference/)
+        }
+        const binaryUpsert = await tree.execute({ ...scope, execute: 'object.update', upsert: true,
+            object: { uuid: 'binary-upsert-new', src: { $binary: 0 }, $binary: [new Uint8Array([4])] } })
+        assert.equal(binaryUpsert.success, false)
+        assert.match(binaryUpsert.error.join('; '), /Binary resource persistence is not supported yet/)
+        const unchanged = await tree.execute({ ...scope, execute: 'object.read', object: { uuid: 'upsert-existing' } })
+        assert.equal(unchanged.object[0].value, 'unchanged')
+        assert.equal(Object.hasOwn(unchanged.object[0], 'src'), false)
+        const absent = await tree.execute({ ...scope, execute: 'object.read', object: { uuid: 'unsafe-upsert-new' } })
+        assert.deepEqual(absent.object, [])
+        const binaryAbsent = await tree.execute({ ...scope, execute: 'object.read', object: { uuid: 'binary-upsert-new' } })
+        assert.deepEqual(binaryAbsent.object, [])
+    } finally { await tree.close() }
+})
+
+test('trusted mutation replay retains stored binary-reference behavior', async () => {
+    const tree = await createTestTree()
+    try {
+        const created = await tree.execute({ ...scope, execute: 'object.create', object: { uuid: 'trusted-replay', label: 'before' } })
+        assert.equal(created.success, true, created.error?.join('; '))
+        const replay = await tree.execute({ ...scope, execute: 'object.update', $update: [
+            { uuid: 'trusted-replay', src: { $binary: 'persisted-resource-id' } }
+        ] })
+        assert.equal(replay.success, true, replay.error?.join('; '))
+        assert.equal(replay.object[0].src.$binary, 'persisted-resource-id')
+    } finally { await tree.close() }
+})

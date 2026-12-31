@@ -5,6 +5,7 @@ import { validateQuery } from '../src/server/trees/query.js'
 import { createTestTree } from '../test-support/tree.mjs'
 import { MemoryDisk } from '../test-support/memory-disk.mjs'
 import { waitForIndex } from './benchmarks/shared/wait-for-index.mjs'
+import { treeContexts } from '../src/server/trees/tree/context.js'
 
 const scope = { organizationId: 'standalone', storage: 'test', database: 'app', array: 'opaque-query' }
 const binary = uuid => ({ $binary: uuid })
@@ -44,14 +45,14 @@ test('array and UUID CRUD reject internal reference queries before touching reco
     const persistence = new MemoryDisk()
     const tree = await createTestTree({ persistence })
     try {
-        const created = await tree.execute({ ...scope, execute: 'object.create', awaitIndex: true, object: [
-            { uuid: 'opaque-binary', src: binary('private-reference'), description: 'binary[0]' },
-            { uuid: 'opaque-ordinary', binary: 'ordinary value', nested: { binary: [1, 2, 3] } }
-        ] })
+        const created = await tree.execute({ ...scope, execute: 'object.create', awaitIndex: true, object: {
+            uuid: 'opaque-ordinary', binary: 'ordinary value', nested: { binary: [1, 2, 3] }
+        } })
         assert.equal(created.success, true, created.error?.join('; '))
+        const engine = [...tree.trees.values()].find(value => value.uuid.endsWith('/test/app/opaque-query/sprout.json'))
+        await treeContexts.get(engine).createLeaf('object', { uuid: 'opaque-binary', src: binary('private-reference'), description: 'binary[0]' })
         await waitForIndex(tree)
 
-        const engine = [...tree.trees.values()].find(value => value.uuid.endsWith('/test/app/opaque-query/sprout.json'))
         const originalPlanner = engine.planner
         let plannerCalls = 0
         engine.planner = (...args) => { plannerCalls++; return originalPlanner(...args) }
@@ -142,6 +143,13 @@ test('CRUD rejects unique binary paths and values while retaining ordinary uniqu
             object: { src: binary('private-reference') } })
         assert.equal(rejectedDefinition.success, false)
         assert.match(rejectedDefinition.error.join('; '), /internal binary reference paths/)
+        const rejectedNormalizedDefinition = await tree.execute({ ...scope, array: 'binary-indexed', execute: 'object.create',
+            object: { uuid: 'unique-binary-not-published', src: { $binary: 0 }, $binary: [new Uint8Array([1])] } })
+        assert.equal(rejectedNormalizedDefinition.success, false)
+        assert.match(rejectedNormalizedDefinition.error.join('; '), /internal binary reference paths/)
+        await waitForIndex(tree)
+        await persistence.idle()
+        assert.equal(persistence.readLeaf('unique-binary-not-published'), undefined)
 
         const valueArray = await tree.execute({ ...scope, array: 'binary-values', execute: 'array.create', array: {
             name: 'binary-values', indexes: { name: { unique: true } }

@@ -6,6 +6,7 @@ import { createTestTree } from '../test-support/tree.mjs'
 import { leafPath, MemoryDisk } from '../test-support/memory-disk.mjs'
 import { persistencePath } from '../src/server/persistence/index.js'
 import { waitForIndex } from './benchmarks/shared/wait-for-index.mjs'
+import { treeContexts } from '../src/server/trees/tree/context.js'
 
 const scope = { organizationId: 'standalone', storage: 'bench', database: 'app', array: 'items' }
 const namedSprout = scope => persistencePath({ operation: 'read', kind: 'sprout', organizationId: scope.organizationId, seeds: scope })
@@ -111,9 +112,21 @@ test('field existence predicates match stored leaves across binary, nested, bool
     ]
     const primary = namedSprout(scope)
     try {
-        const created = await tree.execute({ ...scope, execute: 'object.create', awaitIndex: true, object: values })
+        const ordinaryValues = values.filter(value => !['exists-binary', 'exists-nested-binary', 'exists-repeated-binary'].includes(value.uuid)).map(({ uuid, rank, src, image, attachments, ...rest }) => ({
+            uuid, rank, ...rest,
+            ...(src === undefined ? {} : src?.$binary ? {} : { src }),
+            ...(image === undefined ? {} : image?.src?.$binary ? { image: { width: image.width } } : { image }),
+            ...(attachments === undefined ? {} : attachments.some(item => item.src?.$binary)
+                ? { attachments: attachments.map(({ src: binarySource, ...item }) => item) } : { attachments })
+        }))
+        const created = await tree.execute({ ...scope, execute: 'object.create', awaitIndex: true, object: ordinaryValues })
         assert.equal(created.success, true, created.error?.join('; '))
+        const engine = [...tree.trees.values()].find(value => value.uuid.endsWith('/bench/app/items/sprout.json'))
+        const createTrusted = treeContexts.get(engine).createLeaf
+        for (const record of values.filter(value => ['exists-binary', 'exists-nested-binary', 'exists-repeated-binary'].includes(value.uuid)))
+            await createTrusted('object', record)
         await waitForIndex(tree)
+        await persistence.idle()
 
         const queries = [
             { src: { $exists: true } }, { src: { $exists: false } },
