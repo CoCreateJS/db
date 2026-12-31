@@ -406,7 +406,7 @@ export async function createManager({ db, owner, branch = db.config.branch, root
     const structural = seed => Object.keys(db.config.seeds[seed] ?? {}).length > 0
     const treeOf = value => value._tree ?? value.root
     const belongs = value => value.parent === db.config.parent && Object.hasOwn(db.config.seeds, treeOf(value))
-    async function create(seed, value, origin) {
+    function prepareCreate(seed, value, origin) {
         if (!isRecord(value)) throw new TypeError(`${seed} must contain an object`)
         const suppliedUuid = value.uuid != null
         value._tree = seed
@@ -423,8 +423,19 @@ export async function createManager({ db, owner, branch = db.config.branch, root
         if (origin?.by != null) value.created.by ??= origin.by
         const evaluationPaths = []
         const initialValues = indexValues(value, '', evaluationPaths)
+        setEvaluationPaths(value, evaluationPaths)
+        return initialValues
+    }
+    async function create(seed, value, origin, initialValues, suppliedUuid) {
+        if (initialValues === undefined) {
+            suppliedUuid = isRecord(value) && value.uuid != null
+            initialValues = prepareCreate(seed, value, origin)
+        }
+        else if (!(initialValues instanceof Map)) throw new TypeError('invalid prepared Leaf index values')
+        const isSeed = structural(seed)
+        if (isSeed && (typeof value.name !== 'string' || !value.name || residentSeed(seed, value.name))) throw Error('Invalid or duplicate seed name')
+        if (deleted.has(value.uuid) || suppliedUuid && Map.prototype.has.call(db.leaves, value.uuid)) throw new Error(`Leaf UUID already exists: ${value.uuid}`)
         const leaf = createLeaf(value, isSeed)
-        setEvaluationPaths(leaf, evaluationPaths)
         db.leaves.set(leaf.uuid, leaf)
         bindLeaf(leaf)
         queueIndex(leaf, undefined, origin, initialValues)
@@ -487,7 +498,11 @@ export async function createManager({ db, owner, branch = db.config.branch, root
     async function createMany(seed, values, origin) {
         if (!Object.hasOwn(db.config.seeds, seed)) throw new Error(`Seed is not configured: ${seed}`)
         const leaves = []
-        for (const value of values) leaves.push(await create(seed, value, origin))
+        for (const value of values) {
+            const suppliedUuid = isRecord(value) && value.uuid != null
+            const initialValues = prepareCreate(seed, value, origin)
+            leaves.push(await create(seed, value, origin, initialValues, suppliedUuid))
+        }
         return leaves
     }
     return { create, createMany, getLeaf, hasLeaf, awaitIndex,
