@@ -1,7 +1,7 @@
 import { positionRead, positionResponse } from '../../position.js'
 import { touchRevision } from './revision.js'
 import { sortData, groupData, compileKey, createUpdate } from '@cocreate/utils'
-import { normalizeReadSliceQuery } from './query.js'
+import { normalizeReadSliceQuery, validateQuery } from './query.js'
 import { emptyPersistence, persistencePath } from '../persistence/index.js'
 import { Tree } from './tree/index.js'
 import { copyMutationOutcomes, mutationOutcomes, treeContexts } from './tree/context.js'
@@ -730,6 +730,7 @@ export class Trees {
             if (operation === 'create' && filter) throw new Error('Filters are not supported for create')
             if (filter?.evaluate !== undefined && operation !== 'read')
                 throw new Error('Filter evaluation is only supported for reads')
+            validateQuery(filter?.query)
             const project = operation === 'read' && filter?.key != null ? compileKey(filter.key) : undefined
             const normalizedQuery = operation === 'read' && filter?.query !== undefined
                 ? normalizeReadSliceQuery(filter.query) : undefined

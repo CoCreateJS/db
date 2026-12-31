@@ -89,13 +89,13 @@ test('index construction, cold reconstruction, updates and removal keep binary r
     } finally { await tree.close() }
 })
 
-test('unique validation retains its existing direct-path behavior for a binary UUID', async () => {
+test('unique validation rejects direct paths into internal binary references', async () => {
     let checked
     const errors = await validateIndexes(
         { image: { src: binary('persistent-image-uuid') } },
         { 'image.src.$binary': { unique: true } },
         { isUnique: async values => { checked = values; return { 'image.src.$binary': true } } }
     )
-    assert.deepEqual(errors, [])
-    assert.equal(checked?.['image.src.$binary'], 'persistent-image-uuid')
+    assert.ok(errors.some(error => error.includes('internal binary reference paths')))
+    assert.equal(checked, undefined)
 })

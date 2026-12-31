@@ -1,3 +1,5 @@
+import { containsBinaryReference, isBinaryPath } from './binary.js'
+
 const types = new Set(['number', 'string', 'boolean', 'array', 'object', 'null'])
 
 function type({ key, value, option }) {
@@ -21,6 +23,9 @@ export default async function validateIndexes(object, definitions, context) {
         for (const [name, option] of Object.entries(options)) {
             if (name === 'unique') {
                 if (typeof option !== 'boolean') errors.push(`Invalid unique option for ${key}`)
+                else if (option && isBinaryPath(key)) errors.push(`Unique index cannot target internal binary reference paths: ${key}`)
+                else if (option && value !== undefined && containsBinaryReference(value))
+                    errors.push(`Unique index cannot validate persistent binary references: ${key}`)
                 else if (option && value !== undefined) unique[key] = value
                 continue
             }

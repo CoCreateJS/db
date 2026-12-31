@@ -15,6 +15,22 @@ export function isBinaryReference(value, keys = isRecord(value) ? Object.keys(va
     return typeof reference.value === 'string' && reference.value.length > 0
 }
 
+export function isBinaryPath(path) {
+    return typeof path === 'string' && path.replace(/\[(\d+)\]/g, '.$1').split('.').includes('$binary')
+}
+
+export function containsBinaryReference(value, visited = new WeakSet()) {
+    if (value === null || typeof value !== 'object' || visited.has(value)) return false
+    if (isBinaryReference(value)) return true
+    if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer) return false
+    visited.add(value)
+    for (const key of Object.keys(value)) {
+        const descriptor = Object.getOwnPropertyDescriptor(value, key)
+        if (!descriptor || !Object.hasOwn(descriptor, 'value') || containsBinaryReference(descriptor.value, visited)) return true
+    }
+    return false
+}
+
 /** Normalize CoSON object-local binary references without copying their bytes.
  * The input object is mutated only after its complete representation validates.
  */

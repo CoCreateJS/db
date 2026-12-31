@@ -1,10 +1,46 @@
 import { compileQuery, queryData, searchData, sortData, compileGroup, dotNotationToObject, isEqualArray } from '@cocreate/utils'
+import { containsBinaryReference, isBinaryPath, isBinaryReference } from './binary.js'
 
 const path = key => key.replace(/\[(\d+)\]/g, '.$1').split('.').filter(Boolean).join('.')
 const scalar = value => value === null || ['string', 'number', 'boolean'].includes(typeof value)
 const owns = (object, key) => object && typeof object === 'object' && Object.hasOwn(object, key)
 
 const omittedQueryField = Symbol('omittedQueryField')
+
+export function validateQuery(query) {
+    const rejectPath = field => {
+        if (isBinaryPath(field)) throw new TypeError('Queries cannot target internal binary reference paths')
+    }
+    const rejectOperand = value => {
+        if (containsBinaryReference(value)) throw new TypeError('Persistent binary references are not queryable values')
+    }
+    const fieldCondition = (field, condition) => {
+        rejectPath(field)
+        if (isBinaryReference(condition)) { rejectOperand(condition); return }
+        if (Array.isArray(condition)) { rejectOperand(condition); return }
+        if (!condition || typeof condition !== 'object') return
+        for (const [key, value] of Object.entries(condition)) {
+            if (key === '$not') fieldCondition(field, value)
+            else if (key === '$elemMatch') queryNode(value)
+            else if (key === '$binary') rejectPath(`${field}.$binary`)
+            else if (key.startsWith('$')) rejectOperand(value)
+            else fieldCondition(`${field}.${key}`, value)
+        }
+    }
+    const queryNode = value => {
+        if (!value || typeof value !== 'object') return
+        if (Array.isArray(value)) { for (const part of value) queryNode(part); return }
+        if (isBinaryReference(value)) { rejectOperand(value); return }
+        for (const [key, condition] of Object.entries(value)) {
+            if (key === '$binary') rejectPath(key)
+            else if (['$and', '$or', '$nor', '$not'].includes(key)) queryNode(condition)
+            else if (key.startsWith('$')) rejectOperand(condition)
+            else fieldCondition(key, condition)
+        }
+    }
+    queryNode(query)
+    return query
+}
 
 function containsSlice(value, seen = new WeakSet()) {
     if (!value || typeof value !== 'object' || seen.has(value)) return false
