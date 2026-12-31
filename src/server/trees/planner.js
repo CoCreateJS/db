@@ -13,6 +13,11 @@ function indexedCondition(value) {
     return keys.every(key => operators.has(key) && (key !== '$not' || indexedCondition(value[key])))
 }
 
+function hasExistenceCondition(value) {
+    return value && typeof value === 'object' &&
+        (Object.hasOwn(value, '$exists') || Object.hasOwn(value, '$not') && hasExistenceCondition(value.$not))
+}
+
 function fieldLookup(fields) {
     const exact = new Map()
     const containers = new Set()
@@ -117,6 +122,7 @@ function expression(query, fields) {
         }
         if (key === '$where') return { kind: 'residual' }
         if (key.startsWith('$')) return { kind: 'none' }
+        if (hasExistenceCondition(condition)) return { kind: 'residual' }
         if (!indexedCondition(condition)) {
             if (condition && typeof condition === 'object' && Object.hasOwn(condition, '$geoWithin')) {
                 const candidate = geoCandidate(key, condition, fields)

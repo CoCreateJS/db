@@ -89,6 +89,94 @@ test('membership filters scan scalar and indexed array-element values', async ()
     } finally { await tree.close() }
 })
 
+test('field existence predicates match stored leaves across binary, nested, boolean, and cold queries', async () => {
+    const persistence = new MemoryDisk()
+    const tree = await createTestTree({ persistence, config: { branch: { length: 8 }, root: { length: 8 } } })
+    const binary = uuid => ({ $binary: uuid })
+    const values = [
+        { uuid: 'exists-null', rank: 0, src: null },
+        { uuid: 'exists-empty-object', rank: 1, src: {} },
+        { uuid: 'exists-empty-array', rank: 2, src: [] },
+        { uuid: 'exists-nested-object', rank: 3, src: { nested: 1 } },
+        { uuid: 'exists-string', rank: 4, src: 'value' },
+        { uuid: 'exists-binary', rank: 5, src: binary('binary-reference') },
+        { uuid: 'exists-absent', rank: 6 },
+        { uuid: 'exists-undefined', rank: 7, src: undefined },
+        { uuid: 'exists-nested-binary', rank: 8, image: { src: binary('nested-reference'), width: 1920 } },
+        { uuid: 'exists-repeated-binary', rank: 9, attachments: [
+            { src: binary('repeated-reference') }, { src: binary('repeated-reference') }
+        ] },
+        { uuid: 'exists-empty-parent', rank: 10, image: {} },
+        { uuid: 'exists-empty-array-parent', rank: 11, image: [] }
+    ]
+    const primary = namedSprout(scope)
+    try {
+        const created = await tree.execute({ ...scope, execute: 'object.create', awaitIndex: true, object: values })
+        assert.equal(created.success, true, created.error?.join('; '))
+        await waitForIndex(tree)
+
+        const queries = [
+            { src: { $exists: true } }, { src: { $exists: false } },
+            { 'src.nested': { $exists: true } }, { 'src.nested': { $exists: false } },
+            { 'image.src': { $exists: true } }, { 'image.src': { $exists: false } },
+            { 'attachments[0].src': { $exists: true } }, { 'attachments[1].src': { $exists: true } },
+            { rank: { $lt: 4 }, src: { $exists: true } },
+            { $and: [{ rank: { $gte: 2 } }, { src: { $exists: true } }] },
+            { $or: [{ src: { $exists: true } }, { rank: 6 }] },
+            { $nor: [{ src: { $exists: true } }] },
+            { src: { $not: { $exists: true } } },
+            { $and: [{ src: { $exists: true } }, { src: { $not: { $exists: false } } }] },
+            { $or: [{ rank: 3, src: { $exists: false } }, { rank: 1, src: { $exists: true } }] }
+        ]
+        for (const cold of [false, true]) for (const query of queries) {
+            if (cold) await tree.harvest({ uuid: primary })
+            const filter = { query, limit: 0 }
+            const result = await read(tree, filter)
+            assert.equal(result.success, true, result.error?.join('; '))
+            assert.deepEqual(ids(result.object).sort(), ids(expected(values, filter)).sort(),
+                `cold=${cold}; query=${JSON.stringify(query)}`)
+            assert.equal(result.filter.count, values.filter(value => queryData(value, query)).length,
+                `cold=${cold}; count query=${JSON.stringify(query)}`)
+        }
+
+        for (const value of [true, false]) {
+            const query = { src: { $exists: value } }
+            for (const record of values) {
+                const direct = await tree.execute({ ...scope, execute: 'object.read', object: { uuid: record.uuid },
+                    filter: { query, limit: 0 } })
+                const matches = queryData(record, query)
+                assert.equal(direct.success, true, direct.error?.join('; '))
+                assert.equal(direct.object.length, matches ? 1 : 0, `uuid=${record.uuid}; exists=${value}`)
+            }
+        }
+
+        const branch = await tree.getPrimaryBranch({ ...scope, execute: 'object.read' })
+        const plan = tree.planner(branch, { rank: 3, src: { $exists: true } })
+        assert.equal(plan.expression.kind, 'and')
+        assert.deepEqual(plan.expression.nodes.map(node => node.kind).sort(), ['field', 'residual'])
+        await tree.harvest({ uuid: primary })
+        persistence.events.length = 0
+        const narrowed = await read(tree, { query: { rank: 3, src: { $exists: true } }, limit: 0 })
+        assert.equal(narrowed.success, true, narrowed.error?.join('; '))
+        assert.deepEqual(ids(narrowed.object), ['exists-nested-object'])
+        assert.equal(persistence.events.filter(event => event === 'leaf-read').length, 1,
+            'indexed rank candidates narrow residual Leaf inspection')
+        assert.equal(persistence.events.some(event => event.startsWith('binary-')), false,
+            'existence matching never reads binary resources')
+
+        const paged = { query: { src: { $exists: true } }, sort: [{ key: 'rank', direction: 'desc' }], index: 1, limit: 3 }
+        const page = await read(tree, paged)
+        assert.equal(page.success, true, page.error?.join('; '))
+        assert.deepEqual(ids(page.object), ids(expected(values, paged)))
+        const projected = await read(tree, { query: { src: { $exists: true } },
+            sort: [{ key: 'rank', direction: 'desc' }], index: 1, limit: 2, key: { uuid: 1, rank: 1 } })
+        assert.equal(projected.success, true, projected.error?.join('; '))
+        assert.deepEqual(projected.object, expected(values, { query: { src: { $exists: true } },
+            sort: [{ key: 'rank', direction: 'desc' }], index: 1, limit: 2 }).map(({ uuid, rank }) => ({ uuid, rank })))
+        assert.equal(projected.filter.count, values.filter(value => queryData(value, { src: { $exists: true } })).length)
+    } finally { await tree.close() }
+})
+
 test('mixed-type predicates use one field index and preserve Utils filtering and sorting', async () => {
     const { tree, values, primary } = await fixture(42)
     try {
