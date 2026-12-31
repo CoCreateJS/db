@@ -1,4 +1,5 @@
 import {getValueFromObject, uuid, createUpdate} from '@cocreate/utils'
+import { isBinaryReference } from '../binary.js'
 const LEAF_REFERENCE = Symbol('leafReference')
 const BYTES = Symbol('leafBytes')
 const EVALUATE = Symbol('evaluate')
@@ -39,6 +40,7 @@ export function indexValues(object, prefix = '', evaluate) {
         if (value === undefined) return
         if (value !== null && typeof value === 'object') {
             const keys = Object.keys(value)
+            if (isBinaryReference(value, keys)) return
             const array = Array.isArray(value)
             if (!expression && path && !array && keys.length === 1 && keys[0] === '$evaluate') {
                 const descriptor = Object.getOwnPropertyDescriptor(value, '$evaluate')

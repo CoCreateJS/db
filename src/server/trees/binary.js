@@ -3,6 +3,18 @@ import { uuid } from '@cocreate/utils'
 const uuidValue = () => uuid().replaceAll('-', '')
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 
+export function isBinaryMarker(value, keys = isRecord(value) ? Object.keys(value) : []) {
+    if (!isRecord(value) || keys.length !== 1 || keys[0] !== '$binary') return false
+    const descriptor = Object.getOwnPropertyDescriptor(value, '$binary')
+    return Boolean(descriptor && Object.hasOwn(descriptor, 'value'))
+}
+
+export function isBinaryReference(value, keys = isRecord(value) ? Object.keys(value) : []) {
+    if (!isBinaryMarker(value, keys)) return false
+    const reference = Object.getOwnPropertyDescriptor(value, '$binary')
+    return typeof reference.value === 'string' && reference.value.length > 0
+}
+
 /** Normalize CoSON object-local binary references without copying their bytes.
  * The input object is mutated only after its complete representation validates.
  */
@@ -37,7 +49,7 @@ export function normalizeObjectBinaries(object) {
 
             const value = descriptor.value
             const keys = isRecord(value) ? Object.keys(value) : []
-            if (keys.length === 1 && keys[0] === '$binary') {
+            if (isBinaryMarker(value, keys)) {
                 const reference = Object.getOwnPropertyDescriptor(value, '$binary')
                 const index = reference?.value
                 if (!reference || !Object.hasOwn(reference, 'value') ||
