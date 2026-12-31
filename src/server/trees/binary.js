@@ -2,9 +2,6 @@ import { uuid } from '@cocreate/utils'
 
 const uuidValue = () => uuid().replaceAll('-', '')
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
-const normalizedBinaryObjects = new WeakMap()
-const currentBinaryNormalization = new WeakMap()
-const binaryValidationContexts = new WeakMap()
 
 export function isBinaryMarker(value, keys = isRecord(value) ? Object.keys(value) : []) {
     if (!isRecord(value) || keys.length !== 1 || keys[0] !== '$binary') return false
@@ -16,43 +13,6 @@ export function isBinaryReference(value, keys = isRecord(value) ? Object.keys(va
     if (!isBinaryMarker(value, keys)) return false
     const reference = Object.getOwnPropertyDescriptor(value, '$binary')
     return typeof reference.value === 'string' && reference.value.length > 0
-}
-
-export function createBinaryValidationContext(normalized) {
-    const record = normalizedBinaryObjects.get(normalized)
-    if (!record || !record.active || currentBinaryNormalization.get(record.object) !== record || record.used)
-        throw new TypeError('binary validation requires a fresh normalization result')
-    record.used = true
-    record.seen = record.references.size ? new Set() : undefined
-    const context = Object.freeze({ object: record.object })
-    binaryValidationContexts.set(context, { record, started: false, completed: false })
-    return context
-}
-
-export function beginBinaryValidation(context, object) {
-    const state = binaryValidationContexts.get(context)
-    if (!state) throw new TypeError('binary validation context is not internal')
-    const { record } = state
-    if (state.started || !record.active || currentBinaryNormalization.get(record.object) !== record || object !== record.object)
-        throw new TypeError('binary validation context is not reusable')
-    state.started = true
-}
-
-export function validateBinaryReference(context, id) {
-    const state = binaryValidationContexts.get(context)
-    if (!state?.started || state.completed || !state.record.active)
-        throw new TypeError('binary validation context is not active')
-    if (!state.record.references.has(id)) throw new TypeError('unauthorized persistent binary reference')
-    state.record.seen.add(id)
-}
-
-export function completeBinaryValidation(context) {
-    const state = binaryValidationContexts.get(context)
-    if (!state?.started || state.completed || !state.record.active)
-        throw new TypeError('binary validation context is not active')
-    if ((state.record.seen?.size ?? 0) !== state.record.references.size)
-        throw new TypeError('normalized binary reference is missing')
-    state.completed = true
 }
 
 export function isBinaryPath(path) {
@@ -76,17 +36,8 @@ export function containsBinaryReference(value, visited = new WeakSet()) {
  */
 export function normalizeObjectBinaries(object) {
     if (!isRecord(object)) throw new TypeError('object must be an object')
-    const previous = currentBinaryNormalization.get(object)
-    if (previous) previous.active = false
-
     const collection = Object.getOwnPropertyDescriptor(object, '$binary')
-    if (!collection) {
-        const normalized = { object, binaries: [] }
-        const record = { object, references: new Set(), used: false, active: true }
-        normalizedBinaryObjects.set(normalized, record)
-        currentBinaryNormalization.set(object, record)
-        return normalized
-    }
+    if (!collection) return object
     if (!Object.hasOwn(collection, 'value') || !Array.isArray(collection.value))
         throw new TypeError('object $binary must be an array')
 
@@ -153,8 +104,5 @@ export function normalizeObjectBinaries(object) {
         object,
         binaries: dataEntries.map((data, index) => ({ uuid: ids[index], data }))
     }
-    const record = { object, references: new Set(ids), used: false, active: true }
-    normalizedBinaryObjects.set(normalized, record)
-    currentBinaryNormalization.set(object, record)
     return normalized
 }

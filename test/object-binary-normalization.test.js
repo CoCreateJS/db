@@ -68,20 +68,28 @@ test('retains Buffer subarray backing storage and byte offset when supplied', ()
     assert.deepEqual([...binaries[0].data], [3, 4, 5])
 })
 
-test('keeps ordinary objects on the same-identity fast path', () => {
+test('returns ordinary objects unchanged without allocating a result wrapper', () => {
     const input = {
         binary: 'ordinary property',
         description: 'binary[0]',
         nested: { binary: [1, 2, 3] }
     }
     const result = normalizeObjectBinaries(input)
-    assert.equal(result.object, input)
-    assert.deepEqual(result.binaries, [])
+    assert.equal(result, input)
     assert.deepEqual(input, {
         binary: 'ordinary property',
         description: 'binary[0]',
         nested: { binary: [1, 2, 3] }
     })
+})
+
+test('ordinary normalization checks only for the top-level collection and does not traverse', () => {
+    let traversed = false
+    const input = new Proxy({ name: 'ordinary' }, {
+        ownKeys(target) { traversed = true; return Reflect.ownKeys(target) }
+    })
+    assert.equal(normalizeObjectBinaries(input), input)
+    assert.equal(traversed, false)
 })
 
 test('does not authorize or extract persistent UUID references', () => {
@@ -90,8 +98,7 @@ test('does not authorize or extract persistent UUID references', () => {
 
     const withoutCollection = { src: reference('existing-uuid') }
     const result = normalizeObjectBinaries(withoutCollection)
-    assert.equal(result.object, withoutCollection)
-    assert.deepEqual(result.binaries, [])
+    assert.equal(result, withoutCollection)
 })
 
 test('rejects invalid indexes, missing entries, unused entries and unsupported collections', () => {

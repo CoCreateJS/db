@@ -1,5 +1,5 @@
 import {getValueFromObject, uuid, createUpdate} from '@cocreate/utils'
-import { beginBinaryValidation, completeBinaryValidation, isBinaryReference, validateBinaryReference } from '../binary.js'
+import { isBinaryReference } from '../binary.js'
 const LEAF_REFERENCE = Symbol('leafReference')
 const BYTES = Symbol('leafBytes')
 const EVALUATE = Symbol('evaluate')
@@ -34,15 +34,31 @@ const indexValue = value => value && typeof value === 'object'
 
 // Index scalar paths and empty containers in one traversal. Empty containers
 // need their own type buckets so presence, coercion and sorting stay exact.
-export function indexValues(object, prefix = '', evaluate, binaryContext) {
-    if (binaryContext) beginBinaryValidation(binaryContext, object)
+// undefined is trusted data; false marks incoming data without resources;
+// a normalization result authorizes only its own object's extracted resources.
+export function indexValues(object, prefix = '', evaluate, incomingBinaries) {
+    const incoming = incomingBinaries !== undefined
+    let binaryReferences
+    if (incoming && incomingBinaries !== false) {
+        if (incomingBinaries?.object !== object || !Array.isArray(incomingBinaries.binaries))
+            throw new TypeError('invalid incoming binary normalization')
+        if (incomingBinaries.binaries.length) {
+            binaryReferences = new Map(incomingBinaries.binaries.map(({ uuid }) => [uuid, false]))
+            if (binaryReferences.size !== incomingBinaries.binaries.length)
+                throw new TypeError('duplicate incoming binary reference')
+        }
+    }
     const values = new Map()
     const visit = (value, path, expression = false) => {
         if (value === undefined) return
         if (value !== null && typeof value === 'object') {
             const keys = Object.keys(value)
             if (isBinaryReference(value, keys)) {
-                if (binaryContext) validateBinaryReference(binaryContext, Object.getOwnPropertyDescriptor(value, '$binary').value)
+                if (incoming) {
+                    const id = Object.getOwnPropertyDescriptor(value, '$binary').value
+                    if (!binaryReferences?.has(id)) throw new TypeError('unauthorized persistent binary reference')
+                    binaryReferences.set(id, true)
+                }
                 return
             }
             const array = Array.isArray(value)
@@ -57,12 +73,12 @@ export function indexValues(object, prefix = '', evaluate, binaryContext) {
             }
             if (keys.length) {
                 for (const key of keys) {
-                    if (binaryContext && key === '$binary') throw new TypeError('invalid persistent binary reference')
+                    if (incoming && key === '$binary') throw new TypeError('invalid persistent binary reference')
                     visit(dataValue(value,key), array ? `${path}[${key}]` : path ? `${path}.${key}` : key, expression)
                 }
                 return
             }
-            if (binaryContext && Object.hasOwn(value, '$binary')) throw new TypeError('invalid persistent binary reference')
+            if (incoming && Object.hasOwn(value, '$binary')) throw new TypeError('invalid persistent binary reference')
             if (!array && Object.getPrototypeOf(value) !== Object.prototype) throw Error('unsupported value')
             value = array ? emptyArray : emptyObject
         } else if (!scalar(value) || typeof value === 'number' && !Number.isFinite(value)) throw Error('unsupported value')
@@ -75,7 +91,8 @@ export function indexValues(object, prefix = '', evaluate, binaryContext) {
         values.set(path, value)
     }
     visit(object, prefix)
-    if (binaryContext) completeBinaryValidation(binaryContext)
+    if (binaryReferences) for (const used of binaryReferences.values())
+        if (!used) throw new TypeError('normalized binary reference is missing')
     return values
 }
 const paths = indexValues
