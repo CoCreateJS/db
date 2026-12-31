@@ -1,0 +1,78 @@
+import { uuid } from '@cocreate/utils'
+
+const uuidValue = () => uuid().replaceAll('-', '')
+const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
+
+/** Normalize CoSON object-local binary references without copying their bytes.
+ * The input object is mutated only after its complete representation validates.
+ */
+export function normalizeObjectBinaries(object) {
+    if (!isRecord(object)) throw new TypeError('object must be an object')
+
+    const collection = Object.getOwnPropertyDescriptor(object, '$binary')
+    if (!collection) return { object, binaries: [] }
+    if (!Object.hasOwn(collection, 'value') || !Array.isArray(collection.value))
+        throw new TypeError('object $binary must be an array')
+
+    const entries = collection.value
+    if (!collection.configurable) throw new TypeError('object $binary must be configurable')
+    const references = new Set()
+    const markers = []
+    const dataEntries = []
+    const visited = new WeakSet()
+    const pending = [object]
+
+    while (pending.length) {
+        const current = pending.pop()
+        if (current === null || typeof current !== 'object' || visited.has(current)) continue
+        visited.add(current)
+
+        if (ArrayBuffer.isView(current) || current instanceof ArrayBuffer) continue
+
+        for (const key of Object.keys(current)) {
+            if (current === object && key === '$binary') continue
+            const descriptor = Object.getOwnPropertyDescriptor(current, key)
+            if (!descriptor || !Object.hasOwn(descriptor, 'value'))
+                throw new TypeError('binary normalization does not support accessors')
+
+            const value = descriptor.value
+            const keys = isRecord(value) ? Object.keys(value) : []
+            if (keys.length === 1 && keys[0] === '$binary') {
+                const reference = Object.getOwnPropertyDescriptor(value, '$binary')
+                const index = reference?.value
+                if (!reference || !Object.hasOwn(reference, 'value') ||
+                    !Number.isSafeInteger(index) || index < 0 || index >= entries.length)
+                    throw new TypeError('invalid object binary reference')
+                if (!reference.writable)
+                    throw new TypeError('object binary reference must be writable')
+                references.add(index)
+                markers.push({ marker: value, index })
+                continue
+            }
+
+            if (value !== null && typeof value === 'object') pending.push(value)
+        }
+    }
+
+    if (references.size !== entries.length)
+        throw new TypeError('unreferenced object binary section')
+
+    for (let index = 0; index < entries.length; index++) {
+        const descriptor = Object.getOwnPropertyDescriptor(entries, String(index))
+        const data = descriptor?.value
+        if (!descriptor || !Object.hasOwn(descriptor, 'value') || !(data instanceof Uint8Array))
+            throw new TypeError('invalid object binary entry')
+        if (typeof SharedArrayBuffer !== 'undefined' && data.buffer instanceof SharedArrayBuffer)
+            throw new TypeError('shared binary buffers are unsupported')
+        dataEntries.push(data)
+    }
+
+    const ids = dataEntries.map(() => uuidValue())
+    for (const { marker, index } of markers) marker.$binary = ids[index]
+    delete object.$binary
+
+    return {
+        object,
+        binaries: dataEntries.map((data, index) => ({ uuid: ids[index], data }))
+    }
+}

@@ -66,6 +66,10 @@ address:
 
 Browser IndexedDB configuration migrates the former `roots` key to `seeds` and preserves its UUIDs. Canonical files from the former `roots.json`, `<tree>/root.json` and `rootBranch` layout are not migrated automatically. Oplog recovery translates legacy queued owner fields and resource kinds, but it does not move or rewrite existing files. Persistence descriptors use `sprouts` for organization Seed definitions, `sprout` for a named Tree, `root`, `branch`, or `leaf` for its resources, and `binary` for an internal raw-byte resource. Binary descriptors require the complete organization, storage, database and array scope plus the independent binary UUID. Binary resources use the existing Disk operation log and materialization path; they are not exposed by the public persistence dispatcher or included in transfer and external-storage publishing. Logical ownership by a Leaf is not represented in the physical path. These descriptor fields and physical paths are not Awareness registration properties.
 
+## Binary input ownership
+
+Callers must keep submitted binary bytes stable until the persistence operation settles. Successful acceptance is distinct from complete physical resource materialization: after successful acceptance, later caller mutations must not affect the accepted operation-log record or the final resource. This describes ownership of accepted input and does not add a durability guarantee.
+
 ## Mutation ownership
 
 The DB forwards optional `serverId` and `workerId` unchanged. Persistence applies
