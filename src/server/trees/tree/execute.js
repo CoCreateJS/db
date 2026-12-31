@@ -98,7 +98,6 @@ function normalizeIncoming(values) {
 
 function authorizeIncoming(value, binaries) {
     indexValues(value, '', undefined, binaries ?? false)
-    if (binaries?.binaries.length) throw new Error('Binary resource persistence is not supported yet')
 }
 
 function identity(seed, value) {
@@ -178,10 +177,15 @@ export default async function execute(request = {}, payload = request) {
             incomingBinaries = normalizeIncoming(values)
             for (let index = 0; index < values.length; index++)
                 authorizeIncoming(values[index], incomingBinaries?.get(index))
+            if (incomingBinaries && (!request.upsert || values.length !== 1) &&
+                [...incomingBinaries.values()].some(binaries => binaries.binaries.length))
+                throw new Error('Binary replacement is not supported')
             if (isRecord(global)) {
                 const normalized = normalizeObjectBinaries(global)
                 if (normalized !== global) global = normalized.object
                 authorizeIncoming(global, normalized === global ? undefined : normalized)
+                if (normalized !== global && normalized.binaries.length)
+                    throw new Error('Binary global updates are not supported')
             }
         }
         if (operation === 'create' && filter) throw new Error('Filters are not supported for create')
@@ -300,6 +304,8 @@ export default async function execute(request = {}, payload = request) {
                     }
                     break
                 case 'update': {
+                    const binaries = incomingBinaries?.get(values.indexOf(input))
+                    if (binaries?.binaries.length) throw new Error('Binary replacement is not supported')
                     const updated = definitions
                         ? await validatedUpdate(leaf, input, global, origin, definitions, { tree: this, isUnique: tree.isUnique, request, operation, previous: leaf })
                         : await update(leaf, input, global, origin)

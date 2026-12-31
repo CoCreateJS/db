@@ -432,10 +432,18 @@ export async function createManager({ db, owner, branch = db.config.branch, root
             initialValues = prepareCreate(seed, value, origin, incomingBinaries)
         }
         else if (!(initialValues instanceof Map)) throw new TypeError('invalid prepared Leaf index values')
-        if (incomingBinaries?.binaries?.length) throw new Error('Binary resource persistence is not supported yet')
         const isSeed = structural(seed)
         if (isSeed && (typeof value.name !== 'string' || !value.name || residentSeed(seed, value.name))) throw Error('Invalid or duplicate seed name')
         if (deleted.has(value.uuid) || suppliedUuid && Map.prototype.has.call(db.leaves, value.uuid)) throw new Error(`Leaf UUID already exists: ${value.uuid}`)
+        if (incomingBinaries?.binaries?.length) {
+            for (const { uuid, data } of incomingBinaries.binaries) {
+                const accepted = await owner.persistence.execute({ operation: 'write', kind: 'binary',
+                    organizationId: owner.organizationId ?? owner.uuid, seeds: owner.seeds, uuid, data })
+                if (accepted?.accepted !== true) throw new Error(`Binary resource write was not accepted: ${uuid}`)
+            }
+            if (isSeed && (typeof value.name !== 'string' || !value.name || residentSeed(seed, value.name))) throw Error('Invalid or duplicate seed name')
+            if (deleted.has(value.uuid) || suppliedUuid && Map.prototype.has.call(db.leaves, value.uuid)) throw new Error(`Leaf UUID already exists: ${value.uuid}`)
+        }
         const leaf = createLeaf(value, isSeed)
         db.leaves.set(leaf.uuid, leaf)
         bindLeaf(leaf)
@@ -499,14 +507,14 @@ export async function createManager({ db, owner, branch = db.config.branch, root
     async function createMany(seed, values, origin, incomingBinaries, suppliedUuids) {
         if (!Object.hasOwn(db.config.seeds, seed)) throw new Error(`Seed is not configured: ${seed}`)
         const prepared = []
-        let hasBinaryResources = false
+        const names = structural(seed) ? new Set() : undefined
         for (let index = 0; index < values.length; index++) {
             const value = values[index]
+            if (names?.has(value?.name)) throw new Error('Invalid or duplicate seed name')
+            names?.add(value?.name)
             const binaries = incomingBinaries?.get(index) ?? false
-            if (binaries && binaries.binaries.length) hasBinaryResources = true
             prepared.push(prepareCreate(seed, value, origin, binaries))
         }
-        if (hasBinaryResources) throw new Error('Binary resource persistence is not supported yet')
         const leaves = []
         for (let index = 0; index < values.length; index++) {
             const value = values[index]
