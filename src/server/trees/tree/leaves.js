@@ -1,5 +1,5 @@
 import {getValueFromObject, uuid, createUpdate} from '@cocreate/utils'
-import { isBinaryReference } from '../binary.js'
+import { beginBinaryValidation, completeBinaryValidation, isBinaryReference, validateBinaryReference } from '../binary.js'
 const LEAF_REFERENCE = Symbol('leafReference')
 const BYTES = Symbol('leafBytes')
 const EVALUATE = Symbol('evaluate')
@@ -34,13 +34,17 @@ const indexValue = value => value && typeof value === 'object'
 
 // Index scalar paths and empty containers in one traversal. Empty containers
 // need their own type buckets so presence, coercion and sorting stay exact.
-export function indexValues(object, prefix = '', evaluate) {
+export function indexValues(object, prefix = '', evaluate, binaryContext) {
+    if (binaryContext) beginBinaryValidation(binaryContext, object)
     const values = new Map()
     const visit = (value, path, expression = false) => {
         if (value === undefined) return
         if (value !== null && typeof value === 'object') {
             const keys = Object.keys(value)
-            if (isBinaryReference(value, keys)) return
+            if (isBinaryReference(value, keys)) {
+                if (binaryContext) validateBinaryReference(binaryContext, Object.getOwnPropertyDescriptor(value, '$binary').value)
+                return
+            }
             const array = Array.isArray(value)
             if (!expression && path && !array && keys.length === 1 && keys[0] === '$evaluate') {
                 const descriptor = Object.getOwnPropertyDescriptor(value, '$evaluate')
@@ -52,9 +56,13 @@ export function indexValues(object, prefix = '', evaluate) {
                 }
             }
             if (keys.length) {
-                for (const key of keys) visit(dataValue(value,key), array ? `${path}[${key}]` : path ? `${path}.${key}` : key, expression)
+                for (const key of keys) {
+                    if (binaryContext && key === '$binary') throw new TypeError('invalid persistent binary reference')
+                    visit(dataValue(value,key), array ? `${path}[${key}]` : path ? `${path}.${key}` : key, expression)
+                }
                 return
             }
+            if (binaryContext && Object.hasOwn(value, '$binary')) throw new TypeError('invalid persistent binary reference')
             if (!array && Object.getPrototypeOf(value) !== Object.prototype) throw Error('unsupported value')
             value = array ? emptyArray : emptyObject
         } else if (!scalar(value) || typeof value === 'number' && !Number.isFinite(value)) throw Error('unsupported value')
@@ -67,6 +75,7 @@ export function indexValues(object, prefix = '', evaluate) {
         values.set(path, value)
     }
     visit(object, prefix)
+    if (binaryContext) completeBinaryValidation(binaryContext)
     return values
 }
 const paths = indexValues
