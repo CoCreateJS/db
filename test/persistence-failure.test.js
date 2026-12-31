@@ -36,14 +36,22 @@ async function withWriteInjection(run) {
     const probePath = join(tmpdir(), `cocreate-failure-probe-${process.pid}`)
     const probe = await open(probePath, 'w+')
     const prototype = Object.getPrototypeOf(probe)
-    const original = prototype.write
+    const original = prototype.write, originalWritev = prototype.writev
     await probe.close()
     await rm(probePath, { force: true })
     prototype.write = function (buffer, offset, length, position) {
         const path = readlinkSync(`/proc/self/fd/${this.fd}`)
         return run({ original, path, buffer, offset, length, position, handle: this })
     }
-    return () => { prototype.write = original }
+    prototype.writev = function (buffers, position) {
+        const path = readlinkSync(`/proc/self/fd/${this.fd}`)
+        const buffer = Buffer.concat(buffers)
+        const write = function (value, offset, length, position) {
+            return originalWritev.call(this, [value.subarray(offset, offset + length)], position)
+        }
+        return run({ original: write, path, buffer, offset: 0, length: buffer.length, position, handle: this, buffers })
+    }
+    return () => { prototype.write = original; prototype.writev = originalWritev }
 }
 
 test('failed incoming records archive as complete binary records in one global error.log', async t => {
@@ -67,6 +75,76 @@ test('failed incoming records archive as complete binary records in one global e
         assert.equal(archived[0].data, 'original-payload')
         assert.equal(await persistence.execute({ ...request, operation: 'read' }), undefined)
         assert.equal(await readFile(join(directory, 'error.log')).then(bytes => bytes.length), archived[0].data.length + Buffer.byteLength(JSON.stringify(archived[0].request)) + 9)
+    } finally { restore() }
+})
+
+test('vectored appends complete partial writes inside every record section and at buffer boundaries', async t => {
+    for (const partialIndex of [0, 1, 2, 3, 4]) {
+        const directory = await mkdtemp(join(tmpdir(), 'cocreate-oplog-partial-write-'))
+        t.after(() => rm(directory, { recursive: true, force: true }))
+        let partial
+        const restore = await withWriteInjection(({ original, path, buffer, offset, length, position, handle }) => {
+            if (path.endsWith('/incoming') && partial !== undefined) {
+                const bytes = partial
+                partial = undefined
+                return original.call(handle, buffer, offset, bytes, position)
+            }
+            return original.call(handle, buffer, offset, length, position)
+        })
+        try {
+            const persistence = await init({ directory, workerId: 31, onError: error => { throw error } })
+            const request = leaf(`partial-${partialIndex}`, Uint8Array.from([1, 2, 3, 4, 5, 6]))
+            const metadata = { ...request }
+            delete metadata.data
+            const metadataLength = Buffer.byteLength(JSON.stringify(metadata))
+            partial = [4, 9, 9 + Math.floor(metadataLength / 2), 9 + metadataLength, 9 + metadataLength + 2][partialIndex]
+            assert.equal((await persistence.execute(request)).accepted, true)
+            const log = await readFile(join(directory, 'org', 'test', 'app', 'items', 'log', '31', 'incoming'))
+            const expectedHeader = Buffer.alloc(9)
+            expectedHeader.writeUInt32LE(metadataLength, 1)
+            expectedHeader.writeUInt32LE(request.data.length, 5)
+            assert.deepEqual(log, Buffer.concat([expectedHeader, Buffer.from(JSON.stringify(metadata)), Buffer.from(request.data)]))
+            assert.equal(await persistence.execute({ ...request, operation: 'read', bytes: true }).then(value => Buffer.from(value).equals(Buffer.from(request.data))), true)
+            await persistence.idle()
+        } finally { restore() }
+    }
+})
+
+test('vectored appends reject zero-progress writes and archive only a complete record', async t => {
+    const directory = await mkdtemp(join(tmpdir(), 'cocreate-oplog-zero-write-'))
+    t.after(() => rm(directory, { recursive: true, force: true }))
+    const restore = await withWriteInjection(({ original, path, buffer, offset, length, position, handle }) => {
+        if (path.endsWith('/incoming')) return Promise.resolve({ bytesWritten: 0, buffers: [] })
+        return original.call(handle, buffer, offset, length, position)
+    })
+    try {
+        const persistence = await init({ directory, workerId: 33, onError() {} })
+        const request = leaf('zero-progress', 'payload')
+        assert.deepEqual(await persistence.execute(request), { accepted: false, archived: true })
+        assert.deepEqual(records(await readFile(join(directory, 'error.log'))).map(record => [record.request.uuid, record.data]), [['zero-progress', 'payload']])
+        assert.equal(await persistence.execute({ ...request, operation: 'read' }), undefined)
+    } finally { restore() }
+})
+
+test('partially failed vectored appends are rejected and archive the complete original record', async t => {
+    const directory = await mkdtemp(join(tmpdir(), 'cocreate-oplog-partial-failure-'))
+    t.after(() => rm(directory, { recursive: true, force: true }))
+    const restore = await withWriteInjection(({ original, path, buffer, offset, length, position, handle }) => {
+        if (path.endsWith('/incoming')) {
+            if (position === 0) return original.call(handle, buffer, offset, Math.min(5, length), position)
+            throw new Error('injected writev failure after partial record')
+        }
+        return original.call(handle, buffer, offset, length, position)
+    })
+    try {
+        const persistence = await init({ directory, workerId: 34, onError() {} })
+        const data = Uint8Array.from([10, 20, 30, 40, 50, 60])
+        const request = leaf('partial-failure', data)
+        assert.deepEqual(await persistence.execute(request), { accepted: false, archived: true })
+        data.fill(0xff)
+        assert.deepEqual(records(await readFile(join(directory, 'error.log'))).map(record => [record.request.uuid, record.data]),
+            [['partial-failure', Buffer.from([10, 20, 30, 40, 50, 60]).toString()]])
+        assert.equal((await readFile(join(directory, 'org', 'test', 'app', 'items', 'log', '34', 'incoming'))).length, 0)
     } finally { restore() }
 })
 
@@ -136,16 +214,17 @@ test('worker termination during archive preserves prior records and makes the ne
         import { readlinkSync } from 'node:fs';
         import { init } from ${JSON.stringify(moduleURL)};
         const probe = await open(process.env.OPLOG_DIR + '/probe', 'w+');
-        const prototype = Object.getPrototypeOf(probe), write = prototype.write;
+        const prototype = Object.getPrototypeOf(probe), writev = prototype.writev;
         await probe.close();
-        prototype.write = function (...args) {
+        prototype.writev = function (buffers, position) {
             const path = readlinkSync('/proc/self/fd/' + this.fd);
             if (path.endsWith('/incoming')) throw new Error('injected incoming failure');
             if (path.endsWith('/error.log')) {
-                return write.call(this, args[0], args[1], Math.max(1, Math.floor(args[2] / 2)), args[3])
+                const buffer = Buffer.concat(buffers);
+                return writev.call(this, [buffer.subarray(0, Math.max(1, Math.floor(buffer.length / 2)))], position)
                     .then(() => process.exit(0));
             }
-            return write.apply(this, args);
+            return writev.call(this, buffers, position);
         };
         const persistence = await init({ directory: process.env.OPLOG_DIR, workerId: 9, onError() {} });
         await persistence.execute({ ...${JSON.stringify(leaf('terminated-during-archive', 'payload-lost'))} });

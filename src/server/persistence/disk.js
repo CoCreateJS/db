@@ -52,6 +52,30 @@ function createStorage(access, {
             offset += bytesWritten
         }
     }
+    async function putv(file, buffers, position, incompleteMessage = 'Incomplete oplog write') {
+        buffers = buffers.filter(buffer => buffer.length)
+        let index = 0, offset = 0
+        while (index < buffers.length) {
+            const remaining = offset
+                ? [buffers[index].subarray(offset), ...buffers.slice(index + 1, index + 16)]
+                : buffers.slice(index, index + 16)
+            const { bytesWritten } = await file.writev(remaining, position)
+            if (!bytesWritten) throw new Error(incompleteMessage)
+            if (position !== null) position += bytesWritten
+            let consumed = bytesWritten
+            while (index < buffers.length) {
+                const available = buffers[index].length - offset
+                if (consumed < available) {
+                    offset += consumed
+                    break
+                }
+                consumed -= available
+                index++
+                offset = 0
+                if (!consumed) break
+            }
+        }
+    }
     // Header: invalidation byte, metadata length, payload length (uint32 LE).
     async function load(log, latest) {
         const file = await logHandle(log)
@@ -120,9 +144,10 @@ function createStorage(access, {
         const header = Buffer.alloc(9)
         header.writeUInt32LE(metadata.length, 1)
         header.writeUInt32LE(data.length, 5)
-        return Buffer.concat([header, metadata, data])
+        return { buffers: [header, metadata, data], length: header.length + metadata.length + data.length,
+            dataOffset: header.length + metadata.length }
     }
-    async function archive(bytes) {
+    async function archive(buffers) {
         const lockPath = errorLogPath + '.lock'
         let locked = false
         for (let attempt = 0; attempt < 100; attempt++) {
@@ -147,11 +172,7 @@ function createStorage(access, {
                 end += length
             }
             if (end < size) await file.truncate(end)
-            for (let offset = 0; offset < bytes.length;) {
-                const { bytesWritten } = await file.write(bytes, offset, bytes.length - offset, null)
-                if (!bytesWritten) throw new Error('Incomplete oplog error archive write')
-                offset += bytesWritten
-            }
+            await putv(file, buffers, null, 'Incomplete oplog error archive write')
         } finally {
             try { await file?.close() }
             finally { await rmdir(lockPath) }
@@ -162,7 +183,7 @@ function createStorage(access, {
         try {
             if (!state.appendFailed) {
                 for (let attempt = 0; attempt < 2; attempt++) {
-                    try { await put(log, bytes, log.length); return log }
+                    try { await putv(await logHandle(log), bytes, log.length); return log }
                     catch {}
                 }
                 await (await logHandle(log)).truncate(log.length)
@@ -179,17 +200,17 @@ function createStorage(access, {
                     state.incoming = log = empty(filename)
                 }
             }
-            try { await put(log, bytes, log.length); return log }
+            try { await putv(await logHandle(log), bytes, log.length); return log }
             catch (error) {
                 await (await logHandle(log)).truncate(log.length)
                 const archiveBytes = state.failedRecord
-                    ? Buffer.concat([state.failedRecord.bytes, bytes]) : bytes
+                    ? [...state.failedRecord.buffers, ...bytes] : bytes
                 try {
                     await archive(archiveBytes)
                     state.failedRecord = undefined
                 }
                 catch (archiveError) {
-                    state.failedRecord = { bytes: archiveBytes, request }
+                    state.failedRecord = { buffers: archiveBytes.map(buffer => Buffer.from(buffer)), request }
                     onError(archiveError, request)
                 }
                 if (state.appendFailed) throw error
@@ -199,7 +220,7 @@ function createStorage(access, {
                 return undefined
             }
         } catch (error) {
-            state.failedRecord ??= { bytes, request }
+            state.failedRecord ??= { buffers: bytes.map(buffer => Buffer.from(buffer)), request }
             throw error
         }
     }
@@ -208,19 +229,19 @@ function createStorage(access, {
         const failed = state.failedRecord
         state.failedRecord = undefined
         state.appendFailed = false
-        try { await archive(failed.bytes) }
+        try { await archive(failed.buffers) }
         catch (error) {
             onError(new Error(`Abandoning retained oplog record after archive retry failed: ${error.message}`, { cause: error }), failed.request)
         }
     }
     async function append(state, request, path, data) {
         const previous = state.latest.get(path)
-        const bytes = encodeRecord(request, data)
-        const log = await appendBytes(state, request, bytes)
+        const encoded = encodeRecord(request, data)
+        const log = await appendBytes(state, request, encoded.buffers)
         if (!log) return { accepted: false, archived: !state.failedRecord }
         state.appendFailed = false
-        const record = { request, path, log, start: log.length, length: bytes.length,
-            dataStart: log.length + 9 + bytes.readUInt32LE(1), dataLength: data.length, invalidated: false }
+        const record = { request, path, log, start: log.length, length: encoded.length,
+            dataStart: log.length + encoded.dataOffset, dataLength: data.length, invalidated: false }
         log.array.push(record)
         log.length += record.length
         state.latest.set(path, record)
