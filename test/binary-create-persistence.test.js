@@ -7,6 +7,7 @@ import { createTestTree } from '../test-support/tree.mjs'
 import { MemoryDisk } from '../test-support/memory-disk.mjs'
 import { init, persistencePath } from '../src/server/persistence/index.js'
 import { waitForIndex } from './benchmarks/shared/wait-for-index.mjs'
+import { decodeSegments, encodeSegments } from '@cocreate/coson'
 
 const scope = { organizationId: 'standalone', storage: 'test', database: 'app', array: 'binary-create' }
 const address = uuid => ({ operation: 'read', kind: 'binary', organizationId: scope.organizationId,
@@ -22,6 +23,7 @@ function observe(base, intercept = () => undefined) {
             if (intercepted?.handled) return intercepted.value
             if (request.kind === 'binary' && request.operation === 'write')
                 events.push({ kind: 'binary', uuid: request.uuid, data: request.data })
+            if (request.kind === 'binary' && request.operation === 'read') events.push({ kind: 'binary-read' })
             if (request.kind === 'leaf' && request.operation === 'write')
                 events.push({ kind: 'leaf', uuid: request.uuid })
             return base.execute(request)
@@ -37,6 +39,7 @@ test('ordinary create does not call binary persistence', async () => {
     try {
         const result = await tree.execute({ ...scope, execute: 'object.create', object: { uuid: 'ordinary-fast-path', label: 'plain' } })
         assert.equal(result.success, true, result.error?.join('; '))
+        assert.equal(result.object[0], await tree.leaves.get('ordinary-fast-path'))
         await waitForIndex(tree)
         await persistence.idle()
         assert.equal(persistence.events.some(event => event.kind === 'binary'), false)
@@ -61,10 +64,31 @@ test('binary create accepts exact views before Leaf publication and persists raw
         const [firstId, secondId] = [input.files[0].preview.$binary, input.files[0].source.$binary]
         assert.equal(input.files[1].src.$binary, firstId)
         assert.notEqual(firstId, secondId)
-        assert.equal(result.object[0].files[0].preview.$binary, firstId)
-        assert.equal(Object.hasOwn(result.object[0], '$binary'), false)
+        assert.equal(result.object[0].files[0].preview.$binary, 0)
+        assert.equal(result.object[0].files[0].source.$binary, 1)
+        assert.equal(result.object[0].files[1].src.$binary, 0)
+        assert.equal(result.object[0].$binary[0], view)
+        assert.equal(result.object[0].$binary[1], empty)
+        assert.equal(Object.hasOwn(input, '$binary'), false)
+        assert.equal(input.files[0].preview.$binary, firstId)
+        assert.equal(Object.getPrototypeOf(result.object[0]), Object.prototype)
+        assert.equal(result.object[0].label, 'indexed sibling')
+        assert.deepEqual(result.object[0].profile, { name: 'Ada' })
+        const resident = await tree.leaves.get(input.uuid)
+        assert.equal(resident.files[0].preview.$binary, firstId)
+        assert.ok(Object.getOwnPropertySymbols(resident).length)
+        assert.equal(Object.getOwnPropertySymbols(result.object[0]).length, 0)
+        const responsePayload = { ...result, execute: 'db.object.create' }
+        const roundTrip = decodeSegments(encodeSegments(responsePayload, { operators: false }), { operators: false })
+        assert.deepEqual(roundTrip.object[0].files.map(file => Object.keys(file)), result.object[0].files.map(file => Object.keys(file)))
+        assert.deepEqual(roundTrip.object[0].files.map(file => [file.preview?.$binary, file.source?.$binary, file.src?.$binary]),
+            [[0, 1, undefined], [undefined, undefined, 0]])
+        assert.deepEqual([...roundTrip.object[0].$binary[0]], [1, 2, 3, 4])
+        assert.deepEqual([...roundTrip.object[0].$binary[1]], [])
         assert.deepEqual(persistence.events.slice(0, 2).map(event => event.kind), ['binary', 'binary'])
         assert.deepEqual(persistence.events.slice(0, 2).map(event => event.data), [view, empty])
+        assert.equal(persistence.events.filter(event => event.kind === 'binary').length, 2)
+        assert.equal(persistence.events.some(event => event.kind === 'binary-read'), false)
 
         await waitForIndex(tree)
         await persistence.idle()
@@ -87,12 +111,19 @@ test('batch resource ownership is independent and invalid batches write no binar
     const tree = await createTestTree({ persistence })
     try {
         const result = await tree.execute({ ...scope, execute: 'object.create', object: [
+            { uuid: 'binary-batch-plain', label: 'ordinary' },
             { uuid: 'binary-batch-a', src: { $binary: 0 }, $binary: [Uint8Array.from([1])] },
             { uuid: 'binary-batch-b', src: { $binary: 0 }, $binary: [Uint8Array.from([2])] }
         ] })
         assert.equal(result.success, true, result.error?.join('; '))
-        const ids = result.object.map(value => value.src.$binary)
-        assert.notEqual(ids[0], ids[1])
+        assert.deepEqual(result.object.map(value => value.uuid), ['binary-batch-plain', 'binary-batch-a', 'binary-batch-b'])
+        assert.equal(Object.hasOwn(result.object[0], '$binary'), false)
+        assert.deepEqual(result.object.slice(1).map(value => value.src.$binary), [0, 0])
+        assert.notEqual(result.object[1].$binary[0], result.object[2].$binary[0])
+        assert.deepEqual(result.object.slice(1).map(value => [...value.$binary[0]]), [[1], [2]])
+        const roundTrip = decodeSegments(encodeSegments({ ...result, execute: 'db.object.create' }, { operators: false }), { operators: false })
+        assert.deepEqual(roundTrip.object.map(value => value.uuid), ['binary-batch-plain', 'binary-batch-a', 'binary-batch-b'])
+        assert.deepEqual(roundTrip.object.slice(1).map(value => [...value.$binary[0]]), [[1], [2]])
         assert.equal(persistence.events.filter(event => event.kind === 'binary').length, 2)
         const before = persistence.events.filter(event => event.kind === 'binary').length
         const rejected = await tree.execute({ ...scope, execute: 'object.create', object: [
@@ -105,6 +136,70 @@ test('batch resource ownership is independent and invalid batches write no binar
         assert.equal(disk.readLeaf('binary-preflight-plain'), undefined)
         assert.equal(disk.readLeaf('binary-preflight-bad'), undefined)
     } finally { await tree.close(); await persistence.idle() }
+})
+
+test('no-match upsert returns application binary references without changing resident or persisted references', async () => {
+    const disk = new MemoryDisk()
+    const persistence = observe(disk)
+    const tree = await createTestTree({ persistence })
+    try {
+        const view = new Uint8Array([8, 9, 10]).subarray(1)
+        const result = await tree.execute({ ...scope, execute: 'object.update', upsert: true,
+            object: { uuid: 'binary-upsert-response', nested: [{ preview: { $binary: 0 } }], $binary: [view] } })
+        assert.equal(result.success, true, result.error?.join('; '))
+        assert.equal(result.object[0].nested[0].preview.$binary, 0)
+        assert.equal(result.object[0].$binary[0], view)
+        const roundTrip = decodeSegments(encodeSegments({ ...result, execute: 'db.object.update' }, { operators: false }), { operators: false })
+        assert.equal(roundTrip.object[0].nested[0].preview.$binary, 0)
+        assert.deepEqual([...roundTrip.object[0].$binary[0]], [9, 10])
+        assert.equal(persistence.events.some(event => event.kind === 'binary-read'), false)
+        const resident = await tree.leaves.get('binary-upsert-response')
+        const persistentId = resident.nested[0].preview.$binary
+        assert.equal(typeof persistentId, 'string')
+        assert.equal(Object.hasOwn(resident, '$binary'), false)
+        await waitForIndex(tree)
+        await persistence.idle()
+        const stored = JSON.parse(disk.readLeaf('binary-upsert-response')).object
+        assert.equal(stored.nested[0].preview.$binary, persistentId)
+        assert.equal(Object.hasOwn(stored, '$binary'), false)
+        assert.deepEqual([...disk.files.get(persistencePath(address(persistentId)))], [9, 10])
+
+        const filtered = await tree.execute({ ...scope, execute: 'object.update', upsert: true,
+            filter: { query: { slug: 'filtered-upsert' }, limit: 0 },
+            object: { slug: 'filtered-upsert', preview: { $binary: 0 }, $binary: [new Uint8Array([11])] } })
+        assert.equal(filtered.success, true, filtered.error?.join('; '))
+        assert.equal(filtered.object[0].preview.$binary, 0)
+        assert.deepEqual([...filtered.object[0].$binary[0]], [11])
+    } finally { await tree.close(); await persistence.idle() }
+})
+
+test('binary response is returned before pending Leaf persistence and does not retain bytes on the resident Leaf', async () => {
+    let enteredResolve
+    let release
+    const entered = new Promise(resolve => { enteredResolve = resolve })
+    const gate = new Promise(resolve => { release = resolve })
+    const disk = new MemoryDisk()
+    const persistence = observe(disk, async request => {
+        if (request.kind === 'leaf' && request.operation === 'write') {
+            enteredResolve()
+            await gate
+        }
+    })
+    const tree = await createTestTree({ persistence })
+    try {
+        const view = new Uint8Array([31, 32, 33]).subarray(1)
+        const result = await tree.execute({ ...scope, execute: 'object.create', object: {
+            uuid: 'response-before-leaf-write', src: { $binary: 0 }, $binary: [view]
+        } })
+        await entered
+        assert.equal(result.success, true, result.error?.join('; '))
+        assert.equal(result.object[0].src.$binary, 0)
+        assert.equal(result.object[0].$binary[0], view)
+        const resident = await tree.leaves.get('response-before-leaf-write')
+        assert.equal(typeof resident.src.$binary, 'string')
+        assert.equal(Object.hasOwn(resident, '$binary'), false)
+        assert.equal(JSON.stringify(resident).includes('32,33'), false)
+    } finally { release(); await tree.close(); await persistence.idle() }
 })
 
 test('structural batch validation completes before any resource write', async () => {
@@ -239,7 +334,8 @@ test('accepted managed binary resources survive persistence drain and cold resta
         uuid: 'binary-cold-restart', name: 'persisted', src: { $binary: 0 }, $binary: [view]
     } })
     assert.equal(result.success, true, result.error?.join('; '))
-    const id = result.object[0].src.$binary
+    assert.equal(result.object[0].src.$binary, 0)
+    const id = (await tree.leaves.get('binary-cold-restart')).src.$binary
     await waitForIndex(tree)
     await persistence.idle()
     const binaryPath = join(directory, persistencePath(address(id)))

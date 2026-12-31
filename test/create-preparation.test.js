@@ -209,7 +209,8 @@ test('upserts preserve ordinary creation and reject unauthorized binary referenc
         const binaryUpsert = await tree.execute({ ...scope, execute: 'object.update', upsert: true,
             object: { uuid: 'binary-upsert-new', src: { $binary: 0 }, $binary: [new Uint8Array([4])] } })
         assert.equal(binaryUpsert.success, true, binaryUpsert.error?.join('; '))
-        assert.equal(typeof binaryUpsert.object[0].src.$binary, 'string')
+        assert.equal(binaryUpsert.object[0].src.$binary, 0)
+        assert.deepEqual([...binaryUpsert.object[0].$binary[0]], [4])
         await waitForIndex(tree)
         await persistence.idle()
         assert.ok(persistence.readLeaf('binary-upsert-new'))
@@ -224,7 +225,8 @@ test('upserts preserve ordinary creation and reject unauthorized binary referenc
         const absent = await tree.execute({ ...scope, execute: 'object.read', object: { uuid: 'unsafe-upsert-new' } })
         assert.deepEqual(absent.object, [])
         const binaryAbsent = await tree.execute({ ...scope, execute: 'object.read', object: { uuid: 'binary-upsert-new' } })
-        assert.equal(binaryAbsent.object[0].src.$binary, binaryUpsert.object[0].src.$binary)
+        assert.equal(typeof binaryAbsent.object[0].src.$binary, 'string')
+        assert.equal(Object.hasOwn(binaryAbsent.object[0], '$binary'), false)
     } finally { await tree.close() }
 })
 
