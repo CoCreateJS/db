@@ -227,11 +227,14 @@ export async function createManager({ db, owner, branch = db.config.branch, root
                     // Reconcile the entire leaf again: asynchronous index work may
                     // have observed more than one mutation during this batch.
                     enqueue(leaf, { operation: deleted.get(leaf.uuid) === leaf ? 'delete' : 'write',
-                        revision: leaf[revision], origin: pendingChanges[leaf.uuid]?.origin ?? record.origin, paths: null }, true)
+                        revision: leaf[revision], origin: pendingChanges[leaf.uuid]?.origin ?? record.origin, paths: null,
+                        binaryDeletes: record.binaryDeletes }, true)
                     continue
                 }
+                const retainedBinaryReferences = record.operation === 'write' ? binaryReferences(leaf) : undefined
+                const binaryDeletes = record.binaryDeletes?.filter(uuid => !retainedBinaryReferences?.has(uuid))
                 leaves[leaf.uuid] = { operation: record.operation, revision: record.revision, ...record.origin,
-                    ...(record.operation === 'delete' && record.binaryDeletes?.length ? { binaryDeletes: record.binaryDeletes } : {}),
+                    ...(binaryDeletes?.length ? { binaryDeletes } : {}),
                     ...(record.operation === 'write' ? { data: leaf } : {}) }
             }
             storeChanges(leaves, db.local?.takeChanges(), configurationChanged())

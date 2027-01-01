@@ -5,7 +5,7 @@ import cluster from 'node:cluster'
 
 function createStorage(access, {
     resolvePath = persistencePath, errorLogPath, workerId = cluster.worker?.id ?? 0,
-    onError = console.error, onFailure = onError
+    onError = console.error, onFailure = onError, cleanupBinary
 } = {}) {
     const materializationBatchSize = 128
     const logs = new Map()
@@ -139,6 +139,13 @@ function createStorage(access, {
         record.invalidated = true
     }
     const readData = record => range(record.log, record.dataStart, record.dataLength)
+    async function cleanupBinaries(request) {
+        if (request.binaryDeletes === undefined) return
+        if (request.kind !== 'leaf' || !Array.isArray(request.binaryDeletes) ||
+            request.binaryDeletes.some(uuid => typeof uuid !== 'string' || !uuid))
+            throw new TypeError('Leaf binary cleanup requires resource UUIDs')
+        for (const uuid of new Set(request.binaryDeletes)) await cleanupBinary(request, uuid)
+    }
     function encodeRecord(request, data) {
         const metadata = Buffer.from(JSON.stringify(request))
         const header = Buffer.alloc(9)
@@ -236,6 +243,8 @@ function createStorage(access, {
     }
     async function append(state, request, path, data) {
         const previous = state.latest.get(path)
+        if (previous?.request.binaryDeletes?.length) request = { ...request,
+            binaryDeletes: [...new Set([...(request.binaryDeletes ?? []), ...previous.request.binaryDeletes])] }
         const encoded = encodeRecord(request, data)
         const log = await appendBytes(state, request, encoded.buffers)
         if (!log) return { accepted: false, archived: !state.failedRecord }
@@ -291,6 +300,10 @@ function createStorage(access, {
                             throw error
                         }
                         finally { state.activeRequest = undefined }
+                        if (request.binaryDeletes !== undefined) await serial(state, async () => {
+                            if (record.invalidated || state.latest.get(record.path) !== record) return
+                            await cleanupBinaries(request)
+                        }, request)
                     }
                     processed.push(record)
                 }
@@ -438,6 +451,7 @@ function createStorage(access, {
                     throw new Error('Unsupported recovery operation: ' + request.operation)
                 if (request.operation === 'write') request.data = await readData(record)
                 await access(request, record.path)
+                await cleanupBinaries(request)
             }
             // Keep every log replayable until all surviving materializations
             // have succeeded. A failed latest record must remain recoverable.
@@ -662,12 +676,6 @@ export async function initDisk(options, onMaterialized) {
                 return true
             case 'delete': {
                 await unlink(path).catch(error => { if (!isMissingDiskError(error)) throw error })
-                if (request.kind === 'leaf' && request.binaryDeletes !== undefined) {
-                    if (!Array.isArray(request.binaryDeletes) || request.binaryDeletes.some(uuid => typeof uuid !== 'string' || !uuid))
-                        throw new TypeError('Leaf binary cleanup requires resource UUIDs')
-                    for (const uuid of new Set(request.binaryDeletes))
-                        await physical({ ...request, kind: 'binary', uuid })
-                }
                 return true
             }
             case 'write': {
@@ -683,7 +691,8 @@ export async function initDisk(options, onMaterialized) {
         const result = await physical(request, path)
         if (['write', 'delete'].includes(request.operation)) onMaterialized(request)
         return result
-    }, { ...options, resolvePath, errorLogPath: join(root, 'error.log') })
+    }, { ...options, resolvePath, errorLogPath: join(root, 'error.log'),
+        cleanupBinary: (request, uuid) => physical({ ...request, operation: 'delete', kind: 'binary', uuid }) })
     async function discover(directory, depth = 0) {
         if (depth > 4) return
         for await (const entry of await opendir(directory)) {
