@@ -114,8 +114,8 @@ async function readResources(references, persistence, organizationId, seeds) {
 }
 
 /** Read the distinct managed resources referenced by one application object. */
-export function readObjectBinaries(object, persistence, { organizationId, seeds } = {}, authorizedObject = object) {
-    const references = binaryReferences(object)
+export function readObjectBinaries(object, persistence, { organizationId, seeds } = {}, authorizedObject = object,
+    available = [], references = binaryReferences(object)) {
     if (!references?.size) return undefined
     if (authorizedObject !== object) {
         const authorized = binaryReferences(authorizedObject)
@@ -130,7 +130,16 @@ export function readObjectBinaries(object, persistence, { organizationId, seeds 
         typeof array !== 'string' || !array)
         throw new TypeError('binary resource reads require organization and array scope')
 
-    return readResources(references, persistence, organizationId, { storage, database, array })
+    const supplied = new Map()
+    for (const resource of available) {
+        if (!resource || typeof resource.uuid !== 'string' || !references.has(resource.uuid)) continue
+        supplied.set(resource.uuid, resource)
+    }
+    const retained = [...references].filter(uuid => !supplied.has(uuid))
+    if (!retained.length) return { binaries: [...supplied.values()], references }
+    return readResources(retained, persistence, organizationId, { storage, database, array }).then(({ binaries }) => ({
+        binaries: [...supplied.values(), ...binaries], references
+    }))
 }
 
 /** Normalize CoSON object-local binary references without copying their bytes.

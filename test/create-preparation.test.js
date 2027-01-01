@@ -217,7 +217,8 @@ test('upserts preserve creation and accept binary replacement on an existing UUI
         const replacement = await tree.execute({ ...scope, execute: 'object.update', upsert: true,
             object: { uuid: 'upsert-existing', src: { $binary: 0 }, $binary: [new Uint8Array([5])] } })
         assert.equal(replacement.success, true, replacement.error?.join('; '))
-        assert.equal(typeof replacement.object[0].src.$binary, 'string')
+        assert.equal(replacement.object[0].src.$binary, 0)
+        assert.deepEqual([...replacement.object[0].$binary[0]], [5])
         assert.equal(persistence.events.filter(event => event === 'binary-write').length, 2)
         const unchanged = await tree.execute({ ...scope, execute: 'object.read', object: { uuid: 'upsert-existing' } })
         assert.equal(unchanged.object[0].value, 'unchanged')
@@ -232,15 +233,19 @@ test('upserts preserve creation and accept binary replacement on an existing UUI
 })
 
 test('trusted mutation replay retains stored binary-reference behavior', async () => {
-    const tree = await createTestTree()
+    const persistence = new MemoryDisk()
+    const tree = await createTestTree({ persistence })
     try {
+        await persistence.execute({ ...scope, organizationId: 'standalone', operation: 'write', kind: 'binary', uuid: 'persisted-resource-id',
+            seeds: { storage: scope.storage, database: scope.database, array: scope.array }, data: Uint8Array.from([6, 7]) })
         const created = await tree.execute({ ...scope, execute: 'object.create', object: { uuid: 'trusted-replay', label: 'before' } })
         assert.equal(created.success, true, created.error?.join('; '))
         const replay = await tree.execute({ ...scope, execute: 'object.update', $update: [
             { uuid: 'trusted-replay', src: { $binary: 'persisted-resource-id' } }
         ] })
         assert.equal(replay.success, true, replay.error?.join('; '))
-        assert.equal(replay.object[0].src.$binary, 'persisted-resource-id')
+        assert.equal(replay.object[0].src.$binary, 0)
+        assert.deepEqual([...replay.object[0].$binary[0]], [6, 7])
     } finally { await tree.close() }
 })
 

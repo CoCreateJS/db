@@ -3,7 +3,7 @@ import { applyUpdate, createUpdate, queryData, searchData, sortData, groupData, 
 import { getEvaluationPaths, indexValues, updateLeaf } from './leaves.js'
 import { resolveValues } from '../../../evaluate.js'
 import { mutationOutcomes, treeContexts } from './context.js'
-import { applicationResponse, binaryReferences, cloneNormalizedBinaries, normalizeObjectBinaries } from '../binary.js'
+import { applicationResponse, binaryReferences, cloneNormalizedBinaries, normalizeObjectBinaries, readObjectBinaries } from '../binary.js'
 import validateIndexes from '../validators.js'
 
 const methods = new Set(['create', 'read', 'update', 'delete'])
@@ -350,13 +350,30 @@ export default async function execute(request = {}, payload = request, readOrigi
                     const updated = definitions
                         ? await validatedUpdate(leaf, leafInput, leafGlobal, origin, definitions, { tree: this, isUnique: tree.isUnique, request, operation, previous: leaf, binaryChanged })
                         : await update(leaf, leafInput, leafGlobal, origin, undefined, { binaryChanged })
-                    if (updated.mutation) response.$update.push(updated.mutation)
                     const changed = updated.mutation && (Object.hasOwn(updated.mutation, 'updated') ||
                         Object.hasOwn(updated.mutation, 'updated.on'))
                     outcomes.push(changed
                         ? { operation: 'update', mutation: updated.mutation }
                         : { operation: 'unchanged', uuid: leaf.uuid })
-                    output.push(updated.object)
+                    const available = acceptedBinaries?.flatMap(value => value.binaries)
+                    if (updated.mutation) {
+                        const mutationReferences = binaryReferences(updated.mutation)
+                        if (mutationReferences?.size) {
+                            const mutationObject = structuredClone(updated.mutation)
+                            const normalized = readObjectBinaries(mutationObject, this.persistence, {
+                                organizationId: this.organizationId ?? this.uuid, seeds: this.seeds
+                            }, mutationObject, available, mutationReferences)
+                            response.$update.push(applicationResponse(mutationObject, await normalized, true))
+                        } else response.$update.push(updated.mutation)
+                    }
+                    const references = binaryReferences(updated.object)
+                    if (references?.size) {
+                        const responseObject = structuredClone(updated.object)
+                        const normalized = readObjectBinaries(responseObject, this.persistence, {
+                            organizationId: this.organizationId ?? this.uuid, seeds: this.seeds
+                        }, responseObject, available, references)
+                        output.push(applicationResponse(responseObject, await normalized, true))
+                    } else output.push(updated.object)
                     break
                 }
                 case 'delete': {

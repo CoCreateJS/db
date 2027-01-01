@@ -46,6 +46,10 @@ test('index construction, cold reconstruction, updates and removal keep binary r
     const primary = persistencePath({ operation: 'read', kind: 'sprout', ...scope,
         seeds: { storage: scope.storage, database: scope.database, array: scope.array } })
     try {
+        for (const [resource, data] of [['persistent-image-uuid', Uint8Array.from([21, 22])],
+            ['persistent-file-uuid', Uint8Array.from([31, 32])]])
+            await persistence.execute({ ...scope, operation: 'write', kind: 'binary', uuid: resource,
+                seeds: { storage: scope.storage, database: scope.database, array: scope.array }, data })
         const bootstrap = await tree.execute({ ...scope, execute: 'object.create', object: { uuid: 'binary-index-bootstrap' } })
         assert.equal(bootstrap.success, true, bootstrap.error?.join('; '))
         const engine = tree.getTree(primary)
@@ -74,9 +78,17 @@ test('index construction, cold reconstruction, updates and removal keep binary r
         assert.ok(Object.hasOwn(restored, 'image.width'))
         assert.ok(Object.hasOwn(restored, 'attachments[0].name'))
 
+        const binaryWritesBefore = persistence.events.filter(event => event === 'binary-write').length
+        const binaryReadsBefore = persistence.events.filter(event => event === 'binary-read').length
         const updated = await tree.execute({ ...scope, execute: 'object.update', awaitIndex: true,
             object: { uuid, 'image.width': 2560 } })
         assert.equal(updated.success, true, updated.error?.join('; '))
+        assert.equal(updated.object[0].image.src.$binary, 0)
+        assert.equal(updated.object[0].attachments[0].src.$binary, 1)
+        assert.deepEqual([...updated.object[0].$binary[0]], [21, 22])
+        assert.deepEqual([...updated.object[0].$binary[1]], [31, 32])
+        assert.equal(persistence.events.filter(event => event === 'binary-read').length, binaryReadsBefore + 2)
+        assert.equal(persistence.events.filter(event => event === 'binary-write').length, binaryWritesBefore)
         assert.equal((await tree.execute({ ...scope, execute: 'object.read', filter: {
             query: { 'image.width': 1920 }, key: { uuid: 1 }, limit: 0
         } })).object.length, 0)
@@ -92,7 +104,8 @@ test('index construction, cold reconstruction, updates and removal keep binary r
         } })).object.length, 0)
         fields = await tree.getPrimaryBranch({ ...scope, execute: 'object.read' })
         assert.equal(fields.fields.some(field => field.key.includes('$binary')), false)
-        assert.equal(persistence.events.some(event => event.startsWith('binary-')), false)
+        assert.equal(persistence.events.filter(event => event === 'binary-read').length, binaryReadsBefore + 2,
+            'projected read and index maintenance do not hydrate binary resources')
     } finally { await tree.close() }
 })
 
