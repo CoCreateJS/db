@@ -418,31 +418,33 @@ function createStorage(access, {
         const record = state.latest.get(resolvePath(request))
         return record?.request.operation === 'delete'
     }
-    async function replay(filename) {
-        const log = { filename }
-        try { log.handle = await open(filename, 'r+') }
-        catch (error) { if (isMissingDiskError(error)) return; throw error }
+    async function replay(filenames) {
+        const latest = new Map(), logs = []
         try {
-            const { size } = await log.handle.stat()
-            for (let start = 0; start < size;) {
-                const header = await range(log, start, 9)
-                const metaLength = header.readUInt32LE(1), dataLength = header.readUInt32LE(5)
-                const end = start + 9 + metaLength + dataLength
-                if (end > size) throw new Error('Incomplete oplog tail: ' + filename)
-                if (!header[0]) {
-                    const request = JSON.parse((await range(log, start + 9, metaLength)).toString())
-                    delete request.persistenceGeneration
-                    delete request.revision
-                    request.recovered = true
-                    if (request.operation !== 'write' && request.operation !== 'delete')
-                        throw new Error('Unsupported recovery operation: ' + request.operation)
-                    if (request.operation === 'write') request.data = await range(log, start + 9 + metaLength, dataLength)
-                    await access(request, resolvePath(request))
-                }
-                start = end
+            // Log order is chronological: process, then stage, then incoming.
+            for (const filename of filenames) {
+                const log = empty(filename)
+                try { log.handle = await open(filename, 'r+') }
+                catch (error) { if (isMissingDiskError(error)) continue; throw error }
+                logs.push(log)
+                await load(log, latest)
             }
-            await log.handle.truncate(0)
-        } finally { await log.handle.close() }
+            // Match normal materialization: apply only the newest valid record
+            // for each path, starting with the newest log and record.
+            for (const log of [...logs].reverse()) for (const record of [...log.array].reverse()) {
+                if (record.invalidated) continue
+                const request = record.request
+                if (request.operation !== 'write' && request.operation !== 'delete')
+                    throw new Error('Unsupported recovery operation: ' + request.operation)
+                if (request.operation === 'write') request.data = await readData(record)
+                await access(request, record.path)
+            }
+            // Keep every log replayable until all surviving materializations
+            // have succeeded. A failed latest record must remain recoverable.
+            for (const log of logs) await log.handle.truncate(0)
+        } finally {
+            await Promise.all(logs.map(log => log.handle?.close()))
+        }
     }
     async function recoverDirectory(directory) {
         try {
@@ -450,8 +452,7 @@ function createStorage(access, {
             for await (const entry of await opendir(directory)) {
                 if (!entry.isDirectory() || !/^\d+$/.test(entry.name) ||
                     (workerId !== 0 && entry.name !== String(workerId))) continue
-                for (const name of ['process', 'stage', 'incoming'])
-                    await replay(join(directory, entry.name, name))
+                await replay(['process', 'stage', 'incoming'].map(name => join(directory, entry.name, name)))
             }
         } catch (error) { onFailure(error); throw error }
     }
