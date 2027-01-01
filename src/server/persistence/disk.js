@@ -3,6 +3,29 @@ import { dirname, join, resolve } from 'node:path'
 import { homedir } from 'node:os'
 import cluster from 'node:cluster'
 
+function validateByteRangeRequest(request) {
+    if (request.position === undefined && request.length === undefined) return undefined
+    if (request.kind !== 'binary' || request.bytes !== true || request.operation !== 'read')
+        throw new TypeError('Persistence byte ranges require a raw binary read')
+    const position = request.position === undefined ? 0 : request.position
+    const length = request.length
+    if (!Number.isSafeInteger(position) || position < 0 ||
+        (length !== undefined && (!Number.isSafeInteger(length) || length < 0)))
+        throw new TypeError('Persistence byte range requires non-negative safe integer position and length')
+    return position
+}
+
+function readRange(request, size) {
+    const position = validateByteRangeRequest(request)
+    if (position === undefined) return undefined
+    const length = request.length
+    const start = BigInt(position), available = size - start
+    if (available <= 0n) return { position: start, length: 0 }
+    const count = length === undefined ? available : (BigInt(length) < available ? BigInt(length) : available)
+    if (count > BigInt(Number.MAX_SAFE_INTEGER)) throw new RangeError('Persistence byte range exceeds safe allocation size')
+    return { position: start, length: Number(count) }
+}
+
 function createStorage(access, {
     resolvePath = persistencePath, errorLogPath, workerId = cluster.worker?.id ?? 0,
     onError = console.error, onFailure = onError, cleanupBinary
@@ -139,6 +162,12 @@ function createStorage(access, {
         record.invalidated = true
     }
     const readData = record => range(record.log, record.dataStart, record.dataLength)
+    async function readRecord(record, request) {
+        if (request.position === undefined && request.length === undefined) return readData(record)
+        const selected = readRange(request, BigInt(record.dataLength))
+        if (!selected.length) return Buffer.alloc(0)
+        return range(record.log, record.dataStart + Number(selected.position), selected.length)
+    }
     async function cleanupBinaries(request) {
         if (request.binaryDeletes === undefined) return
         if (request.kind !== 'leaf' || !Array.isArray(request.binaryDeletes) ||
@@ -354,6 +383,7 @@ function createStorage(access, {
         }
     }
     async function execute(request) {
+        validateByteRangeRequest(request)
         const path = resolvePath(request)
         if (request.operation === 'clear') {
             if (clearing) await clearing
@@ -387,7 +417,7 @@ function createStorage(access, {
                 }
             } else if (request.operation === 'has') result = record.request.operation !== 'delete'
             else if (record.request.operation !== 'delete') {
-                const data = await readData(record)
+                const data = await readRecord(record, request)
                 result = request.bytes ? data : data.toString()
             }
             if (state.failedRecord) await retryFailedRecord(state)
@@ -611,6 +641,21 @@ export async function initDisk(options, onMaterialized) {
             throw error
         }
     }
+    async function readPhysicalRange(path, request) {
+        const file = await open(path, 'r')
+        try {
+            const { size } = await file.stat({ bigint: true })
+            const selected = readRange(request, size)
+            const data = Buffer.alloc(selected.length)
+            let offset = 0
+            while (offset < data.length) {
+                const { bytesRead } = await file.read(data, offset, data.length - offset, selected.position + BigInt(offset))
+                if (!bytesRead) return data.subarray(0, offset)
+                offset += bytesRead
+            }
+            return data
+        } finally { await file.close() }
+    }
     async function* list(request) {
         const path = resolvePath({ ...request, operation: 'list' })
         try {
@@ -641,7 +686,9 @@ export async function initDisk(options, onMaterialized) {
     }
     async function physical(request, path = resolvePath(request)) {
         switch (request.operation) {
-            case 'read': return readFile(path, request.bytes ? undefined : 'utf8')
+            case 'read': return request.position !== undefined || request.length !== undefined
+                ? await readPhysicalRange(path, request)
+                : readFile(path, request.bytes ? undefined : 'utf8')
             case 'has': try { await stat(path); return true } catch (error) {
                 if (isMissingDiskError(error)) return false
                 throw error

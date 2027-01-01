@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { init, persistencePath } from '../src/server/persistence/index.js'
+import { initDisk } from '../src/server/persistence/disk.js'
 
 const scope = { organizationId: 'binary-org', seeds: { storage: 'production', database: 'app', array: 'items' } }
 const binary = (operation, uuid = 'binary-uuid', data) => ({ operation, kind: 'binary', ...scope, uuid,
@@ -243,10 +244,103 @@ test('binary operation-log recovery materializes accepted raw bytes without a wr
     assert.equal(persisted.toString('utf8').startsWith('{'), false)
 })
 
+test('pending staged and materialized binary reads return only requested byte ranges', async t => {
+    const directory = await mkdtemp(join(tmpdir(), 'cocreate-binary-range-'))
+    t.after(() => rm(directory, { recursive: true, force: true }))
+    const stagedRequest = binary('write', 'staged-range')
+    const stagedData = Buffer.from([10, 11, 12, 13, 14, 15, 16])
+    const logDirectory = join(directory, stagedRequest.organizationId, ...Object.values(stagedRequest.seeds), 'log', '0')
+    await mkdir(logDirectory, { recursive: true })
+    const metadata = Buffer.from(JSON.stringify(stagedRequest))
+    const header = Buffer.alloc(9)
+    header.writeUInt32LE(metadata.length, 1)
+    header.writeUInt32LE(stagedData.length, 5)
+    await writeFile(join(logDirectory, 'stage'), Buffer.concat([header, metadata, stagedData]))
+
+    const disk = await initDisk({ directory, onError: error => { throw error } }, () => {})
+    assert.deepEqual(await disk.execute({ ...stagedRequest, operation: 'read', bytes: true, position: 2, length: 3 }),
+        Buffer.from([12, 13, 14]))
+    assert.deepEqual(await disk.execute({ ...stagedRequest, operation: 'read', bytes: true, position: 6 }), Buffer.from([16]))
+    assert.deepEqual(await disk.execute({ ...stagedRequest, operation: 'read', bytes: true, length: 0 }), Buffer.alloc(0))
+    await disk.idle()
+
+    const restarted = await init({ directory, onError: error => { throw error } })
+    assert.deepEqual(await restarted.execute({ ...stagedRequest, operation: 'read', bytes: true, position: 1, length: 4 }),
+        Buffer.from([11, 12, 13, 14]))
+    await restarted.idle()
+})
+
+test('binary read ranges clamp at EOF, preserve full reads and retain missing-resource behavior', async t => {
+    const { persistence } = await fixture(t)
+    const request = binary('write', 'range-boundaries', Buffer.from([0, 1, 2, 3, 4]))
+    await persistence.execute(request)
+    assert.deepEqual(Buffer.from(await persistence.execute({ ...request, operation: 'read', bytes: true, position: 2, length: 99 })),
+        Buffer.from([2, 3, 4]))
+    assert.deepEqual(Buffer.from(await persistence.execute({ ...request, operation: 'read', bytes: true, position: 5, length: 2 })), Buffer.alloc(0))
+    assert.deepEqual(Buffer.from(await persistence.execute({ ...request, operation: 'read', bytes: true, position: 50 })), Buffer.alloc(0))
+    assert.deepEqual(Buffer.from(await persistence.execute({ ...request, operation: 'read', bytes: true, length: 2 })), Buffer.from([0, 1]))
+    assert.deepEqual(Buffer.from(await persistence.execute({ ...request, operation: 'read', bytes: true })), Buffer.from([0, 1, 2, 3, 4]))
+    assert.equal(await persistence.execute({ ...binary('read', 'range-missing'), bytes: true, position: 0, length: 0 }), undefined)
+    const empty = binary('write', 'range-empty', Buffer.alloc(0))
+    await persistence.execute(empty)
+    assert.deepEqual(Buffer.from(await persistence.execute({ ...empty, operation: 'read', bytes: true, position: 0, length: 0 })), Buffer.alloc(0))
+    const otherScope = { ...request, seeds: { ...request.seeds, array: 'other-items' }, data: Buffer.from([90, 91]) }
+    await persistence.execute(otherScope)
+    assert.deepEqual(Buffer.from(await persistence.execute({ ...otherScope, operation: 'read', bytes: true, position: 1, length: 1 })),
+        Buffer.from([91]))
+    assert.deepEqual(Buffer.from(await persistence.execute({ ...request, operation: 'read', bytes: true, position: 1, length: 1 })),
+        Buffer.from([1]))
+    await persistence.idle()
+    assert.deepEqual(Buffer.from(await persistence.execute({ ...request, operation: 'read', bytes: true, position: 1, length: 3 })),
+        Buffer.from([1, 2, 3]))
+})
+
+test('binary read ranges reject invalid and unsafe positions or lengths', async t => {
+    const { persistence } = await fixture(t)
+    const request = { ...binary('read', 'range-validation'), bytes: true }
+    for (const [key, value] of [
+        ['position', -1], ['position', 1.5], ['position', Number.NaN], ['position', Number.POSITIVE_INFINITY],
+        ['position', Number.MAX_SAFE_INTEGER + 1], ['position', null], ['position', '1'],
+        ['length', -1], ['length', 1.5], ['length', Number.NaN], ['length', Number.POSITIVE_INFINITY],
+        ['length', Number.MAX_SAFE_INTEGER + 1], ['length', null], ['length', '1']
+    ]) {
+        await assert.rejects(persistence.execute({ ...request, [key]: value }), /non-negative safe integer/,
+            `${key}=${String(value)} must be rejected`)
+    }
+    await assert.rejects(persistence.execute({ ...request, bytes: false, position: 0 }), /raw binary read/)
+    await persistence.idle()
+})
+
+test('superseding pending binary writes expose only the newest record range', async t => {
+    const { persistence } = await fixture(t)
+    const request = binary('write', 'range-replaced')
+    await persistence.execute({ ...request, data: Buffer.from([1, 1, 1, 1]) })
+    await persistence.execute({ ...request, data: Buffer.from([8, 9, 10, 11, 12]) })
+    assert.deepEqual(Buffer.from(await persistence.execute({ ...request, operation: 'read', bytes: true, position: 1, length: 3 })),
+        Buffer.from([9, 10, 11]))
+    await persistence.idle()
+    assert.deepEqual(Buffer.from(await persistence.execute({ ...request, operation: 'read', bytes: true, position: 2 })),
+        Buffer.from([10, 11, 12]))
+})
+
 test('binary persistence writes are not published to external storage', async t => {
     const calls = []
     const { persistence } = await fixture(t, { getStorages: async request => { calls.push(request); return [] } })
     await persistence.execute(binary('write', 'internal-only', Uint8Array.from([1, 2, 3])))
     await persistence.idle()
     assert.deepEqual(calls, [])
+})
+
+test('external persistence providers receive optional binary range fields', async t => {
+    const received = []
+    const provider = { async execute(request) { received.push(request); return Uint8Array.from([3, 4]) } }
+    const { persistence } = await fixture(t, { getStorages: async () => [provider] })
+    const result = await persistence.execute({ ...binary('read', 'external-range'), bytes: true, position: 9, length: 2 })
+    assert.deepEqual(Buffer.from(result), Buffer.from([3, 4]))
+    assert.equal(received.length, 1)
+    assert.equal(received[0].position, 9)
+    assert.equal(received[0].length, 2)
+    assert.equal(received[0].bytes, true)
+    assert.equal(await persistence.execute({ ...binary('read', 'external-range'), bytes: true, localOnly: true }), undefined,
+        'a partial provider result must not be cached as the full resource')
 })

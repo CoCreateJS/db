@@ -70,6 +70,18 @@ Browser IndexedDB configuration migrates the former `roots` key to `seeds` and p
 
 Callers must keep submitted binary bytes stable until the persistence operation settles. Successful acceptance is distinct from complete physical resource materialization: after successful acceptance, later caller mutations must not affect the accepted operation-log record or the final resource. This describes ownership of accepted input and does not add a durability guarantee.
 
+Raw binary reads may include optional `position` and `length` byte offsets with
+`bytes: true`. Position defaults to zero and omitted length selects the remaining
+bytes. Both supplied values must be non-negative safe integers; reads clamp to
+the resource end, and a range beyond the end returns an empty byte view. A
+missing resource remains missing, including for a zero-length range. Reads with
+neither range property retain the existing full-resource behavior. The Disk
+provider reads only the selected bytes from pending operation-log payloads and
+materialized files. External providers receive the optional fields through the
+existing `execute(request)` interface and must return the selected byte range
+themselves to provide bounded I/O; DB does not detect provider support or claim
+that an external provider which ignores these fields avoids a full read.
+
 ## Mutation ownership
 
 The DB forwards optional `serverId` and `workerId` unchanged. Persistence applies

@@ -57,6 +57,23 @@ test('public persistence dispatch transfers binary bytes only at canonical resou
     } finally { await db.trees.close(); await db.persistence.idle() }
 })
 
+test('public binary persistence dispatch forwards optional byte range fields', async () => {
+    const received = []
+    const persistence = { async execute(request) { received.push(request); return Uint8Array.from([4, 5]) }, async idle() {} }
+    const db = await DB.init({}, { prompt: false, persistence })
+    try {
+        const response = await db.execute({ ...payload, execute: 'db.persistence.read', kind: 'binary', uuid: 'range-api',
+            bytes: true, position: 7, length: 2 }, { send: false })
+        assert.equal(response.success, true, response.error?.join('; '))
+        assert.deepEqual([...response.data], [4, 5])
+        assert.equal(received.length, 1)
+        assert.equal(received[0].operation, 'read')
+        assert.equal(received[0].kind, 'binary')
+        assert.equal(received[0].position, 7)
+        assert.equal(received[0].length, 2)
+    } finally { await db.trees.close(); await db.persistence.idle() }
+})
+
 test('resolved mutation dispatch omits unchanged records and preserves resolved batch semantics', async () => {
     const delivered = []
     const db = await DB.init({ send: async request => delivered.push(JSON.parse(JSON.stringify(request))) }, {

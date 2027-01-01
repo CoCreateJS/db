@@ -117,6 +117,9 @@ export async function init(options = {}) {
         if (data === undefined || operation !== 'read') data = await storage.execute(request, data)
         if (operation === 'read' && data !== undefined) {
             if (storage.deleted(request)) return undefined
+            // A ranged provider result is only a subsection of the resource and
+            // must not be cached as the complete canonical binary resource.
+            if (request.position !== undefined || request.length !== undefined) return data
             const cached = await disk.execute({ ...request, operation: 'write', data,
                 bucketCache: true, onlyIfMissing: true })
             if (cached.accepted === false) return data

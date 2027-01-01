@@ -503,13 +503,14 @@ class DB {
                     })
                     return outgoing = { ...request, success: true, data: value }
                 }
-                const { organizationId, kind, seed, seeds, uuid, key, data, cursor, limit, bytes } = request
+                const { organizationId, kind, seed, seeds, uuid, key, data, cursor, limit, bytes, position, length } = request
                 const organizationListing = operation === 'list' && kind === 'organization'
                 if (!organizationListing && (typeof organizationId !== 'string' || !organizationId))
                     throw new TypeError('organizationId UUID is required')
                 const resource = { operation, organizationId, kind, seed, seeds, uuid, key, path: this.#treeOptions.path, localOnly: true,
                     ...(cursor === undefined ? {} : { cursor }), ...(limit === undefined ? {} : { limit }),
-                    ...(kind === 'binary' && bytes === true ? { bytes: true } : {}) }
+                    ...(kind === 'binary' && bytes === true ? { bytes: true } : {}),
+                    ...(position === undefined ? {} : { position }), ...(length === undefined ? {} : { length }) }
                 if (operation === 'list') {
                     if (!['organization', 'sprout', 'branch', 'root', 'leaf'].includes(kind)) throw new Error('Unsupported persistence list kind')
                 } else if (!['sprouts', 'sprout', 'branch', 'root', 'leaf'].includes(kind) &&
