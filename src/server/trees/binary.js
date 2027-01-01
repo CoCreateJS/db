@@ -38,22 +38,8 @@ export function applicationResponse(object, normalized, detached = false) {
     const resources = normalized?.binaries
     if (!resources?.length) return object
 
-    const references = new Set()
-    const visited = new WeakSet()
-    const pending = [object]
-    while (pending.length) {
-        const current = pending.pop()
-        if (current === null || typeof current !== 'object' || visited.has(current)) continue
-        visited.add(current)
-        if (ArrayBuffer.isView(current) || current instanceof ArrayBuffer) continue
-        for (const key of Object.keys(current)) {
-            const value = current[key]
-            if (isBinaryReference(value)) references.add(value.$binary)
-            else if (value !== null && typeof value === 'object') pending.push(value)
-        }
-    }
-    if (!references.size) return object
-
+    const references = normalized.references ?? binaryReferences(object)
+    if (!references?.size) return object
     const indexes = new Map()
     const binaries = []
     for (const { uuid, data } of resources) {
@@ -65,12 +51,12 @@ export function applicationResponse(object, normalized, detached = false) {
         if (!indexes.has(uuid)) throw new TypeError('missing created binary resource')
 
     const response = detached ? object : structuredClone(object)
-    const responseVisited = new WeakSet()
-    const responsePending = [response]
-    while (responsePending.length) {
-        const current = responsePending.pop()
-        if (current === null || typeof current !== 'object' || responseVisited.has(current)) continue
-        responseVisited.add(current)
+    const visited = new WeakSet()
+    const pending = [response]
+    while (pending.length) {
+        const current = pending.pop()
+        if (current === null || typeof current !== 'object' || visited.has(current)) continue
+        visited.add(current)
         if (ArrayBuffer.isView(current) || current instanceof ArrayBuffer) continue
         for (const key of Object.keys(current)) {
             const value = current[key]
@@ -78,11 +64,68 @@ export function applicationResponse(object, normalized, detached = false) {
                 const index = indexes.get(value.$binary)
                 if (index === undefined) throw new TypeError('missing created binary resource')
                 value.$binary = index
-            } else if (value !== null && typeof value === 'object') responsePending.push(value)
+            } else if (value !== null && typeof value === 'object') pending.push(value)
         }
     }
     response.$binary = binaries
     return response
+}
+
+export function binaryReferences(object) {
+    let references
+    const visited = new WeakSet()
+    const pending = [object]
+    for (let index = 0; index < pending.length; index++) {
+        const current = pending[index]
+        if (current === null || typeof current !== 'object' || visited.has(current)) continue
+        visited.add(current)
+        if (isBinaryReference(current)) {
+            references ??= new Set()
+            references.add(current.$binary)
+            continue
+        }
+        if (ArrayBuffer.isView(current) || current instanceof ArrayBuffer) continue
+        for (const key of Object.keys(current)) {
+            const descriptor = Object.getOwnPropertyDescriptor(current, key)
+            if (!descriptor || !Object.hasOwn(descriptor, 'value'))
+                throw new TypeError('binary resource reads do not support accessors')
+            const value = descriptor.value
+            if (isBinaryReference(value)) {
+                references ??= new Set()
+                references.add(value.$binary)
+            }
+            else if (value !== null && typeof value === 'object') pending.push(value)
+        }
+    }
+    return references
+}
+
+async function readResources(references, persistence, organizationId, seeds) {
+    const binaries = []
+    for (const uuid of references) {
+        const data = await persistence.execute({ operation: 'read', kind: 'binary', organizationId,
+            seeds, uuid, bytes: true })
+        if (data === undefined) throw new Error(`Missing binary resource: ${uuid}`)
+        if (!(data instanceof Uint8Array) || typeof SharedArrayBuffer !== 'undefined' && data.buffer instanceof SharedArrayBuffer)
+            throw new TypeError(`Invalid binary resource: ${uuid}`)
+        binaries.push({ uuid, data })
+    }
+    return { binaries, references }
+}
+
+/** Read the distinct managed resources referenced by one application object. */
+export function readObjectBinaries(object, persistence, { organizationId, seeds } = {}) {
+    const references = binaryReferences(object)
+    if (!references?.size) return undefined
+
+    if (typeof persistence?.execute !== 'function') throw new TypeError('binary resource reads require persistence')
+    const { storage, database, array } = seeds ?? {}
+    if (typeof organizationId !== 'string' || !organizationId ||
+        typeof storage !== 'string' || !storage || typeof database !== 'string' || !database ||
+        typeof array !== 'string' || !array)
+        throw new TypeError('binary resource reads require organization and array scope')
+
+    return readResources(references, persistence, organizationId, { storage, database, array })
 }
 
 /** Normalize CoSON object-local binary references without copying their bytes.
