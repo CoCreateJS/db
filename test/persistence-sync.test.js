@@ -83,8 +83,8 @@ test('sync traverses the union of selected local and destination resources', asy
         resource, { ...resource, uuid: 'remote-only' }
     ])
     assert.ok(reads.every(request => request.seed === 'org/object/sprout.json' && request.seeds.storage === 'object'))
-    assert.equal(discoveryReads.length, 1)
-    assert.equal(discoveryReads[0].uuid, 'remote-only')
+    assert.equal(discoveryReads.length, 2)
+    assert.deepEqual(new Set(discoveryReads.map(({ uuid }) => uuid)), new Set(['item', 'remote-only']))
     const localLeafWrites = localWrites.filter(request => request.kind === 'leaf')
     const externalLeafWrites = externalWrites.filter(request => request.kind === 'leaf')
     assert.equal(localLeafWrites.length, 2)

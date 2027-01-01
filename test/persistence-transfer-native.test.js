@@ -142,6 +142,22 @@ test('filesystem export/import covers whole DB, organization scope, provider pag
         kind: 'binary', seeds: objectScope, uuid: sourceObject.src.$binary, bytes: true })
     assert.deepEqual([...remoteBinary], [0, 7, 255, 9])
 
+    const syncTargetPath = join(root, 'sync-target')
+    const syncTarget = await database(syncTargetPath, { getStorages: async request => request.storage === 'archive' ? [provider] : [] })
+    t.after(async () => { await syncTarget.trees.close(); await syncTarget.persistence?.idle() })
+    const synchronized = await syncTarget.execute({ execute: 'db.persistence.sync', storage: 'archive' })
+    assert.equal(synchronized.success, true, synchronized.error?.join('; '))
+    await syncTarget.persistence.idle()
+    const syncAddress = { organizationId: 'organization-a', seeds: objectScope, uuid: sourceObject.src.$binary }
+    const synchronizedBytes = await syncTarget.persistence.execute({ operation: 'read', kind: 'binary', ...syncAddress, bytes: true })
+    assert.deepEqual([...synchronizedBytes], [0, 7, 255, 9])
+    await syncTarget.trees.close()
+    await syncTarget.persistence.idle()
+    const restartedSyncTarget = await database(syncTargetPath)
+    t.after(async () => { await restartedSyncTarget.trees.close(); await restartedSyncTarget.persistence?.idle() })
+    const recoveredBytes = await restartedSyncTarget.persistence.execute({ operation: 'read', kind: 'binary', ...syncAddress, bytes: true })
+    assert.deepEqual([...recoveredBytes], [0, 7, 255, 9])
+
     for (const fixture of [one, two, otherArray]) {
         const seed = `${fixture.scope.organizationId}/${fixture.scope.storage}/${fixture.scope.database}/${fixture.scope.array}/sprout.json`
         const stored = await target.execute({ execute: 'db.persistence.read', ...fixture.scope, kind: 'leaf', seed,
