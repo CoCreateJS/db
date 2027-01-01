@@ -41,12 +41,19 @@ test('DB execution sends by default and preserves explicit local-only execution'
     } finally { await db.trees.close() }
 })
 
-test('public persistence dispatch does not expose internal binary resources', async () => {
+test('public persistence dispatch transfers binary bytes only at canonical resource scope', async () => {
     const db = await DB.init({}, { prompt: false, persistence: new MemoryDisk() })
     try {
-        const response = await db.execute({ ...payload, execute: 'db.persistence.read', kind: 'binary', uuid: 'client-supplied' }, { send: false })
-        assert.equal(response.success, false)
-        assert.match(response.error?.[0] ?? '', /Unsupported persistence resource kind/)
+        const data = Uint8Array.from([0, 7, 255, 9])
+        const scope = { ...payload, seeds: { storage: payload.storage, database: payload.database, array: payload.array } }
+        const write = await db.execute({ ...scope, execute: 'db.persistence.write', kind: 'binary', uuid: 'binary-api', data }, { send: false })
+        assert.equal(write.success, true, write.error?.join('; '))
+        const read = await db.execute({ ...scope, execute: 'db.persistence.read', kind: 'binary', uuid: 'binary-api', bytes: true }, { send: false })
+        assert.equal(read.success, true, read.error?.join('; '))
+        assert.deepEqual([...read.data], [...data])
+        const list = await db.execute({ ...scope, execute: 'db.persistence.list', kind: 'binary' }, { send: false })
+        assert.equal(list.success, false)
+        assert.match(list.error?.[0] ?? '', /Unsupported persistence list kind/)
     } finally { await db.trees.close(); await db.persistence.idle() }
 })
 

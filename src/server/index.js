@@ -503,15 +503,17 @@ class DB {
                     })
                     return outgoing = { ...request, success: true, data: value }
                 }
-                const { organizationId, kind, seed, seeds, uuid, key, data, cursor, limit } = request
+                const { organizationId, kind, seed, seeds, uuid, key, data, cursor, limit, bytes } = request
                 const organizationListing = operation === 'list' && kind === 'organization'
                 if (!organizationListing && (typeof organizationId !== 'string' || !organizationId))
                     throw new TypeError('organizationId UUID is required')
                 const resource = { operation, organizationId, kind, seed, seeds, uuid, key, path: this.#treeOptions.path, localOnly: true,
-                    ...(cursor === undefined ? {} : { cursor }), ...(limit === undefined ? {} : { limit }) }
+                    ...(cursor === undefined ? {} : { cursor }), ...(limit === undefined ? {} : { limit }),
+                    ...(kind === 'binary' && bytes === true ? { bytes: true } : {}) }
                 if (operation === 'list') {
                     if (!['organization', 'sprout', 'branch', 'root', 'leaf'].includes(kind)) throw new Error('Unsupported persistence list kind')
-                } else if (!['sprouts', 'sprout', 'branch', 'root', 'leaf'].includes(kind)) {
+                } else if (!['sprouts', 'sprout', 'branch', 'root', 'leaf'].includes(kind) &&
+                    !(kind === 'binary' && ['read', 'write'].includes(operation))) {
                     throw new Error('Unsupported persistence resource kind')
                 }
                 if (kind === 'sprouts') {
@@ -521,7 +523,10 @@ class DB {
                     resource.uuid = uuid ?? seed
                 }
                 if (operation === 'write') {
-                    if (typeof data !== 'string') throw new TypeError('Persistence write requires string data')
+                    if (kind === 'binary' ? !(data instanceof Uint8Array) ||
+                        typeof SharedArrayBuffer !== 'undefined' && data.buffer instanceof SharedArrayBuffer :
+                        typeof data !== 'string')
+                        throw new TypeError(kind === 'binary' ? 'Persistence binary write requires bytes' : 'Persistence write requires string data')
                     resource.data = data
                 }
                 let value

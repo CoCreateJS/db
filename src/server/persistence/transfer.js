@@ -1,6 +1,7 @@
 const pageSize = 128
 const concurrency = 4
 import { persistencePath } from './disk.js'
+import { binaryReferences } from '../trees/binary.js'
 
 export async function* listResources(list, resource) {
     let cursor
@@ -41,7 +42,7 @@ async function eachConcurrent(values, visit) {
     if (failure) throw failure.reason
 }
 
-export async function visitResources(request, list, visit, read) {
+export async function visitResources(request, list, visit, read, { includeBinary = true } = {}) {
     if (typeof read !== 'function') throw new TypeError('Persistence transfer requires resource reads')
     const decode = value => typeof value === 'string' ? JSON.parse(value) : value
     const organizations = request.organizationId === undefined
@@ -80,9 +81,12 @@ export async function visitResources(request, list, visit, read) {
                         const leaves = []
                         await eachConcurrent(listResources(list, { ...sprout, kind: 'leaf' }), async leafUuid => {
                             const resource = { ...sprout, kind: 'leaf', uuid: leafUuid }
-                            await visit(resource)
                             const value = decode(await read({ ...resource, operation: 'read', structured: true }))
-                            if (value) leaves.push(value.object ?? value)
+                            const leaf = value?.object ?? value
+                            if (includeBinary) for (const uuid of binaryReferences(leaf) ?? [])
+                                await visit({ ...sprout, kind: 'binary', uuid })
+                            await visit(resource)
+                            if (leaf) leaves.push(leaf)
                         })
                         return leaves
                     })()
