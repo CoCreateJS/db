@@ -1,7 +1,8 @@
 import { positionRead, positionResponse } from '../position.js'
-import { applyUpdate, queryData, searchData, sortData, compileGroup, compileKey, uuid } from '@cocreate/utils'
+import { applyUpdate, queryData, searchData, sortData, compileGroup, compileKey, decodeContent, uuid } from '@cocreate/utils'
 import { rangeRead, updateBranches } from './branches.js'
 import { open, request, transact } from './store.js'
+import { containsReadBytes, normalizeReadSliceQuery } from '../read-modifiers.js'
 
 const operations = new Set(['create', 'read', 'update', 'delete'])
 const dbMethod = /^db\.([^.]+)\.(create|read|update|delete)$/
@@ -189,6 +190,65 @@ function failure(payload, error) {
     return { ...payload, success: false, error: [error.message] }
 }
 
+function resolveProperty(object, path) {
+    const parts = path.split('.')
+    let parent = object
+    for (let index = 0; index < parts.length; index++) {
+        const key = parts[index]
+        if (parent === null || typeof parent !== 'object' || !Object.hasOwn(parent, key)) return
+        const descriptor = Object.getOwnPropertyDescriptor(parent, key)
+        if (!descriptor || !Object.hasOwn(descriptor, 'value'))
+            throw new TypeError('Binary response paths do not support accessors')
+        if (index === parts.length - 1) return { parent, key, value: descriptor.value }
+        parent = descriptor.value
+    }
+}
+
+function restoreReadByteOutputs(response, seed, modifiers) {
+    const objects = response?.[seed]
+    if (!Array.isArray(objects)) return response
+    const replacements = []
+    for (const object of objects) for (const [path, descriptor] of modifiers) {
+        const target = resolveProperty(object, path)
+        if (!target || target.value === undefined) continue
+        if (descriptor.type === 'string') {
+            if (typeof target.value !== 'string') throw new TypeError('Expected a string $bytes response')
+            continue
+        }
+        let destination = target
+        let value = target.value
+        if (value && typeof value === 'object' && Object.hasOwn(value, '$binary')) {
+            const index = value.$binary
+            const collection = object.$binary
+            if (!Number.isSafeInteger(index) || index < 0 || !Array.isArray(collection) || index >= collection.length)
+                throw new TypeError('Invalid binary response reference for $bytes output')
+            destination = { parent: collection, key: index }
+            value = collection[index]
+        }
+        const Constructor = descriptor.type === 'ArrayBuffer' ? ArrayBuffer : globalThis[descriptor.type]
+        if (value?.constructor === Constructor) continue
+        if (!(value instanceof ArrayBuffer) && !ArrayBuffer.isView(value))
+            throw new TypeError(`Expected binary data for $bytes output type ${descriptor.type}`)
+        if (typeof SharedArrayBuffer !== 'undefined' &&
+            (value instanceof SharedArrayBuffer || ArrayBuffer.isView(value) &&
+                value.buffer instanceof SharedArrayBuffer))
+            throw new TypeError('Shared binary response buffers are unsupported')
+        const converted = descriptor.type === 'ArrayBuffer'
+            ? decodeContent({ value, format: 'arraybuffer' })
+            : decodeContent({ value, format: 'typedarray', type: descriptor.type })
+        replacements.push({ ...destination, converted })
+    }
+    for (const { parent, key, converted } of replacements) parent[key] = converted
+    return response
+}
+
+function failedReadResponse(response, seed, error) {
+    const result = failure(response, error)
+    delete result[seed]
+    delete result.$binary
+    return result
+}
+
 /** Browser replica. config.seeds selects a Tree within each logical scope. */
 export async function init({ config, seeds = { storage: {}, database: {}, array: {}, index: {}, object: {} }, namespace = 'DB.client', socket: transport } = {}) {
     if (typeof namespace !== 'string' || !namespace) throw new TypeError('namespace must be a nonempty string')
@@ -302,6 +362,15 @@ export async function init({ config, seeds = { storage: {}, database: {}, array:
 
         const [, seed, operation] = dbMethod.exec(requestPayload.execute) ?? []
         const isDatabaseOperation = Boolean(seed && operations.has(operation))
+        let byteModifiers
+        try {
+            const query = requestPayload.filter?.query
+            if (isDatabaseOperation && operation === 'read' && containsReadBytes(query))
+                byteModifiers = normalizeReadSliceQuery(query).bytes
+        } catch (error) {
+            return failure(requestPayload, error)
+        }
+        const hasByteModifiers = Boolean(byteModifiers?.size)
         if (hasLocalStorage && isDatabaseOperation && operation === 'create' && requestPayload[seed] !== undefined) {
             const identify = value => value && typeof value === 'object'
                 ? { ...value, uuid: value.uuid ?? newUuid() }
@@ -310,21 +379,42 @@ export async function init({ config, seeds = { storage: {}, database: {}, array:
                 ? requestPayload[seed].map(identify) : identify(requestPayload[seed])
         }
 
-        const local = hasLocalStorage && isDatabaseOperation &&
+        const local = !hasByteModifiers && hasLocalStorage && isDatabaseOperation &&
             (operation !== 'read' || options.cache !== false)
             ? await executeRequest(localScope(requestPayload, socket))
             : undefined
+
+        if (hasByteModifiers && (requestPayload.send === false || options.localOnly === true))
+            return failure(requestPayload, new Error('$bytes reads require remote DB execution'))
 
         if (requestPayload.send === false || options.localOnly === true) {
             return local ?? failure(requestPayload, new Error('Local database is unavailable'))
         }
 
         if (typeof socket?.send !== 'function') {
+            if (hasByteModifiers)
+                return failure(requestPayload, new Error('$bytes reads require remote DB execution'))
             return local ?? failure(requestPayload, new Error('Socket service is unavailable and local execution was not available'))
         }
 
-        const response = await socket.send(requestPayload)
-        if (hasLocalStorage && response?.success === true && dbMethod.test(response.execute)) {
+        let response
+        try {
+            response = await socket.send(requestPayload)
+        } catch (error) {
+            if (hasByteModifiers) return failure(requestPayload, error)
+            throw error
+        }
+        if (hasByteModifiers && (!response || typeof response !== 'object' ||
+            (response.success !== true && response.success !== false)))
+            return failure(requestPayload, new Error('Remote DB returned an invalid response'))
+        if (hasByteModifiers && response?.success === true) {
+            try {
+                response = restoreReadByteOutputs(response, seed, byteModifiers)
+            } catch (error) {
+                return failedReadResponse(response, seed, error)
+            }
+        }
+        if (!hasByteModifiers && hasLocalStorage && response?.success === true && dbMethod.test(response.execute)) {
             await executeRequest(localScope(response, socket), true)
         }
         return response
