@@ -190,6 +190,39 @@ test('Leaf updates retire only references absent from the final object', async t
         'retirement itself does not read binary payloads')
 })
 
+test('scalar updates targeting a binary marker preserve repeated references until the final removal', async t => {
+    const { directory, base, events, tree } = await fixture(t)
+    const created = await tree.execute({ ...scope, execute: 'object.create', object: {
+        uuid: 'binary-marker-target', src: { $binary: 0 }, retained: { src: { $binary: 0 } },
+        $binary: [Uint8Array.from([21, 22, 23])]
+    } })
+    assert.equal(created.success, true, created.error?.join('; '))
+    const resourceId = (await tree.leaves.get('binary-marker-target')).src.$binary
+    const address = events.find(request => request.kind === 'binary' && request.operation === 'write' && request.uuid === resourceId)
+    assert.ok(address)
+    await waitForIndex(tree)
+    await base.idle()
+    assert.equal(await fileExists(directory, address), true)
+
+    const marker = await tree.execute({ ...scope, execute: 'object.update', object: {
+        uuid: 'binary-marker-target', '$unset.src.$binary': true
+    } })
+    assert.equal(marker.success, true, marker.error?.join('; '))
+    await waitForIndex(tree)
+    await base.idle()
+    assert.equal(await fileExists(directory, address), true,
+        'the containing marker update retains a resource referenced by another property')
+
+    const containing = await tree.execute({ ...scope, execute: 'object.update', object: {
+        uuid: 'binary-marker-target', '$unset.retained.src': true
+    } })
+    assert.equal(containing.success, true, containing.error?.join('; '))
+    await waitForIndex(tree)
+    await base.idle()
+    assert.equal(await fileExists(directory, address), false,
+        'removing the containing property retires the final reference')
+})
+
 test('multi-object filtered update retirement removes only the selected Leaves resources', async t => {
     const { directory, base, events, tree } = await fixture(t)
     const created = await tree.execute({ ...scope, execute: 'object.create', object: [

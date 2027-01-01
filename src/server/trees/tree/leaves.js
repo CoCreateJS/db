@@ -36,7 +36,7 @@ const indexValue = value => value && typeof value === 'object'
 // need their own type buckets so presence, coercion and sorting stay exact.
 // undefined is trusted data; false marks incoming data without resources;
 // a normalization result authorizes only its own object's extracted resources.
-export function indexValues(object, prefix = '', evaluate, incomingBinaries) {
+export function indexValues(object, prefix = '', evaluate, incomingBinaries, referenceCollector) {
     const incoming = incomingBinaries !== undefined
     let binaryReferences
     if (incoming && incomingBinaries !== false) {
@@ -54,6 +54,10 @@ export function indexValues(object, prefix = '', evaluate, incomingBinaries) {
         if (value !== null && typeof value === 'object') {
             const keys = Object.keys(value)
             if (isBinaryReference(value, keys)) {
+                if (referenceCollector) {
+                    referenceCollector.references ??= new Set()
+                    referenceCollector.references.add(Object.getOwnPropertyDescriptor(value, '$binary').value)
+                }
                 if (incoming) {
                     const id = Object.getOwnPropertyDescriptor(value, '$binary').value
                     if (!binaryReferences?.has(id)) throw new TypeError('unauthorized persistent binary reference')
@@ -155,12 +159,12 @@ function overlapsPath(key,target){
     const prefix=target.replace(/\[(\d+)\]/g,'.$1')
     return normalized===prefix||normalized.startsWith(prefix+'.')
 }
-function valuesAtTargets(object, targets, evaluate) {
+function valuesAtTargets(object, targets, evaluate, referenceCollector) {
     const result = new Map()
     for (const target of targets) {
         const value = get(object, target)
         if (value === undefined) continue
-        for (const [key, child] of indexValues(value, target, evaluate)) result.set(key, child)
+        for (const [key, child] of indexValues(value, target, evaluate, undefined, referenceCollector)) result.set(key, child)
     }
     return result
 }
@@ -391,14 +395,18 @@ async function updateScalarLeaf(object,patch,targets,origin,reconciliation){
         const entry=await object.getIndex(key)
         if(entry)before.set(key,entry.value)
     }
-    const current = valuesAtTargets(object, targets)
+    const touchesBinaryMarker = targets.some(target => target.includes('$binary'))
+    const previousReferenceCollector = touchesBinaryMarker ? undefined : {}
+    const current = valuesAtTargets(object, targets, undefined, previousReferenceCollector)
     for (const [key,value] of current) current.set(key,indexValue(value))
-    const previousBinaryReferences = binaryReferences(object)
+    const previousBinaryReferences = touchesBinaryMarker
+        ? binaryReferences(object) : previousReferenceCollector.references
     if(createUpdate(object,patch)===false)throw Error('Invalid update')
-    const binaryDeletes = new Set()
+    let binaryDeletes
     if (previousBinaryReferences?.size) {
         const currentBinaryReferences = binaryReferences(object)
-        for (const uuid of previousBinaryReferences) if (!currentBinaryReferences?.has(uuid)) binaryDeletes.add(uuid)
+        for (const uuid of previousBinaryReferences) if (!currentBinaryReferences?.has(uuid))
+            (binaryDeletes ??= new Set()).add(uuid)
     }
     if(object[STRUCTURAL]&&object.name!==identity.name)throw Error('Seed rename not supported yet')
     if(object.uuid!==identity.uuid||object.parent!==identity.parent||object._tree!==identity._tree)throw Error('immutable identity')
@@ -408,7 +416,7 @@ async function updateScalarLeaf(object,patch,targets,origin,reconciliation){
         ...(object[EVALUATE] ?? []).filter(path => !targets.some(target => overlapsPath(path, target))),
         ...evaluated
     ])
-    if (sameValues(current, after) && !binaryDeletes.size) return object
+    if (sameValues(current, after) && !binaryDeletes?.size) return object
     for(const key of candidates)if(!sameIndexValue(before.get(key),after.get(key))||before.has(key)!==after.has(key))changed.push(key)
     addMetadataChanges(object, before, after, changed, origin, reconciliation)
 
@@ -449,20 +457,22 @@ export async function updateLeaf(object,patch,origin,reconciliation,binaryChange
             if(['uuid','parent','_tree'].includes(first))throw Error('immutable identity')
         }
     }
-    const current = paths(object)
+    const previousReferenceCollector = {}
+    const current = paths(object, '', undefined, undefined, previousReferenceCollector)
     for (const [key,value] of current) current.set(key,indexValue(value))
-    const previousBinaryReferences = binaryReferences(object)
+    const previousBinaryReferences = previousReferenceCollector.references
     if(createUpdate(object,patch)===false)throw Error('Invalid update')
-    const binaryDeletes = new Set()
-    if (previousBinaryReferences?.size) {
-        const currentBinaryReferences = binaryReferences(object)
-        for (const uuid of previousBinaryReferences) if (!currentBinaryReferences?.has(uuid)) binaryDeletes.add(uuid)
-    }
     if(object[STRUCTURAL]&&object.name!==identity.name)throw Error("Seed rename not supported yet")
     if(object.uuid!==identity.uuid||object.parent!==identity.parent||object._tree!==identity._tree)throw Error('immutable identity')
     pruneUndefined(object)
     const evaluated=[]
-    const after=paths(object, '', evaluated),index=object[INDEX],changed=[],before=new Map()
+    const currentReferenceCollector = previousBinaryReferences?.size ? {} : undefined
+    const after=paths(object, '', evaluated, undefined, currentReferenceCollector),index=object[INDEX],changed=[],before=new Map()
+    let binaryDeletes
+    if (previousBinaryReferences?.size) {
+        for (const uuid of previousBinaryReferences) if (!currentReferenceCollector.references?.has(uuid))
+            (binaryDeletes ??= new Set()).add(uuid)
+    }
     setEvaluationPaths(object, evaluated)
     for(const key of Object.keys(index)){
         const value = index[key].value
@@ -470,7 +480,7 @@ export async function updateLeaf(object,patch,origin,reconciliation,binaryChange
         if(!after.has(key)||!sameIndexValue(value,after.get(key)))changed.push(key)
     }
     for(const key of after.keys())if(key!=='uuid'&&!index[key])changed.push(key)
-    if (sameValues(current, after) && !binaryChanged && !binaryDeletes.size) return object
+    if (sameValues(current, after) && !binaryChanged && !binaryDeletes?.size) return object
     addMetadataChanges(object,before,after,changed,origin,reconciliation)
     if(object[DEFER]){
         for(const key of changed){
