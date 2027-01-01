@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { init, persistencePath } from '../src/server/persistence/index.js'
 import { initDisk } from '../src/server/persistence/disk.js'
 
@@ -60,6 +60,29 @@ test('recovery repairs interrupted invalidation before replaying an older delete
     assert.equal((await readFile(join(logs, 'incoming'))).length, 0)
     const restarted = await init({ directory: root, onError: error => { throw error } })
     assert.equal(await restarted.execute(leaf('same-path', 'read')), '{"newer":true}')
+})
+
+test('superseded Leaf cleanup cannot delete a binary referenced by a newer Leaf', async t => {
+    const root = await mkdtemp(join(tmpdir(), 'cocreate-recovery-obsolete-cleanup-'))
+    t.after(() => rm(root, { recursive: true, force: true }))
+    const binaryRequest = { operation: 'write', kind: 'binary', organizationId: 'recovery-org',
+        seeds: directoryRequest.seeds, uuid: 'surviving-resource' }
+    const leafRequest = leaf('superseded-delete', 'write', '{"object":{"uuid":"superseded-delete","src":{"$binary":"surviving-resource"}}}')
+    const binaryPath = join(root, persistencePath(binaryRequest))
+    const leafPath = join(root, persistencePath(leafRequest))
+    await mkdir(dirname(binaryPath), { recursive: true })
+    await mkdir(dirname(leafPath), { recursive: true })
+    await writeFile(binaryPath, Uint8Array.from([5, 6, 7]))
+    await writeFile(leafPath, '{"object":{"uuid":"superseded-delete","src":{"$binary":"old"}}}')
+    await writeLogs(root, 0, { incoming: [
+        { ...leaf('superseded-delete', 'delete'), binaryDeletes: ['surviving-resource'] },
+        { ...leafRequest, data: '{"object":{"uuid":"superseded-delete","src":{"$binary":"surviving-resource"},"current":true}}' }
+    ] })
+
+    const persistence = await init({ directory: root, onError: error => { throw error } })
+    assert.match(await readFile(leafPath, 'utf8'), /"current":true/)
+    assert.deepEqual(await readFile(binaryPath), Buffer.from([5, 6, 7]))
+    await persistence.idle()
 })
 
 test('recovery preserves raw file and binary resource bytes', async t => {

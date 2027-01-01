@@ -1,0 +1,199 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdir, mkdtemp, readFile, rename, rm, stat } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createTestTree } from '../test-support/tree.mjs'
+import { init, persistencePath } from '../src/server/persistence/index.js'
+import { waitForIndex } from './benchmarks/shared/wait-for-index.mjs'
+
+const scope = { organizationId: 'binary-delete-org', storage: 'test', database: 'app', array: 'items' }
+const seeds = { storage: scope.storage, database: scope.database, array: scope.array }
+const binary = uuid => ({ operation: 'read', kind: 'binary', organizationId: scope.organizationId, seeds, uuid })
+const leaf = uuid => ({ operation: 'read', kind: 'leaf', organizationId: scope.organizationId, seeds, uuid })
+
+async function fixture(t) {
+    const directory = await mkdtemp(join(tmpdir(), 'cocreate-binary-delete-'))
+    const base = await init({ directory, onError: error => { throw error } })
+    const events = []
+    const persistence = {
+        execute(request) { events.push({ ...request }); return base.execute(request) },
+        idle: () => base.idle()
+    }
+    const tree = await createTestTree({ persistence })
+    t.after(async () => {
+        await tree.close()
+        await base.idle().catch(() => {})
+        await rm(directory, { recursive: true, force: true })
+    })
+    return { directory, base, events, persistence, tree }
+}
+
+async function fileExists(directory, request) {
+    try { await stat(join(directory, persistencePath(request))); return true }
+    catch (error) { if (error.code === 'ENOENT') return false; throw error }
+}
+
+test('ordinary, batch, and filtered Leaf deletion removes only uniquely owned resources', async t => {
+    const { directory, base, events, tree } = await fixture(t)
+    const created = await tree.execute({ ...scope, execute: 'object.create', object: [
+        { uuid: 'remove-a', group: 'remove', values: [{ src: { $binary: 0 }, preview: { $binary: 0 } }, { src: { $binary: 1 } }],
+            $binary: [Uint8Array.from([1, 2, 3]), new Uint8Array()] },
+        { uuid: 'remove-b', group: 'remove', src: { $binary: 0 }, $binary: [Uint8Array.from([4, 5])] },
+        { uuid: 'keep', group: 'keep', src: { $binary: 0 }, $binary: [Uint8Array.from([6, 7])] },
+        { uuid: 'ordinary', group: 'ordinary', label: 'no binaries' }
+    ] })
+    assert.equal(created.success, true, created.error?.join('; '))
+    const owned = new Map()
+    const binaryAddresses = new Map(events.filter(request => request.kind === 'binary' && request.operation === 'write')
+        .map(request => [request.uuid, request]))
+    const addressFor = uuid => binaryAddresses.get(uuid)
+    for (const uuid of ['remove-a', 'remove-b', 'keep']) {
+        const resident = await tree.leaves.get(uuid)
+        owned.set(uuid, [...new Set([resident.values?.[0]?.src?.$binary, resident.values?.[0]?.preview?.$binary,
+            resident.values?.[1]?.src?.$binary, resident.src?.$binary].filter(Boolean))])
+    }
+    assert.equal(owned.get('remove-a').length, 2, 'repeated references share one resource UUID')
+    assert.equal(owned.get('remove-b').length, 1)
+    assert.equal(owned.get('keep').length, 1)
+    await waitForIndex(tree)
+    await base.idle()
+    for (const ids of owned.values()) for (const id of ids)
+        assert.equal(await fileExists(directory, addressFor(id)), true)
+    const otherArrayBinary = { ...addressFor(owned.get('keep')[0]), seeds: { ...addressFor(owned.get('keep')[0]).seeds, array: 'other-items' } }
+    await base.execute({ ...otherArrayBinary, operation: 'write', data: Uint8Array.from([99]) })
+    const unownedBinary = { ...addressFor(owned.get('keep')[0]), operation: 'write', uuid: 'caller-supplied-cleanup',
+        data: Uint8Array.from([98]) }
+    await base.execute(unownedBinary)
+    await base.idle()
+
+    events.length = 0
+    const ordinaryDelete = await tree.execute({ ...scope, execute: 'object.delete', object: { uuid: 'ordinary' } })
+    assert.equal(ordinaryDelete.success, true)
+    await waitForIndex(tree)
+    await base.idle()
+    assert.equal(events.some(request => request.operation === 'read'), false, 'ordinary deletion performs no persistence reads')
+    assert.equal(events.some(request => request.operation === 'delete' && request.kind === 'leaf' && request.binaryDeletes?.length), false)
+
+    const filteredDelete = await tree.execute({ ...scope, execute: 'object.delete', filter: { query: { group: 'remove' } } })
+    assert.equal(filteredDelete.success, true)
+    assert.equal(filteredDelete.object.length, 2)
+    await waitForIndex(tree)
+    await base.idle()
+    for (const uuid of ['remove-a', 'remove-b']) for (const id of owned.get(uuid))
+        assert.equal(await fileExists(directory, addressFor(id)), false,
+            `${uuid} resource ${id} was removed; cleanup=${JSON.stringify(events.filter(request => request.operation === 'delete' && request.kind === 'leaf').map(({ uuid, binaryDeletes, organizationId, seeds, path }) => ({ uuid, binaryDeletes, organizationId, seeds, path })))}`)
+    for (const id of owned.get('keep')) assert.equal(await fileExists(directory, addressFor(id)), true)
+    assert.equal(await fileExists(directory, otherArrayBinary), true, 'array scope comes from the deleted Leaf')
+    const deleteRecords = events.filter(request => request.operation === 'delete' && request.kind === 'leaf' && request.binaryDeletes)
+    assert.equal(deleteRecords.length, 2)
+    assert.deepEqual(new Set(deleteRecords.flatMap(request => request.binaryDeletes)),
+        new Set([...owned.get('remove-a'), ...owned.get('remove-b')]))
+
+    await tree.execute({ ...scope, execute: 'object.delete', object: { uuid: 'keep' }, binaryDeletes: [unownedBinary.uuid] })
+    await waitForIndex(tree)
+    await base.idle()
+    assert.equal(await fileExists(directory, otherArrayBinary), true, 'application cleanup metadata is ignored')
+    assert.equal(await fileExists(directory, unownedBinary), true, 'unowned same-array resource is untouched')
+    assert.equal(events.some(request => request.operation === 'read' && request.kind === 'binary'), false,
+        'cleanup never reads binary payloads')
+})
+
+test('pending Leaf create and delete coalescing retains binary cleanup metadata', async t => {
+    const { directory, base, events, tree } = await fixture(t)
+    const created = await tree.execute({ ...scope, execute: 'object.create', object: {
+        uuid: 'pending-delete', src: { $binary: 0 }, $binary: [Uint8Array.from([8, 9, 10])]
+    } })
+    assert.equal(created.success, true, created.error?.join('; '))
+    const resident = await tree.leaves.get('pending-delete')
+    const binaryId = resident.src.$binary
+    const removed = await tree.execute({ ...scope, execute: 'object.delete', object: { uuid: 'pending-delete' } })
+    assert.equal(removed.success, true)
+    await waitForIndex(tree)
+    await base.idle()
+    const resource = events.find(request => request.kind === 'binary' && request.operation === 'write' && request.uuid === binaryId)
+    assert.equal(await fileExists(directory, resource), false)
+    const deletes = events.filter(request => request.operation === 'delete' && request.kind === 'leaf' && request.uuid === 'pending-delete')
+    assert.ok(deletes.some(request => request.binaryDeletes?.includes(binaryId)))
+    assert.deepEqual(events.filter(request => request.kind === 'leaf' && request.uuid === 'pending-delete')
+        .map(request => request.operation), ['delete'])
+})
+
+test('memory eviction does not physically delete owned binary resources', async t => {
+    const { directory, base, events, tree } = await fixture(t)
+    const created = await tree.execute({ ...scope, execute: 'object.create', object: {
+        uuid: 'evicted-leaf', src: { $binary: 0 }, $binary: [Uint8Array.from([11, 12])]
+    } })
+    assert.equal(created.success, true)
+    const id = (await tree.leaves.get('evicted-leaf')).src.$binary
+    await waitForIndex(tree)
+    await base.idle()
+    const resource = events.find(request => request.kind === 'binary' && request.operation === 'write' && request.uuid === id)
+    await tree.close()
+    assert.equal(await fileExists(directory, resource), true)
+})
+
+test('failed Leaf unlink retains binaries and recovery finishes cleanup', async t => {
+    const directory = await mkdtemp(join(tmpdir(), 'cocreate-binary-delete-leaf-failure-'))
+    t.after(() => rm(directory, { recursive: true, force: true }))
+    let persistence = await init({ directory, onError() {} })
+    const id = 'leaf-failure-binary'
+    await persistence.execute({ ...binary(id), operation: 'write', data: Uint8Array.from([1]) })
+    await persistence.idle()
+    const target = join(directory, persistencePath(leaf('blocked-leaf')))
+    await mkdir(target, { recursive: true })
+    assert.equal((await persistence.execute({ ...leaf('blocked-leaf'), operation: 'delete', binaryDeletes: [id] })).accepted, true)
+    await assert.rejects(persistence.idle())
+    assert.equal(await fileExists(directory, binary(id)), true)
+    await rm(target, { recursive: true, force: true })
+
+    persistence = await init({ directory, onError: error => { throw error } })
+    assert.equal(await fileExists(directory, binary(id)), false)
+    await persistence.idle()
+})
+
+test('partial binary cleanup failure retains the oplog and replay is idempotent', async t => {
+    const directory = await mkdtemp(join(tmpdir(), 'cocreate-binary-delete-partial-'))
+    t.after(() => rm(directory, { recursive: true, force: true }))
+    let persistence = await init({ directory, onError() {} })
+    const ids = ['partial-first', 'partial-second']
+    for (const id of ids) await persistence.execute({ ...binary(id), operation: 'write', data: Uint8Array.from([2]) })
+    await persistence.execute({ ...leaf('partial-leaf'), operation: 'write', data: '{"object":{"uuid":"partial-leaf"}}' })
+    await persistence.idle()
+    const second = join(directory, persistencePath(binary(ids[1])))
+    const preserved = `${second}.preserved`
+    await rename(second, preserved)
+    await mkdir(second, { recursive: true })
+    assert.equal((await persistence.execute({ ...leaf('partial-leaf'), operation: 'delete', binaryDeletes: ids })).accepted, true)
+    await assert.rejects(persistence.idle())
+    assert.equal(await fileExists(directory, leaf('partial-leaf')), false, 'Leaf unlink completed before binary cleanup failed')
+    assert.equal(await fileExists(directory, binary(ids[0])), false, 'first binary unlink completed')
+    assert.equal(await fileExists(directory, binary(ids[1])), true, 'the failing second resource remains')
+    await rm(second, { recursive: true, force: true })
+    await rename(preserved, second)
+
+    persistence = await init({ directory, onError: error => { throw error } })
+    assert.equal(await fileExists(directory, binary(ids[0])), false)
+    assert.equal(await fileExists(directory, binary(ids[1])), false)
+    await persistence.idle()
+})
+
+test('local cleanup metadata is not forwarded to external persistence destinations', async t => {
+    const directory = await mkdtemp(join(tmpdir(), 'cocreate-binary-delete-external-'))
+    t.after(() => rm(directory, { recursive: true, force: true }))
+    const forwarded = []
+    const target = { async execute(request) { forwarded.push(request); return { accepted: true } } }
+    const persistence = await init({ directory, getStorages: async request => request.kind === 'leaf' ? [target] : [], onError: error => { throw error } })
+    const id = 'local-only-cleanup'
+    await persistence.execute({ ...binary(id), operation: 'write', data: Uint8Array.from([3, 2, 1]) })
+    const resource = { ...leaf('external-leaf'), operation: 'write', data: '{"object":{"uuid":"external-leaf"}}' }
+    await persistence.execute(resource)
+    await persistence.idle()
+    forwarded.length = 0
+    await persistence.execute({ ...leaf('external-leaf'), operation: 'delete', binaryDeletes: [id] })
+    await persistence.idle()
+    const deletion = forwarded.find(request => request.operation === 'delete')
+    assert.ok(deletion)
+    assert.equal(Object.hasOwn(deletion, 'binaryDeletes'), false)
+    assert.equal(await fileExists(directory, binary(id)), false)
+})

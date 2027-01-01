@@ -11,7 +11,12 @@ export { dbAwareness } from './awareness.js'
 export async function init(options = {}) {
     const awareness = initAwareness(options)
     const { notify } = awareness
-    const disk = await initDisk(options, request => { storage.publish(request); notify(request) })
+    const disk = await initDisk(options, request => {
+        if (request.binaryDeletes === undefined) { storage.publish(request); notify(request); return }
+        const { binaryDeletes, ...resource } = request
+        storage.publish(resource)
+        notify(resource)
+    })
     const storage = initStorage(options, disk)
     async function* destinations(request) {
         const { storage: selector, server } = request

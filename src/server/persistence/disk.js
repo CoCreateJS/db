@@ -660,7 +660,16 @@ export async function initDisk(options, onMaterialized) {
                 await mkdir(root, { recursive: true })
                 directories.clear(); directories.add(root)
                 return true
-            case 'delete': await unlink(path).catch(error => { if (!isMissingDiskError(error)) throw error }); return true
+            case 'delete': {
+                await unlink(path).catch(error => { if (!isMissingDiskError(error)) throw error })
+                if (request.kind === 'leaf' && request.binaryDeletes !== undefined) {
+                    if (!Array.isArray(request.binaryDeletes) || request.binaryDeletes.some(uuid => typeof uuid !== 'string' || !uuid))
+                        throw new TypeError('Leaf binary cleanup requires resource UUIDs')
+                    for (const uuid of new Set(request.binaryDeletes))
+                        await physical({ ...request, kind: 'binary', uuid })
+                }
+                return true
+            }
             case 'write': {
                 await ensureDirectory(dirname(path))
                 const temporary = path + '.' + process.pid + '.' + sequence++ + '.tmp'

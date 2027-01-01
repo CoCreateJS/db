@@ -4,6 +4,7 @@ import getLeaves from './query.js'
 import { Branches, isStructuralId } from './tree/branches.js'
 import Root from './tree/root.js'
 import { revision, touchRevision } from './revision.js'
+import { binaryReferences } from './binary.js'
 
 const uuidValue = () => uuid().replaceAll('-', '')
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -171,18 +172,24 @@ export async function createManager({ db, owner, branch = db.config.branch, root
                 current.origin = record.origin
                 current.initialValues = record.initialValues
             }
+            if (record.binaryDeletes?.length) {
+                current.binaryDeletes ??= []
+                for (const uuid of record.binaryDeletes)
+                    if (!current.binaryDeletes.includes(uuid)) current.binaryDeletes.push(uuid)
+            }
             if (current.paths === null || record.paths === null) current.paths = null
             else for (const path of record.paths) if (!current.paths.includes(path)) current.paths.push(path)
         }
     }
-    function queueIndex(leaf, changedPaths, origin, initialValues) {
+    function queueIndex(leaf, changedPaths, origin, initialValues, binaryDeletes) {
         touchRevision(leaf)
         enqueue(leaf, {
             operation: deleted.get(leaf.uuid) === leaf ? 'delete' : 'write',
             revision: leaf[revision],
             origin,
             paths: changedPaths === undefined ? null : [...changedPaths],
-            initialValues
+            initialValues,
+            ...(binaryDeletes?.size ? { binaryDeletes: [...binaryDeletes] } : {})
         })
         schedule()
     }
@@ -224,6 +231,7 @@ export async function createManager({ db, owner, branch = db.config.branch, root
                     continue
                 }
                 leaves[leaf.uuid] = { operation: record.operation, revision: record.revision, ...record.origin,
+                    ...(record.operation === 'delete' && record.binaryDeletes?.length ? { binaryDeletes: record.binaryDeletes } : {}),
                     ...(record.operation === 'write' ? { data: leaf } : {}) }
             }
             storeChanges(leaves, db.local?.takeChanges(), configurationChanged())
@@ -502,9 +510,10 @@ export async function createManager({ db, owner, branch = db.config.branch, root
     async function remove(leaf, origin) {
         if(await getLeaf(leaf.uuid)!==leaf)throw Error('Leaf not found')
         const id=leaf.uuid
+        const binaryDeletes = binaryReferences(leaf)
         deleted.set(id,leaf)
         db.leaves.delete(id)
-        queueIndex(leaf, undefined, origin)
+        queueIndex(leaf, undefined, origin, undefined, binaryDeletes)
         return true
     }
 
