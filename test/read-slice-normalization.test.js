@@ -160,20 +160,20 @@ test('$bytes is rejected where no canonical read field can be extracted', () => 
     assert.throws(() => normalizeReadSliceQuery({ source: { $elemMatch: { value: { $bytes: {} } } } }), /inside query operator/)
 })
 
-test('$bytes is explicit until partial retrieval is implemented and preserves the request', async () => {
+test('unsupported $bytes output conversion remains explicit and preserves the request', async () => {
     const tree = await createTestTree()
     try {
         const request = {
             execute: 'object.read', organizationId: 'standalone', storage: 'test', database: 'app', array: 'items',
             filter: {
                 key: { src: 1 },
-                query: { state: 'ready', src: { $bytes: { position: 0, length: 1 } } }
+                query: { state: 'ready', src: { $bytes: { position: 0, length: 1, type: 'ArrayBuffer' } } }
             }
         }
         const original = structuredClone(request)
         const response = await tree.execute(request)
         assert.equal(response.success, false)
-        assert.deepEqual(response.error, ['$bytes retrieval is not implemented'])
+        assert.deepEqual(response.error, ['$bytes output conversion is not implemented'])
         assert.deepEqual(response.filter.query, original.filter.query)
         assert.deepEqual(response.filter.key, original.filter.key)
         assert.deepEqual(request, original)

@@ -9,7 +9,7 @@ import { retrieveIdentity, find } from './tree/execute.js'
 import { getEvaluationPaths } from './tree/leaves.js'
 import { resolveValues } from '../../evaluate.js'
 import { resourceAddress } from '../persistence/awareness.js'
-import { applicationResponse, readObjectBinaries } from './binary.js'
+import { applicationResponse, binaryReferences, isBinaryReference, readObjectBinaries } from './binary.js'
 
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 const invalidSeedName = new Set(['__proto__', 'constructor', 'prototype', '$'])
@@ -20,6 +20,44 @@ const clientAddressDimensions = {
     object: ['storage', 'database', 'array']
 }
 const clientParentSeed = { database: 'storage', array: 'database', object: 'array' }
+
+function readBytesTargets(object, modifiers) {
+    const targets = new Map()
+    for (const [path, descriptor] of modifiers ?? []) {
+        const parts = path.replace(/\[(\d+)\]/g, '.$1').split('.')
+        let parent = object, key, missing = false
+        for (let index = 0; index < parts.length; index++) {
+            key = parts[index]
+            if (parent === null || typeof parent !== 'object' || !Object.hasOwn(parent, key)) {
+                missing = true
+                break
+            }
+            const property = Object.getOwnPropertyDescriptor(parent, key)
+            if (!property || !Object.hasOwn(property, 'value')) throw new Error('Invalid read $bytes target')
+            if (index < parts.length - 1 && (property.value === null || typeof property.value !== 'object')) {
+                missing = true
+                break
+            }
+            if (index < parts.length - 1) {
+                const child = property.value
+                const detached = Array.isArray(child)
+                    ? child.slice()
+                    : Object.assign(Object.create(Object.getPrototypeOf(child)), child)
+                parent[key] = detached
+                parent = detached
+            } else if (property.value === undefined) missing = true
+            else if (!isBinaryReference(property.value)) throw new Error('Invalid read $bytes target')
+            else {
+                // Give this property its own marker so response-local byte indexes
+                // remain independent when resident objects share a marker object.
+                parent[key] = { $binary: property.value.$binary }
+                targets.set(path, descriptor)
+            }
+        }
+        if (missing) continue
+    }
+    return targets
+}
 
 function clientAddress(seed, seeds, uuid) {
     const dimensions = clientAddressDimensions[seed]
@@ -661,9 +699,10 @@ export class Trees {
         })
     }
 
-    async #finishRead(entry, response, target, evaluationPayload, project, filter, originalQuery, sliceUpdate,
+    async #finishRead(entry, response, target, evaluationPayload, project, filter, originalQuery, sliceUpdate, byteModifiers,
         primaries, readOrigins) {
         if (!response.success) return response
+        const retrievals = byteModifiers?.size ? new Map() : undefined
         for (let i = 0; i < response[target].length; i++) {
             const leaf = response[target][i]
             const owner = readOrigins?.get(leaf)
@@ -674,7 +713,7 @@ export class Trees {
                 object = structuredClone(leaf)
                 detached = true
                 object = await resolveValues(object, paths, evaluationPayload)
-            } else if (sliceUpdate && filter?.evaluate === undefined) {
+            } else if ((sliceUpdate && filter?.evaluate === undefined) || byteModifiers?.size) {
                 object = structuredClone(leaf)
                 detached = true
             }
@@ -684,9 +723,12 @@ export class Trees {
             if (primaries) {
                 const primary = owner?.primary ?? (primaries.length === 1 ? primaries[0] : undefined)
                 if (!primary) throw new Error('Could not resolve the owning array for binary read')
+                const bytes = byteModifiers?.size ? readBytesTargets(object, byteModifiers) : undefined
+                const occurrences = byteModifiers?.size ? [] : undefined
+                const references = byteModifiers?.size ? binaryReferences(object, occurrences) : undefined
                 const normalized = readObjectBinaries(object, this.options.persistence ?? emptyPersistence, {
                     organizationId: entry.uuid ?? 'standalone', seeds: primary.seeds
-                }, owner?.source ?? leaf)
+                }, owner?.source ?? leaf, [], references, bytes, occurrences, retrievals)
                 if (normalized) object = applicationResponse(object, await normalized, detached)
             }
             response[target][i] = object
@@ -757,13 +799,14 @@ export class Trees {
             const project = operation === 'read' && filter?.key != null ? compileKey(filter.key) : undefined
             const normalizedQuery = operation === 'read' && filter?.query !== undefined
                 ? normalizeReadSliceQuery(filter.query) : undefined
-            if (normalizedQuery?.bytes.size)
-                throw new Error('$bytes retrieval is not implemented')
+            const byteModifiers = normalizedQuery?.bytes.size ? normalizedQuery.bytes : undefined
+            for (const descriptor of byteModifiers?.values() ?? []) if (descriptor.type !== 'Uint8Array')
+                throw new Error('$bytes output conversion is not implemented')
             const sliceUpdate = normalizedQuery?.slices.size
                 ? { $slice: Object.fromEntries(normalizedQuery.slices) } : undefined
-            const readFilter = normalizedQuery?.slices.size
+            const readFilter = normalizedQuery?.slices.size || byteModifiers?.size
                 ? { ...filter, query: normalizedQuery.query } : filter
-            const readPayload = project || normalizedQuery?.slices.size
+            const readPayload = project || normalizedQuery?.slices.size || byteModifiers?.size
                 ? { ...payload, filter: { ...readFilter, ...(project ? { key: undefined } : {}) } } : payload
             const finishRead = (response, readOrigins) => {
                 if (readOrigins) {
@@ -771,7 +814,7 @@ export class Trees {
                     for (const record of readOrigins.keys()) if (!selected.has(record)) readOrigins.delete(record)
                 }
                 return this.#finishRead(entry, response, target, evaluationPayload, project, filter,
-                    normalizedQuery?.slices.size ? filter.query : undefined, sliceUpdate,
+                    normalizedQuery?.slices.size || byteModifiers?.size ? filter.query : undefined, sliceUpdate, byteModifiers,
                     primaries, readOrigins)
             }
             const create = operation === 'create' || payload.upsert === true

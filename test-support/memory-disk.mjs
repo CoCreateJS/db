@@ -32,6 +32,13 @@ export class MemoryDisk {
         this.events.push(`${kind}-${operation}`)
         if (operation === 'read') {
             const source = this.files.get(key)
+            if (kind === 'binary' && request.bytes === true && source !== undefined &&
+                (request.position !== undefined || request.length !== undefined)) {
+                const bytes = source instanceof ArrayBuffer ? new Uint8Array(source) : source
+                const position = request.position ?? 0
+                const end = request.length === undefined ? undefined : position + request.length
+                return bytes.subarray(position, end)
+            }
             if (!request.structured || source == null) return source
             const data = typeof source === 'string' ? JSON.parse(source) : structuredClone(source)
             if (typeof source === 'string') data.bytes = Buffer.byteLength(source)
