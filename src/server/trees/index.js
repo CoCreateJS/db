@@ -757,6 +757,8 @@ export class Trees {
             const project = operation === 'read' && filter?.key != null ? compileKey(filter.key) : undefined
             const normalizedQuery = operation === 'read' && filter?.query !== undefined
                 ? normalizeReadSliceQuery(filter.query) : undefined
+            if (normalizedQuery?.bytes.size)
+                throw new Error('$bytes retrieval is not implemented')
             const sliceUpdate = normalizedQuery?.slices.size
                 ? { $slice: Object.fromEntries(normalizedQuery.slices) } : undefined
             const readFilter = normalizedQuery?.slices.size

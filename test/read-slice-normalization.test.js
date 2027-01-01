@@ -69,6 +69,119 @@ test('read slice arguments must be arrays', () => {
     assert.throws(() => normalizeReadSliceQuery({ source: { $slice: 1 } }), /arguments must be an array/)
 })
 
+test('$bytes arguments normalize defaults while preserving an omitted length', () => {
+    const normalized = normalizeReadSliceQuery({ source: { $bytes: {} } })
+    assert.deepEqual([...normalized.bytes], [['source', { position: 0, type: 'Uint8Array' }]])
+    assert.deepEqual(normalized.query, {})
+
+    const zero = normalizeReadSliceQuery({ source: { $bytes: { length: 0 } } })
+    assert.deepEqual([...zero.bytes], [['source', { position: 0, length: 0, type: 'Uint8Array' }]])
+    assert.ok(Object.hasOwn(zero.bytes.get('source'), 'length'))
+
+    const explicit = normalizeReadSliceQuery({ source: { $bytes: {
+        position: 12, length: 1024, type: 'string', encoding: 'base64'
+    } } })
+    assert.deepEqual([...explicit.bytes], [['source', {
+        position: 12, length: 1024, type: 'string', encoding: 'base64'
+    }]])
+    assert.deepEqual([...normalizeReadSliceQuery({ source: { $bytes: { type: 'string' } } }).bytes],
+        [['source', { position: 0, type: 'string', encoding: 'utf8' }]])
+})
+
+test('$bytes validates its object shape, arguments, output types and encodings', () => {
+    for (const value of [null, 1, 'bytes', [], [0, 1]])
+        assert.throws(() => normalizeReadSliceQuery({ source: { $bytes: value } }), /arguments must be an object/)
+
+    for (const position of [-1, 1.5, Number.NaN, Infinity, Number.MAX_SAFE_INTEGER + 1, '0'])
+        assert.throws(() => normalizeReadSliceQuery({ source: { $bytes: { position } } }), /Invalid \$bytes position/)
+    for (const length of [-1, 1.5, Number.NaN, Infinity, Number.MAX_SAFE_INTEGER + 1, null])
+        assert.throws(() => normalizeReadSliceQuery({ source: { $bytes: { length } } }), /Invalid \$bytes length/)
+
+    assert.throws(() => normalizeReadSliceQuery({ source: { $bytes: { type: 'Uint16Array' } } }), /Unsupported \$bytes output type/)
+    assert.throws(() => normalizeReadSliceQuery({ source: { $bytes: { encoding: 'utf8' } } }), /encoding requires string output/)
+    assert.throws(() => normalizeReadSliceQuery({ source: { $bytes: { type: 'string', encoding: 'hex' } } }), /Unsupported \$bytes string encoding/)
+    assert.throws(() => normalizeReadSliceQuery({ source: { $bytes: { unknown: true } } }), /Unsupported \$bytes argument/)
+})
+
+test('$bytes supports nested canonical paths, independent modifiers and ordinary predicates', () => {
+    const normalized = normalizeReadSliceQuery({
+        'items[0].source': { $bytes: { position: 2 }, $exists: true },
+        'items.1.preview': { $bytes: { length: 0 } },
+        tags: { $slice: [0, 2] },
+        state: 'ready'
+    })
+    assert.deepEqual([...normalized.bytes], [
+        ['items.0.source', { position: 2, type: 'Uint8Array' }],
+        ['items.1.preview', { position: 0, length: 0, type: 'Uint8Array' }]
+    ])
+    assert.deepEqual([...normalized.slices], [['tags', [0, 2]]])
+    assert.deepEqual(normalized.query, {
+        'items[0].source': { $exists: true }, state: 'ready'
+    })
+
+    const duplicate = normalizeReadSliceQuery({
+        'items[0].source': { $bytes: { position: 4, length: 8 } },
+        'items.0.source': { $bytes: { position: 4, length: 8 } }
+    })
+    assert.deepEqual([...duplicate.bytes], [['items.0.source', { position: 4, length: 8, type: 'Uint8Array' }]])
+})
+
+test('$bytes rejects conflicting and overlapping modifiers', () => {
+    assert.throws(() => normalizeReadSliceQuery({
+        $and: [
+            { source: { $bytes: { position: 1 } } },
+            { source: { $bytes: { position: 2 } } }
+        ]
+    }), /Conflicting \$bytes modifiers/)
+    assert.throws(() => normalizeReadSliceQuery({
+        source: { $bytes: { position: 1 } }, 'source.child': { $bytes: { position: 1 } }
+    }), /Overlapping \$bytes paths/)
+    assert.throws(() => normalizeReadSliceQuery({
+        source: { $slice: [0, 2] }, 'source.child': { $bytes: {} }
+    }), /Ambiguous \$slice and \$bytes modifiers/)
+    assert.throws(() => normalizeReadSliceQuery({
+        source: { $bytes: {} }, 'source.child': { $slice: [0, 2] }
+    }), /Ambiguous \$slice and \$bytes modifiers/)
+    assert.throws(() => normalizeReadSliceQuery({ 'nested..source': { $bytes: {} } }), /valid field path/)
+    assert.throws(() => normalizeReadSliceQuery({ 'nested.__proto__.source': { $bytes: {} } }), /valid field path/)
+})
+
+for (const operator of ['$or', '$nor']) {
+    test(`read $bytes modifiers inside ${operator} branches are rejected`, () => {
+        assert.throws(() => normalizeReadSliceQuery({
+            [operator]: [{ source: { $bytes: {} } }, { state: 'ready' }]
+        }), /inside|not supported inside/)
+    })
+}
+
+test('$bytes is rejected where no canonical read field can be extracted', () => {
+    assert.throws(() => normalizeReadSliceQuery({ $bytes: {} }), /requires a field path/)
+    assert.throws(() => normalizeReadSliceQuery({ source: { $not: { $bytes: {} } } }), /inside query operator/)
+    assert.throws(() => normalizeReadSliceQuery({ source: { $elemMatch: { value: { $bytes: {} } } } }), /inside query operator/)
+})
+
+test('$bytes is explicit until partial retrieval is implemented and preserves the request', async () => {
+    const tree = await createTestTree()
+    try {
+        const request = {
+            execute: 'object.read', organizationId: 'standalone', storage: 'test', database: 'app', array: 'items',
+            filter: {
+                key: { src: 1 },
+                query: { state: 'ready', src: { $bytes: { position: 0, length: 1 } } }
+            }
+        }
+        const original = structuredClone(request)
+        const response = await tree.execute(request)
+        assert.equal(response.success, false)
+        assert.deepEqual(response.error, ['$bytes retrieval is not implemented'])
+        assert.deepEqual(response.filter.query, original.filter.query)
+        assert.deepEqual(response.filter.key, original.filter.key)
+        assert.deepEqual(request, original)
+    } finally {
+        await tree.close()
+    }
+})
+
 test('DB read matching receives the normalized predicate without mutating the request', async () => {
     const tree = await createTestTree()
     try {
