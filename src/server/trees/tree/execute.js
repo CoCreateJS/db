@@ -3,7 +3,7 @@ import { applyUpdate, createUpdate, queryData, searchData, sortData, groupData, 
 import { getEvaluationPaths, indexValues, updateLeaf } from './leaves.js'
 import { resolveValues } from '../../../evaluate.js'
 import { mutationOutcomes, treeContexts } from './context.js'
-import { isBinaryReference, normalizeObjectBinaries } from '../binary.js'
+import { applicationResponse, normalizeObjectBinaries } from '../binary.js'
 import validateIndexes from '../validators.js'
 
 const methods = new Set(['create', 'read', 'update', 'delete'])
@@ -94,29 +94,6 @@ function normalizeIncoming(values) {
         }
     }
     return binaries
-}
-
-function applicationResponse(leaf, normalized) {
-    if (!normalized?.binaries?.length) return leaf
-    const object = structuredClone(leaf)
-    const indexes = new Map(normalized.binaries.map(({ uuid }, index) => [uuid, index]))
-    const pending = [object]
-    const visited = new WeakSet()
-    while (pending.length) {
-        const current = pending.pop()
-        if (visited.has(current)) continue
-        visited.add(current)
-        for (const key of Object.keys(current)) {
-            const value = current[key]
-            if (isBinaryReference(value)) {
-                const index = indexes.get(value.$binary)
-                if (index === undefined) throw new TypeError('missing created binary resource')
-                value.$binary = index
-            } else if (value !== null && typeof value === 'object') pending.push(value)
-        }
-    }
-    object.$binary = normalized.binaries.map(({ data }) => data)
-    return object
 }
 
 function authorizeIncoming(value, binaries) {

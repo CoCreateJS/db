@@ -31,6 +31,60 @@ export function containsBinaryReference(value, visited = new WeakSet()) {
     return false
 }
 
+/** Reconstruct an application object from the referenced managed resources.
+ * `detached` lets read finishing reuse an object it already owns.
+ */
+export function applicationResponse(object, normalized, detached = false) {
+    const resources = normalized?.binaries
+    if (!resources?.length) return object
+
+    const references = new Set()
+    const visited = new WeakSet()
+    const pending = [object]
+    while (pending.length) {
+        const current = pending.pop()
+        if (current === null || typeof current !== 'object' || visited.has(current)) continue
+        visited.add(current)
+        if (ArrayBuffer.isView(current) || current instanceof ArrayBuffer) continue
+        for (const key of Object.keys(current)) {
+            const value = current[key]
+            if (isBinaryReference(value)) references.add(value.$binary)
+            else if (value !== null && typeof value === 'object') pending.push(value)
+        }
+    }
+    if (!references.size) return object
+
+    const indexes = new Map()
+    const binaries = []
+    for (const { uuid, data } of resources) {
+        if (!references.has(uuid) || indexes.has(uuid)) continue
+        indexes.set(uuid, binaries.length)
+        binaries.push(data)
+    }
+    for (const uuid of references)
+        if (!indexes.has(uuid)) throw new TypeError('missing created binary resource')
+
+    const response = detached ? object : structuredClone(object)
+    const responseVisited = new WeakSet()
+    const responsePending = [response]
+    while (responsePending.length) {
+        const current = responsePending.pop()
+        if (current === null || typeof current !== 'object' || responseVisited.has(current)) continue
+        responseVisited.add(current)
+        if (ArrayBuffer.isView(current) || current instanceof ArrayBuffer) continue
+        for (const key of Object.keys(current)) {
+            const value = current[key]
+            if (isBinaryReference(value)) {
+                const index = indexes.get(value.$binary)
+                if (index === undefined) throw new TypeError('missing created binary resource')
+                value.$binary = index
+            } else if (value !== null && typeof value === 'object') responsePending.push(value)
+        }
+    }
+    response.$binary = binaries
+    return response
+}
+
 /** Normalize CoSON object-local binary references without copying their bytes.
  * The input object is mutated only after its complete representation validates.
  */
