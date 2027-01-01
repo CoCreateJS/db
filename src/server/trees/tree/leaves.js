@@ -421,7 +421,7 @@ async function updateScalarLeaf(object,patch,targets,origin,reconciliation){
     for(const entry of reinsert)await object[ATTACH]?.(entry)
     return object
 }
-export async function updateLeaf(object,patch,origin,reconciliation){
+export async function updateLeaf(object,patch,origin,reconciliation,binaryChanged=false){
     if(await object[Symbol.for("cocreate.isLiveLeaf")]?.()===false)throw Error("Leaf not found")
     patch = assertStructuralNameUnchanged(object, patch)
     const targets=scalarUpdateTargets(object,patch)
@@ -458,7 +458,7 @@ export async function updateLeaf(object,patch,origin,reconciliation){
         if(!after.has(key)||!sameIndexValue(value,after.get(key)))changed.push(key)
     }
     for(const key of after.keys())if(key!=='uuid'&&!index[key])changed.push(key)
-    if (sameValues(current, after)) return object
+    if (sameValues(current, after) && !binaryChanged) return object
     addMetadataChanges(object,before,after,changed,origin,reconciliation)
     if(object[DEFER]){
         for(const key of changed){

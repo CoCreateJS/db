@@ -93,6 +93,290 @@ test('direct UUID update replaces and adds nested binary resources without copyi
     } finally { await tree.close(); await persistence.idle() }
 })
 
+test('multiple per-object binary updates keep each Leaf resource identity independent', async () => {
+    const disk = new MemoryDisk()
+    const persistence = observe(disk)
+    const tree = await createTestTree({ persistence })
+    try {
+        await create(tree, [{ uuid: 'binary-batch-a', label: 'a' }, { uuid: 'binary-batch-b', label: 'b' }])
+        await waitForIndex(tree)
+        const backing = Uint8Array.from([99, 10, 11, 88])
+        const view = backing.subarray(1, 3)
+        const ordinaryView = Uint8Array.from([20, 21])
+        const result = await update(tree, [
+            { uuid: 'binary-batch-a', $update: { $set: { src: { $binary: 0 }, label: 'a-updated' } }, $binary: [view] },
+            { uuid: 'binary-batch-b', src: { $binary: 0 }, label: 'b-updated', $binary: [view] },
+            { uuid: 'binary-batch-missing', src: { $binary: 0 }, $binary: [ordinaryView] }
+        ])
+        assert.equal(result.success, true, result.error?.join('; '))
+        assert.equal(result.object.length, 2)
+        assert.equal(persistence.events.filter(event => event.operation === 'write').length, 2)
+        const ids = result.object.map(object => object.src.$binary)
+        assert.equal(new Set(ids).size, 2)
+        const writes = persistence.events.filter(event => event.operation === 'write')
+        assert.equal(writes[0].data, view)
+        assert.equal(writes[1].data, view)
+        assert.equal(writes[0].data.buffer, backing.buffer)
+        assert.equal(writes[0].data.byteOffset, view.byteOffset)
+        assert.deepEqual([...bytes(await resourceBytes(disk, ids[0]))], [10, 11])
+        assert.deepEqual([...bytes(await resourceBytes(disk, ids[1]))], [10, 11])
+        assert.equal((await tree.leaves.get('binary-batch-a')).label, 'a-updated')
+        assert.equal((await tree.leaves.get('binary-batch-b')).label, 'b-updated')
+        assert.equal(await tree.leaves.get('binary-batch-missing'), undefined)
+    } finally { await tree.close(); await persistence.idle() }
+})
+
+test('global filtered binary updates clone references per Leaf and preserve byte views', async () => {
+    const disk = new MemoryDisk()
+    const persistence = observe(disk)
+    const tree = await createTestTree({ persistence })
+    try {
+        await create(tree, [
+            { uuid: 'binary-filter-a', category: 'documents', title: 'a' },
+            { uuid: 'binary-filter-b', category: 'documents', title: 'b' },
+            { uuid: 'binary-filter-outside', category: 'images', title: 'outside' }
+        ])
+        await waitForIndex(tree)
+        const backing = Uint8Array.from([7, 8, 9, 10])
+        const first = backing.subarray(1, 3)
+        const empty = new Uint8Array(0)
+        const result = await update(tree, {}, { $update: { $set: {
+            src: { $binary: 0 }, copies: [{ src: { $binary: 0 } }, { src: { $binary: 1 } }], title: 'replaced'
+        }, $binary: [first, empty] }, filter: { query: { category: 'documents' }, limit: 0 } })
+        assert.equal(result.success, true, result.error?.join('; '))
+        assert.equal(result.object.length, 2)
+        const writes = persistence.events.filter(event => event.operation === 'write')
+        assert.equal(writes.length, 4)
+        assert.ok(writes.every(event => event.data === first || event.data === empty))
+        assert.equal(writes.filter(event => event.data === first).length, 2)
+        assert.equal(writes.filter(event => event.data === empty).length, 2)
+        const ids = result.object.map(object => object.src.$binary)
+        assert.equal(new Set(ids).size, 2)
+        for (const [index, object] of result.object.entries()) {
+            assert.equal(object.copies[0].src.$binary, object.src.$binary)
+            assert.equal(new Set([object.src.$binary, object.copies[1].src.$binary]).size, 2)
+            assert.equal(object.title, 'replaced')
+            assert.deepEqual([...bytes(await resourceBytes(disk, object.src.$binary))], [8, 9])
+            assert.deepEqual([...bytes(await resourceBytes(disk, object.copies[1].src.$binary))], [])
+            assert.notEqual(object.src.$binary, result.object[1 - index].src.$binary)
+        }
+        assert.equal((await tree.leaves.get('binary-filter-outside')).title, 'outside')
+        assert.equal(result.object[0].copies[0], result.object[0].copies[0])
+        result.object[0].copies[0].extra = true
+        assert.equal(Object.hasOwn(result.object[1].copies[0], 'extra'), false)
+        assert.equal(writes[0].data.buffer, backing.buffer)
+        assert.equal(writes[0].data.byteOffset, 1)
+        assert.equal(writes[0].data.byteLength, 2)
+    } finally { await tree.close(); await persistence.idle() }
+})
+
+test('binary upserts support existing UUID and filter matches plus no-match creation', async () => {
+    const disk = new MemoryDisk()
+    const persistence = observe(disk)
+    const tree = await createTestTree({ persistence })
+    try {
+        await create(tree, [
+            { uuid: 'binary-upsert-existing-uuid', category: 'uuid', count: 0, src: { $binary: 0 }, $binary: [Uint8Array.from([1])] },
+            { uuid: 'binary-upsert-existing-filter', category: 'filter', count: 0 }
+        ])
+        await waitForIndex(tree)
+        const uuidResult = await update(tree, { uuid: 'binary-upsert-existing-uuid', count: 1,
+            src: { $binary: 0 }, $binary: [Uint8Array.from([2])] }, { upsert: true })
+        assert.equal(uuidResult.success, true, uuidResult.error?.join('; '))
+        const filterResult = await update(tree, {}, { upsert: true,
+            filter: { query: { category: 'filter' }, limit: 0 },
+            $update: { $set: { src: { $binary: 0 }, count: 2 }, $binary: [Uint8Array.from([3])] } })
+        assert.equal(filterResult.success, true, filterResult.error?.join('; '))
+        assert.equal(filterResult.object.length, 1)
+        const created = await update(tree, { category: 'new', value: 'local', count: 1, src: { $binary: 0 },
+            $update: { $inc: { count: 2 } }, $binary: [Uint8Array.from([4])] }, { upsert: true,
+            $update: { $set: { global: { src: { $binary: 0 } }, value: 'global' }, $binary: [Uint8Array.from([5])] } })
+        assert.equal(created.success, true, created.error?.join('; '))
+        assert.equal(created.object.length, 1)
+        assert.deepEqual([...created.object[0].$binary[0]], [4])
+        assert.deepEqual([...created.object[0].$binary[1]], [5])
+        assert.equal(created.object[0].src.$binary, 0)
+        assert.equal(created.object[0].global.src.$binary, 1)
+        assert.equal(created.object[0].value, 'global')
+        assert.equal(created.object[0].count, 3)
+        const filteredCreate = await update(tree, {}, { upsert: true,
+            filter: { query: { category: 'filter-created' }, limit: 0 },
+            $update: { $set: { category: 'filter-created', src: { $binary: 0 } }, $binary: [Uint8Array.from([6])] } })
+        assert.equal(filteredCreate.success, true, filteredCreate.error?.join('; '))
+        assert.deepEqual([...filteredCreate.object[0].$binary[0]], [6])
+        assert.equal(persistence.events.filter(event => event.operation === 'write').length, 6)
+        const read = await tree.execute({ ...scope, execute: 'object.read', object: { uuid: 'binary-upsert-existing-uuid' } })
+        assert.deepEqual([...read.object[0].$binary[0]], [2])
+        const filterRead = await tree.execute({ ...scope, execute: 'object.read', object: { uuid: 'binary-upsert-existing-filter' } })
+        assert.deepEqual([...filterRead.object[0].$binary[0]], [3])
+    } finally { await tree.close(); await persistence.idle() }
+})
+
+test('overwritten global binary operators preserve update merge precedence without unused writes', async () => {
+    const disk = new MemoryDisk()
+    const persistence = observe(disk)
+    const tree = await createTestTree({ persistence })
+    try {
+        await create(tree, { uuid: 'binary-operator-collision', value: 'before' })
+        const result = await update(tree, { uuid: 'binary-operator-collision', $update: { $set: { value: 'object' } } }, {
+            $update: { $set: { value: 'global', src: { $binary: 0 } }, $binary: [Uint8Array.from([9])] }
+        })
+        assert.equal(result.success, true, result.error?.join('; '))
+        assert.equal((await tree.leaves.get('binary-operator-collision')).value, 'object')
+        assert.equal(Object.hasOwn(await tree.leaves.get('binary-operator-collision'), 'src'), false)
+        assert.equal(persistence.events.filter(event => event.operation === 'write').length, 0)
+    } finally { await tree.close(); await persistence.idle() }
+})
+
+test('global filtered binary input is validated with no matches and supports a single match', async () => {
+    const disk = new MemoryDisk()
+    const persistence = observe(disk)
+    const tree = await createTestTree({ persistence })
+    try {
+        await create(tree, [{ uuid: 'binary-filter-single', category: 'single' }])
+        await waitForIndex(tree)
+        const noMatch = await update(tree, {}, { $update: { $set: { src: { $binary: 0 } }, $binary: [Uint8Array.from([1])] },
+            filter: { query: { category: 'absent' }, limit: 0 } })
+        assert.equal(noMatch.success, true, noMatch.error?.join('; '))
+        assert.equal(noMatch.object.length, 0)
+        const invalid = await update(tree, {}, { $update: { $set: { src: { $binary: 0 } }, $binary: [Uint8Array.from([2]), Uint8Array.from([3])] },
+            filter: { query: { category: 'absent' }, limit: 0 } })
+        assert.equal(invalid.success, false)
+        assert.match(invalid.error.join('; '), /unreferenced object binary section/)
+        assert.equal(persistence.events.filter(event => event.operation === 'write').length, 0)
+        const single = await update(tree, {}, { $update: { $set: { src: { $binary: 0 } }, $binary: [new Uint8Array(0)] },
+            filter: { query: { category: 'single' }, limit: 0 } })
+        assert.equal(single.success, true, single.error?.join('; '))
+        assert.equal(single.object.length, 1)
+        assert.equal(persistence.events.filter(event => event.operation === 'write').length, 1)
+        assert.deepEqual([...bytes(await resourceBytes(disk, single.object[0].src.$binary))], [])
+    } finally { await tree.close(); await persistence.idle() }
+})
+
+test('later resource acceptance failure preserves earlier multi-object success and rejects the later Leaf', async () => {
+    const disk = new MemoryDisk()
+    let writes = 0
+    const persistence = observe(disk, request => {
+        if (request.kind === 'binary' && request.operation === 'write' && ++writes === 2)
+            return { handled: true, value: { accepted: false } }
+    })
+    const tree = await createTestTree({ persistence })
+    try {
+        await create(tree, [{ uuid: 'binary-partial-a', title: 'before-a' }, { uuid: 'binary-partial-b', title: 'before-b' }])
+        const result = await update(tree, [
+            { uuid: 'binary-partial-a', title: 'after-a', src: { $binary: 0 }, $binary: [Uint8Array.from([31])] },
+            { uuid: 'binary-partial-b', title: 'after-b', src: { $binary: 0 }, $binary: [Uint8Array.from([32])] }
+        ])
+        assert.equal(result.success, false)
+        assert.match(result.error.join('; '), /not accepted/)
+        assert.equal(result.object.length, 1)
+        assert.equal((await tree.leaves.get('binary-partial-a')).title, 'after-a')
+        assert.equal((await tree.leaves.get('binary-partial-b')).title, 'before-b')
+        assert.equal(persistence.events.filter(event => event.operation === 'write').length, 2)
+    } finally { await tree.close(); await persistence.idle() }
+})
+
+test('later filtered resource acceptance failure leaves earlier global update accepted only', async () => {
+    const disk = new MemoryDisk()
+    let writes = 0
+    const persistence = observe(disk, request => {
+        if (request.kind === 'binary' && request.operation === 'write' && ++writes === 2)
+            return { handled: true, value: { accepted: false } }
+    })
+    const tree = await createTestTree({ persistence })
+    try {
+        await create(tree, [{ uuid: 'binary-filter-partial-a', group: 'partial', count: 0 },
+            { uuid: 'binary-filter-partial-b', group: 'partial', count: 0 }])
+        await waitForIndex(tree)
+        const result = await update(tree, {}, { filter: { query: { group: 'partial' }, limit: 0 },
+            $update: { $inc: { count: 2 }, $set: { src: { $binary: 0 } }, $binary: [Uint8Array.from([61])] } })
+        assert.equal(result.success, false)
+        assert.match(result.error.join('; '), /not accepted/)
+        assert.equal(result.object.length, 1)
+        const leaves = await Promise.all(['binary-filter-partial-a', 'binary-filter-partial-b'].map(uuid => tree.leaves.get(uuid)))
+        assert.deepEqual(leaves.map(leaf => leaf.count), [2, 0])
+        assert.equal(Object.hasOwn(leaves[0], 'src'), true)
+        assert.equal(Object.hasOwn(leaves[1], 'src'), false)
+    } finally { await tree.close(); await persistence.idle() }
+})
+
+test('multi-object, filtered, and existing upsert acceptance reconcile concurrent ordinary updates', async () => {
+    for (const mode of ['multi', 'filtered', 'upsert']) {
+        const disk = new MemoryDisk()
+        let delay = false
+        let entered
+        let release
+        const started = new Promise(resolve => { entered = resolve })
+        const gate = new Promise(resolve => { release = resolve })
+        const persistence = observe(disk, async request => {
+            if (delay && request.kind === 'binary' && request.operation === 'write') {
+                entered()
+                await gate
+            }
+        })
+        const tree = await createTestTree({ persistence })
+        try {
+            await create(tree, [{ uuid: `binary-concurrent-${mode}-a`, group: 'concurrent', count: 0 },
+                { uuid: `binary-concurrent-${mode}-b`, group: 'concurrent', count: 0 }])
+            await waitForIndex(tree)
+            delay = true
+            let incoming
+            if (mode === 'multi') incoming = update(tree, [
+                { uuid: `binary-concurrent-${mode}-a`, $update: { $inc: { count: 3 }, $set: { src: { $binary: 0 } } }, $binary: [Uint8Array.from([71])] },
+                { uuid: `binary-concurrent-${mode}-b`, $update: { $inc: { count: 3 }, $set: { src: { $binary: 0 } } }, $binary: [Uint8Array.from([72])] }
+            ])
+            else if (mode === 'filtered') incoming = update(tree, {}, { filter: { query: { group: 'concurrent' }, limit: 0 },
+                $update: { $inc: { count: 3 }, $set: { src: { $binary: 0 } }, $binary: [Uint8Array.from([73])] } })
+            else incoming = update(tree, { uuid: `binary-concurrent-${mode}-a`, $update: {
+                $inc: { count: 3 }, $set: { src: { $binary: 0 } }
+            }, $binary: [Uint8Array.from([74])] }, { upsert: true })
+            await started
+            const concurrent = await update(tree, { uuid: `binary-concurrent-${mode}-a`, $update: { $inc: { count: 5 } } })
+            assert.equal(concurrent.success, true, concurrent.error?.join('; '))
+            release()
+            const result = await incoming
+            assert.equal(result.success, true, result.error?.join('; '))
+            const first = await tree.leaves.get(`binary-concurrent-${mode}-a`)
+            assert.equal(first.count, 8)
+            assert.equal(typeof first.src.$binary, 'string')
+            if (mode !== 'upsert') assert.equal((await tree.leaves.get(`binary-concurrent-${mode}-b`)).count, 3)
+            assert.equal(persistence.events.filter(event => event.operation === 'write').length, mode === 'multi' ? 2 : mode === 'filtered' ? 2 : 1)
+        } finally { release(); await tree.close(); await persistence.idle() }
+    }
+})
+
+test('ordinary filtered and upsert metadata updates retain binary references without binary I/O', async () => {
+    const disk = new MemoryDisk()
+    const persistence = observe(disk)
+    const tree = await createTestTree({ persistence })
+    try {
+        await create(tree, [
+            { uuid: 'binary-metadata-filter-a', category: 'metadata', count: 1, src: { $binary: 0 }, $binary: [Uint8Array.from([51])] },
+            { uuid: 'binary-metadata-filter-b', category: 'metadata', count: 2, src: { $binary: 0 }, $binary: [Uint8Array.from([52])] }
+        ])
+        await waitForIndex(tree)
+        const before = new Map()
+        for (const uuid of ['binary-metadata-filter-a', 'binary-metadata-filter-b'])
+            before.set(uuid, (await tree.leaves.get(uuid)).src.$binary)
+        const writesBefore = persistence.events.filter(event => event.operation === 'write').length
+        const readsBefore = persistence.events.filter(event => event.operation === 'read').length
+        const filtered = await update(tree, {}, { filter: { query: { category: 'metadata' }, limit: 0 },
+            $update: { $inc: { count: 3 } } })
+        const upsert = await update(tree, { uuid: 'binary-metadata-filter-a', title: 'upsert metadata' }, { upsert: true })
+        assert.equal(filtered.success, true, filtered.error?.join('; '))
+        assert.equal(filtered.object.length, 2)
+        assert.equal(upsert.success, true, upsert.error?.join('; '))
+        assert.equal(persistence.events.filter(event => event.operation === 'write').length, writesBefore)
+        assert.equal(persistence.events.filter(event => event.operation === 'read').length, readsBefore)
+        const first = await tree.leaves.get('binary-metadata-filter-a')
+        const second = await tree.leaves.get('binary-metadata-filter-b')
+        assert.equal(first.src.$binary, before.get('binary-metadata-filter-a'))
+        assert.equal(second.src.$binary, before.get('binary-metadata-filter-b'))
+        assert.equal(first.count, 4)
+        assert.equal(second.count, 5)
+    } finally { await tree.close(); await persistence.idle() }
+})
+
 test('metadata-only and operator updates on a binary-bearing Leaf do no binary I/O', async () => {
     const disk = new MemoryDisk()
     const persistence = observe(disk)
@@ -399,6 +683,13 @@ test('binary updates persist through drain and cold restart', async t => {
     assert.equal(result.success, true, result.error?.join('; '))
     assert.equal(typeof result.object[0].src.$binary, 'string')
     const id = result.object[0].src.$binary
+    await create(tree, { uuid: 'binary-update-restart-global', group: 'global', title: 'before' })
+    await waitForIndex(tree)
+    const global = await update(tree, {}, { filter: { query: { group: 'global' }, limit: 0 },
+        $update: { $set: { src: { $binary: 0 } }, $binary: [Uint8Array.from([6, 5, 4])] } })
+    assert.equal(global.success, true, global.error?.join('; '))
+    assert.equal(typeof global.object[0].src.$binary, 'string')
+    const globalId = global.object[0].src.$binary
     const pendingRead = await tree.execute({ ...scope, execute: 'object.read', object: { uuid: 'binary-update-restart' } })
     assert.equal(pendingRead.success, true, pendingRead.error?.join('; '))
     assert.deepEqual([...pendingRead.object[0].$binary[0]], [0, 8, 7])
@@ -412,6 +703,11 @@ test('binary updates persist through drain and cold restart', async t => {
     const recovered = await restartedTree.execute({ ...scope, execute: 'object.read', object: { uuid: 'binary-update-restart' } })
     assert.equal(recovered.success, true, recovered.error?.join('; '))
     assert.deepEqual([...recovered.object[0].$binary[0]], [0, 8, 7])
+    const recoveredGlobal = await restartedTree.execute({ ...scope, execute: 'object.read', object: { uuid: 'binary-update-restart-global' } })
+    assert.equal(recoveredGlobal.success, true, recoveredGlobal.error?.join('; '))
+    assert.deepEqual([...recoveredGlobal.object[0].$binary[0]], [6, 5, 4])
     assert.equal(typeof id, 'string')
+    assert.equal(typeof globalId, 'string')
     assert.deepEqual(await readFile(join(directory, persistencePath(address(id)))), Buffer.from([0, 8, 7]))
+    assert.deepEqual(await readFile(join(directory, persistencePath(address(globalId)))), Buffer.from([6, 5, 4]))
 })

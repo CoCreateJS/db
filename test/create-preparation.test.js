@@ -187,7 +187,7 @@ test('mixed batches persist each binary resource before publishing its Leaf', as
     }
 })
 
-test('upserts preserve ordinary creation and reject unauthorized binary references before mutation', async () => {
+test('upserts preserve creation and accept binary replacement on an existing UUID match', async () => {
     const persistence = new MemoryDisk()
     const tree = await createTestTree({ persistence })
     try {
@@ -216,12 +216,13 @@ test('upserts preserve ordinary creation and reject unauthorized binary referenc
         assert.ok(persistence.readLeaf('binary-upsert-new'))
         const replacement = await tree.execute({ ...scope, execute: 'object.update', upsert: true,
             object: { uuid: 'upsert-existing', src: { $binary: 0 }, $binary: [new Uint8Array([5])] } })
-        assert.equal(replacement.success, false)
-        assert.match(replacement.error.join('; '), /Binary replacement is not supported/)
-        assert.equal(persistence.events.filter(event => event === 'binary-write').length, 1)
+        assert.equal(replacement.success, true, replacement.error?.join('; '))
+        assert.equal(typeof replacement.object[0].src.$binary, 'string')
+        assert.equal(persistence.events.filter(event => event === 'binary-write').length, 2)
         const unchanged = await tree.execute({ ...scope, execute: 'object.read', object: { uuid: 'upsert-existing' } })
         assert.equal(unchanged.object[0].value, 'unchanged')
-        assert.equal(Object.hasOwn(unchanged.object[0], 'src'), false)
+        assert.equal(unchanged.object[0].src.$binary, 0)
+        assert.deepEqual([...unchanged.object[0].$binary[0]], [5])
         const absent = await tree.execute({ ...scope, execute: 'object.read', object: { uuid: 'unsafe-upsert-new' } })
         assert.deepEqual(absent.object, [])
         const binaryAbsent = await tree.execute({ ...scope, execute: 'object.read', object: { uuid: 'binary-upsert-new' } })
@@ -243,7 +244,7 @@ test('trusted mutation replay retains stored binary-reference behavior', async (
     } finally { await tree.close() }
 })
 
-test('mixed updates reject binary replacement before mutating ordinary matches', async () => {
+test('mixed multi-object updates apply ordinary and binary entries in sequence', async () => {
     const persistence = new MemoryDisk()
     const tree = await createTestTree({ persistence })
     try {
@@ -256,10 +257,12 @@ test('mixed updates reject binary replacement before mutating ordinary matches',
             { uuid: 'update-preflight-ordinary', value: 'after' },
             { uuid: 'update-preflight-binary', src: { $binary: 0 }, $binary: [Uint8Array.from([1])] }
         ] })
-        assert.equal(result.success, false)
-        assert.match(result.error.join('; '), /Binary replacement is not supported/)
-        assert.equal(persistence.events.some(event => event === 'binary-write'), false)
+        assert.equal(result.success, true, result.error?.join('; '))
+        assert.equal(persistence.events.filter(event => event === 'binary-write').length, 1)
         const unchanged = await tree.execute({ ...scope, execute: 'object.read', object: { uuid: 'update-preflight-ordinary' } })
-        assert.equal(unchanged.object[0].value, 'before')
+        assert.equal(unchanged.object[0].value, 'after')
+        const binary = await tree.execute({ ...scope, execute: 'object.read', object: { uuid: 'update-preflight-binary' } })
+        assert.equal(binary.object[0].src.$binary, 0)
+        assert.deepEqual([...binary.object[0].$binary[0]], [1])
     } finally { await tree.close() }
 })

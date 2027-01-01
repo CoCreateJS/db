@@ -3,7 +3,7 @@ import { applyUpdate, createUpdate, queryData, searchData, sortData, groupData, 
 import { getEvaluationPaths, indexValues, updateLeaf } from './leaves.js'
 import { resolveValues } from '../../../evaluate.js'
 import { mutationOutcomes, treeContexts } from './context.js'
-import { applicationResponse, normalizeObjectBinaries } from '../binary.js'
+import { applicationResponse, binaryReferences, cloneNormalizedBinaries, normalizeObjectBinaries } from '../binary.js'
 import validateIndexes from '../validators.js'
 
 const methods = new Set(['create', 'read', 'update', 'delete'])
@@ -58,7 +58,7 @@ async function update(object, input, global = {}, origin, definitions, context) 
                 await validate(candidate, definitions, context)
             }
             const previous = object.updated
-            const result = await updateLeaf(object, patch, origin, reconciliation)
+            const result = await updateLeaf(object, patch, origin, reconciliation, context?.binaryChanged)
             if (reconciliation?.timestamp === undefined && object.updated !== previous)
                 generated = object.updated
             return result
@@ -178,20 +178,23 @@ export default async function execute(request = {}, payload = request, readOrigi
         }
         const values = inputs(input, seed)
         let incomingBinaries
+        let globalBinaries
         if (!replay && operation === 'update') {
             incomingBinaries = normalizeIncoming(values)
             for (let index = 0; index < values.length; index++)
                 authorizeIncoming(values[index], incomingBinaries?.get(index))
-            const hasBinaryResources = incomingBinaries && [...incomingBinaries.values()].some(binaries => binaries.binaries.length)
-            if (hasBinaryResources && (values.length !== 1 ||
-                !request.upsert && typeof values[0]?.uuid !== 'string'))
+            const binaryInputs = incomingBinaries && [...incomingBinaries]
+                .filter(([, binaries]) => binaries.binaries.length)
+            if (binaryInputs?.length && (request.upsert ? values.length !== 1 :
+                binaryInputs.some(([index]) => typeof values[index]?.uuid !== 'string')))
                 throw new Error('Binary replacement is not supported')
             if (isRecord(global)) {
                 const normalized = normalizeObjectBinaries(global)
-                if (normalized !== global) global = normalized.object
-                authorizeIncoming(global, normalized === global ? undefined : normalized)
-                if (normalized !== global && normalized.binaries.length)
-                    throw new Error('Binary global updates are not supported')
+                if (normalized !== global) {
+                    global = normalized.object
+                    globalBinaries = normalized
+                }
+                authorizeIncoming(global, globalBinaries)
             }
         }
         if (operation === 'create' && filter) throw new Error('Filters are not supported for create')
@@ -322,14 +325,31 @@ export default async function execute(request = {}, payload = request, readOrigi
                     }
                     break
                 case 'update': {
-                    const binaries = incomingBinaries?.get(values.indexOf(input))
-                    if (binaries?.binaries.length) {
-                        if (request.upsert) throw new Error('Binary replacement is not supported')
-                        await tree.acceptBinaries(binaries)
+                    let leafInput = input
+                    let leafBinaries = incomingBinaries?.get(values.indexOf(input))
+                    if (leafBinaries?.binaries.length && paginated) {
+                        leafBinaries = cloneNormalizedBinaries(leafBinaries)
+                        leafInput = leafBinaries.object
                     }
+                    const leafGlobalBinaries = globalBinaries?.binaries.length
+                        ? cloneNormalizedBinaries(globalBinaries) : undefined
+                    const leafGlobal = leafGlobalBinaries?.object ?? global
+                    let acceptedBinaries
+                    if (leafBinaries?.binaries.length || leafGlobalBinaries?.binaries.length) {
+                        const binaryInputs = []
+                        if (leafBinaries?.binaries.length) binaryInputs.push(leafBinaries)
+                        if (leafGlobalBinaries?.binaries.length) binaryInputs.push(leafGlobalBinaries)
+                        const { uuid, $update, ...fields } = leafInput
+                        const references = binaryReferences({ ...fields, ...leafGlobal, ...$update })
+                        acceptedBinaries = binaryInputs.map(normalized => ({ ...normalized,
+                            binaries: normalized.binaries.filter(resource => references?.has(resource.uuid))
+                        })).filter(normalized => normalized.binaries.length)
+                    }
+                    if (acceptedBinaries) for (const normalized of acceptedBinaries) await tree.acceptBinaries(normalized)
+                    const binaryChanged = Boolean(acceptedBinaries?.length)
                     const updated = definitions
-                        ? await validatedUpdate(leaf, input, global, origin, definitions, { tree: this, isUnique: tree.isUnique, request, operation, previous: leaf })
-                        : await update(leaf, input, global, origin)
+                        ? await validatedUpdate(leaf, leafInput, leafGlobal, origin, definitions, { tree: this, isUnique: tree.isUnique, request, operation, previous: leaf, binaryChanged })
+                        : await update(leaf, leafInput, leafGlobal, origin, undefined, { binaryChanged })
                     if (updated.mutation) response.$update.push(updated.mutation)
                     const changed = updated.mutation && (Object.hasOwn(updated.mutation, 'updated') ||
                         Object.hasOwn(updated.mutation, 'updated.on'))
@@ -393,14 +413,24 @@ export default async function execute(request = {}, payload = request, readOrigi
             } else {
                 const { uuid, $update, ...fields } = value
                 const candidate = uuid === undefined ? {} : { uuid }
-                if (createUpdate(candidate, structuredClone({ ...fields, ...global, ...$update })) === false)
+                const leafGlobalBinaries = globalBinaries?.binaries.length
+                    ? cloneNormalizedBinaries(globalBinaries) : undefined
+                const leafGlobal = leafGlobalBinaries?.object ?? global
+                if (createUpdate(candidate, structuredClone({ ...fields, ...leafGlobal, ...$update })) === false)
                     throw new Error('Invalid update')
                 if (uuid !== undefined) candidate.uuid = uuid
                 if (definitions) await validate(candidate, definitions, { tree: this, isUnique: tree.isUnique, request, operation: 'create' })
                 const binaries = incomingBinaries?.get(0)
-                const candidateBinaries = binaries ? { object: candidate, binaries: binaries.binaries } : false
+                const binaryInputs = [binaries, leafGlobalBinaries].filter(value => value?.binaries.length)
+                let candidateBinaries = false
+                if (binaryInputs.length) {
+                    const references = binaryReferences(candidate)
+                    const descriptors = binaryInputs.flatMap(value =>
+                        value.binaries.filter(resource => references?.has(resource.uuid)))
+                    if (descriptors.length) candidateBinaries = { object: candidate, binaries: descriptors }
+                }
                 const created = await tree.createLeaf(seed, candidate, origin, undefined, undefined, candidateBinaries)
-                output.push(applicationResponse(created, incomingBinaries?.get(0)))
+                output.push(applicationResponse(created, candidateBinaries || incomingBinaries?.get(0)))
                 outcomes.push({ operation: 'upsert-create', record: created })
             }
         } else if (operation === 'update' && matched === 0 && !filter) {

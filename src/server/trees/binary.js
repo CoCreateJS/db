@@ -208,3 +208,43 @@ export function normalizeObjectBinaries(object) {
     }
     return normalized
 }
+
+/** Give one normalized binary-bearing update independent references for one Leaf.
+ * The normalized object contains only small reference markers; resource byte views stay shared.
+ */
+export function cloneNormalizedBinaries(normalized) {
+    if (!isRecord(normalized?.object) || !Array.isArray(normalized.binaries))
+        throw new TypeError('invalid normalized binary update')
+    const ids = new Map(normalized.binaries.map(({ uuid }) => [uuid, uuidValue()]))
+    const cloned = new WeakMap()
+    const clone = current => {
+        if (current === null || typeof current !== 'object' || ArrayBuffer.isView(current) || current instanceof ArrayBuffer)
+            return current
+        if (cloned.has(current)) return cloned.get(current)
+        const keys = Object.keys(current)
+        if (isBinaryReference(current, keys)) {
+            const uuid = ids.get(current.$binary)
+            if (!uuid) throw new TypeError('invalid normalized binary reference')
+            const reference = { $binary: uuid }
+            cloned.set(current, reference)
+            return reference
+        }
+        const object = Array.isArray(current) ? [] : Object.create(Object.getPrototypeOf(current))
+        cloned.set(current, object)
+        for (const key of keys) {
+            const descriptor = Object.getOwnPropertyDescriptor(current, key)
+            if (!descriptor || !Object.hasOwn(descriptor, 'value'))
+                throw new TypeError('normalized binary updates do not support accessors')
+            Object.defineProperty(object, key, {
+                value: clone(descriptor.value), enumerable: descriptor.enumerable,
+                configurable: true, writable: true
+            })
+        }
+        return object
+    }
+    const object = clone(normalized.object)
+    return {
+        object,
+        binaries: normalized.binaries.map(({ uuid, data }) => ({ uuid: ids.get(uuid), data }))
+    }
+}
