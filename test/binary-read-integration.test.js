@@ -10,11 +10,12 @@ import { decodeSegments, encodeSegments } from '@cocreate/coson'
 import { Trees } from '../src/server/trees/index.js'
 import { defaultConfiguration } from '../src/server/configuration.js'
 import { init as initPersistence } from '../src/server/persistence/index.js'
+import { isSupportedTypedArray } from '@cocreate/utils'
 
 const route = array => ({ organizationId: 'standalone', storage: 'test', database: 'app', array })
 const binaryReads = events => events.filter(event => event.kind === 'binary' && event.operation === 'read')
 
-function observe(disk) {
+function observe(disk, transformRead) {
     const events = []
     return {
         events,
@@ -23,11 +24,124 @@ function observe(disk) {
                 organizationId: request.organizationId, seeds: request.seeds, uuid: request.uuid,
                 ...(request.position === undefined ? {} : { position: request.position }),
                 ...(request.length === undefined ? {} : { length: request.length }) })
-            return disk.execute(request)
+            const result = await disk.execute(request)
+            return request.kind === 'binary' && request.operation === 'read' && transformRead
+                ? transformRead(request, result) : result
         },
         idle: () => disk.idle()
     }
 }
+
+test('$bytes converts every shared output representation while deduplicating raw range reads', async () => {
+    const disk = new MemoryDisk()
+    const persistence = observe(disk, (request, data) => {
+        if (request.position !== 1) return data
+        const offsetView = new Uint8Array(data.byteLength + 1)
+        offsetView.set(data, 1)
+        return offsetView.subarray(1)
+    })
+    const tree = await createTestTree({ persistence })
+    try {
+        const types = ['Uint8Array', 'Uint8ClampedArray', 'Int8Array', 'Uint16Array', 'Int16Array', 'Uint32Array',
+            'Int32Array', 'Float16Array', 'Float32Array', 'Float64Array', 'BigInt64Array', 'BigUint64Array']
+            .filter(isSupportedTypedArray)
+        const [created] = await create(tree, 'read-bytes-conversions', {
+            uuid: 'read-bytes-conversions-leaf',
+            typed: types.map(() => ({ source: { $binary: 0 } })),
+            buffer: { source: { $binary: 0 } }, aligned: { source: { $binary: 0 } },
+            default: { source: { $binary: 0 } }, full: { source: { $binary: 0 } },
+            strings: [{ source: { $binary: 1 } }, { source: { $binary: 1 } },
+                { source: { $binary: 1 } }, { source: { $binary: 1 } }, { source: { $binary: 1 } }],
+            $binary: [Uint8Array.from([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]), Uint8Array.from([65, 195, 169, 255])]
+        })
+        const resident = await tree.leaves.get(created.uuid)
+        const firstUuid = resident.typed[0].source.$binary
+        const secondUuid = resident.strings[0].source.$binary
+        const query = Object.fromEntries(types.map((type, index) => [`typed.${index}.source`, {
+            $bytes: { position: 1, length: 8, type }
+        }]))
+        query['buffer.source'] = { $bytes: { position: 1, length: 8, type: 'ArrayBuffer' } }
+        query['aligned.source'] = { $bytes: { length: 8, type: 'Uint16Array' } }
+        query['default.source'] = { $bytes: { position: 1, length: 8 } }
+        query['strings.0.source'] = { $bytes: { length: 4, type: 'string' } }
+        query['strings.1.source'] = { $bytes: { length: 4, type: 'string', encoding: 'binary' } }
+        query['strings.2.source'] = { $bytes: { length: 4, type: 'string', encoding: 'base64' } }
+        query['strings.3.source'] = { $bytes: { length: 4, type: 'string', encoding: 'hex' } }
+        query['strings.4.source'] = { $bytes: { position: 4, type: 'string' } }
+        const request = { ...route('read-bytes-conversions'), execute: 'object.read', object: { uuid: created.uuid },
+            filter: { query, key: { typed: 1, buffer: 1, aligned: 1, default: 1, full: 1, strings: 1 }, limit: 0 } }
+        const original = structuredClone(request)
+        const before = binaryReads(persistence.events).length
+        const response = await tree.execute(request)
+        assert.equal(response.success, true, response.error?.join('; '))
+        const result = response.object[0]
+        const expectedRange = [1, 2, 3, 4, 5, 6, 7, 8]
+        const indexes = new Set()
+        for (let index = 0; index < types.length; index++) {
+            const value = result.typed[index].source.$binary
+            indexes.add(value)
+            const view = result.$binary[value]
+            assert.equal(view.constructor, globalThis[types[index]])
+            assert.deepEqual([...new Uint8Array(view.buffer, view.byteOffset, view.byteLength)], expectedRange)
+        }
+        const defaultIndex = result.default.source.$binary
+        assert.equal(result.$binary[defaultIndex].constructor, Uint8Array)
+        assert.equal(defaultIndex, result.typed[types.indexOf('Uint8Array')].source.$binary)
+        indexes.add(defaultIndex)
+        const bufferIndex = result.buffer.source.$binary
+        indexes.add(bufferIndex)
+        assert.ok(result.$binary[bufferIndex] instanceof ArrayBuffer)
+        assert.deepEqual([...new Uint8Array(result.$binary[bufferIndex])], expectedRange)
+        const aligned = result.$binary[result.aligned.source.$binary]
+        assert.equal(aligned.constructor, Uint16Array)
+        assert.deepEqual([...new Uint8Array(aligned.buffer, aligned.byteOffset, aligned.byteLength)],
+            [0, 1, 2, 3, 4, 5, 6, 7])
+        assert.equal(indexes.size, types.length + 1)
+        assert.deepEqual(result.strings.map(({ source }) => source), ['Aé�', 'AÃ©ÿ', 'QcOp/w==', '41c3a9ff', ''])
+        assert.equal(result.strings.every(({ source }) => typeof source === 'string'), true)
+        assert.equal(result.$binary.some(value => {
+            const bytes = value instanceof ArrayBuffer
+                ? new Uint8Array(value) : new Uint8Array(value.buffer, value.byteOffset, value.byteLength)
+            return bytes.length === 4 && bytes[0] === 65 && bytes[1] === 195 && bytes[2] === 169 && bytes[3] === 255
+        }), false)
+        assert.deepEqual([...new Uint8Array(result.$binary[result.full.source.$binary])],
+            [0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
+        const reads = binaryReads(persistence.events).slice(before)
+        assert.deepEqual(reads.map(({ uuid, position, length }) => ({ uuid, position, length })), [
+            { uuid: firstUuid, position: undefined, length: undefined },
+            { uuid: firstUuid, position: 1, length: 8 },
+            { uuid: firstUuid, position: 0, length: 8 },
+            { uuid: secondUuid, position: 0, length: 4 },
+            { uuid: secondUuid, position: 4, length: undefined }
+        ])
+        assert.deepEqual(request, original)
+        assert.deepEqual([resident.typed[0].source.$binary, resident.strings[0].source.$binary], [firstUuid, secondUuid])
+    } finally { await tree.close(); await persistence.idle() }
+})
+
+test('$bytes rejects actual EOF-clamped incompatible typed-array lengths and permits empty typed arrays', async () => {
+    const disk = new MemoryDisk(), persistence = observe(disk), tree = await createTestTree({ persistence })
+    try {
+        const [created] = await create(tree, 'read-bytes-clamped', { uuid: 'read-bytes-clamped-leaf',
+            source: { $binary: 0 }, $binary: [Uint8Array.from([1, 2, 3])] })
+        const incompatible = await tree.execute({ ...route('read-bytes-clamped'), execute: 'object.read',
+            object: { uuid: created.uuid }, filter: { query: { source: { $bytes: {
+                position: 2, type: 'Uint16Array'
+            } } }, key: { source: 1 }, limit: 0 } })
+        assert.equal(incompatible.success, false)
+        assert.match(incompatible.error.join('; '), /incompatible with Uint16Array/)
+        assert.deepEqual(incompatible.object, { uuid: created.uuid })
+
+        const empty = await tree.execute({ ...route('read-bytes-clamped'), execute: 'object.read',
+            object: { uuid: created.uuid }, filter: { query: { source: { $bytes: {
+                position: 2, length: 0, type: 'Uint16Array'
+            } } }, key: { source: 1 }, limit: 0 } })
+        assert.equal(empty.success, true, empty.error?.join('; '))
+        const value = empty.object[0].$binary[empty.object[0].source.$binary]
+        assert.equal(value.constructor, Uint16Array)
+        assert.equal(value.byteLength, 0)
+    } finally { await tree.close(); await persistence.idle() }
+})
 
 async function create(tree, array, object) {
     const response = await tree.execute({ ...route(array), execute: 'object.create', object })

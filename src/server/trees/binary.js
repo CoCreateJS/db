@@ -1,4 +1,4 @@
-import { uuid } from '@cocreate/utils'
+import { decodeContent, encodeContent, uuid } from '@cocreate/utils'
 
 const uuidValue = () => uuid().replaceAll('-', '')
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -36,15 +36,15 @@ export function containsBinaryReference(value, visited = new WeakSet()) {
  */
 export function applicationResponse(object, normalized, detached = false) {
     const resources = normalized?.binaries
-    if (!resources?.length) return object
-
-    const references = normalized.references ?? binaryReferences(object)
-    const byteRanges = normalized.byteRanges
-    if (!references?.size && !byteRanges?.size) return object
+    const references = normalized?.references ?? binaryReferences(object)
+    const byteRanges = normalized?.byteRanges
+    const byteStrings = normalized?.byteStrings
+    if (!resources?.length && !byteStrings?.size) return object
+    if (!references?.size && !byteRanges?.size && !byteStrings?.size) return object
     const indexes = new Map()
     let rangeIndexes
     const binaries = []
-    for (const { uuid, data, key } of resources) {
+    for (const { uuid, data, key } of resources ?? []) {
         if (key !== undefined) {
             rangeIndexes ??= new Map()
             if (rangeIndexes.has(key)) continue
@@ -52,7 +52,7 @@ export function applicationResponse(object, normalized, detached = false) {
             binaries.push(data)
             continue
         }
-        if (!references.has(uuid) || indexes.has(uuid)) continue
+        if (!references?.has(uuid) || indexes.has(uuid)) continue
         indexes.set(uuid, binaries.length)
         binaries.push(data)
     }
@@ -61,9 +61,10 @@ export function applicationResponse(object, normalized, detached = false) {
 
     const response = detached ? object : structuredClone(object)
     const visited = new WeakSet()
-    const pending = byteRanges?.size ? [response, ''] : [response]
+    const trackPaths = Boolean(byteRanges?.size || byteStrings?.size)
+    const pending = trackPaths ? [response, ''] : [response]
     while (pending.length) {
-        const currentPath = byteRanges?.size ? pending.pop() : undefined
+        const currentPath = trackPaths ? pending.pop() : undefined
         const current = pending.pop()
         if (current === null || typeof current !== 'object' || visited.has(current)) continue
         visited.add(current)
@@ -72,7 +73,11 @@ export function applicationResponse(object, normalized, detached = false) {
             const value = current[key]
             const valuePath = currentPath === undefined ? undefined : currentPath ? `${currentPath}.${key}` : key
             if (isBinaryReference(value)) {
-                const rangeKey = valuePath === undefined ? undefined : byteRanges.get(valuePath)
+                if (byteStrings?.has(valuePath)) {
+                    current[key] = byteStrings.get(valuePath)
+                    continue
+                }
+                const rangeKey = valuePath === undefined ? undefined : byteRanges?.get(valuePath)
                 const index = rangeKey === undefined ? indexes.get(value.$binary) : rangeIndexes?.get(rangeKey)
                 if (index === undefined) throw new TypeError('missing created binary resource')
                 value.$binary = index
@@ -82,7 +87,7 @@ export function applicationResponse(object, normalized, detached = false) {
             }
         }
     }
-    response.$binary = binaries
+    if (binaries.length) response.$binary = binaries
     return response
 }
 
@@ -192,10 +197,11 @@ export function readObjectBinaries(object, persistence, { organizationId, seeds 
         throw new TypeError('binary resource reads require organization and array scope')
 
     const fullReferences = byteModifiers?.size ? new Set() : references
-    let ranged, byteRanges
+    let ranged, byteRanges, byteStrings
     if (byteModifiers?.size) {
         ranged = new Map()
         byteRanges = new Map()
+        byteStrings = new Map()
         const occurrenceUuids = new Set()
         for (const occurrence of occurrences ?? []) {
             occurrenceUuids.add(occurrence.uuid)
@@ -203,8 +209,17 @@ export function readObjectBinaries(object, persistence, { organizationId, seeds 
             if (!modifier) { fullReferences.add(occurrence.uuid); continue }
             const key = JSON.stringify([occurrence.uuid, modifier.position,
                 Object.hasOwn(modifier, 'length') ? modifier.length : 'omitted'])
-            byteRanges.set(occurrence.path, key)
-            ranged.set(key, { uuid: occurrence.uuid, modifier })
+            const outputKey = JSON.stringify([key, modifier.type])
+            if (modifier.type === 'string') {
+                let entry = ranged.get(key)
+                if (!entry) ranged.set(key, entry = { uuid: occurrence.uuid, modifier, outputs: new Map() })
+                entry.outputs.set(occurrence.path, modifier)
+            } else {
+                byteRanges.set(occurrence.path, outputKey)
+                let entry = ranged.get(key)
+                if (!entry) ranged.set(key, entry = { uuid: occurrence.uuid, modifier, outputs: new Map() })
+                entry.outputs.set(outputKey, modifier)
+            }
         }
         for (const uuid of references) if (!occurrenceUuids.has(uuid)) fullReferences.add(uuid)
     } else for (const uuid of references) fullReferences.add(uuid)
@@ -219,10 +234,23 @@ export function readObjectBinaries(object, persistence, { organizationId, seeds 
     const full = retained.length ? readResources(retained, persistence, organizationId, scope, retrievals) : { binaries: [] }
     return Promise.resolve(full).then(async ({ binaries }) => {
         const partial = []
-        for (const [key, { uuid, modifier }] of ranged ?? [])
-            partial.push({ uuid, key, data: await readResource(uuid, persistence, organizationId, scope, modifier, retrievals) })
+        for (const { uuid, modifier, outputs } of ranged?.values() ?? []) {
+            const data = await readResource(uuid, persistence, organizationId, scope, modifier, retrievals)
+            for (const [outputKey, outputModifier] of outputs) {
+                if (outputModifier.type === 'string') {
+                    byteStrings.set(outputKey, encodeContent({ value: data,
+                        format: outputModifier.encoding === 'utf8' ? 'text' : outputModifier.encoding }))
+                    continue
+                }
+                const converted = outputModifier.type === 'Uint8Array' ? data
+                    : outputModifier.type === 'ArrayBuffer'
+                        ? decodeContent({ value: data, format: 'arraybuffer' })
+                        : decodeContent({ value: data, format: 'typedarray', type: outputModifier.type })
+                partial.push({ uuid, key: outputKey, data: converted })
+            }
+        }
         return { binaries: [...supplied.values(), ...binaries, ...partial], references: fullReferences,
-            ...(byteRanges?.size ? { byteRanges } : {}) }
+            ...(byteRanges?.size ? { byteRanges } : {}), ...(byteStrings?.size ? { byteStrings } : {}) }
     })
 }
 

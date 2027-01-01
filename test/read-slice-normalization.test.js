@@ -97,9 +97,13 @@ test('$bytes validates its object shape, arguments, output types and encodings',
     for (const length of [-1, 1.5, Number.NaN, Infinity, Number.MAX_SAFE_INTEGER + 1, null])
         assert.throws(() => normalizeReadSliceQuery({ source: { $bytes: { length } } }), /Invalid \$bytes length/)
 
-    assert.throws(() => normalizeReadSliceQuery({ source: { $bytes: { type: 'Uint16Array' } } }), /Unsupported \$bytes output type/)
+    assert.deepEqual([...normalizeReadSliceQuery({ source: { $bytes: { type: 'Uint16Array' } } }).bytes],
+        [['source', { position: 0, type: 'Uint16Array' }]])
     assert.throws(() => normalizeReadSliceQuery({ source: { $bytes: { encoding: 'utf8' } } }), /encoding requires string output/)
-    assert.throws(() => normalizeReadSliceQuery({ source: { $bytes: { type: 'string', encoding: 'hex' } } }), /Unsupported \$bytes string encoding/)
+    assert.deepEqual([...normalizeReadSliceQuery({ source: { $bytes: { type: 'string', encoding: 'hex' } } }).bytes],
+        [['source', { position: 0, type: 'string', encoding: 'hex' }]])
+    assert.throws(() => normalizeReadSliceQuery({ source: { $bytes: { type: 'unknown' } } }), /Unsupported \$bytes output type/)
+    assert.throws(() => normalizeReadSliceQuery({ source: { $bytes: { type: 'string', encoding: 'unknown' } } }), /Unsupported \$bytes string encoding/)
     assert.throws(() => normalizeReadSliceQuery({ source: { $bytes: { unknown: true } } }), /Unsupported \$bytes argument/)
 })
 
@@ -160,7 +164,7 @@ test('$bytes is rejected where no canonical read field can be extracted', () => 
     assert.throws(() => normalizeReadSliceQuery({ source: { $elemMatch: { value: { $bytes: {} } } } }), /inside query operator/)
 })
 
-test('unsupported $bytes output conversion remains explicit and preserves the request', async () => {
+test('$bytes output conversion is accepted and preserves the request', async () => {
     const tree = await createTestTree()
     try {
         const request = {
@@ -172,8 +176,8 @@ test('unsupported $bytes output conversion remains explicit and preserves the re
         }
         const original = structuredClone(request)
         const response = await tree.execute(request)
-        assert.equal(response.success, false)
-        assert.deepEqual(response.error, ['$bytes output conversion is not implemented'])
+        assert.equal(response.success, true, response.error?.join('; '))
+        assert.deepEqual(response.object, [])
         assert.deepEqual(response.filter.query, original.filter.query)
         assert.deepEqual(response.filter.key, original.filter.key)
         assert.deepEqual(request, original)

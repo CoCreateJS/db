@@ -1,4 +1,4 @@
-import { compileQuery, queryData, searchData, sortData, compileGroup, dotNotationToObject, isEqualArray } from '@cocreate/utils'
+import { compileQuery, queryData, searchData, sortData, compileGroup, dotNotationToObject, isEqualArray, isSupportedTypedArray } from '@cocreate/utils'
 import { containsBinaryReference, isBinaryPath, isBinaryReference } from './binary.js'
 
 const path = key => key.replace(/\[(\d+)\]/g, '.$1').split('.').filter(Boolean).join('.')
@@ -77,7 +77,7 @@ function normalizeBytesArguments(args, field) {
         throw new TypeError(`Invalid $bytes length for field: ${field}`)
 
     const type = Object.hasOwn(args, 'type') ? args.type : 'Uint8Array'
-    if (!['Uint8Array', 'ArrayBuffer', 'string'].includes(type))
+    if (type !== 'ArrayBuffer' && type !== 'string' && !isSupportedTypedArray(type))
         throw new TypeError(`Unsupported $bytes output type for field: ${field}`)
 
     const encodingProvided = Object.hasOwn(args, 'encoding')
@@ -85,7 +85,7 @@ function normalizeBytesArguments(args, field) {
         throw new TypeError(`$bytes encoding requires string output for field: ${field}`)
     const encoding = type === 'string'
         ? (encodingProvided ? args.encoding : 'utf8') : undefined
-    if (type === 'string' && !['utf8', 'binary', 'base64'].includes(encoding))
+    if (type === 'string' && !['utf8', 'binary', 'base64', 'hex'].includes(encoding))
         throw new TypeError(`Unsupported $bytes string encoding for field: ${field}`)
 
     return {

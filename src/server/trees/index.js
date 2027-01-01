@@ -800,8 +800,6 @@ export class Trees {
             const normalizedQuery = operation === 'read' && filter?.query !== undefined
                 ? normalizeReadSliceQuery(filter.query) : undefined
             const byteModifiers = normalizedQuery?.bytes.size ? normalizedQuery.bytes : undefined
-            for (const descriptor of byteModifiers?.values() ?? []) if (descriptor.type !== 'Uint8Array')
-                throw new Error('$bytes output conversion is not implemented')
             const sliceUpdate = normalizedQuery?.slices.size
                 ? { $slice: Object.fromEntries(normalizedQuery.slices) } : undefined
             const readFilter = normalizedQuery?.slices.size || byteModifiers?.size
