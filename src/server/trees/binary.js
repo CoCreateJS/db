@@ -36,10 +36,10 @@ export function containsBinaryReference(value, visited = new WeakSet()) {
  */
 export function applicationResponse(object, normalized, detached = false) {
     const resources = normalized?.binaries
-    const references = normalized?.references ?? binaryReferences(object)
     const byteRanges = normalized?.byteRanges
     const byteStrings = normalized?.byteStrings
     if (!resources?.length && !byteStrings?.size) return object
+    const references = normalized?.references ?? binaryReferences(object)
     if (!references?.size && !byteRanges?.size && !byteStrings?.size) return object
     const indexes = new Map()
     let rangeIndexes
