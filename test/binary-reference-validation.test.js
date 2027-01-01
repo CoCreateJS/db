@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { normalizeObjectBinaries } from '../src/server/trees/binary.js'
+import { binaryReferences, normalizeObjectBinaries } from '../src/server/trees/binary.js'
 import { indexValues } from '../src/server/trees/tree/leaves.js'
 
 const reference = value => ({ $binary: value })
@@ -9,6 +9,30 @@ const validate = object => {
     const incomingBinaries = normalized === object ? false : normalized
     return { normalized, values: indexValues(object, '', undefined, incomingBinaries) }
 }
+
+test('discovers unique references in traversal order across cycles, arrays and byte views', () => {
+    const repeated = reference('same-resource')
+    const object = { first: { nested: reference('nested-first') }, direct: repeated,
+        list: [reference('array-resource'), repeated], last: { nested: reference('nested-last') },
+        bytes: new Uint8Array([1, 2, 3]) }
+    object.self = object
+
+    assert.deepEqual([...binaryReferences(object)], [
+        'same-resource', 'nested-first', 'array-resource', 'nested-last'
+    ])
+})
+
+test('binary reference discovery keeps rejecting enumerable accessors', () => {
+    const object = { nested: {} }
+    Object.defineProperty(object.nested, 'value', { enumerable: true, get() { throw new Error('getter ran') } })
+    assert.throws(() => binaryReferences(object), /binary resource reads do not support accessors/)
+})
+
+test('byte views keep the existing exact single-key marker interpretation', () => {
+    const emptyView = new Uint8Array()
+    emptyView.$binary = 'view-marker'
+    assert.deepEqual([...binaryReferences({ view: emptyView })], ['view-marker'])
+})
 
 test('validates ordinary incoming objects without changing their identity or ordinary indexes', () => {
     const object = { binary: 'ordinary property', description: 'binary[0]', nested: { binary: [1, 2, 3] } }

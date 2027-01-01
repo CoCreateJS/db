@@ -74,27 +74,40 @@ export function applicationResponse(object, normalized, detached = false) {
 export function binaryReferences(object) {
     let references
     const visited = new WeakSet()
-    const pending = [object]
-    for (let index = 0; index < pending.length; index++) {
+    const pending = [object, undefined]
+    for (let index = 0; index < pending.length; index += 2) {
         const current = pending[index]
         if (current === null || typeof current !== 'object' || visited.has(current)) continue
         visited.add(current)
-        if (isBinaryReference(current)) {
-            references ??= new Set()
-            references.add(current.$binary)
-            continue
+        const keys = pending[index + 1] ?? Object.keys(current)
+        if (isRecord(current) && keys.length === 1 && keys[0] === '$binary') {
+            const descriptor = Object.getOwnPropertyDescriptor(current, '$binary')
+            if (descriptor && Object.hasOwn(descriptor, 'value') &&
+                typeof descriptor.value === 'string' && descriptor.value.length > 0) {
+                references ??= new Set()
+                references.add(descriptor.value)
+                continue
+            }
         }
         if (ArrayBuffer.isView(current) || current instanceof ArrayBuffer) continue
-        for (const key of Object.keys(current)) {
+        for (const key of keys) {
             const descriptor = Object.getOwnPropertyDescriptor(current, key)
             if (!descriptor || !Object.hasOwn(descriptor, 'value'))
                 throw new TypeError('binary resource reads do not support accessors')
             const value = descriptor.value
-            if (isBinaryReference(value)) {
-                references ??= new Set()
-                references.add(value.$binary)
+            if (value === null || typeof value !== 'object') continue
+            const childKeys = Object.keys(value)
+            if (isRecord(value) && childKeys.length === 1 && childKeys[0] === '$binary') {
+                const childDescriptor = Object.getOwnPropertyDescriptor(value, '$binary')
+                if (childDescriptor && Object.hasOwn(childDescriptor, 'value') &&
+                    typeof childDescriptor.value === 'string' && childDescriptor.value.length > 0) {
+                    references ??= new Set()
+                    references.add(childDescriptor.value)
+                    continue
+                }
             }
-            else if (value !== null && typeof value === 'object') pending.push(value)
+            if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer) continue
+            pending.push(value, childKeys)
         }
     }
     return references
