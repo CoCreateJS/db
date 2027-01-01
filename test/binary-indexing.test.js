@@ -64,7 +64,8 @@ test('index construction, cold reconstruction, updates and removal keep binary r
         assert.equal(fields.fields.some(field => field.key === 'attachments[0].name'), true)
 
         assert.deepEqual(await tree.harvest({ uuid: primary }), { count: 1 })
-        const coldRead = await tree.execute({ ...scope, execute: 'object.read', object: { uuid } })
+        const coldRead = await tree.execute({ ...scope, execute: 'object.read', object: { uuid },
+            filter: { key: { uuid: 1 }, limit: 0 } })
         assert.equal(coldRead.success, true, coldRead.error?.join('; '))
         assert.equal(coldRead.object.length, 1)
         const cold = await tree.getLeaf(uuid)
@@ -77,10 +78,10 @@ test('index construction, cold reconstruction, updates and removal keep binary r
             object: { uuid, 'image.width': 2560 } })
         assert.equal(updated.success, true, updated.error?.join('; '))
         assert.equal((await tree.execute({ ...scope, execute: 'object.read', filter: {
-            query: { 'image.width': 1920 }, limit: 0
+            query: { 'image.width': 1920 }, key: { uuid: 1 }, limit: 0
         } })).object.length, 0)
         assert.equal((await tree.execute({ ...scope, execute: 'object.read', filter: {
-            query: { 'image.width': 2560 }, limit: 0
+            query: { 'image.width': 2560 }, key: { uuid: 1 }, limit: 0
         } })).object.length, 1)
 
         const removed = await tree.execute({ ...scope, execute: 'object.delete', object: { uuid } })

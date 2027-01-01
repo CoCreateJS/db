@@ -143,7 +143,7 @@ test('field existence predicates match stored leaves across binary, nested, bool
         ]
         for (const cold of [false, true]) for (const query of queries) {
             if (cold) await tree.harvest({ uuid: primary })
-            const filter = { query, limit: 0 }
+            const filter = { query, key: { uuid: 1 }, limit: 0 }
             const result = await read(tree, filter)
             assert.equal(result.success, true, result.error?.join('; '))
             assert.deepEqual(ids(result.object).sort(), ids(expected(values, filter)).sort(),
@@ -156,7 +156,7 @@ test('field existence predicates match stored leaves across binary, nested, bool
             const query = { src: { $exists: value } }
             for (const record of values) {
                 const direct = await tree.execute({ ...scope, execute: 'object.read', object: { uuid: record.uuid },
-                    filter: { query, limit: 0 } })
+                    filter: { query, key: { uuid: 1 }, limit: 0 } })
                 const matches = queryData(record, query)
                 assert.equal(direct.success, true, direct.error?.join('; '))
                 assert.equal(direct.object.length, matches ? 1 : 0, `uuid=${record.uuid}; exists=${value}`)
@@ -389,7 +389,7 @@ test('covered settled predicates are not evaluated a second time on documents', 
     const descriptor = Object.getOwnPropertyDescriptor(leaf, 'team')
     Object.defineProperty(leaf, 'team', { configurable: true, enumerable: true, get() { throw Error('document predicate was evaluated again') } })
     try {
-        const response = await read(tree, { query: { team: 'blue' }, limit: 0 })
+        const response = await read(tree, { query: { team: 'blue' }, key: { uuid: 1 }, limit: 0 })
         assert.equal(response.success, true, response.error?.join('; '))
         assert.ok(ids(response.object).includes(leaf.uuid))
     } finally { Object.defineProperty(leaf, 'team', descriptor); await tree.close() }

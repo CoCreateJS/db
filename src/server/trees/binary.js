@@ -114,9 +114,14 @@ async function readResources(references, persistence, organizationId, seeds) {
 }
 
 /** Read the distinct managed resources referenced by one application object. */
-export function readObjectBinaries(object, persistence, { organizationId, seeds } = {}) {
+export function readObjectBinaries(object, persistence, { organizationId, seeds } = {}, authorizedObject = object) {
     const references = binaryReferences(object)
     if (!references?.size) return undefined
+    if (authorizedObject !== object) {
+        const authorized = binaryReferences(authorizedObject)
+        for (const uuid of references)
+            if (!authorized?.has(uuid)) throw new Error('Read response contains an unauthorized binary reference')
+    }
 
     if (typeof persistence?.execute !== 'function') throw new TypeError('binary resource reads require persistence')
     const { storage, database, array } = seeds ?? {}

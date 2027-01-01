@@ -68,7 +68,8 @@ test('array and UUID CRUD reject internal reference queries before touching reco
             filter: { query: { $and: [{ uuid: 'opaque-binary' }, { 'src.$binary': 'private-reference' }] }, limit: 0 } })
         assert.equal(direct.success, false)
 
-        const before = (await tree.execute({ ...scope, execute: 'object.read', object: { uuid: 'opaque-binary' } })).object[0]
+        const before = (await tree.execute({ ...scope, execute: 'object.read', object: { uuid: 'opaque-binary' },
+            filter: { key: { uuid: 1 }, limit: 0 } })).object[0]
         for (const execute of ['object.update', 'object.delete']) {
             const response = await tree.execute({ ...scope, execute,
                 filter: { query: { $or: [{ uuid: 'opaque-ordinary' }, { 'src.$binary': 'private-reference' }] }, limit: 0 },
@@ -80,7 +81,8 @@ test('array and UUID CRUD reject internal reference queries before touching reco
         const upsert = await tree.execute({ ...scope, execute: 'object.update', upsert: true,
             filter: { query: { 'src.$binary': { $exists: false } }, limit: 0 }, object: { uuid: 'must-not-upsert' } })
         assert.equal(upsert.success, false)
-        const after = (await tree.execute({ ...scope, execute: 'object.read', object: { uuid: 'opaque-binary' } })).object[0]
+        const after = (await tree.execute({ ...scope, execute: 'object.read', object: { uuid: 'opaque-binary' },
+            filter: { key: { uuid: 1 }, limit: 0 } })).object[0]
         assert.deepEqual(after, before)
         const absent = await tree.execute({ ...scope, execute: 'object.read', object: { uuid: 'must-not-upsert' } })
         assert.deepEqual(absent.object, [])
@@ -92,7 +94,9 @@ test('array and UUID CRUD reject internal reference queries before touching reco
             [{ binary: 'ordinary value' }, ['opaque-ordinary']],
             [{ 'nested.binary[0]': 1 }, ['opaque-ordinary']]
         ]) {
-            const response = await tree.execute({ ...scope, execute: 'object.read', filter: { query, limit: 0 } })
+            const response = await tree.execute({ ...scope, execute: 'object.read', filter: {
+                query, key: { uuid: 1 }, limit: 0
+            } })
             assert.equal(response.success, true, response.error?.join('; '))
             assert.deepEqual(response.object.map(value => value.uuid), expectedIds)
         }

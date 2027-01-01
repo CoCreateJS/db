@@ -9,6 +9,7 @@ import { retrieveIdentity, find } from './tree/execute.js'
 import { getEvaluationPaths } from './tree/leaves.js'
 import { resolveValues } from '../../evaluate.js'
 import { resourceAddress } from '../persistence/awareness.js'
+import { applicationResponse, readObjectBinaries } from './binary.js'
 
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 const invalidSeedName = new Set(['__proto__', 'constructor', 'prototype', '$'])
@@ -285,7 +286,8 @@ export class Trees {
         this.scheduleHarvest()
     }
 
-    async #executeTree(entry, { operation, uuid, config, request, seeds, seed, logicalSeeds, indexDefinitions, evaluationPayload }) {
+    async #executeTree(entry, { operation, uuid, config, request, seeds, seed, logicalSeeds, indexDefinitions,
+        evaluationPayload, readOrigins, primary }) {
         const tables = entry.trees
         if (operation === 'drop') {
             const tree = tables.get(uuid)
@@ -312,7 +314,7 @@ export class Trees {
             switch (operation) {
                 case 'execute': {
                     tree.indexDefinitions = indexDefinitions
-                    return await tree.execute(request, evaluationPayload)
+                    return await tree.execute(request, evaluationPayload, readOrigins, primary)
                 }
                 case 'retrieve': {
                     const activity = context.operation()
@@ -526,9 +528,11 @@ export class Trees {
             ...(parent === undefined ? {} : { parent: parentUuid }) }
     }
 
-    #run(entry, primary, request, seed = String(request.execute ?? '').split('.')[0], evaluationPayload = request) {
+    #run(entry, primary, request, seed = String(request.execute ?? '').split('.')[0], evaluationPayload = request,
+        readOrigins) {
         const { uuid, seeds: logicalSeeds, indexDefinitions, config } = primary
-        return this.#executeTree(entry, { operation: 'execute', uuid, seed, request, logicalSeeds, config, indexDefinitions, evaluationPayload })
+        return this.#executeTree(entry, { operation: 'execute', uuid, seed, request, logicalSeeds, config,
+            indexDefinitions, evaluationPayload, readOrigins, primary })
     }
 
     #seedPath(entry, target) {
@@ -601,7 +605,8 @@ export class Trees {
                 next ??= []
                 const validating = payload.execute.endsWith('.create') || payload.execute.endsWith('.update')
                 const resolved = validating
-                    ? (await this.#finishRead({ success: true, [seed]: [...leaves] }, seed, evaluationPayload))[seed]
+                    ? (await this.#finishRead(entry, { success: true, [seed]: [...leaves] }, seed,
+                        evaluationPayload))[seed]
                     : leaves
                 for (let i = 0; i < leaves.length; i++) {
                     const leaf = leaves[i]
@@ -656,17 +661,35 @@ export class Trees {
         })
     }
 
-    async #finishRead(response, target, evaluationPayload, project, filter, originalQuery, sliceUpdate) {
+    async #finishRead(entry, response, target, evaluationPayload, project, filter, originalQuery, sliceUpdate,
+        primaries, readOrigins) {
         if (!response.success) return response
         for (let i = 0; i < response[target].length; i++) {
             const leaf = response[target][i]
+            const owner = readOrigins?.get(leaf)
             const paths = getEvaluationPaths(leaf) ?? []
             let object = leaf
-            if (paths.length) object = await resolveValues(structuredClone(leaf), paths, evaluationPayload)
-            else if (sliceUpdate && filter?.evaluate === undefined) object = structuredClone(leaf)
+            let detached = false
+            if (paths.length) {
+                object = structuredClone(leaf)
+                detached = true
+                object = await resolveValues(object, paths, evaluationPayload)
+            } else if (sliceUpdate && filter?.evaluate === undefined) {
+                object = structuredClone(leaf)
+                detached = true
+            }
             if (sliceUpdate && createUpdate(object, sliceUpdate) === false)
                 throw new Error('Invalid read $slice')
-            response[target][i] = project ? project(object) : object
+            object = project ? project(object) : object
+            if (primaries) {
+                const primary = owner?.primary ?? (primaries.length === 1 ? primaries[0] : undefined)
+                if (!primary) throw new Error('Could not resolve the owning array for binary read')
+                const normalized = readObjectBinaries(object, this.options.persistence ?? emptyPersistence, {
+                    organizationId: entry.uuid ?? 'standalone', seeds: primary.seeds
+                }, owner?.source ?? leaf)
+                if (normalized) object = applicationResponse(object, await normalized, detached)
+            }
+            response[target][i] = object
         }
         if (project && response.filter) response.filter.key = filter.key
         if (originalQuery !== undefined && response.filter) response.filter.query = originalQuery
@@ -740,15 +763,24 @@ export class Trees {
                 ? { ...filter, query: normalizedQuery.query } : filter
             const readPayload = project || normalizedQuery?.slices.size
                 ? { ...payload, filter: { ...readFilter, ...(project ? { key: undefined } : {}) } } : payload
-            const finishRead = response => this.#finishRead(response, target, evaluationPayload, project, filter,
-                normalizedQuery?.slices.size ? filter.query : undefined, sliceUpdate)
+            const finishRead = (response, readOrigins) => {
+                if (readOrigins) {
+                    const selected = new Set(response[target] ?? [])
+                    for (const record of readOrigins.keys()) if (!selected.has(record)) readOrigins.delete(record)
+                }
+                return this.#finishRead(entry, response, target, evaluationPayload, project, filter,
+                    normalizedQuery?.slices.size ? filter.query : undefined, sliceUpdate,
+                    primaries, readOrigins)
+            }
             const create = operation === 'create' || payload.upsert === true
             const primaries = await this.#findPrimaries(entry, payload, target, create, evaluationPayload)
             if (!primaries.length) return empty()
+            const readOrigins = operation === 'read' && (primaries.length > 1 || filter?.evaluate !== undefined)
+                ? new Map() : undefined
             if (operation === 'read' && !payload.upsert && primaries.length === 1) {
-                const response = await this.#run(entry, primaries[0], readPayload, target, evaluationPayload)
+                const response = await this.#run(entry, primaries[0], readPayload, target, evaluationPayload, readOrigins)
                 this.#notifyClientAccess(onClientAccess, payload, target, operation, primaries, response, evaluationPayload)
-                return await finishRead(response)
+                return await finishRead(response, readOrigins)
             }
             const inputs = payload[target] === undefined ? [] : Array.isArray(payload[target]) ? payload[target] : [payload[target]]
             let response
@@ -760,7 +792,8 @@ export class Trees {
                     for (const leaf of selected[target]) await this.#assertRemovable(entry, leaf, primary.seeds)
                     response = await this.#run(entry, primary, { ...payload, filter: undefined, [target]: selected[target].map(({ uuid }) => ({ uuid })) })
                     if (selected.filter) response.filter = selected.filter
-                } else response = await this.#run(entry, primary, operation === 'read' ? readPayload : payload, target, evaluationPayload)
+                } else response = await this.#run(entry, primary, operation === 'read' ? readPayload : payload,
+                    target, evaluationPayload, readOrigins)
             }
             else {
                 // An organization-wide request combines independent table results.
@@ -768,7 +801,8 @@ export class Trees {
                 let selected = []
                 const evaluating = operation === 'read' && filter?.evaluate !== undefined
                 const results = await Promise.all(primaries.map(id => this.#run(entry, id, { ...readPayload,
-                    execute: `${target}.read`, filter: { ...readFilter, key: undefined, ...(evaluating ? { sort: [], group: undefined } : { evaluate: undefined }), startingIndex: 0, index: 0, limit: 0 } }, target, evaluationPayload)))
+                    execute: `${target}.read`, filter: { ...readFilter, key: undefined, ...(evaluating ? { sort: [], group: undefined } : { evaluate: undefined }), startingIndex: 0, index: 0, limit: 0 } },
+                target, evaluationPayload, readOrigins)))
                 for (const result of results) {
                     if (!result.success) return result
                     selected.push(...result[target])
@@ -810,7 +844,7 @@ export class Trees {
                 }
             }
             this.#notifyClientAccess(onClientAccess, payload, target, operation, primaries, response, evaluationPayload)
-            return operation === 'read' ? await finishRead(response) : response
+            return operation === 'read' ? await finishRead(response, readOrigins) : response
         } catch (error) { return { ...payload, success: false, error: [error.message] } }
     }
 

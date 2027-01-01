@@ -225,8 +225,8 @@ test('upserts preserve ordinary creation and reject unauthorized binary referenc
         const absent = await tree.execute({ ...scope, execute: 'object.read', object: { uuid: 'unsafe-upsert-new' } })
         assert.deepEqual(absent.object, [])
         const binaryAbsent = await tree.execute({ ...scope, execute: 'object.read', object: { uuid: 'binary-upsert-new' } })
-        assert.equal(typeof binaryAbsent.object[0].src.$binary, 'string')
-        assert.equal(Object.hasOwn(binaryAbsent.object[0], '$binary'), false)
+        assert.equal(binaryAbsent.object[0].src.$binary, 0)
+        assert.deepEqual([...binaryAbsent.object[0].$binary[0]], [4])
     } finally { await tree.close() }
 })
 

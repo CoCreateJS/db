@@ -116,7 +116,7 @@ export async function retrieveIdentity(tree, seed, ref) {
 }
 
 /** Default stateless execution path, called as tree.execute(payload). */
-export default async function execute(request = {}, payload = request) {
+export default async function execute(request = {}, payload = request, readOrigins, primary) {
     const tree = treeContexts.get(this)
     const definitions = this.indexDefinitions
     const origin = { serverId: request.serverId, workerId: request.workerId,
@@ -128,6 +128,7 @@ export default async function execute(request = {}, payload = request) {
     const activity = tree.operation()
     const output = []
     const outcomes = []
+    const rememberRead = readOrigins ? (object, source) => readOrigins.set(object, { source, primary }) : undefined
     if (seed) response[seed] = output
     if (operation === 'update') response.$update = []
     const result = (success, error) => {
@@ -166,7 +167,11 @@ export default async function execute(request = {}, payload = request) {
             const leaf = await retrieveIdentity(tree, seed, ref)
             if (leaf) {
                 const object = await readObject(leaf, filter, payload)
-                if (object) output.push(project ? project(object) : object)
+                if (object) {
+                    const selected = project ? project(object) : object
+                    output.push(selected)
+                    rememberRead?.(selected, leaf)
+                }
                 return result(true)
             }
             if (ref?.uuid) return result(true)
@@ -247,7 +252,10 @@ export default async function execute(request = {}, payload = request) {
                 if (originals.has(leaf.uuid)) return
                 originals.set(leaf.uuid, leaf)
                 const object = await readObject(leaf, filter, payload)
-                if (object) selected.push({ object, leaf })
+                if (object) {
+                    rememberRead?.(object, leaf)
+                    selected.push({ object, leaf })
+                }
             }
             if (refs.length) {
                 for (const { ref } of refs)
@@ -259,7 +267,9 @@ export default async function execute(request = {}, payload = request) {
             if (filter.group != null) objects = groupData(objects, filter.group)
             pagination.count = objects.length
             for (const object of objects.slice(start, start + limit)) {
-                output.push(project ? project(object) : object)
+                const selected = project ? project(object) : object
+                output.push(selected)
+                rememberRead?.(selected, readOrigins?.get(object)?.source ?? object)
             }
             return result(true)
         }
@@ -268,6 +278,7 @@ export default async function execute(request = {}, payload = request) {
                 !filter.sort?.length && filter.group == null && filter.search == null && filter.key == null) {
                 await find(tree, { seed, request, scope, query: filterQuery, filter, activity, visit: leaf => {
                     output.push(leaf)
+                    rememberRead?.(leaf, leaf)
                 } })
                 pagination.count = output.length
                 return result(true)
@@ -281,7 +292,9 @@ export default async function execute(request = {}, payload = request) {
                 matched++
                 if (output.length >= limit) continue
                 const object = await readObject(leaf, filter, payload)
-                output.push(project ? project(object) : object)
+                const selected = project ? project(object) : object
+                output.push(selected)
+                rememberRead?.(selected, leaf)
             }
             pagination.count = Math.max(matched, plan.count ?? plan.matched ?? 0)
             return result(true)
@@ -302,7 +315,9 @@ export default async function execute(request = {}, payload = request) {
                 case 'read':
                     {
                         const object = await readObject(leaf, filter, payload)
-                        output.push(project ? project(object) : object)
+                        const selected = project ? project(object) : object
+                        output.push(selected)
+                        rememberRead?.(selected, leaf)
                     }
                     break
                 case 'update': {
