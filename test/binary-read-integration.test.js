@@ -1,9 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createTestTree } from '../test-support/tree.mjs'
+import { createOrganization, createTestTree } from '../test-support/tree.mjs'
 import { MemoryDisk } from '../test-support/memory-disk.mjs'
 import { waitForIndex } from './benchmarks/shared/wait-for-index.mjs'
 import { decodeSegments, encodeSegments } from '@cocreate/coson'
+import { Trees } from '../src/server/trees/index.js'
+import { defaultConfiguration } from '../src/server/configuration.js'
 
 const route = array => ({ organizationId: 'standalone', storage: 'test', database: 'app', array })
 const binaryReads = events => events.filter(event => event.kind === 'binary' && event.operation === 'read')
@@ -229,4 +231,155 @@ test('a later object resource failure rejects the whole selected response', asyn
         assert.equal(Object.hasOwn(response, 'object'), false)
         assert.equal(reads.length, 2)
     } finally { await tree.close(); await persistence.idle() }
+})
+
+test('final selection and projection hydrate only returned resources across owning arrays', async () => {
+    const disk = new MemoryDisk()
+    const persistence = observe(disk)
+    const tree = await createTestTree({ persistence })
+    try {
+        const [sameA] = await create(tree, 'read-collision-a', {
+            uuid: 'read-collision-leaf', rank: 2, team: 'red', storage: 'misleading', database: 'other', array: 'fake',
+            src: { $binary: 0 }, items: [{ src: { $binary: 0 } }, { src: { $binary: 1 } }, { src: { $binary: 2 } }],
+            ordinary: { binary: 'application-value' }, note: 'text mentioning {"$binary":"not-a-reference"}',
+            $binary: [Uint8Array.from([11]), Uint8Array.from([12]), Uint8Array.from([13])]
+        })
+        const [sameB] = await create(tree, 'read-collision-b', {
+            uuid: 'read-collision-leaf', rank: 1, team: 'blue', src: { $binary: 0 },
+            $binary: [Uint8Array.from([21])]
+        })
+        const residentA = await tree.leaves.get(sameA.uuid)
+        const ownerA = { storage: 'test', database: 'app', array: 'read-collision-a' }
+        const ownerB = { storage: 'test', database: 'app', array: 'read-collision-b' }
+
+        // Group selection, sort, and pagination retain the correct owner despite
+        // identical Leaf UUIDs and misleading application-level address fields.
+        let before = binaryReads(persistence.events).length
+        const grouped = await tree.execute({ organizationId: 'standalone', storage: 'test', database: 'app',
+            execute: 'object.read', filter: { query: {}, sort: [{ key: 'rank', direction: 'asc' }],
+                group: [{ key: 'team', limit: 1 }], startingIndex: 1, limit: 1 } })
+        assert.equal(grouped.success, true, grouped.error?.join('; '))
+        assert.deepEqual(grouped.object.map(value => value.uuid), [sameA.uuid])
+        assert.deepEqual([...grouped.object[0].$binary[0]], [11])
+        assert.deepEqual(binaryReads(persistence.events).slice(before).map(event => event.seeds),
+            [ownerA, ownerA, ownerA])
+        assert.equal(Object.hasOwn(grouped.object[0], 'owner'), false)
+
+        before = binaryReads(persistence.events).length
+        const rejectedByResidual = await tree.execute({ ...route('read-collision-a'), execute: 'object.read',
+            filter: { search: { value: 'not-present', operator: 'or' }, limit: 0 } })
+        assert.equal(rejectedByResidual.success, true, rejectedByResidual.error?.join('; '))
+        assert.deepEqual(rejectedByResidual.object, [])
+        assert.equal(binaryReads(persistence.events).length, before)
+
+        // A nested array slice is applied before projection and hydration; the
+        // repeated surviving resource is read once while omitted resources stay cold.
+        before = binaryReads(persistence.events).length
+        const sliced = await tree.execute({ ...route('read-collision-a'), execute: 'object.read',
+            object: { uuid: sameA.uuid }, filter: { query: { items: { $slice: [0, 1] } },
+                key: { uuid: 1, src: 1, items: 1, ordinary: 1, note: 1 }, limit: 0 } })
+        assert.equal(sliced.success, true, sliced.error?.join('; '))
+        assert.deepEqual(sliced.object[0].items, [{ src: { $binary: 0 } }])
+        assert.deepEqual(sliced.object[0].$binary.map(value => [...value]), [[11]])
+        assert.deepEqual(binaryReads(persistence.events).slice(before).map(event => event.uuid),
+            [residentA.src.$binary])
+        assert.equal(sliced.object[0].ordinary.binary, 'application-value')
+        assert.equal(sliced.object[0].note, 'text mentioning {"$binary":"not-a-reference"}')
+
+        // Exclusion projection removes every binary reference and causes no read.
+        before = binaryReads(persistence.events).length
+        const excluded = await tree.execute({ ...route('read-collision-a'), execute: 'object.read',
+            object: { uuid: sameA.uuid }, filter: { key: { src: 0, items: 0 }, limit: 0 } })
+        assert.equal(excluded.success, true, excluded.error?.join('; '))
+        assert.equal(Object.hasOwn(excluded.object[0], '$binary'), false)
+        assert.equal(binaryReads(persistence.events).length, before)
+
+        before = binaryReads(persistence.events).length
+        const empty = await tree.execute({ ...route('read-collision-a'), execute: 'object.read',
+            filter: { query: { uuid: 'read-collision-missing' }, limit: 0 } })
+        assert.equal(empty.success, true, empty.error?.join('; '))
+        assert.deepEqual(empty.object, [])
+        assert.equal(binaryReads(persistence.events).length, before)
+
+        // Identical resource UUIDs are addressed independently by organization
+        // and array using trusted ownership, never response object properties.
+        const bRead = await tree.execute({ ...route('read-collision-b'), execute: 'object.read',
+            object: { uuid: sameB.uuid } })
+        assert.equal(bRead.success, true, bRead.error?.join('; '))
+        assert.deepEqual([...bRead.object[0].$binary[0]], [21])
+        assert.deepEqual(binaryReads(persistence.events).at(-1).seeds, ownerB)
+        assert.deepEqual([sameA.storage, sameA.database, sameA.array], ['misleading', 'other', 'fake'])
+    } finally { await tree.close(); await persistence.idle() }
+})
+
+test('evaluation cannot borrow a resource owned by another Leaf in the same array', async () => {
+    const disk = new MemoryDisk()
+    const persistence = observe(disk)
+    const tree = await createTestTree({ persistence })
+    try {
+        const [owner] = await create(tree, 'read-evaluation-owner', { uuid: 'read-eval-owner',
+            src: { $binary: 0 }, $binary: [Uint8Array.from([31])] })
+        const ownerLeaf = await tree.leaves.get(owner.uuid)
+        const resource = ownerLeaf.src.$binary
+        const [foreign] = await create(tree, 'read-evaluation-owner', { uuid: 'read-eval-foreign',
+            src: { $evaluate: '$payload.injected' } })
+        const before = binaryReads(persistence.events).length
+        const response = await tree.execute({ ...route('read-evaluation-owner'), execute: 'object.read',
+            object: { uuid: foreign.uuid }, injected: { $binary: resource },
+            filter: { evaluate: '$payload.accept', limit: 0 }, accept: true })
+        assert.equal(response.success, false)
+        assert.match(response.error.join('; '), /unauthorized binary reference/)
+        assert.equal(binaryReads(persistence.events).length, before)
+
+        const selectedBoth = await tree.execute({ ...route('read-evaluation-owner'), execute: 'object.read',
+            injected: { $binary: resource }, filter: { query: {}, evaluate: '$payload.accept', limit: 0 }, accept: true })
+        assert.equal(selectedBoth.success, false)
+        assert.match(selectedBoth.error.join('; '), /unauthorized binary reference/)
+        const afterSelectedBoth = binaryReads(persistence.events).slice(before)
+        assert.ok(afterSelectedBoth.length <= 1)
+        assert.ok(afterSelectedBoth.every(event => event.uuid === resource))
+        assert.equal(ownerLeaf.src.$binary, resource)
+        assert.equal(Object.hasOwn(ownerLeaf, '$binary'), false)
+    } finally { await tree.close(); await persistence.idle() }
+})
+
+test('identical Leaf UUIDs remain isolated by database and organization during hydration', async () => {
+    const disk = new MemoryDisk()
+    const persistence = observe(disk)
+    const trees = new Trees({ persistence })
+    try {
+        const cases = [
+            { organizationId: 'read-scope-a', database: 'app', bytes: [41] },
+            { organizationId: 'read-scope-a', database: 'other', bytes: [42] },
+            { organizationId: 'read-scope-b', database: 'app', bytes: [51] }
+        ]
+        const organizations = new Map()
+        for (const value of cases) {
+            let organization = organizations.get(value.organizationId)
+            if (!organization) {
+                organization = await createOrganization(trees, value.organizationId, defaultConfiguration())
+                organizations.set(value.organizationId, organization)
+            }
+            const address = { organizationId: value.organizationId, storage: 'test',
+                database: value.database, array: 'items' }
+            const created = await organization.db.execute({ ...address, execute: 'object.create',
+                object: { uuid: 'read-scope-leaf', src: { $binary: 0 }, $binary: [Uint8Array.from(value.bytes)] } })
+            assert.equal(created.success, true, created.error?.join('; '))
+        }
+
+        for (const value of cases) {
+            const organization = organizations.get(value.organizationId)
+            const response = await organization.db.execute({ organizationId: value.organizationId, storage: 'test',
+                database: value.database, array: 'items', execute: 'object.read', object: { uuid: 'read-scope-leaf' } })
+            assert.equal(response.success, true, response.error?.join('; '))
+            assert.deepEqual([...response.object[0].$binary[0]], value.bytes)
+            assert.deepEqual(binaryReads(persistence.events).at(-1), {
+                kind: 'binary', operation: 'read', organizationId: value.organizationId,
+                seeds: { storage: 'test', database: value.database, array: 'items' },
+                uuid: binaryReads(persistence.events).at(-1).uuid
+            })
+        }
+        const scopes = binaryReads(persistence.events).map(event => [event.organizationId, event.seeds.database])
+        assert.deepEqual(scopes, cases.map(({ organizationId, database }) => [organizationId, database]))
+    } finally { await trees.close(); await persistence.idle() }
 })
