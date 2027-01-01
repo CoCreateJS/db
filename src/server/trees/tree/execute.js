@@ -182,8 +182,9 @@ export default async function execute(request = {}, payload = request, readOrigi
             incomingBinaries = normalizeIncoming(values)
             for (let index = 0; index < values.length; index++)
                 authorizeIncoming(values[index], incomingBinaries?.get(index))
-            if (incomingBinaries && (!request.upsert || values.length !== 1) &&
-                [...incomingBinaries.values()].some(binaries => binaries.binaries.length))
+            const hasBinaryResources = incomingBinaries && [...incomingBinaries.values()].some(binaries => binaries.binaries.length)
+            if (hasBinaryResources && (values.length !== 1 ||
+                !request.upsert && typeof values[0]?.uuid !== 'string'))
                 throw new Error('Binary replacement is not supported')
             if (isRecord(global)) {
                 const normalized = normalizeObjectBinaries(global)
@@ -322,7 +323,10 @@ export default async function execute(request = {}, payload = request, readOrigi
                     break
                 case 'update': {
                     const binaries = incomingBinaries?.get(values.indexOf(input))
-                    if (binaries?.binaries.length) throw new Error('Binary replacement is not supported')
+                    if (binaries?.binaries.length) {
+                        if (request.upsert) throw new Error('Binary replacement is not supported')
+                        await tree.acceptBinaries(binaries)
+                    }
                     const updated = definitions
                         ? await validatedUpdate(leaf, input, global, origin, definitions, { tree: this, isUnique: tree.isUnique, request, operation, previous: leaf })
                         : await update(leaf, input, global, origin)

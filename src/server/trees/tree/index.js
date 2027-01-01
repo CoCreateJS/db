@@ -123,6 +123,7 @@ export class Tree {
             residentLeaves: this.#manager.residentLeaves,
             createLeaf: this.#manager.create,
             createLeaves: this.#manager.createMany,
+            acceptBinaries: this.#manager.acceptBinaries,
             matchesSeed: this.#manager.matchesSeed,
             updateLeaf: this.#updateLeaf.bind(this),
             removeLeaf: this.#removeLeaf.bind(this),

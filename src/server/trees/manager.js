@@ -406,6 +406,14 @@ export async function createManager({ db, owner, branch = db.config.branch, root
     const structural = seed => Object.keys(db.config.seeds[seed] ?? {}).length > 0
     const treeOf = value => value._tree ?? value.root
     const belongs = value => value.parent === db.config.parent && Object.hasOwn(db.config.seeds, treeOf(value))
+    async function acceptBinaries(incomingBinaries) {
+        if (!incomingBinaries?.binaries?.length) return
+        for (const { uuid, data } of incomingBinaries.binaries) {
+            const accepted = await owner.persistence.execute({ operation: 'write', kind: 'binary',
+                organizationId: owner.organizationId ?? owner.uuid, seeds: owner.seeds, uuid, data })
+            if (accepted?.accepted !== true) throw new Error(`Binary resource write was not accepted: ${uuid}`)
+        }
+    }
     function prepareCreate(seed, value, origin, incomingBinaries) {
         if (!isRecord(value)) throw new TypeError(`${seed} must contain an object`)
         const suppliedUuid = value.uuid != null
@@ -436,11 +444,7 @@ export async function createManager({ db, owner, branch = db.config.branch, root
         if (isSeed && (typeof value.name !== 'string' || !value.name || residentSeed(seed, value.name))) throw Error('Invalid or duplicate seed name')
         if (deleted.has(value.uuid) || suppliedUuid && Map.prototype.has.call(db.leaves, value.uuid)) throw new Error(`Leaf UUID already exists: ${value.uuid}`)
         if (incomingBinaries?.binaries?.length) {
-            for (const { uuid, data } of incomingBinaries.binaries) {
-                const accepted = await owner.persistence.execute({ operation: 'write', kind: 'binary',
-                    organizationId: owner.organizationId ?? owner.uuid, seeds: owner.seeds, uuid, data })
-                if (accepted?.accepted !== true) throw new Error(`Binary resource write was not accepted: ${uuid}`)
-            }
+            await acceptBinaries(incomingBinaries)
             if (isSeed && (typeof value.name !== 'string' || !value.name || residentSeed(seed, value.name))) throw Error('Invalid or duplicate seed name')
             if (deleted.has(value.uuid) || suppliedUuid && Map.prototype.has.call(db.leaves, value.uuid)) throw new Error(`Leaf UUID already exists: ${value.uuid}`)
         }
@@ -522,7 +526,7 @@ export async function createManager({ db, owner, branch = db.config.branch, root
         }
         return leaves
     }
-    return { create, createMany, getLeaf, hasLeaf, awaitIndex,
+    return { create, createMany, acceptBinaries, getLeaf, hasLeaf, awaitIndex,
         *residentLeaves(seed) {
             if (structural(seed)) for (const leaf of Map.prototype.values.call(db.leaves))
                 if (leaf._tree === seed && !deleted.has(leaf.uuid)) yield leaf
