@@ -90,21 +90,29 @@ test('background LFU remains independent and skips active Trees while CRUD is re
     try {
         for (const id of ['busy', 'cold', 'hot']) assert.equal((await db.execute(request('create', { value: id }, id))).success, true)
         await waitForIndex(runtime)
-        protectedTree = [...runtime.trees.organizations.get('busy').trees.values()][0]
+        const busyEntry = runtime.trees.organizations.get('busy')
+        const coldEntry = runtime.trees.organizations.get('cold')
+        const hotEntry = runtime.trees.organizations.get('hot')
+        protectedTree = [...busyEntry.trees.values()][0]
         protectedTree.weight = 0
         protectedTree.active++
-        const cold = [...runtime.trees.organizations.get('cold').trees.values()][0]
+        const cold = [...coldEntry.trees.values()][0]
         cold.weight = 5
-        const hot = [...runtime.trees.organizations.get('hot').trees.values()][0]
+        const hot = [...hotEntry.trees.values()][0]
         hot.weight = 100
         f.sample(95)
         const created = await db.execute(request('create', { value: 'incoming' }, 'incoming'))
         assert.equal(created.success, false)
         assert.equal(runtime.trees.organizations.has('incoming'), false, 'rejection precedes organization routing')
-        await waitForCondition(() => runtime.trees.organizations.get('cold').trees.size === 0)
-        assert.equal(runtime.trees.organizations.get('busy').trees.get(protectedTree.uuid), protectedTree)
+        await waitForCondition(() => !runtime.trees.organizations.has('cold') && !runtime.trees.organizations.has('hot'))
+        assert.equal(coldEntry.trees.size, 0, 'the cold Tree was removed before its organization entry')
+        assert.equal(hotEntry.trees.size, 0, 'the hot Tree was removed before its organization entry')
+        assert.equal(runtime.trees.organizations.get('busy'), busyEntry)
+        assert.equal(busyEntry.trees.get(protectedTree.uuid), protectedTree)
         await runtime.trees.harvestQueue
-        assert.equal(runtime.trees.organizations.get('hot').trees.size, 0)
+        assert.equal(runtime.trees.organizations.has('cold'), false)
+        assert.equal(runtime.trees.organizations.has('hot'), false)
+        assert.equal(busyEntry.trees.get(protectedTree.uuid), protectedTree, 'active Tree remains resident')
         assert.equal(runtime.memory.treesHarvested, 2)
         assert.equal(runtime.trees.scheduled, false, 'harvesting finishes when only protected Trees remain')
     } finally { if (protectedTree) protectedTree.active--; await f.close() }
