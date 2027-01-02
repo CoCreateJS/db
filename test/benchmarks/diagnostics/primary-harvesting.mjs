@@ -225,7 +225,7 @@ try {
         allPrimaryTreeUuidReads: 'passed',
         allPrimaryTreeIndexedReads: 'passed'
     }
-    await db.persistence?.close()
+    await db.persistence?.idle()
     await db.trees.close()
     db = undefined
     result.status = 'passed'
@@ -236,7 +236,7 @@ try {
 } finally {
     clearInterval(telemetry)
     clearInterval(progress)
-    if (db) try { await db.persistence?.close(); await db.trees.close() } catch (error) { result.closeError = error.message }
+    if (db) try { await db.persistence?.idle(); await db.trees.close() } catch (error) { result.closeError = error.message }
     result.completedAt = new Date().toISOString()
     await writeFile(join(output, 'result.json'), JSON.stringify(result, null, 2) + '\n')
     const report = `# One organization, ${totalRecords.toLocaleString()} records with natural primary-tree harvesting\n\n` +

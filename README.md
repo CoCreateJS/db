@@ -194,10 +194,11 @@ Seeds initialize the platform context and tenant records are resolved through
 that context. Each primary Tree owns execution and planning; Persistence owns
 its independent operation logs and filesystem lifecycle.
 
-Tree eviction and persistence shutdown are explicit independent operations.
-For runtime shutdown, close persistence first to stop and drain awareness
-notifications, then close Trees to drain indexing handoff and evict resident
-Trees. The persistence resource continues accepting those final writes.
+Tree eviction and persistence completion are independent operations. For runtime
+shutdown, close Trees to drain indexing handoff and evict resident Trees, then
+await `db.persistence.idle()` to observe natural completion of queued persistence
+and Awareness work. `idle()` does not close persistence or prevent subsequent
+operations.
 
 ```js
 const organization = await db.organizations.get(context.organizationId)

@@ -247,7 +247,7 @@ try {
     result.completedAt = new Date().toISOString()
     await mkdir(outputDir, { recursive: true })
     await writeFile(outputFile, `${JSON.stringify(result, null, 2)}\n`)
-    try { await db.persistence?.close(); await db.trees.close() } catch (error) {
+    try { await db.persistence?.idle(); await db.trees.close() } catch (error) {
         result.status = 'failed'
         result.cleanupFailure = error.message
     }

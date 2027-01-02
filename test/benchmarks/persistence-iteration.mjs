@@ -22,8 +22,7 @@ async function closeForBenchmark(db) {
     if (typeof db?.trees?.close === 'function') {
         await db.trees.close()
         if (db.persistence?.idle) await db.persistence.idle()
-        else await db.persistence?.close?.()
-    } else await db?.close?.()
+    }
 }
 
 if (process.argv[2] === '--crud-child') {
@@ -162,7 +161,7 @@ if (process.argv[2] === '--crud-child') {
         submissionsMs=mode==='materialize-only'?undefined:performance.now()-started
         const pending=await snapshotLogs(directory)
         if(releaseMaterialization) releaseMaterialization()
-        const drainStart=performance.now(); await (persistence.idle ? persistence.idle() : persistence.close()); const drainMs=performance.now()-drainStart
+        const drainStart=performance.now(); await persistence.idle(); const drainMs=performance.now()-drainStart
         const elapsed=mode==='materialize-only'?performance.now()-started:(submissionsMs??0)+drainMs
         const result={mode,recordsSubmitted:mode==='materialize-only'?0:count,recordsMaterialized:records,
             appendRecordsPerSec:mode==='materialize-only'?undefined:count/(submissionsMs/1000),

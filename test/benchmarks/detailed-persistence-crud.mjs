@@ -109,8 +109,7 @@ async function closeForBenchmark(db) {
     if (typeof db?.trees?.close === 'function') {
         await db.trees.close()
         if (db.persistence?.idle) await db.persistence.idle()
-        else await db.persistence?.close?.()
-    } else await db?.close?.()
+    }
 }
 
 function makeReadRequest(scenario, scope, size, sequence) {

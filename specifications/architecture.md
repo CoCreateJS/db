@@ -127,13 +127,17 @@ Disk constructs this layout from the configured scope, organization, kind and
 resource UUID. DB passes no persistence paths or extensions. All built-in providers use the same relative persistence path. Other providers can
 choose their own representation while preserving logical reads and queue state.
 
-Closing finishes indexing/handoff, closes persistence and removes the telemetry listener. Cross-instance
+Closing Trees finishes indexing/handoff and removes the telemetry listener.
+`db.persistence.idle()` observes natural completion of queued persistence work
+without closing persistence or preventing subsequent operations. Cross-instance
 placement, replication, migration and durability coordination remain external work. The configuration layout has no legacy
 migration reader.
 
 ## Integration boundary
 
-Persistence exposes `execute(request)` and `close()`; a disabled port completes calls without storage. Persistence owns log and materialization lifecycles. Shared browser/Node engines do not import
+Persistence exposes `execute(request)` and `idle()`; `idle()` observes natural
+queue completion without closing the resource. A disabled port completes calls
+without storage. Persistence owns log and materialization lifecycles. Shared browser/Node engines do not import
 Node cluster; the existing Server capability supplies transport.
 
 CRUD, Socket, IPC and Mesh own authorization, transport, recipient awareness and

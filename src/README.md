@@ -24,9 +24,10 @@ DB and Tree send serialized resource operations through
 the request, then owns its operation logs and filesystem lifecycle. DB does not
 inspect persistence queues or wait for materialization before releasing memory.
 The normal CRUD response acknowledges the in-memory mutation; it does not promise
-crash durability. Shutdown closes the persistence resource first to stop and
-drain awareness notifications, then closes resident Trees to drain final
-indexing handoffs. Persistence remains able to accept those final writes.
+crash durability. During shutdown, close resident Trees to drain indexing
+handoffs, then await `db.persistence.idle()` to observe natural completion of
+persistence and Awareness work. `idle()` does not close persistence or prevent
+subsequent operations.
 
 The Node persistence engine keeps per-primary incoming and processing oplogs for
 each worker. It reads pending log resources before local files and can ask Send
