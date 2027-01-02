@@ -18,7 +18,9 @@ function rejectValidation(errors) {
 }
 
 async function validate(object, definitions, context) {
-    rejectValidation(await validateIndexes(object, definitions, context))
+    const errors = await validateIndexes(object, definitions, context)
+    rejectValidation(errors)
+    return errors.affectedUniqueIndex
 }
 
 async function readObject(leaf, filter, payload) {
@@ -51,12 +53,14 @@ async function update(object, input, global = {}, origin, definitions, context) 
     const { uuid, $update, ...fields } = input
     const patch = { ...fields, ...global, ...$update }
     let generated
+    let affectedUniqueIndex = false
     const result = await applyUpdate(object, patch, {
         apply: async (object, patch, reconciliation) => {
             if (definitions) {
                 const candidate = structuredClone(object)
                 if (createUpdate(candidate, structuredClone(patch)) === false) throw new Error('Invalid update')
-                await validate(candidate, definitions, { ...context, candidateTimestamp: reconciliation?.timestamp })
+                affectedUniqueIndex ||= await validate(candidate, definitions,
+                    { ...context, candidateTimestamp: reconciliation?.timestamp })
             }
             const previous = object.updated
             const result = await updateLeaf(object, patch, origin, reconciliation, context?.binaryChanged)
@@ -69,6 +73,7 @@ async function update(object, input, global = {}, origin, definitions, context) 
         if (generated) Object.assign(result.mutation, { updated: { ...generated } })
         result.mutation.uuid = object.uuid
     }
+    result.affectedUniqueIndex = affectedUniqueIndex
     return result
 }
 

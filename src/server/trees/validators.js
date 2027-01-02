@@ -1,4 +1,5 @@
 import { containsBinaryReference, isBinaryPath } from './binary.js'
+import { get, indexValue, sameIndexValue } from './tree/leaves.js'
 
 const types = new Set(['number', 'string', 'boolean', 'array', 'object', 'null'])
 
@@ -16,6 +17,7 @@ export default async function validateIndexes(object, definitions, context) {
     const errors = []
     const conflicts = []
     const unique = Object.create(null)
+    let affectedUniqueIndex = false
     for (const [key, options] of Object.entries(definitions)) {
         let value = object
         for (const part of key.split('.')) {
@@ -27,7 +29,13 @@ export default async function validateIndexes(object, definitions, context) {
                 else if (option && isBinaryPath(key)) errors.push(`Unique index cannot target internal binary reference paths: ${key}`)
                 else if (option && value !== undefined && containsBinaryReference(value))
                     errors.push(`Unique index cannot validate persistent binary references: ${key}`)
-                else if (option && value !== undefined) unique[key] = value
+                else if (option) {
+                    const previous = context?.previous === undefined ? undefined : get(context.previous, key)
+                    const unchanged = context?.previous !== undefined &&
+                        sameIndexValue(indexValue(previous), indexValue(value))
+                    if (!unchanged && (value !== undefined || previous !== undefined)) affectedUniqueIndex = true
+                    if (value !== undefined && !unchanged) unique[key] = value
+                }
                 continue
             }
             const handler = handlers[name]
@@ -57,5 +65,6 @@ export default async function validateIndexes(object, definitions, context) {
         }
     }
     if (conflicts.length) Object.defineProperty(errors, 'validationConflicts', { value: conflicts })
+    Object.defineProperty(errors, 'affectedUniqueIndex', { value: affectedUniqueIndex })
     return errors
 }

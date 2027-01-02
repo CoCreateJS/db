@@ -7,6 +7,7 @@ import DB from '../src/server/index.js'
 import { Tree } from '../src/server/trees/tree/index.js'
 import { mutationOutcomes, treeContexts } from '../src/server/trees/tree/context.js'
 import { compareMutationPrecedence } from '../src/server/trees/uniqueness.js'
+import validateIndexes from '../src/server/trees/validators.js'
 
 const scope = { storage: 'test', database: 'app', array: 'items' }
 
@@ -268,4 +269,41 @@ test('incoming conflict inspection retains every matching UUID and available pen
         tree.execute = original
         await tree.close()
     }
+})
+
+test('unique validation reuses index value equality and skips unchanged nested values', async () => {
+    let reads = 0
+    const definitions = { 'profile.email': { unique: true } }
+    const isUnique = async unique => {
+        reads++
+        assert.deepEqual(Object.keys(unique), ['profile.email'])
+        return { 'profile.email': true }
+    }
+    const created = await validateIndexes({ profile: { email: 'one@example.test' } }, definitions, { isUnique })
+    assert.deepEqual(created, [])
+    assert.equal(created.affectedUniqueIndex, true)
+    assert.equal(reads, 1)
+
+    const unchanged = await validateIndexes({ profile: { email: 'one@example.test', name: 'Updated' } }, definitions,
+        { previous: { profile: { email: 'one@example.test', name: 'Before' } }, isUnique })
+    assert.deepEqual(unchanged, [])
+    assert.equal(unchanged.affectedUniqueIndex, false)
+    assert.equal(reads, 1)
+
+    const changed = await validateIndexes({ profile: { email: 'two@example.test' } }, definitions,
+        { previous: { profile: { email: 'one@example.test' } }, isUnique })
+    assert.deepEqual(changed, [])
+    assert.equal(changed.affectedUniqueIndex, true)
+    assert.equal(reads, 2)
+
+    const removed = await validateIndexes({ profile: {} }, definitions,
+        { previous: { profile: { email: 'two@example.test' } }, isUnique })
+    assert.deepEqual(removed, [])
+    assert.equal(removed.affectedUniqueIndex, true)
+    assert.equal(reads, 2, 'removal changes the index without requiring a uniqueness read')
+
+    const absent = await validateIndexes({ profile: {} }, definitions, { isUnique })
+    assert.deepEqual(absent, [])
+    assert.equal(absent.affectedUniqueIndex, false)
+    assert.equal(reads, 2)
 })

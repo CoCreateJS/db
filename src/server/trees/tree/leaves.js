@@ -28,7 +28,7 @@ function pruneUndefined(object){
     }
 }
 const emptyArray = Object.freeze([]), emptyObject = Object.freeze({})
-const indexValue = value => value && typeof value === 'object'
+export const indexValue = value => value && typeof value === 'object'
     ? Object.keys(value).length ? structuredClone(value) : Array.isArray(value) ? emptyArray : emptyObject
     : value
 
@@ -146,7 +146,7 @@ function scalarUpdateTargets(object,patch){
     targets.sort((a,b)=>a.length-b.length)
     return [...new Set(targets.filter((path,index)=>!targets.slice(0,index).some(parent=>path.startsWith(parent+'.')||path.startsWith(parent+'['))))]
 }
-const sameIndexValue = (a,b) => Object.is(a,b) ||
+export const sameIndexValue = (a,b) => Object.is(a,b) ||
     (a !== null && b !== null && typeof a === 'object' && typeof b === 'object' &&
         JSON.stringify(a) === JSON.stringify(b))
 function sameValues(before, after) {
