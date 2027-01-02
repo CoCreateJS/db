@@ -146,6 +146,54 @@ test('persistence exposes a replaceable storage executor that receives native re
     assert.deepEqual(received[1], pageRequest)
 })
 
+test('storage execution preserves organization isolation and local and Awareness precedence', async t => {
+    const directory = await mkdtemp(join(tmpdir(), 'cocreate-persistence-precedence-'))
+    const peerReads = []
+    const server = {
+        id: 'local',
+        async send(request) {
+            peerReads.push(request)
+            return { success: true, data: 'awareness-value' }
+        }
+    }
+    server.send.getAwareness = async payload => payload.object === 'awareness-resource' ? [{ serverId: 'peer' }] : []
+    const persistence = await init({ directory, server, awarenessExecute: async () => ({ success: true }), onError: error => { throw error } })
+    t.after(async () => { await persistence.idle(); await rm(directory, { recursive: true, force: true }) })
+    const received = []
+    persistence.storage.execute = async request => {
+        received.push(request)
+        return 'external-' + request.organizationId
+    }
+    const request = { ...leaf('read'), uuid: 'org-owned-resource' }
+    assert.equal(await persistence.execute({ ...request, organizationId: 'org-a' }), 'external-org-a')
+    assert.equal(await persistence.execute({ ...request, organizationId: 'org-b' }), 'external-org-b')
+    assert.deepEqual(received.slice(0, 2).map(value => value.organizationId), ['org-a', 'org-b'])
+
+    const local = { ...leaf('write', 'local-value'), uuid: 'local-resource' }
+    await persistence.execute(local)
+    await persistence.idle()
+    received.length = 0
+    assert.equal(await persistence.execute({ ...local, operation: 'read' }), 'local-value')
+    assert.deepEqual(received, [], 'a local hit does not call external storage')
+
+    const aware = { ...leaf('read'), uuid: 'awareness-resource' }
+    assert.equal(await persistence.execute(aware), 'awareness-value')
+    assert.equal(peerReads.length, 1)
+    assert.equal(received.length, 0, 'an Awareness hit does not call external storage')
+})
+
+test('storage execution failure keeps existing deferred handoff reporting', async t => {
+    const directory = await mkdtemp(join(tmpdir(), 'cocreate-storage-failure-'))
+    const errors = []
+    const persistence = await init({ directory, onError: error => errors.push(error) })
+    t.after(async () => { await persistence.idle().catch(() => {}); await rm(directory, { recursive: true, force: true }) })
+    persistence.storage.execute = async () => { throw new Error('storage function failed') }
+    await persistence.execute(leaf('write', 'local-success'))
+    await assert.rejects(persistence.idle(), /storage function failed/)
+    assert.equal(errors.length, 1)
+    assert.match(errors[0].message, /storage function failed/)
+})
+
 test('assigned storage executor receives one materialized local write handoff', async t => {
     const { persistence } = await fixture(t)
     const received = []
