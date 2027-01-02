@@ -5,6 +5,7 @@ import { Leaves, updateLeaf } from './leaves.js'
 import { BranchStorage, isStructuralId } from './branches.js'
 import { createManager, attachDirectory } from '../manager.js'
 import { emptyPersistence } from '../../persistence/index.js'
+import { compareMutationPrecedence, isLocalMutationOrigin, mutationTimestamp } from '../uniqueness.js'
 
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 /**
@@ -189,15 +190,39 @@ export class Tree {
 
     async isUnique(unique, exclude, request = {}, context = {}) {
         const result = Object.create(null)
+        const conflicts = []
         const { storage, database, array } = request
         for (const [key, value] of Object.entries(unique)) {
             const query = { $and: [{ [key]: { $eq: value } }, ...(exclude === undefined ? [] : [{ uuid: { $ne: exclude } }])] }
-            const filter = { query, key: { [key]: 1 }, limit: 1 }
+            const filter = context.incoming
+                ? { query, limit: 0 }
+                : { query, key: { [key]: 1 }, limit: 1 }
             const read = () => this.execute({ execute: 'object.read', storage, database, array, filter })
             const response = context.incoming && typeof context.runLocalOnly === 'function'
                 ? await context.runLocalOnly(read) : await read()
-            result[key] = response.success === true && Array.isArray(response.object) ? !response.object.length : null
+            if (response.success !== true || !Array.isArray(response.object)) {
+                result[key] = null
+                continue
+            }
+            result[key] = !response.object.length
+            if (context.incoming && response.object.length) {
+                const incomingObject = context.operation === 'update'
+                    ? { updated: { on: context.candidateTimestamp } } : context.candidate
+                const incoming = { object: incomingObject, origin: context.origin, participantKnown: false }
+                for (const object of response.object) {
+                    const pending = typeof context.pendingOrigin === 'function' && object?.uuid
+                        ? context.pendingOrigin(object.uuid) : undefined
+                    const existing = { object, origin: pending,
+                        participantKnown: isLocalMutationOrigin(pending, context.participant) }
+                    conflicts.push({ key, uuid: object?.uuid, value,
+                        timestamp: mutationTimestamp(object),
+                        origin: pending,
+                        participantKnown: existing.participantKnown,
+                        precedence: compareMutationPrecedence(incoming, existing) })
+                }
+            }
         }
+        if (conflicts.length) Object.defineProperty(result, 'conflicts', { value: conflicts })
         return result
     }
 

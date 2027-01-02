@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import DB from '../src/server/index.js'
 import { Tree } from '../src/server/trees/tree/index.js'
-import { treeContexts } from '../src/server/trees/tree/context.js'
+import { mutationOutcomes, treeContexts } from '../src/server/trees/tree/context.js'
+import { compareMutationPrecedence } from '../src/server/trees/uniqueness.js'
 
 const scope = { storage: 'test', database: 'app', array: 'items' }
 
@@ -83,7 +84,8 @@ test('unique validation receives the existing per-UUID pending-origin accessor',
 test('incoming unique validation reads local filesystem resources without Awareness retrieval', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'cocreate-unique-local-only-'))
     let awarenessLookups = 0
-    const send = async () => ({ success: true })
+    const sent = []
+    const send = async request => { sent.push(request); return { success: true } }
     send.getAwareness = async () => { awarenessLookups++; return [] }
     const server = { id: 'unique-local-server', workerId: 2, organizationId: 'unique-local-org', send }
     const storageScope = { organizationId: server.organizationId, storage: 'test', database: 'app', array: 'contacts' }
@@ -101,23 +103,169 @@ test('incoming unique validation reads local filesystem resources without Awaren
         await db.trees.close()
         db = await DB.init(server, options)
         awarenessLookups = 0
+        sent.length = 0
 
         const incoming = await db.execute({ ...storageScope, execute: 'db.object.create',
             serverId: 'forwarding-peer', workerId: 9,
-            object: { uuid: 'unique-local-incoming', email: 'same@example.test' } }, { send: false })
+            object: { uuid: 'unique-local-incoming', email: 'same@example.test' } })
 
         assert.equal(incoming.success, false)
         assert.match(incoming.error.join('; '), /email must be unique/)
         assert.equal(awarenessLookups, 0, 'incoming uniqueness validation must not query Awareness')
+        assert.deepEqual(sent, [], 'a rejected conflict must not propagate a mutation')
+        assert.deepEqual([...mutationOutcomes.get(incoming)], [])
+        assert.equal(mutationOutcomes.get(incoming).validationConflicts[0].uuid, 'unique-local-existing')
         const stored = await db.execute({ ...storageScope, execute: 'db.object.read',
             object: { uuid: 'unique-local-existing' } }, { send: false })
         assert.equal(stored.success, true, stored.error?.join('; '))
         assert.equal(stored.object[0].email, 'same@example.test')
+        const rejected = await db.execute({ ...storageScope, execute: 'db.object.read',
+            object: { uuid: 'unique-local-incoming' } }, { send: false })
+        assert.equal(rejected.success, true, rejected.error?.join('; '))
+        assert.deepEqual(rejected.object, [])
     } finally {
         if (db) {
             await db.trees.close()
             await db.persistence?.idle()
         }
         await rm(directory, { recursive: true, force: true })
+    }
+})
+
+test('incoming conflicts reject before mutation and retain internal precedence diagnostics', async () => {
+    const tree = await createTree()
+    try {
+        const existing = await tree.execute({ ...scope, execute: 'object.create',
+            object: { uuid: 'conflict-existing', slug: 'occupied', created: { on: 200 } } })
+        assert.equal(existing.success, true, existing.error?.join('; '))
+        await treeContexts.get(tree).awaitIndex(await tree.leaves.get('conflict-existing'))
+
+        const incoming = await tree.execute({ ...scope, execute: 'object.create', serverId: 'peer-server', workerId: 8,
+            object: { uuid: 'conflict-incoming', slug: 'occupied', created: { on: 100 } } }, undefined, undefined, undefined,
+        { participant: { serverId: 'local-server', workerId: 3 }, runLocalOnly: callback => callback() })
+
+        assert.equal(incoming.success, false)
+        assert.match(incoming.error.join('; '), /slug must be unique/)
+        assert.equal(await tree.leaves.get('conflict-incoming'), undefined)
+        assert.equal((await tree.leaves.get('conflict-existing')).slug, 'occupied')
+        const outcomes = mutationOutcomes.get(incoming)
+        assert.deepEqual([...outcomes], [])
+        assert.deepEqual(outcomes.validationConflicts.map(({ uuid, timestamp, precedence }) => ({ uuid, timestamp, precedence })), [
+            { uuid: 'conflict-existing', timestamp: 200,
+                precedence: { status: 'determined', winner: 'incoming', by: 'timestamp' } }
+        ])
+    } finally { await tree.close() }
+})
+
+test('incoming update excludes its own UUID from the local unique read', async () => {
+    const tree = await createTree()
+    try {
+        const created = await tree.execute({ ...scope, execute: 'object.create',
+            object: { uuid: 'conflict-self', slug: 'self-value' } })
+        assert.equal(created.success, true, created.error?.join('; '))
+        await treeContexts.get(tree).awaitIndex(await tree.leaves.get('conflict-self'))
+        const updated = await tree.execute({ ...scope, execute: 'object.update', serverId: 'peer-server', workerId: 8,
+            object: { uuid: 'conflict-self', slug: 'self-value' } }, undefined, undefined, undefined,
+        { participant: { serverId: 'local-server', workerId: 3 }, runLocalOnly: callback => callback() })
+        assert.equal(updated.success, true, updated.error?.join('; '))
+        assert.deepEqual(mutationOutcomes.get(updated).validationConflicts, undefined)
+    } finally { await tree.close() }
+})
+
+test('incoming update conflicts use the incoming updated timestamp and do not mutate the target', async () => {
+    const tree = await createTree()
+    try {
+        for (const object of [
+            { uuid: 'update-conflict-owner', slug: 'occupied', created: { on: 200 } },
+            { uuid: 'update-conflict-target', slug: 'available', created: { on: 10 } }
+        ]) {
+            const created = await tree.execute({ ...scope, execute: 'object.create', object })
+            assert.equal(created.success, true, created.error?.join('; '))
+            await treeContexts.get(tree).awaitIndex(await tree.leaves.get(object.uuid))
+        }
+        const response = await tree.execute({ ...scope, execute: 'object.update', serverId: 'peer-server', workerId: 8,
+            object: { uuid: 'update-conflict-target', slug: 'occupied', updated: { on: 100 } } }, undefined, undefined, undefined,
+        { participant: { serverId: 'local-server', workerId: 3 }, runLocalOnly: callback => callback() })
+        assert.equal(response.success, false)
+        assert.equal((await tree.leaves.get('update-conflict-target')).slug, 'available')
+        const conflicts = mutationOutcomes.get(response).validationConflicts
+        assert.deepEqual(conflicts.map(({ uuid, timestamp, precedence }) => ({ uuid, timestamp, precedence })), [
+            { uuid: 'update-conflict-owner', timestamp: 200,
+                precedence: { status: 'determined', winner: 'incoming', by: 'timestamp' } }
+        ])
+    } finally { await tree.close() }
+})
+
+test('incoming upsert creation rejects a local unique conflict without an outcome', async () => {
+    const tree = await createTree()
+    try {
+        const existing = await tree.execute({ ...scope, execute: 'object.create',
+            object: { uuid: 'upsert-conflict-owner', slug: 'occupied' } })
+        assert.equal(existing.success, true, existing.error?.join('; '))
+        await treeContexts.get(tree).awaitIndex(await tree.leaves.get('upsert-conflict-owner'))
+        const response = await tree.execute({ ...scope, execute: 'object.update', upsert: true,
+            serverId: 'peer-server', workerId: 8,
+            object: { uuid: 'upsert-conflict-incoming', slug: 'occupied', created: { on: 1 } } }, undefined, undefined, undefined,
+        { participant: { serverId: 'local-server', workerId: 3 }, runLocalOnly: callback => callback() })
+        assert.equal(response.success, false)
+        assert.equal(await tree.leaves.get('upsert-conflict-incoming'), undefined)
+        assert.deepEqual([...mutationOutcomes.get(response)], [])
+        assert.equal(mutationOutcomes.get(response).validationConflicts[0].uuid, 'upsert-conflict-owner')
+    } finally { await tree.close() }
+})
+
+test('precedence compares timestamp, server UUID7, then numerical worker ID conservatively', () => {
+    const participant = (serverId, workerId) => ({ object: { created: { on: 5 } }, origin: { serverId, workerId }, participantKnown: true })
+    const a = '018f0000-0000-7000-8000-000000000001'
+    const b = '018f0000-0000-7000-8000-000000000002'
+    assert.deepEqual(compareMutationPrecedence(
+        { object: { created: { on: 1 } } }, { object: { created: { on: 2 } } }),
+    { status: 'determined', winner: 'incoming', by: 'timestamp' })
+    assert.deepEqual(compareMutationPrecedence(participant(a, 8), participant(b, 1)),
+        { status: 'determined', winner: 'incoming', by: 'serverId' })
+    assert.deepEqual(compareMutationPrecedence(participant(a, 2), participant(a, 10)),
+        { status: 'determined', winner: 'incoming', by: 'workerId' })
+    assert.deepEqual(compareMutationPrecedence(
+        { object: { created: { on: 5 } }, origin: { serverId: a, workerId: 1 }, participantKnown: false },
+        participant(b, 2)), { status: 'undetermined', reason: 'origin-participant-unverified' })
+    assert.deepEqual(compareMutationPrecedence(participant('not-a-uuid7', 1), participant(b, 2)),
+        { status: 'undetermined', reason: 'server-uuid7-unavailable' })
+    assert.deepEqual(compareMutationPrecedence(participant(a, undefined), participant(a, 2)),
+        { status: 'undetermined', reason: 'worker-id-unavailable' })
+    assert.deepEqual(compareMutationPrecedence(
+        { object: { created: { on: 'invalid' } } }, { object: { created: { on: 5 } } }),
+    { status: 'undetermined', reason: 'timestamp-unavailable' })
+})
+
+test('incoming conflict inspection retains every matching UUID and available pending origin', async () => {
+    const tree = await createTree()
+    const original = tree.execute
+    const pending = { serverId: 'local-server', workerId: 3, by: 'local-client' }
+    try {
+        tree.execute = async request => {
+            assert.equal(request.filter.limit, 0)
+            assert.equal(request.filter.key, undefined)
+            return { success: true, object: [
+                { uuid: 'conflict-one', slug: 'shared', created: { on: 9 } },
+                { uuid: 'conflict-two', slug: 'shared', created: { on: 8 } }
+            ] }
+        }
+        const result = await tree.isUnique({ slug: 'shared' }, undefined, scope, {
+            incoming: true, origin: { serverId: 'peer-server', workerId: 8 },
+            participant: { serverId: 'local-server', workerId: 3 },
+            candidate: { uuid: 'candidate', slug: 'shared', created: { on: 7 } },
+            pendingOrigin: uuid => uuid === 'conflict-one' ? pending : undefined,
+            runLocalOnly: callback => callback()
+        })
+        assert.equal(result.slug, false)
+        assert.deepEqual(result.conflicts.map(conflict => conflict.uuid), ['conflict-one', 'conflict-two'])
+        assert.equal(result.conflicts[0].origin, pending)
+        assert.deepEqual(result.conflicts.map(conflict => conflict.precedence), [
+            { status: 'determined', winner: 'incoming', by: 'timestamp' },
+            { status: 'determined', winner: 'incoming', by: 'timestamp' }
+        ])
+    } finally {
+        tree.execute = original
+        await tree.close()
     }
 })

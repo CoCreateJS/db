@@ -13,6 +13,7 @@ function rejectValidation(errors) {
     if (!errors.length) return
     const error = new Error(errors.join(', '))
     error.validationErrors = errors
+    if (errors.validationConflicts) error.validationConflicts = errors.validationConflicts
     throw error
 }
 
@@ -55,7 +56,7 @@ async function update(object, input, global = {}, origin, definitions, context) 
             if (definitions) {
                 const candidate = structuredClone(object)
                 if (createUpdate(candidate, structuredClone(patch)) === false) throw new Error('Invalid update')
-                await validate(candidate, definitions, context)
+                await validate(candidate, definitions, { ...context, candidateTimestamp: reconciliation?.timestamp })
             }
             const previous = object.updated
             const result = await updateLeaf(object, patch, origin, reconciliation, context?.binaryChanged)
@@ -150,7 +151,11 @@ export default async function execute(request = {}, payload = request, readOrigi
             count: pagination.count
         }
         response.success = success
-        if (error) response.error = error.validationErrors ?? [error.message]
+        if (error) {
+            response.error = error.validationErrors ?? [error.message]
+            if (error.validationConflicts)
+                Object.defineProperty(outcomes, 'validationConflicts', { value: error.validationConflicts })
+        }
         mutationOutcomes.set(response, outcomes)
         return response
     }
@@ -226,10 +231,15 @@ export default async function execute(request = {}, payload = request, readOrigi
             }
             if (definitions) {
                 const errors = []
-                for (const value of values)
-                    errors.push(...await validateIndexes(value, definitions, { tree: this, isUnique: tree.isUnique,
+                const conflicts = []
+                for (const value of values) {
+                    const validationErrors = await validateIndexes(value, definitions, { tree: this, isUnique: tree.isUnique,
                         request, operation, origin, incoming, participant, pendingOrigin: tree.pendingOrigin,
-                        runLocalOnly: executionContext?.runLocalOnly }))
+                        runLocalOnly: executionContext?.runLocalOnly })
+                    errors.push(...validationErrors)
+                    conflicts.push(...(validationErrors.validationConflicts ?? []))
+                }
+                if (conflicts.length) Object.defineProperty(errors, 'validationConflicts', { value: conflicts })
                 rejectValidation(errors)
             }
             const leaves = await tree.createLeaves(seed, values, origin, incomingBinaries, supplied)

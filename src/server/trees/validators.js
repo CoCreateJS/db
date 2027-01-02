@@ -14,6 +14,7 @@ const handlers = Object.assign(Object.create(null), { type })
 
 export default async function validateIndexes(object, definitions, context) {
     const errors = []
+    const conflicts = []
     const unique = Object.create(null)
     for (const [key, options] of Object.entries(definitions)) {
         let value = object
@@ -43,13 +44,18 @@ export default async function validateIndexes(object, definitions, context) {
         else {
             const result = await context.isUnique(unique, context.previous?.uuid, context.request, {
                 origin: context.origin, incoming: context.incoming, participant: context.participant,
-                candidate: object, pendingOrigin: context.pendingOrigin, runLocalOnly: context.runLocalOnly
+                candidate: object, operation: context.operation, candidateTimestamp: context.candidateTimestamp,
+                pendingOrigin: context.pendingOrigin, runLocalOnly: context.runLocalOnly
             })
             for (const key of Object.keys(unique)) {
-                if (result?.[key] === false) errors.push(`${key} must be unique`)
+                if (result?.[key] === false) {
+                    errors.push(`${key} must be unique`)
+                    conflicts.push(...(result.conflicts ?? []).filter(conflict => conflict.key === key))
+                }
                 else if (result?.[key] !== true) errors.push(`Unable to confirm uniqueness for ${key}`)
             }
         }
     }
+    if (conflicts.length) Object.defineProperty(errors, 'validationConflicts', { value: conflicts })
     return errors
 }
