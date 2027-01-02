@@ -262,7 +262,14 @@ class DB {
             const platform = this.#platformOrganizationUuid
             const record = platform ? await this.#readPlatformOrganization({ uuid }) : undefined
             const tenant = uuid !== platform ? await this.#readOrganizationRecord(entry, { uuid }) : undefined
-            return { ...record, ...tenant, uuid, seeds: entry.organization.seeds, db: entry.organization.db,
+            const platformFields = { ...record }
+            const tenantFields = { ...tenant }
+            delete platformFields.persistence
+            delete platformFields.storage
+            delete tenantFields.persistence
+            delete tenantFields.storage
+            return { ...platformFields, ...tenantFields, uuid, seeds: entry.organization.seeds, db: entry.organization.db,
+                ...(typeof entry.organization.storage === 'string' ? { storage: entry.organization.storage } : {}),
                 ...(platform === uuid && !record?.host && this.#server.host ? { host: [this.#server.host] } : {}) }
         } })
     }
@@ -354,12 +361,12 @@ class DB {
             }
         })
         if (record) for (const [key, value] of Object.entries(record)) {
-            if (['seeds', 'persistence', 'organizationId', 'uuid'].includes(key) || key in organization) continue
+            if (['seeds', 'persistence', 'storage', 'organizationId', 'uuid'].includes(key) || key in organization) continue
             organization[key] = structuredClone(value)
         }
         if (platform && this.#server.host && organization.host === undefined)
             organization.host = [this.#server.host]
-        organization.persistence = Array.isArray(record?.persistence) ? structuredClone(record.persistence) : []
+        organization.storage = typeof record?.storage === 'string' ? record.storage : undefined
 
         if (record && JSON.stringify(record.seeds) !== JSON.stringify(organization.seeds)) {
             const platformOrganization = await this.#getOrganization(this.#platformOrganizationUuid)

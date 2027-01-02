@@ -87,7 +87,8 @@ test('organization resolution returns fresh documents without discovering persis
     try {
         const created = await db.execute({
             organizationId: platformId, storage: 'production', database: 'app', array: 'organizations',
-            execute: 'object.create', object: { uuid: tenantId, seeds: seeds() }
+            execute: 'object.create', object: { uuid: tenantId, seeds: seeds(),
+                storage: 'org-storage-workflow', persistence: [{ name: 'legacy-destination' }] }
         })
         assert.equal(created.success, true, created.error?.join('; '))
         await waitForIndex(db)
@@ -95,7 +96,19 @@ test('organization resolution returns fresh documents without discovering persis
         const second = await db.organizations.get(tenantId)
         assert.notEqual(first, second)
         assert.equal(first.uuid, tenantId)
+        assert.equal(first.storage, 'org-storage-workflow')
         assert.equal('persistence' in first, false)
+        await db.trees.close(tenantId)
+        const recreated = await db.organizations.get(tenantId)
+        assert.equal(recreated.storage, 'org-storage-workflow')
+        assert.equal('persistence' in recreated, false)
+        const stored = await db.execute({
+            organizationId: platformId, storage: 'production', database: 'app', array: 'organizations',
+            execute: 'object.read', object: { uuid: tenantId }
+        })
+        assert.equal(stored.object[0].storage, 'org-storage-workflow')
+        assert.deepEqual(stored.object[0].persistence, [{ name: 'legacy-destination' }],
+            'legacy fields remain in stored records and need explicit migration')
         assert.equal(persistence.events.some(event => event.includes('apis')), false)
     } finally { await db.trees.close(); await persistence.idle() }
 })

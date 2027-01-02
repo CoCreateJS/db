@@ -423,7 +423,7 @@ export class Trees {
                 return guard ? guard(operation) : operation()
             }
         })
-        return { uuid: entry.uuid, persistence: [], db, get seeds() { return seedsApi.get() } }
+        return { uuid: entry.uuid, storage: undefined, db, get seeds() { return seedsApi.get() } }
     }
 
     #save(entry, origin) {

@@ -203,9 +203,15 @@ Trees. The persistence resource continues accepting those final writes.
 const organization = await db.organizations.get(context.organizationId)
 organization.uuid                // tenant identity
 organization.seeds               // resolved Seed entry map
+organization.storage             // optional storage workflow name retained by DB
 organization.db.seeds.get()       // Seed configuration API
 await organization.db.execute(payload) // organization-scoped payload dispatch
 ```
+
+DB retains an organization record's string `storage` value but does not interpret
+or execute it. Existing organization records that use the former `persistence`
+field are not rewritten automatically; migrate those records to `storage`
+before relying on the new property.
 
 ```js
 import DB from '@cocreate/db'
