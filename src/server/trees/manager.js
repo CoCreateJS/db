@@ -90,6 +90,9 @@ export async function createManager({ db, owner, branch = db.config.branch, root
             entries.push({ resolve, reject })
         })
     }
+    function pendingOrigin(uuid) {
+        return pendingChanges[uuid]?.origin ?? inFlight[uuid]?.origin
+    }
     let scheduled, indexError
     let indexWork = Promise.resolve()
     let configurationDirty = false
@@ -538,7 +541,7 @@ export async function createManager({ db, owner, branch = db.config.branch, root
         }
         return leaves
     }
-    return { create, createMany, acceptBinaries, getLeaf, hasLeaf, awaitIndex,
+    return { create, createMany, acceptBinaries, getLeaf, hasLeaf, awaitIndex, pendingOrigin,
         *residentLeaves(seed) {
             if (structural(seed)) for (const leaf of Map.prototype.values.call(db.leaves))
                 if (leaf._tree === seed && !deleted.has(leaf.uuid)) yield leaf

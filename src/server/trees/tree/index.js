@@ -112,6 +112,7 @@ export class Tree {
             hasSeed: this.#manager.hasSeed,
             get planner() { return tree.planner },
             get pendingIndexCount() { return tree.#manager.pendingIndex.size },
+            pendingOrigin: uuid => tree.#manager.pendingOrigin(uuid),
             getPrimaryBranch: this.#getPrimaryBranch.bind(this),
             range: this.#range.bind(this),
             rangeLeaves: this.#rangeLeaves.bind(this),
@@ -186,7 +187,7 @@ export class Tree {
         return attachDirectory(index)
     }
 
-    async isUnique(unique, exclude, request = {}) {
+    async isUnique(unique, exclude, request = {}, context = {}) {
         const result = Object.create(null)
         const { storage, database, array } = request
         for (const [key, value] of Object.entries(unique)) {

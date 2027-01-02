@@ -357,7 +357,9 @@ export class Trees {
             switch (operation) {
                 case 'execute': {
                     tree.indexDefinitions = indexDefinitions
-                    return await tree.execute(request, evaluationPayload, readOrigins, primary)
+                    return await tree.execute(request, evaluationPayload, readOrigins, primary, {
+                        participant: this.options.participant
+                    })
                 }
                 case 'retrieve': {
                     const activity = context.operation()

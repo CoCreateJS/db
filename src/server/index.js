@@ -242,6 +242,7 @@ class DB {
         const runtime = this
         this.trees = new Trees({ config: () => this.config, get persistence() { return runtime.persistence },
             planner: plan, execute: options.execute, diskFirst: mode === 'disk-first',
+            participant: { serverId: server.id, workerId: server.workerId },
             emitIndexed: typeof server.emit === 'function' ? payload => server.emit('indexed', payload) : undefined,
             onHarvest: result => {
                 this.memory.harvestCycles++
