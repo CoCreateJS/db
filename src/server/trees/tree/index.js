@@ -193,7 +193,9 @@ export class Tree {
         for (const [key, value] of Object.entries(unique)) {
             const query = { $and: [{ [key]: { $eq: value } }, ...(exclude === undefined ? [] : [{ uuid: { $ne: exclude } }])] }
             const filter = { query, key: { [key]: 1 }, limit: 1 }
-            const response = await this.execute({ execute: 'object.read', storage, database, array, filter })
+            const read = () => this.execute({ execute: 'object.read', storage, database, array, filter })
+            const response = context.incoming && typeof context.runLocalOnly === 'function'
+                ? await context.runLocalOnly(read) : await read()
             result[key] = response.success === true && Array.isArray(response.object) ? !response.object.length : null
         }
         return result

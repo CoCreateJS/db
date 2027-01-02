@@ -101,6 +101,9 @@ function validatePolicies(config) {
 
 /** Compose a local Tree engine with one replaceable persistence resource. */
 async function createRuntime(server = {}, options = {}) {
+    const { AsyncLocalStorage } = isNode ? await import('node:async_hooks') : {}
+    const localReadContext = AsyncLocalStorage ? new AsyncLocalStorage() : undefined
+    const runLocalOnly = callback => localReadContext ? localReadContext.run(true, callback) : callback()
     const memoryBaseline = options.memoryBaselineBytes === undefined ? await readAvailableMemory() :
         { total: undefined, available: options.memoryBaselineBytes }
     const config = options.config
@@ -145,6 +148,7 @@ async function createRuntime(server = {}, options = {}) {
                 } catch {}
             },
             server,
+            isLocalOnly: () => localReadContext?.getStore() === true,
             awarenessExecute: async request => db
                 ? db.execute(request)
                 : { success: false, error: ['DB is initializing'] }
@@ -159,7 +163,7 @@ async function createRuntime(server = {}, options = {}) {
         if (mode === 'disk-cache') {
             await persistence.execute({ operation: 'clear', kind: 'directory' })
         }
-        db = new DB({ ...options, config, server, mode, persistence, memoryBaseline, path })
+        db = new DB({ ...options, config, server, mode, persistence, memoryBaseline, path, runLocalOnly })
         return db
     } catch (error) {
         try { await persistence?.idle?.() } catch {}
@@ -243,6 +247,7 @@ class DB {
         this.trees = new Trees({ config: () => this.config, get persistence() { return runtime.persistence },
             planner: plan, execute: options.execute, diskFirst: mode === 'disk-first',
             participant: { serverId: server.id, workerId: server.workerId },
+            runLocalOnly: options.runLocalOnly,
             emitIndexed: typeof server.emit === 'function' ? payload => server.emit('indexed', payload) : undefined,
             onHarvest: result => {
                 this.memory.harvestCycles++

@@ -228,7 +228,8 @@ export default async function execute(request = {}, payload = request, readOrigi
                 const errors = []
                 for (const value of values)
                     errors.push(...await validateIndexes(value, definitions, { tree: this, isUnique: tree.isUnique,
-                        request, operation, origin, incoming, participant, pendingOrigin: tree.pendingOrigin }))
+                        request, operation, origin, incoming, participant, pendingOrigin: tree.pendingOrigin,
+                        runLocalOnly: executionContext?.runLocalOnly }))
                 rejectValidation(errors)
             }
             const leaves = await tree.createLeaves(seed, values, origin, incomingBinaries, supplied)
@@ -361,7 +362,7 @@ export default async function execute(request = {}, payload = request, readOrigi
                     const updated = definitions
                         ? await validatedUpdate(leaf, leafInput, leafGlobal, origin, definitions, { tree: this,
                             isUnique: tree.isUnique, request, operation, previous: leaf, binaryChanged, incoming,
-                            participant, pendingOrigin: tree.pendingOrigin })
+                            participant, pendingOrigin: tree.pendingOrigin, runLocalOnly: executionContext?.runLocalOnly })
                         : await update(leaf, leafInput, leafGlobal, origin, undefined, { binaryChanged })
                     const changed = updated.mutation && (Object.hasOwn(updated.mutation, 'updated') ||
                         Object.hasOwn(updated.mutation, 'updated.on'))
@@ -450,7 +451,8 @@ export default async function execute(request = {}, payload = request, readOrigi
                     throw new Error('Invalid update')
                 if (uuid !== undefined) candidate.uuid = uuid
                 if (definitions) await validate(candidate, definitions, { tree: this, isUnique: tree.isUnique,
-                    request, operation: 'create', origin, incoming, participant, pendingOrigin: tree.pendingOrigin })
+                    request, operation: 'create', origin, incoming, participant, pendingOrigin: tree.pendingOrigin,
+                    runLocalOnly: executionContext?.runLocalOnly })
                 const binaries = incomingBinaries?.get(0)
                 const binaryInputs = [binaries, leafGlobalBinaries].filter(value => value?.binaries.length)
                 let candidateBinaries = false

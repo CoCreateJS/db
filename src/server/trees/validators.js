@@ -43,7 +43,7 @@ export default async function validateIndexes(object, definitions, context) {
         else {
             const result = await context.isUnique(unique, context.previous?.uuid, context.request, {
                 origin: context.origin, incoming: context.incoming, participant: context.participant,
-                candidate: object, pendingOrigin: context.pendingOrigin
+                candidate: object, pendingOrigin: context.pendingOrigin, runLocalOnly: context.runLocalOnly
             })
             for (const key of Object.keys(unique)) {
                 if (result?.[key] === false) errors.push(`${key} must be unique`)

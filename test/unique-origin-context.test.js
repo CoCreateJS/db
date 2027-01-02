@@ -1,5 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import DB from '../src/server/index.js'
 import { Tree } from '../src/server/trees/tree/index.js'
 import { treeContexts } from '../src/server/trees/tree/context.js'
 
@@ -73,5 +77,47 @@ test('unique validation receives the existing per-UUID pending-origin accessor',
     } finally {
         context.isUnique = original
         await tree.close()
+    }
+})
+
+test('incoming unique validation reads local filesystem resources without Awareness retrieval', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'cocreate-unique-local-only-'))
+    let awarenessLookups = 0
+    const send = async () => ({ success: true })
+    send.getAwareness = async () => { awarenessLookups++; return [] }
+    const server = { id: 'unique-local-server', workerId: 2, organizationId: 'unique-local-org', send }
+    const storageScope = { organizationId: server.organizationId, storage: 'test', database: 'app', array: 'contacts' }
+    const options = { prompt: false, config: { persistence: { path: directory } } }
+    let db
+    try {
+        db = await DB.init(server, options)
+        const array = await db.execute({ ...storageScope, execute: 'db.array.create',
+            array: { name: 'contacts', indexes: { email: { unique: true } } } }, { send: false })
+        assert.equal(array.success, true, array.error?.join('; '))
+        const created = await db.execute({ ...storageScope, execute: 'db.object.create',
+            object: { uuid: 'unique-local-existing', email: 'same@example.test' } }, { send: false })
+        assert.equal(created.success, true, created.error?.join('; '))
+        await db.persistence.idle()
+        await db.trees.close()
+        db = await DB.init(server, options)
+        awarenessLookups = 0
+
+        const incoming = await db.execute({ ...storageScope, execute: 'db.object.create',
+            serverId: 'forwarding-peer', workerId: 9,
+            object: { uuid: 'unique-local-incoming', email: 'same@example.test' } }, { send: false })
+
+        assert.equal(incoming.success, false)
+        assert.match(incoming.error.join('; '), /email must be unique/)
+        assert.equal(awarenessLookups, 0, 'incoming uniqueness validation must not query Awareness')
+        const stored = await db.execute({ ...storageScope, execute: 'db.object.read',
+            object: { uuid: 'unique-local-existing' } }, { send: false })
+        assert.equal(stored.success, true, stored.error?.join('; '))
+        assert.equal(stored.object[0].email, 'same@example.test')
+    } finally {
+        if (db) {
+            await db.trees.close()
+            await db.persistence?.idle()
+        }
+        await rm(directory, { recursive: true, force: true })
     }
 })

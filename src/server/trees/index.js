@@ -358,7 +358,8 @@ export class Trees {
                 case 'execute': {
                     tree.indexDefinitions = indexDefinitions
                     return await tree.execute(request, evaluationPayload, readOrigins, primary, {
-                        participant: this.options.participant
+                        participant: this.options.participant,
+                        runLocalOnly: this.options.runLocalOnly
                     })
                 }
                 case 'retrieve': {
