@@ -148,7 +148,7 @@ export async function init(options = {}) {
     }
     await disk.recover()
     await disk.idle()
-    return { execute, idle }
+    return { execute, idle, storage: storage.storage }
 }
 export const emptyPersistence = Object.freeze({
     execute(request) {

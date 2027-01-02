@@ -1,6 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import DB, { Tree } from '@cocreate/db'
 import * as api from '@cocreate/db'
 import { Tree as TreeSubpath } from '@cocreate/db/tree'
@@ -55,6 +58,46 @@ test('public persistence dispatch transfers binary bytes only at canonical resou
         assert.equal(list.success, false)
         assert.match(list.error?.[0] ?? '', /Unsupported persistence list kind/)
     } finally { await db.trees.close(); await db.persistence.idle() }
+})
+
+test('public DB persistence exposes a replaceable storage executor', async t => {
+    const directory = await mkdtemp(join(tmpdir(), 'cocreate-public-storage-'))
+    t.after(() => rm(directory, { recursive: true, force: true }))
+    const db = await DB.init({}, { prompt: false, config: { persistence: { path: directory } } })
+    const calls = []
+    try {
+        assert.equal(typeof db.persistence.storage.execute, 'undefined')
+        db.persistence.storage.execute = async request => {
+            calls.push(request)
+            return Uint8Array.from([6, 7, 8])
+        }
+        const response = await db.persistence.execute({
+            ...payload, operation: 'read',
+            kind: 'binary', uuid: 'public-storage', bytes: true, position: 2, length: 3,
+            seed: 'public-org/test/app/items/sprout.json',
+            seeds: { storage: 'test', database: 'app', array: 'items' } })
+        assert.deepEqual([...response], [6, 7, 8])
+        assert.equal(calls.length, 1)
+        assert.equal(calls[0].organizationId, payload.organizationId)
+        assert.equal(calls[0].position, 2)
+        assert.equal(calls[0].length, 3)
+
+        const replacement = Uint8Array.from([9, 10])
+        db.persistence.storage.execute = async request => {
+            calls.push(request)
+            return replacement
+        }
+        const second = await db.persistence.execute({
+            ...payload, operation: 'read',
+            kind: 'binary', uuid: 'public-storage-replaced', bytes: true,
+            seed: 'public-org/test/app/items/sprout.json',
+            seeds: { storage: 'test', database: 'app', array: 'items' } })
+        assert.equal(second, replacement)
+        assert.equal(calls.length, 2)
+    } finally {
+        await db.trees.close()
+        await db.persistence.idle()
+    }
 })
 
 test('public binary persistence dispatch forwards optional byte range fields', async () => {

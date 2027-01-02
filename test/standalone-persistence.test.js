@@ -111,9 +111,9 @@ test('fresh named Sprout identities resolve directly to their canonical file add
     assert.equal(uuid, 'sprout-org/test/app/items/sprout.json')
 })
 
-test('standalone persistence exposes only execute and idle and drains latest CRUD state', async t => {
+test('standalone persistence exposes execute, idle, and storage execution and drains latest CRUD state', async t => {
     const { persistence } = await fixture(t)
-    assert.deepEqual(Object.keys(persistence).sort(), ['execute', 'idle'])
+    assert.deepEqual(Object.keys(persistence).sort(), ['execute', 'idle', 'storage'])
     const writes = Array.from({ length: 12 }, (_, index) => persistence.execute(leaf('write', JSON.stringify({ index }))))
     await Promise.all(writes)
     assert.deepEqual(JSON.parse(await persistence.execute(leaf('read'))), { index: 11 })
@@ -121,6 +121,42 @@ test('standalone persistence exposes only execute and idle and drains latest CRU
     assert.equal(await persistence.execute(leaf('read')), undefined)
     await persistence.idle()
     assert.equal(await persistence.execute(leaf('has')), false)
+})
+
+test('persistence exposes a replaceable storage executor that receives native requests and returns native results', async t => {
+    const { persistence } = await fixture(t)
+    const received = []
+    const firstResult = Uint8Array.from([0, 7, 255, 9])
+    const first = async request => { received.push(request); return firstResult }
+    persistence.storage.execute = first
+    const request = { ...leaf('read'), kind: 'binary', uuid: 'external-first', bytes: true,
+        position: 3, length: 4, custom: { identity: 'retained' } }
+    const result = await persistence.execute(request)
+    assert.equal(result, firstResult)
+    assert.equal(received.length, 1)
+    assert.deepEqual(received[0], request)
+    assert.equal(received[0].custom, request.custom)
+
+    const secondResult = { items: ['next'], nextCursor: 'cursor-2' }
+    persistence.storage.execute = async value => { received.push(value); return secondResult }
+    const pageRequest = { operation: 'list', kind: 'leaf', organizationId: 'org', seed: 'tree',
+        seeds: request.seeds, uuid: 'page-1', cursor: 0, limit: 1 }
+    assert.equal(await persistence.execute(pageRequest), secondResult)
+    assert.equal(received.length, 2)
+    assert.deepEqual(received[1], pageRequest)
+})
+
+test('assigned storage executor receives one materialized local write handoff', async t => {
+    const { persistence } = await fixture(t)
+    const received = []
+    persistence.storage.execute = async request => { received.push(request); return { accepted: true } }
+    const request = { ...leaf('write', '{"object":{"uuid":"external-write"}}'), kind: 'leaf' }
+    await persistence.execute(request)
+    await persistence.idle()
+    assert.equal(received.length, 1)
+    assert.equal(received[0].operation, 'write')
+    assert.equal(received[0].uuid, request.uuid)
+    assert.deepEqual(Buffer.from(received[0].data), Buffer.from(request.data))
 })
 
 test('external writes receive data only after local materialization and default storage resolution is empty', async t => {
