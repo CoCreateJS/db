@@ -11,10 +11,10 @@ import validateIndexes from '../src/server/trees/validators.js'
 
 const scope = { storage: 'test', database: 'app', array: 'items' }
 
-async function createTree() {
+async function createTree(indexDefinitions = { slug: { unique: true } }) {
     const tree = new Tree()
     await tree.init({ uuid: 'unique-origin-tree', seeds: { object: {} }, persistenceSeeds: scope })
-    tree.indexDefinitions = { slug: { unique: true } }
+    tree.indexDefinitions = indexDefinitions
     return tree
 }
 
@@ -58,7 +58,10 @@ test('unique validation receives the existing per-UUID pending-origin accessor',
     const tree = await createTree()
     const context = treeContexts.get(tree)
     const original = context.isUnique
+    const originalPendingOrigin = context.pendingOrigin
+    const pendingOrigin = { serverId: 'server-local', workerId: 3, by: 'client-pending' }
     let observedOrigin
+    context.pendingOrigin = uuid => uuid === 'origin-pending' ? pendingOrigin : originalPendingOrigin(uuid)
     context.isUnique = async (...args) => {
         if (args[3].candidate.uuid === 'origin-pending-check')
             observedOrigin = args[3].pendingOrigin('origin-pending')
@@ -78,6 +81,7 @@ test('unique validation receives the existing per-UUID pending-origin accessor',
         })
     } finally {
         context.isUnique = original
+        context.pendingOrigin = originalPendingOrigin
         await tree.close()
     }
 })
@@ -306,4 +310,146 @@ test('unique validation reuses index value equality and skips unchanged nested v
     assert.deepEqual(absent, [])
     assert.equal(absent.affectedUniqueIndex, false)
     assert.equal(reads, 2)
+})
+
+test('unique-affecting create, update, removal and upsert automatically await indexing', async () => {
+    const tree = await createTree()
+    const context = treeContexts.get(tree)
+    const actualAwaitIndex = context.awaitIndex
+    const waited = []
+    context.awaitIndex = async leaf => { waited.push(leaf.uuid); return actualAwaitIndex(leaf) }
+    const uniqueReads = []
+    const actualIsUnique = context.isUnique
+    context.isUnique = async (...args) => { uniqueReads.push(args[0]); return actualIsUnique(...args) }
+    try {
+        const ordinary = await tree.execute({ ...scope, execute: 'object.create',
+            object: { uuid: 'await-ordinary', label: 'ordinary' } })
+        assert.equal(ordinary.success, true, ordinary.error?.join('; '))
+        assert.deepEqual(waited, [], 'create without a defined unique value keeps asynchronous indexing')
+
+        const introduced = await tree.execute({ ...scope, execute: 'object.update',
+            object: { uuid: 'await-ordinary', slug: 'introduced' } })
+        assert.equal(introduced.success, true, introduced.error?.join('; '))
+        assert.deepEqual(waited, ['await-ordinary'], 'introducing a unique value waits for index insertion')
+        waited.length = 0
+        uniqueReads.length = 0
+
+        const created = await tree.execute({ ...scope, execute: 'object.create',
+            object: { uuid: 'await-unique', slug: 'one', label: 'first' } })
+        assert.equal(created.success, true, created.error?.join('; '))
+        assert.deepEqual(waited, ['await-unique'])
+        assert.equal(uniqueReads.length, 1)
+        waited.length = 0
+        uniqueReads.length = 0
+
+        const unchanged = await tree.execute({ ...scope, execute: 'object.update',
+            object: { uuid: 'await-unique', slug: 'one', label: 'second' } })
+        assert.equal(unchanged.success, true, unchanged.error?.join('; '))
+        assert.deepEqual(waited, [], 'an unchanged unique value does not trigger a wait')
+        assert.equal(uniqueReads.length, 0, 'an unchanged unique value does not query uniqueness')
+
+        const changed = await tree.execute({ ...scope, execute: 'object.update',
+            object: { uuid: 'await-unique', slug: 'two' } })
+        assert.equal(changed.success, true, changed.error?.join('; '))
+        assert.deepEqual(waited, ['await-unique'])
+        assert.equal(uniqueReads.length, 1)
+        waited.length = 0
+        uniqueReads.length = 0
+
+        const removed = await tree.execute({ ...scope, execute: 'object.update',
+            object: { uuid: 'await-unique', $update: { $unset: { slug: true } } } })
+        assert.equal(removed.success, true, removed.error?.join('; '))
+        assert.deepEqual(waited, ['await-unique'], 'removing an indexed value waits for index removal')
+        assert.equal(uniqueReads.length, 0, 'removing an indexed value needs no uniqueness read')
+        waited.length = 0
+
+        const upsertCreate = await tree.execute({ ...scope, execute: 'object.update', upsert: true,
+            object: { uuid: 'await-upsert-create', slug: 'three' } })
+        assert.equal(upsertCreate.success, true, upsertCreate.error?.join('; '))
+        assert.deepEqual(waited, ['await-upsert-create'])
+        waited.length = 0
+
+        const upsertUnchanged = await tree.execute({ ...scope, execute: 'object.update', upsert: true,
+            object: { uuid: 'await-upsert-create', slug: 'three', label: 'same' } })
+        assert.equal(upsertUnchanged.success, true, upsertUnchanged.error?.join('; '))
+        assert.deepEqual(waited, [], 'upsert-update inherits unchanged-value behavior')
+
+        const upsertChanged = await tree.execute({ ...scope, execute: 'object.update', upsert: true,
+            object: { uuid: 'await-upsert-create', slug: 'four' } })
+        assert.equal(upsertChanged.success, true, upsertChanged.error?.join('; '))
+        assert.deepEqual(waited, ['await-upsert-create'], 'upsert-update inherits changed-value waiting')
+        waited.length = 0
+
+        const explicit = await tree.execute({ ...scope, execute: 'object.update', awaitIndex: true,
+            object: { uuid: 'await-upsert-create', label: 'explicit' } })
+        assert.equal(explicit.success, true, explicit.error?.join('; '))
+        assert.deepEqual(waited, ['await-upsert-create'], 'explicit awaitIndex remains effective')
+    } finally {
+        context.awaitIndex = actualAwaitIndex
+        context.isUnique = actualIsUnique
+        await tree.close()
+    }
+})
+
+test('automatic unique waits cover every output Leaf and preserve incoming conflict handling', async () => {
+    const tree = await createTree()
+    const context = treeContexts.get(tree)
+    const actualAwaitIndex = context.awaitIndex
+    const waited = []
+    context.awaitIndex = async leaf => { waited.push(leaf.uuid); return actualAwaitIndex(leaf) }
+    try {
+        const batch = await tree.execute({ ...scope, execute: 'object.create', object: [
+            { uuid: 'await-batch-unique', slug: 'batch' },
+            { uuid: 'await-batch-ordinary', label: 'ordinary' }
+        ] })
+        assert.equal(batch.success, true, batch.error?.join('; '))
+        assert.deepEqual(waited.sort(), ['await-batch-ordinary', 'await-batch-unique'])
+        waited.length = 0
+
+        const conflict = await tree.execute({ ...scope, execute: 'object.create', serverId: 'peer-server', workerId: 8,
+            object: { uuid: 'await-incoming-conflict', slug: 'batch' } }, undefined, undefined, undefined,
+        { participant: { serverId: 'local-server', workerId: 3 }, runLocalOnly: callback => callback() })
+        assert.equal(conflict.success, false)
+        assert.deepEqual(waited, [], 'rejected incoming conflicts do not wait for indexing')
+
+        const incoming = await tree.execute({ ...scope, execute: 'object.create', serverId: 'peer-server', workerId: 8,
+            object: { uuid: 'await-incoming-clear', slug: 'clear' } }, undefined, undefined, undefined,
+        { participant: { serverId: 'local-server', workerId: 3 }, runLocalOnly: callback => callback() })
+        assert.equal(incoming.success, true, incoming.error?.join('; '))
+        assert.deepEqual(waited, ['await-incoming-clear'])
+    } finally {
+        context.awaitIndex = actualAwaitIndex
+        await tree.close()
+    }
+})
+
+test('automatic unique waits recognize nested indexed paths', async () => {
+    const tree = await createTree({ 'profile.email': { unique: true } })
+    const context = treeContexts.get(tree)
+    const actualAwaitIndex = context.awaitIndex
+    const waited = []
+    context.awaitIndex = async leaf => { waited.push(leaf.uuid); return actualAwaitIndex(leaf) }
+    try {
+        const created = await tree.execute({ ...scope, execute: 'object.create', object: {
+            uuid: 'await-nested', profile: { email: 'one@example.test', name: 'First' }
+        } })
+        assert.equal(created.success, true, created.error?.join('; '))
+        assert.deepEqual(waited, ['await-nested'])
+        waited.length = 0
+
+        const unchanged = await tree.execute({ ...scope, execute: 'object.update', object: {
+            uuid: 'await-nested', profile: { email: 'one@example.test', name: 'Second' }
+        } })
+        assert.equal(unchanged.success, true, unchanged.error?.join('; '))
+        assert.deepEqual(waited, [])
+
+        const changed = await tree.execute({ ...scope, execute: 'object.update', object: {
+            uuid: 'await-nested', profile: { email: 'two@example.test' }
+        } })
+        assert.equal(changed.success, true, changed.error?.join('; '))
+        assert.deepEqual(waited, ['await-nested'])
+    } finally {
+        context.awaitIndex = actualAwaitIndex
+        await tree.close()
+    }
 })

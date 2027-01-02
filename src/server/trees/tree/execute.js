@@ -144,6 +144,7 @@ export default async function execute(request = {}, payload = request, readOrigi
     const activity = tree.operation()
     const output = []
     const outcomes = []
+    let affectedUniqueIndex = false
     const rememberRead = readOrigins ? (object, source) => readOrigins.set(object, { source, primary }) : undefined
     if (seed) response[seed] = output
     if (operation === 'update') response.$update = []
@@ -243,6 +244,7 @@ export default async function execute(request = {}, payload = request, readOrigi
                         runLocalOnly: executionContext?.runLocalOnly })
                     errors.push(...validationErrors)
                     conflicts.push(...(validationErrors.validationConflicts ?? []))
+                    affectedUniqueIndex ||= validationErrors.affectedUniqueIndex === true
                 }
                 if (conflicts.length) Object.defineProperty(errors, 'validationConflicts', { value: conflicts })
                 rejectValidation(errors)
@@ -379,6 +381,7 @@ export default async function execute(request = {}, payload = request, readOrigi
                             isUnique: tree.isUnique, request, operation, previous: leaf, binaryChanged, incoming,
                             participant, pendingOrigin: tree.pendingOrigin, runLocalOnly: executionContext?.runLocalOnly })
                         : await update(leaf, leafInput, leafGlobal, origin, undefined, { binaryChanged })
+                    affectedUniqueIndex ||= updated.affectedUniqueIndex === true
                     const changed = updated.mutation && (Object.hasOwn(updated.mutation, 'updated') ||
                         Object.hasOwn(updated.mutation, 'updated.on'))
                     outcomes.push(changed
@@ -465,9 +468,9 @@ export default async function execute(request = {}, payload = request, readOrigi
                 if (createUpdate(candidate, structuredClone({ ...fields, ...leafGlobal, ...$update })) === false)
                     throw new Error('Invalid update')
                 if (uuid !== undefined) candidate.uuid = uuid
-                if (definitions) await validate(candidate, definitions, { tree: this, isUnique: tree.isUnique,
-                    request, operation: 'create', origin, incoming, participant, pendingOrigin: tree.pendingOrigin,
-                    runLocalOnly: executionContext?.runLocalOnly })
+                if (definitions) affectedUniqueIndex ||= await validate(candidate, definitions, { tree: this,
+                    isUnique: tree.isUnique, request, operation: 'create', origin, incoming, participant,
+                    pendingOrigin: tree.pendingOrigin, runLocalOnly: executionContext?.runLocalOnly })
                 const binaries = incomingBinaries?.get(0)
                 const binaryInputs = [binaries, leafGlobalBinaries].filter(value => value?.binaries.length)
                 let candidateBinaries = false
@@ -489,7 +492,7 @@ export default async function execute(request = {}, payload = request, readOrigi
         return result(false, error)
     } finally {
         try {
-            if (request.awaitIndex === true && operation !== 'read' && response.success) {
+            if ((request.awaitIndex === true || affectedUniqueIndex) && operation !== 'read' && response.success) {
                 await Promise.all(output.map(leaf => tree.awaitIndex(leaf)))
             }
         } catch (error) {
