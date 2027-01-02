@@ -325,7 +325,8 @@ test('superseding pending binary writes expose only the newest record range', as
 
 test('binary persistence writes are not published to external storage', async t => {
     const calls = []
-    const { persistence } = await fixture(t, { getStorages: async request => { calls.push(request); return [] } })
+    const { persistence } = await fixture(t)
+    persistence.storage.execute = async request => { calls.push(request); return undefined }
     await persistence.execute(binary('write', 'internal-only', Uint8Array.from([1, 2, 3])))
     await persistence.idle()
     assert.deepEqual(calls, [])
@@ -333,8 +334,11 @@ test('binary persistence writes are not published to external storage', async t 
 
 test('external persistence providers receive optional binary range fields', async t => {
     const received = []
-    const provider = { async execute(request) { received.push(request); return Uint8Array.from([3, 4]) } }
-    const { persistence } = await fixture(t, { getStorages: async () => [provider] })
+    const { persistence } = await fixture(t)
+    persistence.storage.execute = async request => {
+        received.push(request)
+        return Uint8Array.from([3, 4])
+    }
     const result = await persistence.execute({ ...binary('read', 'external-range'), bytes: true, position: 9, length: 2 })
     assert.deepEqual(Buffer.from(result), Buffer.from([3, 4]))
     assert.equal(received.length, 1)

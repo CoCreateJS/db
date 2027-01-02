@@ -218,9 +218,15 @@ await db.persistence?.idle()
 const memory = await DB.init({}, { config: { persistence: { enabled: false }, harvest: { enabled: false } } })
 ```
 
-The persistence resource is configured during initialization. Public persistence operations use `db.execute()` with the `db.persistence.*` namespace. A host supplied resource implements `execute(payload)` and may
-implement `idle()` to await pending work. The default Node target resolver is
-empty; external storages use the generic getStorages resolver interface.
+The persistence resource is configured during initialization. Public persistence operations use `db.execute()` with the `db.persistence.*` namespace. A host supplied persistence resource implements `execute(request)` and may implement `idle()` to await pending work. With DB-managed filesystem persistence, a developer can assign one external execution function:
+
+```js
+db.persistence.storage.execute = async request => {
+    // Handle the native persistence request and return its native result.
+}
+```
+
+DB invokes the currently assigned function for external cold reads and accepted resource handoffs. Without an assigned function, ordinary reads, writes and deletes use local persistence only. The function receives the native request, including organization and resource identity, operation, path, byte payload or range fields as applicable. DB does not select or iterate external destinations.
 
 In standalone usage no server is required. The host initializes a complete DB in each worker. Every request executes locally; DB does not inspect process roles or forward requests. Network affinity and distributed delivery belong to the host. The `size` option controls index branch sizing.
 

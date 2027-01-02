@@ -159,10 +159,10 @@ test('assigned storage executor receives one materialized local write handoff', 
     assert.deepEqual(Buffer.from(received[0].data), Buffer.from(request.data))
 })
 
-test('external writes receive data only after local materialization and default storage resolution is empty', async t => {
+test('assigned storage execution receives data only after local materialization', async t => {
     const calls = []
-    const target = { async execute(request) { calls.push(request); return true } }
-    const { persistence } = await fixture(t, { getStorages: async request => request.organizationId === 'org' ? [target] : [] })
+    const { persistence } = await fixture(t)
+    persistence.storage.execute = async request => { calls.push(request); return true }
     await persistence.execute(leaf('write', 'confirmed'))
     await persistence.idle()
     assert.ok(calls.some(request => request.operation === 'write' && request.data?.toString() === 'confirmed'))
@@ -171,8 +171,11 @@ test('external writes receive data only after local materialization and default 
 
 test('external storage receives both Sprout kinds and unchanged identities', async t => {
     const writes = []
-    const target = { async execute(request) { if (request.operation === 'write') writes.push(request); return true } }
-    const { persistence } = await fixture(t, { getStorages: async request => request.organizationId === 'org' ? [target] : [] })
+    const { persistence } = await fixture(t)
+    persistence.storage.execute = async request => {
+        if (request.operation === 'write') writes.push(request)
+        return true
+    }
     for (const kind of ['sprouts', 'sprout']) {
         const uuid = kind === 'sprouts' ? 'org' : 'org/storage/sprout.json'
         await persistence.execute({ operation: 'write', kind, organizationId: 'org', seed: uuid,
@@ -184,8 +187,11 @@ test('external storage receives both Sprout kinds and unchanged identities', asy
 
 test('external structural storage receives the field path and named Sprout scope', async t => {
     const writes = []
-    const target = { async execute(request) { if (request.operation === 'write') writes.push(request); return { accepted: true } } }
-    const { persistence } = await fixture(t, { getStorages: async () => [target] })
+    const { persistence } = await fixture(t)
+    persistence.storage.execute = async request => {
+        if (request.operation === 'write') writes.push(request)
+        return { accepted: true }
+    }
     const request = {
         operation: 'write', kind: 'branch', organizationId: 'org',
         seed: 'org/production/app/contacts/sprout.json',
@@ -252,20 +258,11 @@ test('remote structural transfer receives the field path and named Sprout scope'
     }
 })
 
-test('legacy getTargets configuration is ignored', async t => {
-    const calls = []
-    const target = { async execute(request) { calls.push(request); return true } }
-    const { persistence } = await fixture(t, { getTargets: async () => [target] })
-    await persistence.execute(leaf('write', 'local-only'))
-    await persistence.idle()
-    assert.deepEqual(calls, [])
-})
-
 test('stale external reads cannot overwrite a newer local mutation', async t => {
     let resolveRemote
     const remote = new Promise(resolve => { resolveRemote = resolve })
-    const target = { execute: async request => request.operation === 'read' ? remote : true }
-    const { persistence } = await fixture(t, { getStorages: async () => [target] })
+    const { persistence } = await fixture(t)
+    persistence.storage.execute = async request => request.operation === 'read' ? remote : true
     const staleRead = persistence.execute(leaf('read'))
     await new Promise(resolve => setTimeout(resolve, 5))
     await persistence.execute(leaf('write', 'new-local'))
@@ -343,8 +340,12 @@ test('oplog recovery retains field-scoped Root and Branch addresses', async t =>
 
 test('origin identifiers retain local and external persistence ownership', async t => {
     const external = []
-    const target = { async execute(request) { if (request.operation === 'read') return undefined; external.push(request); return true } }
-    const { persistence } = await fixture(t, { getStorages: async () => [target] })
+    const { persistence } = await fixture(t)
+    persistence.storage.execute = async request => {
+        if (request.operation === 'read') return undefined
+        external.push(request)
+        return true
+    }
     await persistence.execute(leaf('write', 'ordinary'))
     await persistence.execute({ ...leaf('write', 'worker-only'), uuid: 'worker-only', workerId: 4 })
     await persistence.execute({ ...leaf('write', 'server'), uuid: 'server', serverId: 'server-a' })

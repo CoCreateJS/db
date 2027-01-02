@@ -119,12 +119,14 @@ operation or file. This prevents delayed remote contents from replacing local
 updates or deletes. The follow-up persistence request uses `localOnly` to prevent
 recursive remote acquisition; it is not an Awareness selector or discovery field.
 
-`getStorages(payload)` supplies external storages; its default result is an empty
-array. A storage implements `execute(payload)`. `getTargets` is not supported.
-External writes are scheduled only
-after a local file write or delete has completed. For writes, the engine rereads
-the confirmed local bytes before sending the payload. No provider-specific target
-or legacy Bucket stage is part of this package.
+The public `db.persistence.storage.execute(request)` function is the single
+replaceable external execution point. It is undefined until assigned; when
+present, DB resolves its current value for every applicable request. External
+cold reads reach it only after local disk and Awareness retrieval miss.
+Accepted resource writes and deletes reach it asynchronously after local
+persistence handoff; writes include the confirmed local bytes. With no function
+assigned, DB uses local persistence only. DB does not select or iterate external
+destinations.
 
 ## CRUD and lifecycle guarantees
 
@@ -153,11 +155,11 @@ await db.execute({ execute: 'db.persistence.import', organizationId, storage, se
 await db.execute({ execute: 'db.persistence.sync', organizationId, seed, storage, server })
 ```
 
-Import and export have two scopes: omitting `organizationId` selects all organizations in the DB, and a non-empty `organizationId` selects exactly one organization. A `seed` selector is not accepted by import or export. Storage and server selectors continue to select external providers or remote persistence endpoints. Sync retains its separate optional Seed selector. Transfers include the organization Sprouts resource, Tree Sprouts, Root directories, branches and leaves; operation logs, Awareness records and activity state are excluded. Native resource identities and serialized bytes are copied directly; CRUD and index reconstruction are not used.
+Import and export have two scopes: omitting `organizationId` selects all organizations in the DB, and a non-empty `organizationId` selects exactly one organization. A `seed` selector is not accepted by import or export. The `storage` selector is preserved in native requests for the assigned execution function to interpret. The `server` selector continues to address remote persistence endpoints through the existing server transport. Sync retains its separate optional Seed selector. Transfers include the organization Sprouts resource, Tree Sprouts, Root directories, branches and leaves; operation logs, Awareness records and activity state are excluded. Native resource identities and serialized bytes are copied directly; CRUD and index reconstruction are not used.
 
 Resource enumeration accepts native async iterables, legacy arrays and provider pages shaped as `{ items, nextCursor }`. Built-in filesystem listing can return pages with a numeric offset cursor; local transfers use incremental filesystem iteration directly. Transfer work is bounded to four resources at a time within each resource kind. Empty organizations transfer the organization Sprout; empty databases return a count of zero. Export and import drain accepted persistence work before traversal, and import drains its accepted local writes before returning. The count measures transferred resources or accepted local writes, not crash durability.
 
-Transfers are not atomic snapshots. Active CRUD can change resources while they are enumerated, and independent worker processes can have pending work outside the current persistence instance. Callers must quiesce mutations and drain indexing/persistence on every participating instance when a consistent transfer is required. Imported files do not reconcile already resident Tree state; close or otherwise quiesce target Trees before import and reopen them before relying on imported data. A failed transfer rejects after already-started bounded work completes; earlier writes are not rolled back. Multiple destinations are processed sequentially. Authorization remains external to this engine.
+Transfers are not atomic snapshots. Active CRUD can change resources while they are enumerated, and independent worker processes can have pending work outside the current persistence instance. Callers must quiesce mutations and drain indexing/persistence on every participating instance when a consistent transfer is required. Imported files do not reconcile already resident Tree state; close or otherwise quiesce target Trees before import and reopen them before relying on imported data. A failed transfer rejects after already-started bounded work completes; earlier writes are not rolled back. The assigned execution function owns any external routing or destination policy. Authorization remains external to this engine.
 
 Terminal oplog failures are reported and disable automatic harvesting through the live harvest.enabled policy. Capacity remains independent. Error archive recovery is not automatic. Fault-injection verification is pending.
 

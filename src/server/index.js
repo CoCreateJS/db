@@ -145,7 +145,6 @@ async function createRuntime(server = {}, options = {}) {
                 } catch {}
             },
             server,
-            getStorages: options.getStorages,
             awarenessExecute: async request => db
                 ? db.execute(request)
                 : { success: false, error: ['DB is initializing'] }

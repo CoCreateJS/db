@@ -422,8 +422,11 @@ test('local cleanup metadata is not forwarded to external persistence destinatio
     const directory = await mkdtemp(join(tmpdir(), 'cocreate-binary-delete-external-'))
     t.after(() => rm(directory, { recursive: true, force: true }))
     const forwarded = []
-    const target = { async execute(request) { forwarded.push(request); return { accepted: true } } }
-    const persistence = await init({ directory, getStorages: async request => request.kind === 'leaf' ? [target] : [], onError: error => { throw error } })
+    const persistence = await init({ directory, onError: error => { throw error } })
+    persistence.storage.execute = async request => {
+        forwarded.push(request)
+        return { accepted: true }
+    }
     const id = 'local-only-cleanup'
     await persistence.execute({ ...binary(id), operation: 'write', data: Uint8Array.from([3, 2, 1]) })
     const resource = { ...leaf('external-leaf'), operation: 'write', data: '{"object":{"uuid":"external-leaf"}}' }

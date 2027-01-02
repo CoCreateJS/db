@@ -18,60 +18,62 @@ export async function init(options = {}) {
         notify(resource)
     })
     const storage = initStorage(options, disk)
-    async function* destinations(request) {
-        const { storage: selector, server } = request
-        if (selector !== undefined) {
-            for (const destination of await storage.getStorages(request)) yield destination
-        }
-        if (server !== undefined) {
-            if (typeof options.server?.send !== 'function') throw new Error('Server transport unavailable')
-            for (const target of Array.isArray(server) ? server : [server]) {
-                yield {
-                    async execute({ operation, ...resource }) {
-                        const response = await options.server.send({
-                            ...resource, execute: 'db.persistence.' + operation, server: target
-                        })
-                        if (response?.success !== true) throw new Error('Remote persistence ' + operation + ' failed')
-                        return response.data
-                    }
+    async function transferTo(request, executeDestination, storageSelector = request.storage) {
+        const runDestination = resource => executeDestination(storageSelector === undefined
+            ? resource : { ...resource, storage: storageSelector })
+        if (request.operation === 'export') {
+            const result = await exportResources(request, {
+                list: resource => disk.list({ ...resource, path: request.path }),
+                execute: resource => disk.execute({ ...resource, path: request.path }),
+                async write(resource) {
+                    const response = await runDestination(resource)
+                    if (response?.accepted === false || response?.success === false)
+                        throw new Error('Export write failed: ' + resource.uuid)
                 }
-            }
+            })
+            return result.count
         }
+        if (request.operation === 'sync') {
+            const result = await syncResources(request, {
+                list: resource => disk.list({ ...resource, path: request.path }),
+                listExternal: resource => runDestination({ ...resource, localOnly: true }),
+                execute: resource => disk.execute({ ...resource, path: request.path }),
+                read: resource => runDestination(resource),
+                write: resource => runDestination(resource),
+                writeLocal: resource => execute({ ...resource, path: request.path, bucketCache: true })
+            })
+            return result.count
+        }
+        const result = await importResources(request, {
+            list: resource => runDestination(resource),
+            read: resource => runDestination(resource),
+            execute: resource => execute({ ...resource, path: request.path, bucketCache: true })
+        })
+        await idle()
+        return result.count
     }
     async function transfer(request) {
         let count = 0, selected = false
-        for await (const destination of destinations(request)) {
+        if (request.storage !== undefined) {
+            if (typeof storage.storage.execute !== 'function')
+                throw new Error('No persistence transfer destination or source selected')
             if (!selected && request.operation !== 'sync') await idle()
             selected = true
-            if (request.operation === 'export') {
-                const result = await exportResources(request, {
-                    list: resource => disk.list({ ...resource, path: request.path }),
-                    execute: resource => disk.execute({ ...resource, path: request.path }),
-                    async write(resource) {
-                        const result = await destination.execute(resource)
-                        if (result?.accepted === false || result?.success === false)
-                            throw new Error('Export write failed: ' + resource.uuid)
-                    }
-                })
-                count += result.count
-            } else if (request.operation === 'sync') {
-                const result = await syncResources(request, {
-                    list: resource => disk.list({ ...resource, path: request.path }),
-                    listExternal: resource => destination.execute({ ...resource, localOnly: true }),
-                    execute: resource => disk.execute({ ...resource, path: request.path }),
-                    read: resource => destination.execute(resource),
-                    write: resource => destination.execute(resource),
-                    writeLocal: resource => execute({ ...resource, path: request.path, bucketCache: true })
-                })
-                count += result.count
-            } else {
-                const result = await importResources(request, {
-                    list: resource => destination.execute(resource),
-                    read: resource => destination.execute(resource),
-                    execute: resource => execute({ ...resource, path: request.path, bucketCache: true })
-                })
-                await idle()
-                count += result.count
+            count += await transferTo(request, resource => storage.execute(resource))
+        }
+        if (request.server !== undefined) {
+            if (typeof options.server?.send !== 'function') throw new Error('Server transport unavailable')
+            for (const target of Array.isArray(request.server) ? request.server : [request.server]) {
+                if (!selected && request.operation !== 'sync') await idle()
+                selected = true
+                const executeRemote = async ({ operation, ...resource }) => {
+                    const response = await options.server.send({
+                        ...resource, execute: 'db.persistence.' + operation, server: target
+                    })
+                    if (response?.success !== true) throw new Error('Remote persistence ' + operation + ' failed')
+                    return response.data
+                }
+                count += await transferTo(request, executeRemote, undefined)
             }
         }
         if (!selected) throw new Error('No persistence transfer destination or source selected')

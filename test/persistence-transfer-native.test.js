@@ -43,10 +43,11 @@ test('filesystem export/import covers whole DB, organization scope, provider pag
     t.after(() => rm(root, { recursive: true, force: true }))
     const sourcePath = join(root, 'source'), targetPath = join(root, 'target')
     const provider = new NativeStore(), calls = []
-    const source = await database(sourcePath, { getStorages: async request => {
+    const source = await database(sourcePath)
+    source.persistence.storage.execute = async request => {
         calls.push({ organizationId: request.organizationId, storage: request.storage })
-        return request.storage?.startsWith('archive') ? [provider] : []
-    } })
+        return request.storage?.startsWith('archive') ? provider.execute(request) : undefined
+    }
     t.after(async () => { await source.trees.close(); await source.persistence?.idle() })
     const create = async (organizationId, array = 'items', fields = {}) => {
         const scope = { organizationId, storage: 'test', database: 'app', array }
@@ -72,9 +73,9 @@ test('filesystem export/import covers whole DB, organization scope, provider pag
     const all = await source.execute({ execute: 'db.persistence.export', storage: 'archive' })
     assert.equal(all.success, true, all.error?.join('; '))
     assert.ok(all.data.count > 0)
-    assert.ok(calls.some(call => call.organizationId === undefined && call.storage === 'archive'))
+    assert.ok(calls.some(call => call.organizationId === 'organization-a' && call.storage === 'archive'))
     assert.deepEqual(new Set(provider.records.values()).size > 0, true)
-    assert.ok(calls.some(call => call.organizationId === undefined && call.storage === 'archive'))
+    assert.ok(calls.some(call => call.organizationId === 'organization-a' && call.storage === 'archive'))
     assert.ok([...provider.records.keys()].some(key => JSON.parse(key)[2] === 'leaf'))
     const exportedBinaries = [...provider.records.entries()].filter(([key]) => JSON.parse(key)[2] === 'binary')
     assert.equal(exportedBinaries.length, 9, 'three resources transfer for each binary-bearing Leaf')
@@ -114,7 +115,8 @@ test('filesystem export/import covers whole DB, organization scope, provider pag
     assert.equal(single.data.count, provider.writes.length)
     assert.ok(provider.writes.every(resource => resource.organizationId === 'organization-a'))
 
-    const target = await database(targetPath, { getStorages: async request => request.storage === 'archive' ? [provider] : [] })
+    const target = await database(targetPath)
+    target.persistence.storage.execute = request => provider.execute(request)
     t.after(async () => { await target.trees.close(); await target.persistence?.idle() })
     const imported = await target.execute({ execute: 'db.persistence.import', storage: 'archive' })
     assert.equal(imported.success, true, imported.error?.join('; '))
@@ -143,7 +145,8 @@ test('filesystem export/import covers whole DB, organization scope, provider pag
     assert.deepEqual([...remoteBinary], [0, 7, 255, 9])
 
     const syncTargetPath = join(root, 'sync-target')
-    const syncTarget = await database(syncTargetPath, { getStorages: async request => request.storage === 'archive' ? [provider] : [] })
+    const syncTarget = await database(syncTargetPath)
+    syncTarget.persistence.storage.execute = request => provider.execute(request)
     t.after(async () => { await syncTarget.trees.close(); await syncTarget.persistence?.idle() })
     const synchronized = await syncTarget.execute({ execute: 'db.persistence.sync', storage: 'archive' })
     assert.equal(synchronized.success, true, synchronized.error?.join('; '))
@@ -177,7 +180,8 @@ test('filesystem export/import covers whole DB, organization scope, provider pag
 
     await target.trees.close()
     await target.persistence.idle()
-    const restartedTarget = await database(targetPath, { getStorages: async request => request.storage === 'archive' ? [provider] : [] })
+    const restartedTarget = await database(targetPath)
+    restartedTarget.persistence.storage.execute = request => provider.execute(request)
     t.after(async () => { await restartedTarget.trees.close(); await restartedTarget.persistence?.idle() })
     const coldSeed = `${one.scope.organizationId}/${one.scope.storage}/${one.scope.database}/${one.scope.array}/sprout.json`
     const cold = await restartedTarget.execute({ execute: 'db.persistence.read', ...one.scope, kind: 'leaf', seed: coldSeed,
