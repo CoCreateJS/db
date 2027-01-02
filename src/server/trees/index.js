@@ -222,16 +222,21 @@ export class Trees {
     }
 
     #evict(entry) {
-        if (!entry.eviction || entry.active) return
-        if (entry.trees.size) return
+        if (entry.active || entry.trees.size) {
+            if (entry.trees.size) entry.harvestedEmpty = false
+            return
+        }
+        if (!entry.eviction && !entry.harvestedEmpty) return
         if (this.organizations.get(entry.uuid) === entry) this.organizations.delete(entry.uuid)
-        entry.eviction.resolve()
+        entry.eviction?.resolve()
+        entry.harvestedEmpty = false
     }
 
     #drop(entry, tree) {
         if (!treeContexts.get(tree)?.canDrop || entry?.trees.get(tree.uuid) !== tree) return false
         entry.trees.delete(tree.uuid)
         this.#dropping.delete(tree)
+        if (!entry.trees.size && !entry.eviction) entry.harvestedEmpty = true
         this.#evict(entry)
         return true
     }
